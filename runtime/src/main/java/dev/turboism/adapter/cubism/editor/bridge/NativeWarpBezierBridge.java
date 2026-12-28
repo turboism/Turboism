@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
-import dev.turboism.core.reflect.HostClassCache;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.WarpDeformer.BezierEditType;
@@ -27,7 +29,7 @@ public final class NativeWarpBezierBridge {
     private static final String CONTROLLABLE_SOURCE_CLASS_NAME =
             "com.live2d.cubism.doc.model.ACParameterControllableSource";
     private static final String EXTENSION_BASE_CLASS_NAME = "com.live2d.cubism.doc.model.extension.ACExtension";
-    private static final String ADD_EXTENSION_DEFAULT_METHOD = "addExtension$default";
+    private static final String ADD_EXTENSION_DEFAULT_METHOD = hostSymbol("controllableSource.addExtensionDefault");
     private static final int EDIT_LEVEL_TWO = 2;
     private static final int EDIT_LEVEL_THREE = 3;
     private static final int HIGH_DETAIL_DIVISION_THRESHOLD = 6;
@@ -64,8 +66,8 @@ public final class NativeWarpBezierBridge {
         try {
             Object settings =
                     NativeWarpAltMirrorBridge.warpSettings(source.getClass().getClassLoader());
-            Enum<?> value = (Enum<?>)
-                    MethodHandleCache.method(settings.getClass(), GET_EDIT_TYPE).invoke(settings);
+            Enum<?> value = (Enum<?>) HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(settings.getClass(), GET_EDIT_TYPE), settings);
             return BezierEditType.valueOf(value.name());
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(UNAVAILABLE, failure);
@@ -84,13 +86,13 @@ public final class NativeWarpBezierBridge {
                     NativeWarpAltMirrorBridge.warpSettings(source.getClass().getClassLoader());
             Class<?> hostType =
                     MethodHandleCache.method(settings.getClass(), GET_EDIT_TYPE).getReturnType();
-            final Field valueField = ReflectAccess.findField(hostType, type.name());
+            final Field valueField = HostHandleBinder.findField(hostType, type.name());
             if (valueField == null) {
                 throw new NoSuchFieldException(type.name());
             }
             Object value = valueField.get(null);
-            MethodHandleCache.method(settings.getClass(), SET_EDIT_TYPE, hostType)
-                    .invoke(settings, value);
+            HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(settings.getClass(), SET_EDIT_TYPE, hostType), settings, value);
             if (editType(source) != type) throw new IllegalStateException(UNAVAILABLE);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(UNAVAILABLE, failure);
@@ -142,8 +144,8 @@ public final class NativeWarpBezierBridge {
         try {
             Method columns = MethodHandleCache.method(entry.getClass(), SET_COLUMNS, int.class);
             Method rows = MethodHandleCache.method(entry.getClass(), SET_ROWS, int.class);
-            columns.invoke(entry, grid.columns());
-            rows.invoke(entry, grid.rows());
+            HostHandleBinder.invokeMethod(columns, entry, grid.columns());
+            HostHandleBinder.invokeMethod(rows, entry, grid.rows());
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(INVALID_EXTENSION, failure);
         }
@@ -165,19 +167,28 @@ public final class NativeWarpBezierBridge {
         final int levelTwoCols = defaultLevelTwoDivisions(columns);
         final int levelTwoRows = defaultLevelTwoDivisions(rows);
         try {
-            final Object levelTwo = bridge.bezierCtor.newInstance(
+            final Object levelTwo = HostHandleBinder.newInstance(
+                    bridge.bezierCtor,
                     warpSource,
                     Integer.valueOf(levelTwoCols),
                     Integer.valueOf(levelTwoRows),
                     Integer.valueOf(EDIT_LEVEL_TWO));
-            bridge.addExtensionMethod.invoke(
-                    null, warpSource, levelTwo, Integer.valueOf(0), Integer.valueOf(ADD_EXTENSION_DEFAULT_MASK), null);
-            final Object levelThree = bridge.bezierCtor.newInstance(
+            HostHandleBinder.invokeMethod(
+                    bridge.addExtensionMethod,
+                    null,
+                    warpSource,
+                    levelTwo,
+                    Integer.valueOf(0),
+                    Integer.valueOf(ADD_EXTENSION_DEFAULT_MASK),
+                    null);
+            final Object levelThree = HostHandleBinder.newInstance(
+                    bridge.bezierCtor,
                     warpSource,
                     Integer.valueOf(DEFAULT_LEVEL_THREE_BEZIER_DIVISIONS),
                     Integer.valueOf(DEFAULT_LEVEL_THREE_BEZIER_DIVISIONS),
                     Integer.valueOf(EDIT_LEVEL_THREE));
-            bridge.addExtensionMethod.invoke(
+            HostHandleBinder.invokeMethod(
+                    bridge.addExtensionMethod,
                     null,
                     warpSource,
                     levelThree,
@@ -217,9 +228,9 @@ public final class NativeWarpBezierBridge {
             final Class<?> warpSourceType = HostClassCache.load(loader, WARP_SOURCE_CLASS_NAME, false);
             final Class<?> controllableType = HostClassCache.load(loader, CONTROLLABLE_SOURCE_CLASS_NAME, false);
             final Class<?> extensionBaseType = HostClassCache.load(loader, EXTENSION_BASE_CLASS_NAME, false);
-            final Constructor<?> ctor = ReflectAccess.open(
-                    ReflectAccess.declaredConstructor(bezierExtType, warpSourceType, int.class, int.class, int.class));
-            final Method addExt = ReflectAccess.open(ReflectAccess.declaredMethod(
+            final Constructor<?> ctor = HostHandleBinder.open(HostHandleBinder.declaredConstructorMember(
+                    bezierExtType, warpSourceType, int.class, int.class, int.class));
+            final Method addExt = HostHandleBinder.open(HostHandleBinder.declaredMethodMember(
                     controllableType,
                     ADD_EXTENSION_DEFAULT_METHOD,
                     controllableType,

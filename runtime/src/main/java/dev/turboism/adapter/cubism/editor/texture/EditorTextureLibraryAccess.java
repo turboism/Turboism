@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
@@ -235,7 +236,7 @@ final class EditorTextureLibraryAccess {
                 if (!method.getName().equals(methodName) || method.getParameterCount() != args.length) {
                     continue;
                 }
-                return method.invoke(target, args);
+                return HostHandleBinder.invokeMethod(method, target, args);
             }
             return null;
         } catch (ReflectiveOperationException failure) {

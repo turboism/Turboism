@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;

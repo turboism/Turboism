@@ -1,7 +1,6 @@
 package dev.turboism.mapping.verification;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -794,7 +793,7 @@ public final class VerifiedMemberResolver {
         final Constructor<?> proxyConstructor = metadata.proxyConstructor();
         if (proxyConstructor != null) {
             try {
-                return proxyConstructor.newInstance(handler);
+                return dev.turboism.core.reflect.HostHandleBinder.newInstance(proxyConstructor, handler);
             } catch (InvocationTargetException failure) {
                 dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure.getCause());
                 throw resolutionFailure(alias, "Verified host callback proxy instantiation failed safely.");
@@ -875,7 +874,8 @@ public final class VerifiedMemberResolver {
             final Class<?> proxyClass = Proxy.newProxyInstance(
                             hostClassLoader, new Class<?>[] {type}, (proxy, method, arguments) -> null)
                     .getClass();
-            final Constructor<?> constructor = ReflectAccess.publicConstructor(proxyClass, InvocationHandler.class);
+            final Constructor<?> constructor =
+                    dev.turboism.core.reflect.HostHandleBinder.publicConstructor(proxyClass, InvocationHandler.class);
             if (!constructor.canAccess(null) && !constructor.trySetAccessible()) {
                 return null;
             }
@@ -1221,7 +1221,7 @@ public final class VerifiedMemberResolver {
             final Class<?> fieldType =
                     resolveDescriptor("()" + selector.descriptor()).returnType();
             Field field = null;
-            for (final Field candidate : ReflectAccess.declaredFields(owner)) {
+            for (final Field candidate : dev.turboism.core.reflect.HostHandleBinder.declaredFields(owner)) {
                 if (candidate.getName().equals(selector.memberName())) {
                     field = candidate;
                     break;
@@ -1262,7 +1262,8 @@ public final class VerifiedMemberResolver {
             }
             Constructor<?> constructor = null;
             final int expectedCount = type.parameterCount();
-            for (final Constructor<?> candidate : ReflectAccess.declaredConstructors(owner)) {
+            for (final Constructor<?> candidate :
+                    dev.turboism.core.reflect.HostHandleBinder.declaredConstructors(owner)) {
                 if (candidate.getParameterCount() == expectedCount
                         && parametersMatch(candidate.getParameterTypes(), type)) {
                     constructor = candidate;

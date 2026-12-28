@@ -2,10 +2,10 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -147,12 +147,12 @@ public final class StreamingXmlDeserializeBridge {
     private static final int FLOAT_COLOR_MIN_VERSION = 1;
     private static final float FLOAT_COLOR_DEFAULT_CHANNEL = 1.0f;
 
-    private static final String METHOD_GET_VERSION = "getVersion";
-    private static final String METHOD_DESERIALIZE = "deserialize";
-    private static final String METHOD_SET_DEBUG_STRING = "setDebug_string";
-    private static final String FIELD_GUID_UUID = "uuid";
-    private static final String METHOD_INTERNAL_SET_ID_STRING = "internal_setIdString";
-    private static final String METHOD_SET_ID_STRING = "setIdString";
+    private static final String METHOD_GET_VERSION = hostSymbol("xmlReader.getVersion");
+    private static final String METHOD_DESERIALIZE = hostSymbol("cImageResource.deserialize");
+    private static final String METHOD_SET_DEBUG_STRING = hostSymbol("guid.setDebugString");
+    private static final String FIELD_GUID_UUID = hostSymbol("guid.uuidField");
+    private static final String METHOD_INTERNAL_SET_ID_STRING = hostSymbol("id.internalSetIdString");
+    private static final String METHOD_SET_ID_STRING = hostSymbol("id.setIdString");
 
     private static final String KEY_TYPE_STRING = "string";
     private static final String MAP_KEY_NAME = "key";
@@ -291,10 +291,10 @@ public final class StreamingXmlDeserializeBridge {
     private static MethodHandle resolveEnumValueOf(final Class<?> enumType) {
         Method method = null;
         try {
-            method = ReflectAccess.publicMethod(enumType, ENUM_CUSTOM_VALUE_OF, String.class);
+            method = HostHandleBinder.publicMethod(enumType, ENUM_CUSTOM_VALUE_OF, String.class);
         } catch (final NoSuchMethodException ignored) {
             try {
-                method = ReflectAccess.publicMethod(enumType, ENUM_VALUE_OF, String.class);
+                method = HostHandleBinder.publicMethod(enumType, ENUM_VALUE_OF, String.class);
             } catch (final NoSuchMethodException ignoredAgain) {
                 return null;
             }
@@ -304,7 +304,7 @@ public final class StreamingXmlDeserializeBridge {
             return lookup.unreflect(method).asType(MethodType.methodType(Object.class, String.class));
         } catch (final IllegalAccessException | RuntimeException ignored) {
             try {
-                final Method opened = ReflectAccess.open(method);
+                final Method opened = HostHandleBinder.open(method);
                 return MethodHandles.lookup()
                         .unreflect(opened)
                         .asType(MethodType.methodType(Object.class, String.class));
@@ -1182,7 +1182,7 @@ public final class StreamingXmlDeserializeBridge {
             if (backingField != null) {
                 final Object value = deserializeCurrentElement();
                 if (!DeserializeReflectFastBridge.trySetBackingField(propertySet, backingField, target, value)) {
-                    final Field opened = ReflectAccess.open(backingField);
+                    final Field opened = HostHandleBinder.open(backingField);
                     opened.set(target, value);
                 }
                 return;
@@ -1570,7 +1570,7 @@ public final class StreamingXmlDeserializeBridge {
         private static boolean hasDeclaredDeserialize(
                 final Class<?> clazz, final Class<?> elemType, final Class<?> readerType) {
             try {
-                return ReflectAccess.declaredMethod(clazz, METHOD_DESERIALIZE, elemType, readerType) != null;
+                return HostHandleBinder.declaredMethodMember(clazz, METHOD_DESERIALIZE, elemType, readerType) != null;
             } catch (final NoSuchMethodException ignored) {
                 return false;
             }
@@ -1578,7 +1578,7 @@ public final class StreamingXmlDeserializeBridge {
 
         private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
             try {
-                final Constructor<?> ctor = ReflectAccess.publicConstructor(clazz, UUID.class);
+                final Constructor<?> ctor = HostHandleBinder.publicConstructor(clazz, UUID.class);
                 return MethodHandles.lookup()
                         .unreflectConstructor(ctor)
                         .asType(MethodType.methodType(Object.class, UUID.class));
@@ -1615,112 +1615,139 @@ public final class StreamingXmlDeserializeBridge {
                 final MethodHandles.Lookup lookup = MethodHandles.lookup();
 
                 final Constructor<?> readerCtor =
-                        ReflectAccess.publicConstructor(xmlReaderClass, archiveReaderClass, HashMap.class);
+                        HostHandleBinder.publicConstructor(xmlReaderClass, archiveReaderClass, HashMap.class);
                 final MethodHandle newXmlReader = lookup.unreflectConstructor(readerCtor)
                         .asType(MethodType.methodType(Object.class, Object.class, HashMap.class));
 
                 final MethodHandle parsePi = unreflectMethod(
-                        ReflectAccess.publicMethod(
-                                xmlReaderClass, hostSymbol("xmlReader.parseProcessingInstruction"), jdomPiClass, cArrayListClass),
+                        HostHandleBinder.publicMethod(
+                                xmlReaderClass,
+                                hostSymbol("xmlReader.parseProcessingInstruction"),
+                                jdomPiClass,
+                                cArrayListClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
                 final MethodHandle parseImport = unreflectMethod(
-                        ReflectAccess.publicMethod(
-                                xmlReaderClass, hostSymbol("xmlReader.parseImport"), String.class, String.class, cArrayListClass),
+                        HostHandleBinder.publicMethod(
+                                xmlReaderClass,
+                                hostSymbol("xmlReader.parseImport"),
+                                String.class,
+                                String.class,
+                                cArrayListClass),
                         MethodType.methodType(void.class, Object.class, String.class, String.class, Object.class));
                 final MethodHandle findSerializer = unreflectMethod(
-                        ReflectAccess.publicMethod(xmlReaderClass, hostSymbol("xmlReader.findSerializerCore"), String.class),
+                        HostHandleBinder.publicMethod(
+                                xmlReaderClass, hostSymbol("xmlReader.findSerializerCore"), String.class),
                         MethodType.methodType(Object.class, Object.class, String.class));
                 final MethodHandle getClassByTagName = unreflectMethod(
-                        ReflectAccess.publicMethod(xmlReaderClass, hostSymbol("xmlReader.getClassByTagName"), String.class),
+                        HostHandleBinder.publicMethod(
+                                xmlReaderClass, hostSymbol("xmlReader.getClassByTagName"), String.class),
                         MethodType.methodType(Class.class, Object.class, String.class));
 
-                final Field refsField =
-                        ReflectAccess.open(ReflectAccess.declaredField(xmlReaderClass, hostSymbol("xmlReader.readObjectRefs")));
+                final Field refsField = HostHandleBinder.open(
+                        HostHandleBinder.declaredField(xmlReaderClass, hostSymbol("xmlReader.readObjectRefs")));
                 final MethodHandle getReadObjectRefs =
                         lookup.unreflectGetter(refsField).asType(MethodType.methodType(Map.class, Object.class));
 
-                final Field postTasksField =
-                        ReflectAccess.open(ReflectAccess.declaredField(xmlReaderClass, hostSymbol("xmlReader.postProcessTasks")));
+                final Field postTasksField = HostHandleBinder.open(
+                        HostHandleBinder.declaredField(xmlReaderClass, hostSymbol("xmlReader.postProcessTasks")));
                 final MethodHandle getPostProcessTasks =
                         lookup.unreflectGetter(postTasksField).asType(MethodType.methodType(List.class, Object.class));
 
-                final Object serializeManagerInstance = ReflectAccess.publicField(serializeManagerClass, hostSymbol("serializeManager.instance"))
+                final Object serializeManagerInstance = HostHandleBinder.publicField(
+                                serializeManagerClass, hostSymbol("serializeManager.instance"))
                         .get(null);
                 final MethodHandle findOrBuildObjSerializer = unreflectMethod(
-                        ReflectAccess.publicMethod(
-                                serializeManagerClass, hostSymbol("serializeManager.findOrBuildObjectSerializer"), Class.class, xmlParamClass),
+                        HostHandleBinder.publicMethod(
+                                serializeManagerClass,
+                                hostSymbol("serializeManager.findOrBuildObjectSerializer"),
+                                Class.class,
+                                xmlParamClass),
                         MethodType.methodType(Object.class, Object.class, Class.class, Object.class));
 
                 final MethodHandle getPropertyMap = unreflectMethod(
-                        ReflectAccess.publicMethod(classSerializerClass, hostSymbol("classSerializer.getNameInParentToPropertySetMap")),
+                        HostHandleBinder.publicMethod(
+                                classSerializerClass, hostSymbol("classSerializer.getNameInParentToPropertySetMap")),
                         MethodType.methodType(Map.class, Object.class));
                 final MethodHandle getProperty = unreflectMethod(
-                        ReflectAccess.publicMethod(propertySetClass, hostSymbol("propertySet.getProperty")),
+                        HostHandleBinder.publicMethod(propertySetClass, hostSymbol("propertySet.getProperty")),
                         MethodType.methodType(Object.class, Object.class));
                 final MethodHandle getBackingField = unreflectMethod(
-                        ReflectAccess.publicMethod(propertySetClass, hostSymbol("propertySet.getBackingFieldMethod")),
+                        HostHandleBinder.publicMethod(
+                                propertySetClass, hostSymbol("propertySet.getBackingFieldMethod")),
                         MethodType.methodType(Field.class, Object.class));
 
                 final MethodHandle serCreate = unreflectMethod(
-                        ReflectAccess.publicMethod(
-                                simpleSerializerClass, hostSymbol("classSerializer.createInstance"), jdomElementClass, xmlReaderClass),
+                        HostHandleBinder.publicMethod(
+                                simpleSerializerClass,
+                                hostSymbol("classSerializer.createInstance"),
+                                jdomElementClass,
+                                xmlReaderClass),
                         MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
                 final MethodHandle serSetup = unreflectMethod(
-                        ReflectAccess.publicMethod(
-                                simpleSerializerClass, hostSymbol("classSerializer.setupInstance"), jdomElementClass, Object.class, xmlReaderClass),
+                        HostHandleBinder.publicMethod(
+                                simpleSerializerClass,
+                                hostSymbol("classSerializer.setupInstance"),
+                                jdomElementClass,
+                                Object.class,
+                                xmlReaderClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class, Object.class));
                 final MethodHandle onDeserialized = unreflectMethod(
-                        ReflectAccess.publicMethod(
-                                postProcessClass, hostSymbol("xmlPostProcess.onDeserialized"), jdomElementClass, xmlReaderClass),
+                        HostHandleBinder.publicMethod(
+                                postProcessClass,
+                                hostSymbol("xmlPostProcess.onDeserialized"),
+                                jdomElementClass,
+                                xmlReaderClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
 
                 final MethodHandle newEmptyCArrayList = lookup.unreflectConstructor(
-                                ReflectAccess.publicConstructor(cArrayListClass))
+                                HostHandleBinder.publicConstructor(cArrayListClass))
                         .asType(MethodType.methodType(Object.class));
                 final MethodHandle newSizedCArrayList = lookup.unreflectConstructor(
-                                ReflectAccess.publicConstructor(cArrayListClass, int.class))
+                                HostHandleBinder.publicConstructor(cArrayListClass, int.class))
                         .asType(MethodType.methodType(Object.class, int.class));
 
                 final MethodHandle newUncheckedJdomFactory = lookup.unreflectConstructor(
-                                ReflectAccess.publicConstructor(jdomFactoryClass))
+                                HostHandleBinder.publicConstructor(jdomFactoryClass))
                         .asType(MethodType.methodType(Object.class));
                 final MethodHandle jdomElement = unreflectMethod(
-                        ReflectAccess.publicMethod(jdomFactoryClass, "element", String.class),
+                        HostHandleBinder.publicMethod(jdomFactoryClass, "element", String.class),
                         MethodType.methodType(Object.class, Object.class, String.class));
                 final MethodHandle jdomAttribute = unreflectMethod(
-                        ReflectAccess.publicMethod(jdomFactoryClass, "attribute", String.class, String.class),
+                        HostHandleBinder.publicMethod(jdomFactoryClass, "attribute", String.class, String.class),
                         MethodType.methodType(Object.class, Object.class, String.class, String.class));
                 final MethodHandle jdomText = unreflectMethod(
-                        ReflectAccess.publicMethod(jdomFactoryClass, "text", String.class),
+                        HostHandleBinder.publicMethod(jdomFactoryClass, "text", String.class),
                         MethodType.methodType(Object.class, Object.class, String.class));
                 final MethodHandle jdomCdata = unreflectMethod(
-                        ReflectAccess.publicMethod(jdomFactoryClass, "cdata", String.class),
+                        HostHandleBinder.publicMethod(jdomFactoryClass, "cdata", String.class),
                         MethodType.methodType(Object.class, Object.class, String.class));
                 final MethodHandle jdomPi = unreflectMethod(
-                        ReflectAccess.publicMethod(
+                        HostHandleBinder.publicMethod(
                                 jdomFactoryClass, "processingInstruction", String.class, String.class),
                         MethodType.methodType(Object.class, Object.class, String.class, String.class));
                 final MethodHandle jdomAddContent = unreflectMethod(
-                        ReflectAccess.publicMethod(jdomFactoryClass, "addContent", jdomParentClass, jdomContentClass),
+                        HostHandleBinder.publicMethod(
+                                jdomFactoryClass, "addContent", jdomParentClass, jdomContentClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
                 final MethodHandle jdomSetAttribute = unreflectMethod(
-                        ReflectAccess.publicMethod(jdomFactoryClass, "setAttribute", jdomElementClass, jdomAttrClass),
+                        HostHandleBinder.publicMethod(
+                                jdomFactoryClass, "setAttribute", jdomElementClass, jdomAttrClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
 
                 final MethodHandle function0Invoke = unreflectMethod(
-                        ReflectAccess.publicMethod(function0Class, "invoke"),
+                        HostHandleBinder.publicMethod(function0Class, "invoke"),
                         MethodType.methodType(void.class, Object.class));
                 final MethodHandle kMutableGetSetter = unreflectMethod(
-                        ReflectAccess.publicMethod(kMutableProp1Class, "getSetter"),
+                        HostHandleBinder.publicMethod(kMutableProp1Class, "getSetter"),
                         MethodType.methodType(Object.class, Object.class));
                 final MethodHandle kCallableCall = unreflectMethod(
-                        ReflectAccess.publicMethod(kCallableClass, "call", Object[].class),
+                        HostHandleBinder.publicMethod(kCallableClass, "call", Object[].class),
                         MethodType.methodType(void.class, Object.class, Object[].class));
                 MethodHandle kCallableSetAccessible = null;
                 try {
                     final Class<?> callablesJvmClass = HostClassCache.load(loader, KOTLIN_CALLABLES_JVM_CLASS, false);
                     kCallableSetAccessible = unreflectMethod(
-                            ReflectAccess.publicMethod(
+                            HostHandleBinder.publicMethod(
                                     callablesJvmClass, "setAccessible", kCallableClass, boolean.class),
                             MethodType.methodType(void.class, Object.class, boolean.class));
                 } catch (final Throwable ignored) {
@@ -1731,7 +1758,7 @@ public final class StreamingXmlDeserializeBridge {
                 MethodHandle getVersion = null;
                 try {
                     getVersion = unreflectMethod(
-                            ReflectAccess.publicMethod(xmlReaderClass, METHOD_GET_VERSION, String.class),
+                            HostHandleBinder.publicMethod(xmlReaderClass, METHOD_GET_VERSION, String.class),
                             MethodType.methodType(Integer.class, Object.class, String.class));
                 } catch (final Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
@@ -1744,7 +1771,7 @@ public final class StreamingXmlDeserializeBridge {
                 if (guidType != null) {
                     try {
                         final Field uuidField =
-                                ReflectAccess.open(ReflectAccess.declaredField(guidType, FIELD_GUID_UUID));
+                                HostHandleBinder.open(HostHandleBinder.declaredField(guidType, FIELD_GUID_UUID));
                         guidSetUuid = lookup.unreflectSetter(uuidField)
                                 .asType(MethodType.methodType(void.class, Object.class, UUID.class));
                     } catch (final Throwable ignored) {
@@ -1753,7 +1780,7 @@ public final class StreamingXmlDeserializeBridge {
                     }
                     try {
                         guidSetDebugString = unreflectMethod(
-                                ReflectAccess.publicMethod(guidType, METHOD_SET_DEBUG_STRING, String.class),
+                                HostHandleBinder.publicMethod(guidType, METHOD_SET_DEBUG_STRING, String.class),
                                 MethodType.methodType(void.class, Object.class, String.class));
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
@@ -1765,7 +1792,7 @@ public final class StreamingXmlDeserializeBridge {
                 MethodHandle newFloatColor4 = null;
                 if (floatColorType != null) {
                     try {
-                        final Constructor<?> ctor = ReflectAccess.publicConstructor(
+                        final Constructor<?> ctor = HostHandleBinder.publicConstructor(
                                 floatColorType, float.class, float.class, float.class, float.class);
                         newFloatColor4 = lookup.unreflectConstructor(ctor)
                                 .asType(MethodType.methodType(
@@ -1780,7 +1807,7 @@ public final class StreamingXmlDeserializeBridge {
                 MethodHandle newAffine = null;
                 if (affineType != null) {
                     try {
-                        final Constructor<?> ctor = ReflectAccess.publicConstructor(affineType);
+                        final Constructor<?> ctor = HostHandleBinder.publicConstructor(affineType);
                         newAffine = lookup.unreflectConstructor(ctor).asType(MethodType.methodType(Object.class));
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
@@ -1792,7 +1819,7 @@ public final class StreamingXmlDeserializeBridge {
                 MethodHandle newSize2 = null;
                 if (sizeType != null) {
                     try {
-                        final Constructor<?> ctor = ReflectAccess.publicConstructor(sizeType, int.class, int.class);
+                        final Constructor<?> ctor = HostHandleBinder.publicConstructor(sizeType, int.class, int.class);
                         newSize2 = lookup.unreflectConstructor(ctor)
                                 .asType(MethodType.methodType(Object.class, int.class, int.class));
                     } catch (final Throwable ignored) {
@@ -1806,13 +1833,13 @@ public final class StreamingXmlDeserializeBridge {
                 if (idType != null) {
                     try {
                         idSetIdString = unreflectMethod(
-                                ReflectAccess.publicMethod(idType, METHOD_INTERNAL_SET_ID_STRING, String.class),
+                                HostHandleBinder.publicMethod(idType, METHOD_INTERNAL_SET_ID_STRING, String.class),
                                 MethodType.methodType(void.class, Object.class, String.class));
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
                         try {
                             idSetIdString = unreflectMethod(
-                                    ReflectAccess.declaredMethod(idType, METHOD_SET_ID_STRING, String.class),
+                                    HostHandleBinder.declaredMethodMember(idType, METHOD_SET_ID_STRING, String.class),
                                     MethodType.methodType(void.class, Object.class, String.class));
                         } catch (final Throwable fallbackIgnored) {
                             FatalErrors.rethrowIfFatal(fallbackIgnored);
@@ -1891,7 +1918,7 @@ public final class StreamingXmlDeserializeBridge {
                         MethodHandles.privateLookupIn(method.getDeclaringClass(), MethodHandles.lookup());
                 return lookup.unreflect(method).asType(targetType);
             } catch (final IllegalAccessException | RuntimeException ignored) {
-                final Method opened = ReflectAccess.open(method);
+                final Method opened = HostHandleBinder.open(method);
                 return MethodHandles.lookup().unreflect(opened).asType(targetType);
             }
         }

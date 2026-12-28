@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -2045,7 +2045,8 @@ public final class EditableMeshTopologyOptimizer {
         static EdgeHandles resolve(final Class<?> type) {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = HostClassCache.load(type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
+                final Class<?> edgeTypeClass = HostClassCache.load(
+                        type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
                 final Object autoVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_AUTO);
                 final Object userVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_USER);
                 return new EdgeHandles(

@@ -1,8 +1,10 @@
 package dev.turboism.adapter.ui;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.CubismVersionAdapter;
@@ -54,7 +56,7 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         final VersionFacts facts = HOST_FACTS.requireForArtifact(HostArtifactDigest.cached(artifact));
         final Path source = artifact.toRealPath();
         final Class<?> colors = type(facts.binaryClassName(COLORS_HOLDER_ID), loader, source);
-        background = ReflectAccess.declaredField(colors, facts.value(LAZY_COLOR_FIELD_ID));
+        background = HostHandleBinder.declaredField(colors, facts.value(LAZY_COLOR_FIELD_ID));
         if (!Modifier.isStatic(background.getModifiers())
                 || !background.getType().getName().equals(KOTLIN_LAZY_CLASS)) {
             throw new IllegalArgumentException("Off-canvas lazy color contract changed");
@@ -69,20 +71,20 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         final Class<?> nativeMaterial = type(facts.binaryClassName(MATERIAL_ID), loader, source);
         final Class<?> nativeColor = type(facts.binaryClassName(NATIVE_COLOR_ID), loader, source);
         final Class<?> updates = type(facts.binaryClassName(UPDATE_MANAGER_ID), loader, source);
-        appInstance = ReflectAccess.publicMethod(app, APP_INSTANCE_METHOD);
-        completePack = ReflectAccess.publicMethod(app, COMPLETE_PACK_METHOD);
-        allViews = ReflectAccess.publicMethod(pack, ALL_VIEWS_METHOD);
-        appearance = ReflectAccess.publicMethod(view, APPEARANCE_SETTING_METHOD);
+        appInstance = HostHandleBinder.publicMethod(app, APP_INSTANCE_METHOD);
+        completePack = HostHandleBinder.publicMethod(app, COMPLETE_PACK_METHOD);
+        allViews = HostHandleBinder.publicMethod(pack, ALL_VIEWS_METHOD);
+        appearance = HostHandleBinder.publicMethod(view, APPEARANCE_SETTING_METHOD);
         if (appearance.getReturnType() != settings) {
             throw new IllegalArgumentException("Off-canvas appearance settings contract changed");
         }
-        backgroundPanel = ReflectAccess.publicMethod(settings, facts.value(BACKGROUND_PANEL_METHOD_ID));
-        meshRenderer = ReflectAccess.publicMethod(panel, MESH_RENDERER_METHOD);
-        material = ReflectAccess.publicMethod(rendererBase, MATERIAL_METHOD);
-        color = ReflectAccess.publicConstructor(nativeColor, Color.class);
+        backgroundPanel = HostHandleBinder.publicMethod(settings, facts.value(BACKGROUND_PANEL_METHOD_ID));
+        meshRenderer = HostHandleBinder.publicMethod(panel, MESH_RENDERER_METHOD);
+        material = HostHandleBinder.publicMethod(rendererBase, MATERIAL_METHOD);
+        color = HostHandleBinder.publicConstructor(nativeColor, Color.class);
         setColor = materialColorSetter(facts.version(), nativeMaterial, nativeColor);
-        updateManager = ReflectAccess.publicMethod(pack, UPDATE_MANAGER_METHOD);
-        repaintCanvas = ReflectAccess.publicMethod(updates, REPAINT_CANVAS_METHOD, boolean.class);
+        updateManager = HostHandleBinder.publicMethod(pack, UPDATE_MANAGER_METHOD);
+        repaintCanvas = HostHandleBinder.publicMethod(updates, REPAINT_CANVAS_METHOD, boolean.class);
         if (backgroundPanel.getReturnType() != panel || meshRenderer.getReturnType() != renderer) {
             throw new IllegalArgumentException("Off-canvas background panel contract changed");
         }
@@ -94,18 +96,18 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         Objects.requireNonNull(value, "value");
         try {
             updateCachedColor(background.get(null), value);
-            final Object app = appInstance.invoke(null);
+            final Object app = HostHandleBinder.invokeMethod(appInstance, null);
             if (app == null) {
                 return;
             }
-            final Object pack = completePack.invoke(app);
+            final Object pack = HostHandleBinder.invokeMethod(completePack, app);
             if (pack == null) {
                 return;
             }
-            for (Object view : (List<?>) allViews.invoke(pack)) {
-                updateAppearance(appearance.invoke(view), value);
+            for (Object view : (List<?>) HostHandleBinder.invokeMethod(allViews, pack)) {
+                updateAppearance(HostHandleBinder.invokeMethod(appearance, view), value);
             }
-            repaintCanvas.invoke(updateManager.invoke(pack), true);
+            HostHandleBinder.invokeMethod(repaintCanvas, HostHandleBinder.invokeMethod(updateManager, pack), true);
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Could not refresh the off-canvas background", exception);
         }
@@ -130,14 +132,16 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
 
     /** Copies the updated color into the view material instantiated during scene setup. */
     void updateAppearance(final Object settings, final Color value) throws ReflectiveOperationException {
-        final Object panel = backgroundPanel.invoke(settings);
-        final Object renderer = meshRenderer.invoke(panel);
-        final Object target = material.invoke(renderer);
+        final Object panel = HostHandleBinder.invokeMethod(backgroundPanel, settings);
+        final Object renderer = HostHandleBinder.invokeMethod(meshRenderer, panel);
+        final Object target = HostHandleBinder.invokeMethod(material, renderer);
         if (target != null) {
             if (setColor.getParameterCount() == LAYERED_COLOR_ARITY) {
-                setColor.invoke(target, BASE_COLOR_UNIFORM, color.newInstance(value), null);
+                HostHandleBinder.invokeMethod(
+                        setColor, target, BASE_COLOR_UNIFORM, HostHandleBinder.newInstance(color, value), null);
             } else {
-                setColor.invoke(target, BASE_COLOR_UNIFORM, color.newInstance(value));
+                HostHandleBinder.invokeMethod(
+                        setColor, target, BASE_COLOR_UNIFORM, HostHandleBinder.newInstance(color, value));
             }
         }
     }
@@ -172,13 +176,13 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
 
     private static LazyHandles resolveLazyHandles(final Class<?> type) {
         try {
-            final Field lock = ReflectAccess.declaredField(type, LAZY_LOCK_FIELD);
-            final Field cached = ReflectAccess.declaredField(type, LAZY_VALUE_FIELD);
+            final Field lock = HostHandleBinder.declaredField(type, LAZY_LOCK_FIELD);
+            final Field cached = HostHandleBinder.declaredField(type, LAZY_VALUE_FIELD);
             if (cached.getType() != Object.class || !Modifier.isVolatile(cached.getModifiers())) {
                 return LazyHandles.failed(
                         new IllegalArgumentException("Off-canvas color Lazy storage contract changed"));
             }
-            final Method getValue = ReflectAccess.publicMethod(type, LAZY_GETTER_METHOD);
+            final Method getValue = HostHandleBinder.publicMethod(type, LAZY_GETTER_METHOD);
             return LazyHandles.ready(
                     HostHandles.getter(lock, LAZY_GET_SHAPE),
                     HostHandles.setter(cached, LAZY_SET_SHAPE),
@@ -312,28 +316,28 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
     private static final String LAZY_GETTER_METHOD = "getValue";
 
     /** Static accessor on the application controller returning the active singleton. */
-    private static final String APP_INSTANCE_METHOD = "access$get_instance$cp";
+    private static final String APP_INSTANCE_METHOD = hostSymbol("appCtrl.accessGetInstanceCp");
 
     /** Accessor on the application controller returning the loaded pack. */
-    private static final String COMPLETE_PACK_METHOD = "getCompletePack";
+    private static final String COMPLETE_PACK_METHOD = hostSymbol("meshGeneratorExtension.getCompletePack");
 
     /** Accessor on the loaded pack returning all view contexts. */
-    private static final String ALL_VIEWS_METHOD = "getAllViewContext";
+    private static final String ALL_VIEWS_METHOD = hostSymbol("cEAppCtrl.getAllViewContext");
 
     /** Accessor on a view context returning its appearance settings. */
-    private static final String APPEARANCE_SETTING_METHOD = "getAppearanceSetting";
+    private static final String APPEARANCE_SETTING_METHOD = hostSymbol("cEViewContext.getAppearanceSetting");
 
     /** Accessor on a mesh entity returning its mesh renderer. */
-    private static final String MESH_RENDERER_METHOD = "getMeshRenderer";
+    private static final String MESH_RENDERER_METHOD = hostSymbol("gSimpleMeshEntity.getMeshRenderer");
 
     /** Accessor on a renderer base returning its native material. */
-    private static final String MATERIAL_METHOD = "getMaterial";
+    private static final String MATERIAL_METHOD = hostSymbol("aGRenderer.getMaterial");
 
     /** Accessor on the loaded pack returning its update manager. */
-    private static final String UPDATE_MANAGER_METHOD = "getUpdateManager";
+    private static final String UPDATE_MANAGER_METHOD = hostSymbol("cEAppCtrl.getUpdateManager");
 
     /** Method on the update manager scheduling a native canvas repaint. */
-    private static final String REPAINT_CANVAS_METHOD = "repaintCanvas";
+    private static final String REPAINT_CANVAS_METHOD = hostSymbol("modelingGuide.repaintMethod");
 
     /** Material setter name updating shader color uniforms. */
     private static final String SET_COLOR_METHOD = "setColor";

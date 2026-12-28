@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorHostProfile;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorNativeMethodTransformer;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
@@ -9,6 +8,7 @@ import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -196,7 +196,7 @@ public final class DeserializeReflectFastBridge {
             }
         }
         try {
-            final Field opened = ReflectAccess.open(field);
+            final Field opened = HostHandleBinder.open(field);
             return PropertyAccessor.forOpenedField(opened, field.getDeclaringClass(), field.getType());
         } catch (final RuntimeException refused) {
             return PropertyAccessor.FALLBACK;
@@ -210,7 +210,7 @@ public final class DeserializeReflectFastBridge {
             return lookup.unreflect(method).asType(SETTER_TYPE);
         } catch (final IllegalAccessException | RuntimeException ignored) {
             try {
-                final Method opened = ReflectAccess.open(method);
+                final Method opened = HostHandleBinder.open(method);
                 return MethodHandles.lookup().unreflect(opened).asType(SETTER_TYPE);
             } catch (final IllegalAccessException | RuntimeException refused) {
                 return null;
@@ -225,7 +225,7 @@ public final class DeserializeReflectFastBridge {
             return lookup.unreflectSetter(field).asType(SETTER_TYPE);
         } catch (final IllegalAccessException | RuntimeException ignored) {
             try {
-                final Field opened = ReflectAccess.open(field);
+                final Field opened = HostHandleBinder.open(field);
                 return MethodHandles.lookup().unreflectSetter(opened).asType(SETTER_TYPE);
             } catch (final IllegalAccessException | RuntimeException refused) {
                 return null;
@@ -243,7 +243,7 @@ public final class DeserializeReflectFastBridge {
             return ConstructorEntry.FALLBACK;
         }
         try {
-            final Constructor<?> ctor = ReflectAccess.declaredConstructor(type);
+            final Constructor<?> ctor = HostHandleBinder.declaredConstructorMember(type);
             if (!Modifier.isPublic(ctor.getModifiers())) {
                 return ConstructorEntry.FALLBACK;
             }
@@ -346,7 +346,7 @@ public final class DeserializeReflectFastBridge {
                 return null;
             }
             try {
-                return (Method) getJavaSetter.invoke(null, property);
+                return (Method) HostHandleBinder.invokeMethod(getJavaSetter, null, property);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 return null;
@@ -358,7 +358,7 @@ public final class DeserializeReflectFastBridge {
                 return null;
             }
             try {
-                return (Field) getJavaField.invoke(null, property);
+                return (Field) HostHandleBinder.invokeMethod(getJavaField, null, property);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 return null;

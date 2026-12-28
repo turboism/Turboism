@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.HostConflictPolygonsVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -541,7 +541,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
                     + " for Cubism " + version + ".");
         }
         try {
-            final Field field = ReflectAccess.publicField(ownerClass, fieldName);
+            final Field field = HostHandleBinder.publicField(ownerClass, fieldName);
             return field.get(null);
         } catch (NoSuchFieldException | IllegalAccessException failure) {
             throw new IllegalStateException(
@@ -563,7 +563,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
                     "Host conflict-polygon table is missing " + methodKey + " for Cubism " + version + ".");
         }
         try {
-            return ReflectAccess.publicMethod(ownerClass, methodName, parameterTypes);
+            return HostHandleBinder.publicMethod(ownerClass, methodName, parameterTypes);
         } catch (NoSuchMethodException missing) {
             throw new IllegalStateException(
                     "Host conflict-polygon method (" + methodKey + ") could not be resolved for Cubism " + version
@@ -574,7 +574,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
 
     private static Object invokeMethod(final Method method, final Object target, final Object... args) {
         try {
-            return method.invoke(target, args);
+            return HostHandleBinder.invokeMethod(method, target, args);
         } catch (IllegalAccessException | InvocationTargetException failure) {
             throw new IllegalStateException("Failed to invoke host conflict-polygon method.", failure);
         }

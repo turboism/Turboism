@@ -1,6 +1,5 @@
 package dev.turboism.kernel;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectHookRegistry;
 import dev.turboism.adapter.cubism.lifecycle.ParameterHookRegistry;
 import dev.turboism.adapter.cubism.lifecycle.PartHookRegistry;
@@ -11,7 +10,8 @@ import dev.turboism.core.event.GeneratedSubscriberCatalogLoader;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginRuntime;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.ContextClassLoaderScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -450,7 +450,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             final Class<?> type = HostClassCache.load(classLoader, className, true);
             verifyEntrypoint(type, classLoader);
             instances.add(
-                    (TurboismPlugin) ReflectAccess.declaredConstructor(type).newInstance());
+                    (TurboismPlugin) HostHandleBinder.newInstance(HostHandleBinder.declaredConstructorMember(type)));
         }
         return List.copyOf(instances);
     }
@@ -464,7 +464,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             throw new IllegalArgumentException(
                     "Plugin entrypoint does not implement TurboismPlugin: " + type.getName());
         }
-        final Constructor<?> constructor = ReflectAccess.declaredConstructor(type);
+        final Constructor<?> constructor = HostHandleBinder.declaredConstructorMember(type);
         if (!Modifier.isPublic(type.getModifiers()) || !Modifier.isPublic(constructor.getModifiers())) {
             throw new IllegalArgumentException(
                     "Plugin entrypoint and no-arg constructor must be public: " + type.getName());

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -29,7 +29,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String TRANSFORM_INTERFACE = "com.live2d.doc.selection.ITransformBetweenLocalAndCanvas";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
-    private static final String SET_UPDATED_FLAG_METHOD = "setUpdatedFlag";
+    private static final String SET_UPDATED_FLAG_METHOD = hostSymbol("aCDeformerSource.setUpdatedFlag");
     private static final String LOG_COMPONENT = "temporary-deform";
     private static final float FULL_WEIGHT = 1.0F;
 
@@ -165,7 +165,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                     }
                 } else {
                     if (fallbackMove == null) {
-                        fallbackMove = ReflectAccess.publicMethod(
+                        fallbackMove = HostHandleBinder.publicMethod(
                                 ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                     }
                     TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, targetVec, FULL_WEIGHT);
@@ -193,7 +193,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                 vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
             } else {
                 if (fallbackPos == null) {
-                    fallbackPos = ReflectAccess.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
+                    fallbackPos = HostHandleBinder.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
                 }
                 vec = TemporaryDeformHostBindings.invokeMethod(fallbackPos, ref);
             }
@@ -224,7 +224,8 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
         if (mh != null) {
             return TemporaryDeformHostBindings.invokeHandle(mh, source);
         }
-        final Method getGuid = ReflectAccess.optionalPublicMethod(source.getClass(), "getGuid");
+        final Method getGuid =
+                HostHandleBinder.optionalPublicMethod(source.getClass(), hostSymbol("controllableSource.getGuid"));
         return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
     }
 
@@ -246,7 +247,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
         if (guidClass.isEmpty()) {
             return null;
         }
-        final Method editableFormMethod = ReflectAccess.optionalPublicMethod(
+        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
                 actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
         return editableFormMethod != null
                 ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
@@ -271,24 +272,26 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     private Method resolveGetAllPointRefEx(final Class<?> formClass) {
         final Optional<Class<?>> transformInterface = classes.optionalLoad(TRANSFORM_INTERFACE);
         if (transformInterface.isPresent()) {
-            final Method byInterface =
-                    ReflectAccess.optionalPublicMethod(formClass, hostSymbol("artMeshForm.getAllPointRefEx"), transformInterface.get());
+            final Method byInterface = HostHandleBinder.optionalPublicMethod(
+                    formClass, hostSymbol("artMeshForm.getAllPointRefEx"), transformInterface.get());
             if (byInterface != null) {
                 return byInterface;
             }
         }
-        return ReflectAccess.optionalPublicMethod(formClass, hostSymbol("artMeshForm.getAllPointRefEx"), model.getClass());
+        return HostHandleBinder.optionalPublicMethod(
+                formClass, hostSymbol("artMeshForm.getAllPointRefEx"), model.getClass());
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        final Method update = ReflectAccess.optionalPublicMethod(model.getClass(), "update");
+        final Method update =
+                HostHandleBinder.optionalPublicMethod(model.getClass(), hostSymbol("cImageResource.update"));
         if (update != null) {
             TemporaryDeformHostBindings.invokeMethod(update, model);
         }
     }
 
     private void notifySourceUpdated() {
-        final Method setUpdated = ReflectAccess.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+        final Method setUpdated = HostHandleBinder.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
         if (setUpdated != null) {
             try {
                 TemporaryDeformHostBindings.invokeMethod(setUpdated, source);

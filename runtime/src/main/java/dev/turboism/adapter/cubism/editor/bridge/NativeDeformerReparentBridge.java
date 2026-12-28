@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -67,8 +67,15 @@ public final class NativeDeformerReparentBridge {
         }
         final Object undoArg = bridge.groupUndoType.isInstance(groupUndo) ? groupUndo : null;
         try {
-            bridge.reparentMethod.invoke(
-                    bridge.singleton, model, childSource, parentGuid, undoArg, Boolean.TRUE, Boolean.FALSE);
+            HostHandleBinder.invokeMethod(
+                    bridge.reparentMethod,
+                    bridge.singleton,
+                    model,
+                    childSource,
+                    parentGuid,
+                    undoArg,
+                    Boolean.TRUE,
+                    Boolean.FALSE);
             return true;
         } catch (IllegalAccessException failure) {
             throw new IllegalStateException("Native deformer reparent helper is inaccessible", failure);
@@ -97,9 +104,9 @@ public final class NativeDeformerReparentBridge {
             final Class<?> guidType = HostClassCache.load(loader, DEFORMER_GUID_CLASS_NAME, false);
             final Class<?> groupUndoType = HostClassCache.load(loader, GROUP_UNDO_CLASS_NAME, false);
             final Field singletonField =
-                    ReflectAccess.open(ReflectAccess.declaredField(helperClass, SINGLETON_FIELD_NAME));
+                    HostHandleBinder.open(HostHandleBinder.declaredField(helperClass, SINGLETON_FIELD_NAME));
             final Object singleton = singletonField.get(null);
-            final Method method = ReflectAccess.open(ReflectAccess.declaredMethod(
+            final Method method = HostHandleBinder.open(HostHandleBinder.declaredMethodMember(
                     helperClass,
                     REPARENT_METHOD_NAME,
                     modelType,

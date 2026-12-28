@@ -134,11 +134,15 @@ public final class HostClassCache {
      * @throws ClassNotFoundException if the class cannot be found by the bound loader
      */
     public Class<?> load(final String name, final boolean initialize) throws ClassNotFoundException {
-        final Optional<Class<?>> resolved = optionalLoad(name, initialize);
-        if (resolved.isPresent()) {
-            return resolved.get();
+        Objects.requireNonNull(name, "name");
+        final ConcurrentHashMap<String, Optional<Class<?>>> map = initialize ? initialized : uninitialized;
+        final Optional<Class<?>> cached = map.get(name);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
         }
-        throw new ClassNotFoundException(name);
+        final Class<?> resolved = Class.forName(name, initialize, loader);
+        map.put(name, Optional.of(resolved));
+        return resolved;
     }
 
     /**

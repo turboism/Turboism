@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -409,13 +409,14 @@ public final class NativeMeshInterpolationBridge {
                     host("com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerForm", loader, artifact),
                     blendable);
             MethodHandle morphSources = MethodHandles.publicLookup()
-                    .unreflect(ReflectAccess.publicMethod(
-                            ReflectAccess.publicMethod(meshForm.type, hostSymbol("warpDeformerForm.getSource"))
+                    .unreflect(HostHandleBinder.publicMethod(
+                            HostHandleBinder.publicMethod(meshForm.type, hostSymbol("warpDeformerForm.getSource"))
                                     .getReturnType(),
-                            "getKeyformMorphTargets"))
+                            hostSymbol("controllableSource.getKeyformMorphTargets")))
                     .asType(MethodType.methodType(List.class, Object.class));
             MethodHandle morphExtended = MethodHandles.publicLookup()
-                    .unreflect(ReflectAccess.publicMethod(extension, hostSymbol("extendedInterpolation.getMorphTargetExtendedKeyforms")))
+                    .unreflect(HostHandleBinder.publicMethod(
+                            extension, hostSymbol("extendedInterpolation.getMorphTargetExtendedKeyforms")))
                     .asType(MethodType.methodType(List.class, Object.class));
             keyClass = host(EXTENSION + OptimizationDeformHostNames.KEY_CLASS, loader, artifact);
             Class<?> typeClass = host(
@@ -427,8 +428,10 @@ public final class NativeMeshInterpolationBridge {
             Class<?> constants = host(OptimizationDeformHostNames.CONSTANTS, loader, artifact);
             MethodHandle radians = MethodHandles.publicLookup()
                     .findStaticGetter(constants, OptimizationDeformHostNames.RADIANS, double.class);
-            ellipse = ReflectAccess.publicField(typeClass, hostSymbol("extendedInterpolationType.ellipse")).get(null);
-            sns = ReflectAccess.publicField(typeClass, hostSymbol("extendedInterpolationType.snsCurve")).get(null);
+            ellipse = HostHandleBinder.publicField(typeClass, hostSymbol("extendedInterpolationType.ellipse"))
+                    .get(null);
+            sns = HostHandleBinder.publicField(typeClass, hostSymbol("extendedInterpolationType.snsCurve"))
+                    .get(null);
             MethodHandle inserted = method(
                     keyClass, OptimizationDeformHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
             MethodHandle value = method(
@@ -566,7 +569,8 @@ public final class NativeMeshInterpolationBridge {
             try {
                 // The lambda retains the exact official per-point setter; only dispatch changes.
                 var lookup = MethodHandles.lookup();
-                var implementation = lookup.unreflect(ReflectAccess.publicMethod(form, hostSymbol("form.setUpdated")));
+                var implementation =
+                        lookup.unreflect(HostHandleBinder.publicMethod(form, hostSymbol("form.setUpdated")));
                 var site = LambdaMetafactory.metafactory(
                         lookup,
                         "accept",
@@ -589,8 +593,8 @@ public final class NativeMeshInterpolationBridge {
             }
             try {
                 var lookup = MethodHandles.lookup();
-                var implementation =
-                        lookup.unreflect(ReflectAccess.publicMethod(vectorClass, hostSymbol("gVector2.set"), float.class, float.class));
+                var implementation = lookup.unreflect(HostHandleBinder.publicMethod(
+                        vectorClass, hostSymbol("gVector2.set"), float.class, float.class));
                 var site = LambdaMetafactory.metafactory(
                         lookup,
                         "set",
@@ -611,7 +615,7 @@ public final class NativeMeshInterpolationBridge {
             }
             try {
                 var lookup = MethodHandles.lookup();
-                var implementation = lookup.unreflect(ReflectAccess.publicMethod(owner, methodName));
+                var implementation = lookup.unreflect(HostHandleBinder.publicMethod(owner, methodName));
                 var site = LambdaMetafactory.metafactory(
                         lookup,
                         "get",
@@ -633,7 +637,8 @@ public final class NativeMeshInterpolationBridge {
          */
         private static boolean isHostTypeVisibleToBridge(Class<?> hostType) {
             try {
-                return HostClassCache.load(NativeMeshInterpolationBridge.class.getClassLoader(), hostType.getName(), false)
+                return HostClassCache.load(
+                                NativeMeshInterpolationBridge.class.getClassLoader(), hostType.getName(), false)
                         == hostType;
             } catch (ClassNotFoundException | LinkageError unavailable) {
                 return false;
@@ -657,7 +662,7 @@ public final class NativeMeshInterpolationBridge {
                 Class<?> owner, String name, Class<?> result, Class<?>[] parameters, Class<?>... erased)
                 throws ReflectiveOperationException {
             return MethodHandles.publicLookup()
-                    .unreflect(ReflectAccess.publicMethod(owner, name, parameters))
+                    .unreflect(HostHandleBinder.publicMethod(owner, name, parameters))
                     .asType(MethodType.methodType(result, erased));
         }
 

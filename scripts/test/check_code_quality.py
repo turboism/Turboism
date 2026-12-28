@@ -233,6 +233,10 @@ ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
 ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
     r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor)\s*\("
 )
+ADAPTER_LEGACY_REFLECT_FACADE_PATTERN = re.compile(r"\b(?:ReflectAccess|ReflectHandles)\s*\.")
+ADAPTER_CLASS_FOR_NAME_PATTERN = re.compile(r"\bClass\.forName\s*\(")
+ADAPTER_METHOD_DECL_PATTERN = re.compile(r"\bMethod\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+ADAPTER_CTOR_DECL_PATTERN = re.compile(r"\bConstructor\s*(?:<[^>;]*>)?\s+([A-Za-z_][A-Za-z0-9_]*)\b")
 ADAPTER_CLASS_VALUE_PATTERN = re.compile(r"\bClassValue\b")
 ADAPTER_SYS_PROPERTIES_PATTERN = re.compile(r"\bSystem\.getProperties\s*\(")
 ADAPTER_CUSTOM_CLASSLOADER_PATTERN = re.compile(r"\bextends\s+ClassLoader\b")
@@ -275,6 +279,104 @@ HOST_STATIC_SHORT_CLASS_CONST_PATTERN = re.compile(
     r"\s*=\s*\"([a-zA-Z]{1,2}(?:[/.][a-zA-Z]{1,2})+(?:\$[a-zA-Z0-9_]+)?)\"\s*;"
 )
 HOST_SHORT_MEMBER_LITERAL_EXPR = re.compile(r'^"([a-zA-Z]{1,2})"$')
+HOST_STATIC_MEMBER_STRING_CONST_PATTERN = re.compile(
+    r'\b(?:static\s+final|final\s+static)\s+String\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([^"\\]+)"\s*;'
+)
+HOST_STANDARD_LIBRARY_MEMBER_NAMES = frozenset(
+    {
+        # Standard JDK / Collections / Swing / AWT / Reflection / Kotlin stdlib
+        "add",
+        "put",
+        "remove",
+        "get",
+        "equals",
+        "hashCode",
+        "invoke",
+        "call",
+        "setAccessible",
+        "repaint",
+        "updateUI",
+        "getJMenuBar",
+        "getSelectedIndex",
+        "getSelectedItem",
+        "getWidth",
+        "getHeight",
+        "getName",
+        "getType",
+        "getSetter",
+        "getFirst",
+        "getSecond",
+        "getValue",
+        "isVisible",
+        "setEnabled",
+        "setSelected",
+        "setModel",
+        "dispose",
+        "valueOf",
+        "checkNotNullParameter",
+        "invokeCleaner",
+        "_value",
+        "lock",
+        "ENABLED",
+        "theUnsafe",
+        "INSTANCE",
+        "Companion",
+        # FlatLaf UI theme integration
+        "registerCustomDefaultsSource",
+        # JOGL OpenGL bindings
+        "getGL",
+        "isGL2GL3",
+        "glBindBuffer",
+        "glBufferData",
+        "glDeleteBuffers",
+        "glGenBuffers",
+        "glGetIntegerv",
+        "glMapBuffer",
+        "glReadPixels",
+        "glUnmapBuffer",
+        "readPixelsToBufferedImage",
+        # Log4j2 logging integration
+        "getContext",
+        "getConfiguration",
+        "getRootLogger",
+        "getAppenders",
+        "removeAppender",
+        "updateLoggers",
+        "getLogger",
+        "setLevel",
+        "getLevel",
+        "ALL",
+        # JSONIC / serializer protocol conventions
+        "prototype",
+        "customValueOf",
+        # JDOM XML factory/output integration
+        "element",
+        "attribute",
+        "text",
+        "cdata",
+        "addContent",
+        "setAttribute",
+        "getAttributeValue",
+        "getPrettyFormat",
+        "setIndent",
+        "setFormat",
+        "output",
+        "processingInstruction",
+        # Non-obfuscated public interop/plugin/shared helpers already audited
+        "width",
+        "height",
+        "image",
+        "getIndex",
+        "getClippingMasks",
+        "addUndoRedoListener",
+        "setWeight",
+        "updateMeshData",
+        "getPositionsBuffer",
+        "updateTexture",
+        "getDrawable",
+        "getImage",
+    }
+)
 HOST_STRING_LITERAL_EXPR = re.compile(r'^"([^"\\]+)"$')
 HOST_SIMPLE_IDENT_EXPR = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)$")
 HOST_REFLECT_ACCESS_MEMBER_METHODS = (
@@ -321,7 +423,23 @@ HOST_REFLECT_HANDLES_MEMBER_METHODS = (
     "optionalDeclaredFieldSetterUp",
     "publicMethodByNameAndArity",
 )
-HOST_REFLECT_HANDLES_CLASS_METHODS = ("declaredZeroArgByReturnTypeName",)
+HOST_HANDLE_BINDER_MEMBER_METHODS = tuple(
+    dict.fromkeys(
+        HOST_REFLECT_ACCESS_MEMBER_METHODS
+        + HOST_REFLECT_HANDLES_MEMBER_METHODS
+        + (
+            "declaredMethodMember",
+            "optionalDeclaredMethodMember",
+            "virtual",
+            "staticCall",
+            "getter",
+            "setter",
+            "field",
+        )
+    )
+)
+HOST_REFLECT_HANDLES_CLASS_METHODS = ("declaredZeroArgByReturnTypeName", "load")
+HOST_HANDLE_BINDER_DESCRIPTOR_METHODS = ("construct",)
 HOST_CLASS_CACHE_LOAD_METHODS = ("load", "optionalLoad")
 HOST_REFLECTION_ARG0_CALL_PATTERN = re.compile(
     r"\b(?:getDeclaredMethod|getMethod|getDeclaredField|getField)\s*\("
@@ -329,9 +447,16 @@ HOST_REFLECTION_ARG0_CALL_PATTERN = re.compile(
 HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
     r"\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle"
     r"|HostHandles\.(?:virtual|staticCall|getter|setter|field)"
+    r"|HostHandleBinder\.(?:" + "|".join(HOST_HANDLE_BINDER_MEMBER_METHODS) + r")"
     r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
     r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r")"
     r"|tryOptional(?:Virtual|Static|Getter|Setter|Field|Interface|MethodReturnType))\s*\("
+)
+HOST_STRICT_BINDER_ARG1_CALL_PATTERN = re.compile(
+    r"\b(?:HostHandles\.(?:virtual|staticCall|getter|setter|field)"
+    r"|HostHandleBinder\.(?:" + "|".join(HOST_HANDLE_BINDER_MEMBER_METHODS) + r")"
+    r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
+    r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r"))\s*\("
 )
 HOST_ASM_MEMBER_CALL_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)\s*\("
@@ -342,12 +467,12 @@ HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(
     r"|(?<!HostHandles)\.\s*(?:" + "|".join(HOST_CLASS_CACHE_LOAD_METHODS) + r"))\s*\("
 )
 HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
-    r"\b(?:HostHandles\.load|tryOptionalLoad"
-    r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS) + r"))\s*\("
+    r"\b(?:HostHandles\.load|HostClassCache\.(?:" + "|".join(HOST_CLASS_CACHE_LOAD_METHODS) + r")|tryOptionalLoad"
+    r"|(?:HostHandleBinder|ReflectHandles)\.(?:" + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS) + r"))\s*\("
 )
 HOST_EXTERNALIZED_API_PATTERN = re.compile(
     r"\b(?:TargetClassTable|HostSymbols|VerifiedMemberResolver|CubismVersion"
-    r"|ReviewedReleaseTable|HostHandles|ReflectAccess|ReflectHandles|HostClassCache)\b"
+    r"|ReviewedReleaseTable|HostHandles|HostHandleBinder|ReflectAccess|ReflectHandles|HostClassCache)\b"
 )
 HOST_ASM_VISITOR_CONTEXT_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|visitMethod|visitField|MethodInsnNode|FieldInsnNode|MethodNode|FieldNode)\b"
@@ -1570,6 +1695,10 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                 line = code_without_comments.count("\n", 0, lit_match.start()) + 1
                 hits.append((line, f"obfuscated short host descriptor {desc_match.group(0)!r}"))
 
+    all_member_consts: dict[str, str] = {}
+    for const_match in HOST_STATIC_MEMBER_STRING_CONST_PATTERN.finditer(code_without_comments):
+        all_member_consts[const_match.group(1)] = const_match.group(2)
+
     for pattern, arg_idx in (
         (HOST_REFLECTION_ARG0_CALL_PATTERN, 0),
         (HOST_REFLECTION_ARG1_CALL_PATTERN, 1),
@@ -1589,6 +1718,42 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                             ),
                         )
                     )
+
+    for call_match in HOST_STRICT_BINDER_ARG1_CALL_PATTERN.finditer(code_without_comments):
+        args = _split_call_args(code_without_comments, call_match.end() - 1)
+        if len(args) <= 1:
+            continue
+        expr = args[1].strip()
+        lit = HOST_STRING_LITERAL_EXPR.fullmatch(expr)
+        const_name: str | None = None
+        val: str | None = None
+        if lit:
+            val = lit.group(1)
+        else:
+            ident = HOST_SIMPLE_IDENT_EXPR.fullmatch(expr)
+            if ident and ident.group(1) in all_member_consts:
+                const_name = ident.group(1)
+                val = all_member_consts[const_name]
+        if val is None or len(val) <= 2:
+            continue
+        if "$" in val:
+            line = code_without_comments.count("\n", 0, call_match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    _format_member_hit("hardcoded Kotlin synthetic host member", val, const_name),
+                )
+            )
+        elif val not in HOST_STANDARD_LIBRARY_MEMBER_NAMES and re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*", val
+        ):
+            line = code_without_comments.count("\n", 0, call_match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    _format_member_hit("hardcoded host reflection member", val, const_name),
+                )
+            )
 
     for call_match in HOST_ASM_MEMBER_CALL_PATTERN.finditer(code_without_comments):
         args = _split_call_args(code_without_comments, call_match.end() - 1)
@@ -1748,7 +1913,19 @@ def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
         (
             ADAPTER_DIRECT_REFLECTION_PATTERN,
             lambda m: (
-                f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.ReflectAccess or ReflectHandles)"
+                f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.HostHandleBinder or VerifiedMemberResolver)"
+            ),
+        ),
+        (
+            ADAPTER_LEGACY_REFLECT_FACADE_PATTERN,
+            lambda m: (
+                f"legacy reflection facade '{m.group(0).strip()}' (use dev.turboism.core.reflect.HostHandleBinder)"
+            ),
+        ),
+        (
+            ADAPTER_CLASS_FOR_NAME_PATTERN,
+            lambda m: (
+                "direct Class.forName(...) call (use dev.turboism.core.reflect.HostClassCache)"
             ),
         ),
         (
@@ -1780,6 +1957,34 @@ def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
         for match in pattern.finditer(code):
             line = code.count("\n", 0, match.start()) + 1
             hits.append((line, describe(match)))
+    method_vars = {m.group(1) for m in ADAPTER_METHOD_DECL_PATTERN.finditer(code)}
+    if method_vars:
+        invoke_pat = re.compile(
+            r"\b(?:" + "|".join(re.escape(v) for v in sorted(method_vars)) + r")\s*\.\s*invoke\s*\("
+        )
+        for match in invoke_pat.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    "direct Method.invoke(...) call (use dev.turboism.core.reflect.HostHandleBinder.invokeMethod or a bound MethodHandle)",
+                )
+            )
+    ctor_vars = {m.group(1) for m in ADAPTER_CTOR_DECL_PATTERN.finditer(code)}
+    if ctor_vars:
+        ctor_pat = re.compile(
+            r"\b(?:"
+            + "|".join(re.escape(v) for v in sorted(ctor_vars))
+            + r")\s*\.\s*newInstance\s*\("
+        )
+        for match in ctor_pat.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    "direct Constructor.newInstance(...) call (use dev.turboism.core.reflect.HostHandleBinder.newInstance or a bound MethodHandle)",
+                )
+            )
     hits.sort(key=lambda item: (item[0], item[1]))
     return hits
 

@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.deformer;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
@@ -10,7 +9,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
@@ -93,31 +93,33 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String GET_HANDLER = "getHandler";
     private static final String ALL_MESHES = "getAllArtMeshes";
     private static final String ALL_DEFORMERS = "getAllDeformers";
-    private static final String GET_UUID_STRING = "getUuidString";
+    private static final String GET_UUID_STRING = hostSymbol("guid.getUuidString");
     private static final String GET_ID = "getId";
     private static final String ID_STRING = "getIdString";
     private static final String IS_EDITING = "isEditing";
-    private static final String ADD_EDIT = "addEdit";
+    private static final String ADD_EDIT = hostSymbol("undoManager.addEdit");
     private static final String ADD_UNDO_REDO_LISTENER = "addUndoRedoListener";
-    private static final String CREATE_UNDO_KEYFORM = "createUndo_forKeyformEdit";
+    private static final String CREATE_UNDO_KEYFORM = hostSymbol("partHandler.createUndoForKeyformEdit");
     private static final String IS_LOCKED = "isLockedInHierarchy";
     private static final String GET_EXTENSIONS = "getExtensions";
-    private static final String ADD_EXTENSION = "addExtension";
-    private static final String REMOVE_EXTENSION = "removeExtension";
+    private static final String ADD_EXTENSION = hostSymbol("aCParameterControllableSource.addExtension");
+    private static final String REMOVE_EXTENSION = hostSymbol("aCParameterControllableSource.removeExtension");
     private static final String GET_CONTROL_POINTS = "getControlPoints";
     private static final String GET_CONTROL_CURVES = "getControlCurves";
     private static final String GET_TARGET_POINTS = "getTargetPoints";
     private static final String GET_POINT = "getPoint";
     private static final String GET_EFFECTS = "getEffects";
-    private static final String GET_WEIGHT = "getWeight";
-    private static final String GET_DST_TARGET_PT_POS = "getDstTargetPtPosOnCanvas";
-    private static final String GET_COMPATIBLE_POINT_REF_EX = "getCompatiblePointRefEx";
-    private static final String GET_POINT_REF_EX = "getPointRefEx";
+    private static final String GET_WEIGHT = hostSymbol("sceneBlending.itemWeightGetter");
+    private static final String GET_DST_TARGET_PT_POS =
+            hostSymbol("cControllerExtension_Effect.getDstTargetPtPosOnCanvas");
+    private static final String GET_COMPATIBLE_POINT_REF_EX = hostSymbol("aCForm.getCompatiblePointRefEx");
+    private static final String GET_POINT_REF_EX = hostSymbol("cControllerPoint.getPointRefEx");
     private static final String GET_POINT_IN_TRIANGLE = "getPointInTriangle";
     private static final String GET_POSITIONS = "getPositions";
-    private static final String GET_DEFAULT_KEYFORM = "getDefaultKeyForm";
-    private static final String GET_KEYFORM = "getKeyForm";
-    private static final String GET_KEYFORM_GRID_SOURCE = "getKeyformGridSource";
+    private static final String GET_DEFAULT_KEYFORM = hostSymbol("controllableSource.getDefaultKeyForm");
+    private static final String GET_KEYFORM = hostSymbol("cAliasSource.getKeyForm");
+    private static final String GET_KEYFORM_GRID_SOURCE =
+            hostSymbol("aCParameterControllableSource.getKeyformGridSource");
     private static final String GET_KEYFORM_BINDINGS = "getKeyformBindings";
     private static final String GET_KEYFORMS_ON_GRID = "getKeyformsOnGrid";
     private static final String GET_PARAMETER_GUID = "getParameterGuid";
@@ -125,35 +127,35 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String GET_PARAMETER = "getParameter";
     private static final String GET_DEFAULT_VALUE = "getDefaultValue";
     private static final String GET_VALUE = "getValue";
-    private static final String SET_UPDATED = "setUpdated";
+    private static final String SET_UPDATED = hostSymbol("form.setUpdated");
     private static final String GET_EDIT_LEVEL = "getEditLevel";
-    private static final String SET_EDIT_LEVEL = "setEditLevel";
+    private static final String SET_EDIT_LEVEL = hostSymbol("cEAppCtrl.setEditLevel");
     private static final String GET_MAX_BIND_COUNT = "getMaxBindCount";
     private static final String GET_BIND_METHOD = "getBindMethod";
-    private static final String SET_BIND_METHOD = "setBindMethod";
-    private static final String SET_NEED_BIND = "setNeedBind";
-    private static final String RESET_TARGET_POINTS = "resetTargetPoints";
-    private static final String BIND = "bind";
-    private static final String DELETE_CURVE = "deleteCurve";
+    private static final String SET_BIND_METHOD = hostSymbol("cControllerExtension.setBindMethod");
+    private static final String SET_NEED_BIND = hostSymbol("cControllerExtension.setNeedBind");
+    private static final String RESET_TARGET_POINTS = hostSymbol("cControllerExtension.resetTargetPoints");
+    private static final String BIND = hostSymbol("gRenderTexture.bind");
+    private static final String DELETE_CURVE = hostSymbol("cControllerExtension.deleteCurve");
     private static final String GET_CURVE_GUID = "getCurveGuid";
     private static final String GET_CURVE_POINTS = "getCurvePoints";
-    private static final String ADD_CURVE_POINT_AT = "addCurvePointAt";
+    private static final String ADD_CURVE_POINT_AT = hostSymbol("cControllerCurve.addCurvePointAt");
     private static final String IS_OPEN = "isOpen";
-    private static final String SET_OPEN = "setOpen";
+    private static final String SET_OPEN = hostSymbol("cControllerCurve.setOpen");
     private static final String GET_LINE_WIDTH = "getLineWidth";
-    private static final String SET_LINE_WIDTH = "setLineWidth";
+    private static final String SET_LINE_WIDTH = hostSymbol("gLinesEntity.setLineWidth");
     private static final String GET_LINE_HARDNESS = "getLineHardnessPercent";
-    private static final String SET_LINE_HARDNESS = "setLineHardnessPercent";
+    private static final String SET_LINE_HARDNESS = hostSymbol("cControllerCurve.setLineHardnessPercent");
     private static final String GET_CTRL_PT_ID = "getCtrlPtId";
     private static final String GET_POS_DEFAULT = "getPosOnLocalOfDefaultKeyform";
-    private static final String SET_POS_DEFAULT = "setPosOnLocalOfDefaultKeyform";
-    private static final String SET_ASSIGNED_CURVE = "setAssignedCurve";
+    private static final String SET_POS_DEFAULT = hostSymbol("cControllerPoint.setPosOnLocalOfDefaultKeyform");
+    private static final String SET_ASSIGNED_CURVE = hostSymbol("cControllerPoint.setAssignedCurve");
     private static final String IS_CORNER = "isCorner";
     private static final String GET_X = "getX";
     private static final String GET_Y = "getY";
     private static final String REFRESH = "updateModelInstances";
     private static final String COMPLETE_PACK = "getCompletePack";
-    private static final String REPAINT = "repaintCanvas";
+    private static final String REPAINT = hostSymbol("modelingGuide.repaintMethod");
     private static final String CREATE_OPERATION_ID = "cubism.deform-path.create";
     private static final String UPDATE_OPERATION_ID = "cubism.deform-path.update";
     private static final String REMOVE_OPERATION_ID = "cubism.deform-path.remove";
@@ -411,12 +413,13 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                                 })
                                 .mutate(() -> {
                                     try {
-                                        final Object extension =
-                                                createdExtension ? extCtor.newInstance(resolved.source()) : existing;
+                                        final Object extension = createdExtension
+                                                ? HostHandleBinder.newInstance(extCtor, resolved.source())
+                                                : existing;
                                         invoke(setEditLevel, extension, request.editLevel());
                                         invoke(setBindMethod, extension, bindEnum);
 
-                                        final Object curve = curveCtor.newInstance();
+                                        final Object curve = HostHandleBinder.newInstance(curveCtor);
                                         invoke(setOpen, curve, request.open());
                                         invoke(setLineWidth, curve, request.lineWidth());
                                         invoke(setLineHardness, curve, request.lineHardnessPercent());
@@ -432,8 +435,8 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
 
                                         int index = 0;
                                         for (final Point2 pt : request.points()) {
-                                            final Object ctrlPt = pointCtor.newInstance(extension);
-                                            final Object vec = vecCtor.newInstance(pt.x(), pt.y());
+                                            final Object ctrlPt = HostHandleBinder.newInstance(pointCtor, extension);
+                                            final Object vec = HostHandleBinder.newInstance(vecCtor, pt.x(), pt.y());
                                             invoke(setPosDefault, ctrlPt, vec);
                                             invoke(setAssignedCurve, ctrlPt, curve);
                                             allPoints.add(ctrlPt);
@@ -576,7 +579,10 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                     try {
                         for (int i = 0; i < curvePoints.size(); i++) {
                             final Point2 pt = request.points().get(i);
-                            invoke(setPosDefault, curvePoints.get(i), vecCtor.newInstance(pt.x(), pt.y()));
+                            invoke(
+                                    setPosDefault,
+                                    curvePoints.get(i),
+                                    HostHandleBinder.newInstance(vecCtor, pt.x(), pt.y()));
                         }
                         rebind(context, extension);
 
@@ -673,7 +679,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                                 invoke(
                                         handles.setPosDefault(),
                                         curvePoints.get(i),
-                                        handles.vecCtor().newInstance(pt.x(), pt.y()));
+                                        HostHandleBinder.newInstance(handles.vecCtor(), pt.x(), pt.y()));
                             }
                             rebind(context, extension);
                         }
@@ -926,7 +932,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private ResolvedKeyform resolveKeyform(
             final Context context, final Object targetSource, final List<KeyformCoordinate> coordinates)
             throws ReflectiveOperationException {
-        final Method getDefault = ReflectAccess.findMethod(targetSource.getClass(), GET_DEFAULT_KEYFORM);
+        final Method getDefault = HostHandleBinder.findMethod(targetSource.getClass(), GET_DEFAULT_KEYFORM);
         if (getDefault == null) {
             throw new UnsupportedOperationException(KEYFORM_CURVE_UNSUPPORTED);
         }
@@ -938,11 +944,11 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             return new ResolvedKeyform(defaultForm, true);
         }
 
-        final Method getGrid = ReflectAccess.findMethod(targetSource.getClass(), GET_KEYFORM_GRID_SOURCE);
+        final Method getGrid = HostHandleBinder.findMethod(targetSource.getClass(), GET_KEYFORM_GRID_SOURCE);
         final Class<?> formGuidType = context.handles().optionalFormGuidType();
         final Method getKeyForm = formGuidType == null
                 ? null
-                : ReflectAccess.findMethod(targetSource.getClass(), GET_KEYFORM, formGuidType);
+                : HostHandleBinder.findMethod(targetSource.getClass(), GET_KEYFORM, formGuidType);
         if (getGrid == null || getKeyForm == null) {
             throw new UnsupportedOperationException(KEYFORM_CURVE_UNSUPPORTED);
         }
@@ -1049,9 +1055,9 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         for (int i = 0; i < positions.size(); i++) {
             final Point2 pos = positions.get(i);
             final boolean corner = Boolean.TRUE.equals(call(curvePoints.get(i), IS_CORNER));
-            pts.add(handles.curvePtCtor().newInstance(pos.x(), pos.y(), corner));
+            pts.add(HostHandleBinder.newInstance(handles.curvePtCtor(), pos.x(), pos.y(), corner));
         }
-        return handles.curveCtor().newInstance(pts, isOpen);
+        return HostHandleBinder.newInstance(handles.curveCtor(), pts, isOpen);
     }
 
     private static List<Object> prepareControllerPointRefs(
@@ -1069,12 +1075,16 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             if (refEx == null) {
                 continue;
             }
-            final Method initMethod = ReflectAccess.findMethod(refEx.getClass(), POINT_REF_INIT_METHOD);
+            final Method initMethod = HostHandleBinder.findMethod(refEx.getClass(), POINT_REF_INIT_METHOD);
             if (initMethod != null && initMethod.getParameterCount() == 0) {
                 invoke(initMethod, refEx);
             }
             final Point2 target = targetPositions.get(i);
-            invoke(handles.movePointRef(), refEx, handles.vecCtor().newInstance(target.x(), target.y()), 1.0f);
+            invoke(
+                    handles.movePointRef(),
+                    refEx,
+                    HostHandleBinder.newInstance(handles.vecCtor(), target.x(), target.y()),
+                    1.0f);
             prepared.add(refEx);
         }
         return prepared;
@@ -1084,7 +1094,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             final CurveDeformationHandles handles, final List<Object> preparedRefs) {
         for (final Object refEx : preparedRefs) {
             try {
-                final Method clearMethod = ReflectAccess.findMethod(refEx.getClass(), POINT_REF_CLEAR_METHOD);
+                final Method clearMethod = HostHandleBinder.findMethod(refEx.getClass(), POINT_REF_CLEAR_METHOD);
                 if (clearMethod != null && clearMethod.getParameterCount() == 0) {
                     invoke(clearMethod, refEx);
                 }
@@ -1151,8 +1161,8 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         if (!undoHandles.copyableType().isInstance(extension)) {
             throw new IllegalStateException(UNDO_REJECTED);
         }
-        final Object simpleUndo =
-                undoHandles.simpleUndoCtor().newInstance(label == null ? UNDO_LABEL : label, extension, null);
+        final Object simpleUndo = HostHandleBinder.newInstance(
+                undoHandles.simpleUndoCtor(), label == null ? UNDO_LABEL : label, extension, null);
         attachUndoRefreshListener(context, simpleUndo, extension);
         admitUndoEntry(context.handles(), groupUndo, simpleUndo);
     }
@@ -1180,7 +1190,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             final InvocationHandler handler = (ignoredProxy, ignoredMethod, ignoredArgs) -> {
                 try {
                     final Method setNeedBind =
-                            ReflectAccess.findMethod(extension.getClass(), SET_NEED_BIND, boolean.class);
+                            HostHandleBinder.findMethod(extension.getClass(), SET_NEED_BIND, boolean.class);
                     if (setNeedBind != null) {
                         invoke(setNeedBind, extension, Boolean.TRUE);
                     }
@@ -1191,7 +1201,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                 return null;
             };
             final Object proxy = binding.proxyConstructor() != null
-                    ? binding.proxyConstructor().newInstance(handler)
+                    ? HostHandleBinder.newInstance(binding.proxyConstructor(), handler)
                     : Proxy.newProxyInstance(
                             binding.listenerType().getClassLoader(), new Class<?>[] {binding.listenerType()}, handler);
             invoke(binding.addListenerMethod(), undoable, proxy);
@@ -1424,7 +1434,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         if (guid == null) {
             return "";
         }
-        final Method uuidMethod = ReflectAccess.findMethod(guid.getClass(), GET_UUID_STRING);
+        final Method uuidMethod = HostHandleBinder.findMethod(guid.getClass(), GET_UUID_STRING);
         if (uuidMethod != null) {
             try {
                 final Object uuid = invoke(uuidMethod, guid);
@@ -1521,7 +1531,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         if (receiver == null) {
             return null;
         }
-        final Method method = ReflectAccess.findMethod(receiver.getClass(), name);
+        final Method method = HostHandleBinder.findMethod(receiver.getClass(), name);
         return method == null ? null : invoke(method, receiver);
     }
 
@@ -1571,7 +1581,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     }
 
     private static Object call(final Object receiver, final String methodName) throws ReflectiveOperationException {
-        final Method method = ReflectAccess.findMethod(receiver.getClass(), methodName);
+        final Method method = HostHandleBinder.findMethod(receiver.getClass(), methodName);
         if (method == null) {
             throw new NoSuchMethodException(methodName);
         }
@@ -1581,7 +1591,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static Object invoke(final Method method, final Object receiver, final Object... args)
             throws ReflectiveOperationException {
         try {
-            return method.invoke(receiver, args);
+            return HostHandleBinder.invokeMethod(method, receiver, args);
         } catch (InvocationTargetException wrapped) {
             final Throwable cause = wrapped.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -1666,7 +1676,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                 return resolved;
             }
             final Class<?> appType = type(loader, APP);
-            final Field companionField = ReflectAccess.publicField(appType, COMPANION);
+            final Field companionField = HostHandleBinder.publicField(appType, COMPANION);
             final Class<?> mainModeType = type(loader, MAIN_MODE);
             final Class<?> controllerExtType = type(loader, CONTROLLER_EXT);
             resolved = new ContextHandles(companionField, mainModeType, controllerExtType);
@@ -1704,18 +1714,19 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             final Class<?> curveType = type(loader, CONTROLLER_CURVE);
             final Class<?> pointType = type(loader, CONTROLLER_POINT);
             final Class<?> vecType = type(loader, VECTOR2);
-            final Method setEditLevel = ReflectAccess.publicMethod(extType, SET_EDIT_LEVEL, int.class);
-            final Method setBindMethod = ReflectAccess.publicMethod(extType, SET_BIND_METHOD, bindEnumType);
-            final Method addPointAt = ReflectAccess.publicMethod(curveType, ADD_CURVE_POINT_AT, pointType, int.class);
-            final Method setPosDefault = ReflectAccess.publicMethod(pointType, SET_POS_DEFAULT, vecType);
-            final Method setAssignedCurve = ReflectAccess.publicMethod(pointType, SET_ASSIGNED_CURVE, curveType);
-            final Method setOpen = ReflectAccess.publicMethod(curveType, SET_OPEN, boolean.class);
-            final Method setLineWidth = ReflectAccess.publicMethod(curveType, SET_LINE_WIDTH, float.class);
-            final Method setLineHardness = ReflectAccess.publicMethod(curveType, SET_LINE_HARDNESS, float.class);
-            final Constructor<?> extCtor = ReflectAccess.publicConstructor(extType, controllableType);
-            final Constructor<?> curveCtor = ReflectAccess.publicConstructor(curveType);
-            final Constructor<?> pointCtor = ReflectAccess.publicConstructor(pointType, extType);
-            final Constructor<?> vecCtor = ReflectAccess.publicConstructor(vecType, float.class, float.class);
+            final Method setEditLevel = HostHandleBinder.publicMethod(extType, SET_EDIT_LEVEL, int.class);
+            final Method setBindMethod = HostHandleBinder.publicMethod(extType, SET_BIND_METHOD, bindEnumType);
+            final Method addPointAt =
+                    HostHandleBinder.publicMethod(curveType, ADD_CURVE_POINT_AT, pointType, int.class);
+            final Method setPosDefault = HostHandleBinder.publicMethod(pointType, SET_POS_DEFAULT, vecType);
+            final Method setAssignedCurve = HostHandleBinder.publicMethod(pointType, SET_ASSIGNED_CURVE, curveType);
+            final Method setOpen = HostHandleBinder.publicMethod(curveType, SET_OPEN, boolean.class);
+            final Method setLineWidth = HostHandleBinder.publicMethod(curveType, SET_LINE_WIDTH, float.class);
+            final Method setLineHardness = HostHandleBinder.publicMethod(curveType, SET_LINE_HARDNESS, float.class);
+            final Constructor<?> extCtor = HostHandleBinder.publicConstructor(extType, controllableType);
+            final Constructor<?> curveCtor = HostHandleBinder.publicConstructor(curveType);
+            final Constructor<?> pointCtor = HostHandleBinder.publicConstructor(pointType, extType);
+            final Constructor<?> vecCtor = HostHandleBinder.publicConstructor(vecType, float.class, float.class);
             resolved = new CreateHandles(
                     extBaseType,
                     Map.copyOf(bindConstants),
@@ -1743,8 +1754,8 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             final Class<?> extType = contextHandles().controllerExtType();
             final Class<?> modelType = type(loader, MODEL);
             resolved = new RebindHandles(
-                    ReflectAccess.publicMethod(extType, RESET_TARGET_POINTS, modelType),
-                    ReflectAccess.publicMethod(extType, BIND, modelType));
+                    HostHandleBinder.publicMethod(extType, RESET_TARGET_POINTS, modelType),
+                    HostHandleBinder.publicMethod(extType, BIND, modelType));
             this.rebindHandles = resolved;
             return resolved;
         }
@@ -1779,7 +1790,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(handlerType, ADD_EXTENSION, extBaseType, int.class);
+            final Method resolved = HostHandleBinder.publicMethod(handlerType, ADD_EXTENSION, extBaseType, int.class);
             final Method existing = addExtensionMethods.putIfAbsent(handlerType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1790,7 +1801,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(handlerType, REMOVE_EXTENSION, extBaseType);
+            final Method resolved = HostHandleBinder.publicMethod(handlerType, REMOVE_EXTENSION, extBaseType);
             final Method existing = removeExtensionMethods.putIfAbsent(handlerType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1800,7 +1811,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(extType, DELETE_CURVE, curveType);
+            final Method resolved = HostHandleBinder.publicMethod(extType, DELETE_CURVE, curveType);
             final Method existing = deleteCurveMethods.putIfAbsent(curveType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1815,7 +1826,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                 undoBase = type(loader, UNDOABLE_BASE);
                 this.undoableBaseType = undoBase;
             }
-            final Method resolved = ReflectAccess.publicMethod(groupUndoType, ADD_EDIT, undoBase, boolean.class);
+            final Method resolved = HostHandleBinder.publicMethod(groupUndoType, ADD_EDIT, undoBase, boolean.class);
             final Method existing = addEditMethods.putIfAbsent(groupUndoType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1825,7 +1836,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(packType, REPAINT, boolean.class);
+            final Method resolved = HostHandleBinder.publicMethod(packType, REPAINT, boolean.class);
             final Method existing = repaintMethods.putIfAbsent(packType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1918,7 +1929,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                                 new Class<?>[] {listenerType},
                                 (ignoredProxy, ignoredMethod, ignoredArgs) -> null)
                         .getClass();
-                final Constructor<?> ctor = ReflectAccess.publicConstructor(proxyClass, InvocationHandler.class);
+                final Constructor<?> ctor = HostHandleBinder.publicConstructor(proxyClass, InvocationHandler.class);
                 if (!ctor.canAccess(null) && !ctor.trySetAccessible()) {
                     return null;
                 }
@@ -1945,11 +1956,12 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             final Class<?> pointRefType = type(loader, POINT_REF);
             final Class<?> pointRefExType = type(loader, POINT_REF_EX);
 
-            final Constructor<?> vecCtor = ReflectAccess.publicConstructor(vecType, float.class, float.class);
-            final Constructor<?> curveCtor = ReflectAccess.publicConstructor(pointCurveType, List.class, boolean.class);
+            final Constructor<?> vecCtor = HostHandleBinder.publicConstructor(vecType, float.class, float.class);
+            final Constructor<?> curveCtor =
+                    HostHandleBinder.publicConstructor(pointCurveType, List.class, boolean.class);
             final Constructor<?> curvePtCtor =
-                    ReflectAccess.publicConstructor(curvePtType, float.class, float.class, boolean.class);
-            final Method getDstPos = ReflectAccess.publicMethod(
+                    HostHandleBinder.publicConstructor(curvePtType, float.class, float.class, boolean.class);
+            final Method getDstPos = HostHandleBinder.publicMethod(
                     effectType,
                     GET_DST_TARGET_PT_POS,
                     modelType,
@@ -1958,16 +1970,16 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                     List.class,
                     List.class,
                     List.class);
-            final Method getWeight = ReflectAccess.publicMethod(effectType, GET_WEIGHT);
+            final Method getWeight = HostHandleBinder.publicMethod(effectType, GET_WEIGHT);
             final Method getCompatibleRefEx =
-                    ReflectAccess.publicMethod(targetFormType, GET_COMPATIBLE_POINT_REF_EX, pointRefType, modelType);
+                    HostHandleBinder.publicMethod(targetFormType, GET_COMPATIBLE_POINT_REF_EX, pointRefType, modelType);
             final Method readPointRefPos = uniqueZeroArgMethodReturning(pointRefExType, vecType);
             final Method movePointRef = uniqueMethodWithParams(pointRefExType, vecType, float.class);
-            final Method setPosDefault = ReflectAccess.publicMethod(pointType, SET_POS_DEFAULT, vecType);
+            final Method setPosDefault = HostHandleBinder.publicMethod(pointType, SET_POS_DEFAULT, vecType);
             final Method createUndoForKeyformEdit =
-                    ReflectAccess.publicMethod(handlerType, CREATE_UNDO_KEYFORM, String.class);
-            final Method setUpdated = ReflectAccess.findMethod(targetFormType, SET_UPDATED);
-            final Method getPointRefEx = ReflectAccess.findMethod(pointType, GET_POINT_REF_EX, modelType);
+                    HostHandleBinder.publicMethod(handlerType, CREATE_UNDO_KEYFORM, String.class);
+            final Method setUpdated = HostHandleBinder.findMethod(targetFormType, SET_UPDATED);
+            final Method getPointRefEx = HostHandleBinder.findMethod(pointType, GET_POINT_REF_EX, modelType);
 
             if (readPointRefPos == null || movePointRef == null) {
                 throw new UnsupportedOperationException(KEYFORM_CURVE_UNSUPPORTED);

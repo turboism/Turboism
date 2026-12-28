@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -512,22 +512,22 @@ public final class PsdLayerDecodeBridge {
                     layerClass = HostClassCache.load(loader, LAYER_CLASS_LEGACY, false);
                     enumClass = HostClassCache.load(loader, LAYER_ENUM_CLASS_LEGACY, false);
                 }
-                final Object leafEnumValue = ReflectAccess.publicField(
+                final Object leafEnumValue = HostHandleBinder.publicField(
                                 enumClass, OptimizationAtlasHostNames.LEAF_ENUM_VALUE)
                         .get(null);
 
                 final Field wrapperDataReader =
-                        ReflectAccess.declaredField(readerClass, OptimizationAtlasHostNames.WRAPPER_DATA_READER);
+                        HostHandleBinder.declaredField(readerClass, OptimizationAtlasHostNames.WRAPPER_DATA_READER);
                 wrapperDataReader.setAccessible(true);
                 final Field readerFlagC =
-                        ReflectAccess.declaredField(readerClass, OptimizationAtlasHostNames.READER_FLAG_C);
+                        HostHandleBinder.declaredField(readerClass, OptimizationAtlasHostNames.READER_FLAG_C);
                 readerFlagC.setAccessible(true);
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
                 final Field streamBytes =
-                        ReflectAccess.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_BYTES);
+                        HostHandleBinder.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_BYTES);
                 streamBytes.setAccessible(true);
                 final Field streamPos =
-                        ReflectAccess.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_POS);
+                        HostHandleBinder.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_POS);
                 streamPos.setAccessible(true);
 
                 final MethodHandle layerInfoList = lookup.findVirtual(
@@ -547,9 +547,9 @@ public final class PsdLayerDecodeBridge {
                         OptimizationAtlasHostNames.READER_SET_FLAG_D,
                         MethodType.methodType(void.class, boolean.class));
                 final MethodHandle newPsdReader = lookup.unreflectConstructor(
-                        ReflectAccess.publicConstructor(readerClass, byte[].class, psdDocClass));
+                        HostHandleBinder.publicConstructor(readerClass, byte[].class, psdDocClass));
 
-                final Object channelCompanionInstance = ReflectAccess.publicField(
+                final Object channelCompanionInstance = HostHandleBinder.publicField(
                                 chDecoderClass, OptimizationAtlasHostNames.CHANNEL_COMPANION_INSTANCE)
                         .get(null);
                 final MethodHandle decodeChannels = lookup.findVirtual(
@@ -579,25 +579,27 @@ public final class PsdLayerDecodeBridge {
                 final Class<?> maskClass = HostClassCache.load(loader, OptimizationAtlasHostNames.MASK_CLASS, false);
                 final MethodHandle metaMaskInfo = lookup.findVirtual(
                         metaClass, OptimizationAtlasHostNames.META_MASK_INFO, MethodType.methodType(maskClass));
-                final Class<?> ldRectClass = HostClassCache.load(loader, OptimizationAtlasHostNames.LD_RECT_CLASS, false);
+                final Class<?> ldRectClass =
+                        HostClassCache.load(loader, OptimizationAtlasHostNames.LD_RECT_CLASS, false);
                 final MethodHandle maskRect = lookup.findVirtual(
                         maskClass, OptimizationAtlasHostNames.MASK_RECT, MethodType.methodType(ldRectClass));
-                final Field rectWidth = ReflectAccess.publicField(ldRectClass, "width");
-                final Field rectHeight = ReflectAccess.publicField(ldRectClass, "height");
+                final Field rectWidth = HostHandleBinder.publicField(ldRectClass, "width");
+                final Field rectHeight = HostHandleBinder.publicField(ldRectClass, "height");
 
-                final Class<?> chMetaClass = HostClassCache.load(loader, OptimizationAtlasHostNames.CH_META_CLASS, false);
+                final Class<?> chMetaClass =
+                        HostClassCache.load(loader, OptimizationAtlasHostNames.CH_META_CLASS, false);
                 final MethodHandle channelIsMask = lookup.findVirtual(
                         chMetaClass, OptimizationAtlasHostNames.CHANNEL_IS_MASK, MethodType.methodType(boolean.class));
                 final MethodHandle channelDataLength = lookup.findVirtual(
                         chMetaClass, OptimizationAtlasHostNames.CHANNEL_DATA_LENGTH, MethodType.methodType(int.class));
 
                 final Class<?> ldImageClass = HostClassCache.load(loader, LDIMAGE_CLASS, false);
-                final Constructor<?> ldCtor = ReflectAccess.publicConstructor(ldImageClass, BufferedImage.class);
+                final Constructor<?> ldCtor = HostHandleBinder.publicConstructor(ldImageClass, BufferedImage.class);
                 final MethodHandle newLdImage = lookup.unreflectConstructor(ldCtor);
                 final Field layerLdImageField =
-                        ReflectAccess.declaredField(layerClass, OptimizationAtlasHostNames.LAYER_LD_IMAGE_FIELD);
+                        HostHandleBinder.declaredField(layerClass, OptimizationAtlasHostNames.LAYER_LD_IMAGE_FIELD);
                 layerLdImageField.setAccessible(true);
-                final Field ldImageBufField = ReflectAccess.declaredField(ldImageClass, "image");
+                final Field ldImageBufField = HostHandleBinder.declaredField(ldImageClass, "image");
                 ldImageBufField.setAccessible(true);
 
                 MethodHandle newWritableFromBuffered = null;
@@ -608,19 +610,20 @@ public final class PsdLayerDecodeBridge {
                     final Class<?> writableClass = HostClassCache.load(loader, WRITABLE_IMAGE_CLASS, false);
                     final Class<?> colorTypeClass = HostClassCache.load(loader, COLOR_TYPE_CLASS, false);
                     newWritableFromBuffered = lookup.unreflectConstructor(
-                            ReflectAccess.publicConstructor(writableClass, BufferedImage.class));
+                            HostHandleBinder.publicConstructor(writableClass, BufferedImage.class));
                     createFit = lookup.findVirtual(
                             writableClass,
                             "createFit",
                             MethodType.methodType(writableClass, int.class, int.class, colorTypeClass));
                     getJBufferedImage = lookup.findVirtual(
                             writableClass, "getJBufferedImage", MethodType.methodType(BufferedImage.class));
-                    final Object companion = ReflectAccess.publicField(
+                    final Object companion = HostHandleBinder.publicField(
                                     colorTypeClass, OptimizationAtlasHostNames.COMPANION2)
                             .get(null);
-                    colorTypeA = ReflectAccess.publicMethod(
-                                    companion.getClass(), OptimizationAtlasHostNames.COLOR_TYPE_A)
-                            .invoke(companion);
+                    colorTypeA = HostHandleBinder.invokeMethod(
+                            HostHandleBinder.publicMethod(
+                                    companion.getClass(), OptimizationAtlasHostNames.COLOR_TYPE_A),
+                            companion);
                 } catch (final Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
                     // Optional icon helpers may not be present in isolated unit tests.

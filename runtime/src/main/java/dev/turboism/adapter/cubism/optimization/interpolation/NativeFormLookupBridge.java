@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -209,13 +209,15 @@ public final class NativeFormLookupBridge {
             formType = host("com.live2d.cubism.doc.model.ACForm", loader, artifact);
             guidType = host("com.live2d.type.CFormGuid", loader, artifact);
             var lookup = MethodHandles.publicLookup();
-            owner = lookup.unreflect(ReflectAccess.publicMethod(extension, hostSymbol("extension.getOwner")))
+            owner = lookup.unreflect(HostHandleBinder.publicMethod(extension, hostSymbol("extension.getOwner")))
                     .asType(MethodType.methodType(Object.class, Object.class));
-            forms = lookup.unreflect(ReflectAccess.publicMethod(sourceType, hostSymbol("controllableSource.getKeyforms")))
+            forms = lookup.unreflect(
+                            HostHandleBinder.publicMethod(sourceType, hostSymbol("controllableSource.getKeyforms")))
                     .asType(MethodType.methodType(List.class, Object.class));
-            extended = lookup.unreflect(ReflectAccess.publicMethod(extension, hostSymbol("extendedInterpolation.getNormalExtendedKeyforms")))
+            extended = lookup.unreflect(HostHandleBinder.publicMethod(
+                            extension, hostSymbol("extendedInterpolation.getNormalExtendedKeyforms")))
                     .asType(MethodType.methodType(List.class, Object.class));
-            guid = lookup.unreflect(ReflectAccess.publicMethod(formType, hostSymbol("form.getGuid")))
+            guid = lookup.unreflect(HostHandleBinder.publicMethod(formType, hostSymbol("form.getGuid")))
                     .asType(MethodType.methodType(Object.class, Object.class));
         }
     }

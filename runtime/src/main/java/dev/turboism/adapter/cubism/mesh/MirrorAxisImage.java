@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
@@ -48,7 +48,7 @@ public final class MirrorAxisImage {
 
     /** Gets the sorting layer shared with the mirror axis lines. */
     public static Object sortingLayer(ClassLoader loader) throws ReflectiveOperationException {
-        return ReflectAccess.publicField(HostClassCache.load(loader, LAYER_ENUM_CLASS, false), OVERLAY_LAYER_FIELD)
+        return HostHandleBinder.publicField(HostClassCache.load(loader, LAYER_ENUM_CLASS, false), OVERLAY_LAYER_FIELD)
                 .get(null);
     }
 
@@ -121,16 +121,17 @@ public final class MirrorAxisImage {
         private Host(ClassLoader loader) throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             Class<?> resourceClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
-            Constructor<?> rCtor = ReflectAccess.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
-            ReflectAccess.open(rCtor);
+            Constructor<?> rCtor =
+                    HostHandleBinder.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
+            HostHandleBinder.open(rCtor);
             resourceCtor = lookup.unreflectConstructor(rCtor)
                     .asType(MethodType.methodType(Object.class, BufferedImage.class, boolean.class));
 
             Class<?> affineClass = HostClassCache.load(loader, "com.live2d.type.CAffine", false);
             Class<?> texture2DClass = HostClassCache.load(loader, "com.live2d.graphics3d.texture.GTexture2D", false);
             Constructor<?> tCtor =
-                    ReflectAccess.publicConstructor(texture2DClass, resourceClass, affineClass, boolean.class);
-            ReflectAccess.open(tCtor);
+                    HostHandleBinder.publicConstructor(texture2DClass, resourceClass, affineClass, boolean.class);
+            HostHandleBinder.open(tCtor);
             textureCtor = lookup.unreflectConstructor(tCtor)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
 
@@ -147,22 +148,23 @@ public final class MirrorAxisImage {
             setPreload = unreflect(lookup, textureClass, "setPreload", boolean.class)
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
             reinitTexture = unreflect(lookup, textureClass, "reinitTexture").asType(VOID_OBJECT_TYPE);
-            minFilterLinear =
-                    ReflectAccess.publicField(minFilterClass, hostSymbol("minFilter.linear")).get(null);
-            magFilterLinear =
-                    ReflectAccess.publicField(magFilterClass, hostSymbol("magFilter.linear")).get(null);
+            minFilterLinear = HostHandleBinder.publicField(minFilterClass, hostSymbol("minFilter.linear"))
+                    .get(null);
+            magFilterLinear = HostHandleBinder.publicField(magFilterClass, hostSymbol("magFilter.linear"))
+                    .get(null);
 
             Class<?> rectClass = HostClassCache.load(loader, "com.live2d.graphics3d.type.GRectF", false);
             Constructor<?> rectC =
-                    ReflectAccess.publicConstructor(rectClass, float.class, float.class, float.class, float.class);
-            ReflectAccess.open(rectC);
+                    HostHandleBinder.publicConstructor(rectClass, float.class, float.class, float.class, float.class);
+            HostHandleBinder.open(rectC);
             rectCtor = lookup.unreflectConstructor(rectC)
                     .asType(MethodType.methodType(Object.class, float.class, float.class, float.class, float.class));
 
-            Class<?> imageEntityClass = HostClassCache.load(loader, "com.live2d.graphics3d.geometry.GImageEntity", false);
-            Constructor<?> ieCtor = ReflectAccess.publicConstructor(
+            Class<?> imageEntityClass =
+                    HostClassCache.load(loader, "com.live2d.graphics3d.geometry.GImageEntity", false);
+            Constructor<?> ieCtor = HostHandleBinder.publicConstructor(
                     imageEntityClass, String.class, textureClass, boolean.class, rectClass);
-            ReflectAccess.open(ieCtor);
+            HostHandleBinder.open(ieCtor);
             imageEntityCtor = lookup.unreflectConstructor(ieCtor)
                     .asType(MethodType.methodType(
                             Object.class, String.class, Object.class, boolean.class, Object.class));
@@ -195,7 +197,8 @@ public final class MirrorAxisImage {
             setEnabled = unreflect(lookup, entityClass, "setEnabled", boolean.class)
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
 
-            Class<?> sceneGraphClass = HostClassCache.load(loader, "com.live2d.graphics3d.sceneGraph.GSceneGraph", false);
+            Class<?> sceneGraphClass =
+                    HostClassCache.load(loader, "com.live2d.graphics3d.sceneGraph.GSceneGraph", false);
             setVolatile = unreflect(lookup, sceneGraphClass, "setVolatile", entityClass)
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
         }
@@ -227,8 +230,8 @@ public final class MirrorAxisImage {
         private static MethodHandle unreflect(
                 MethodHandles.Lookup lookup, Class<?> owner, String name, Class<?>... params)
                 throws ReflectiveOperationException {
-            Method method = ReflectAccess.publicMethod(owner, name, params);
-            ReflectAccess.open(method);
+            Method method = HostHandleBinder.publicMethod(owner, name, params);
+            HostHandleBinder.open(method);
             return lookup.unreflect(method);
         }
     }

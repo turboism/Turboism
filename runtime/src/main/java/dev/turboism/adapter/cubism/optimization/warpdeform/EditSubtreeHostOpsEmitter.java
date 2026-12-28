@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.*;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.HostOps;
 import dev.turboism.core.reflect.HostAccessorFactory;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import org.objectweb.asm.ClassWriter;

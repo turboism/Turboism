@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.*;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
@@ -496,7 +496,7 @@ abstract class BlendShapeHostSupport {
 
     static Object readPairComponent(Object entry, String getter) {
         try {
-            return MethodHandleCache.method(entry.getClass(), getter).invoke(entry);
+            return HostHandleBinder.invokeMethod(MethodHandleCache.method(entry.getClass(), getter), entry);
         } catch (IllegalAccessException | NoSuchMethodException failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } catch (InvocationTargetException failure) {
@@ -507,10 +507,9 @@ abstract class BlendShapeHostSupport {
 
     static Object createPair(Object baseMap, Object first, Float second) {
         try {
-            Class<?> pairClass =
-                    HostClassCache.load(baseMap.getClass().getClassLoader(), "kotlin.Pair", false);
-            return ReflectAccess.publicConstructor(pairClass, Object.class, Object.class)
-                    .newInstance(first, second);
+            Class<?> pairClass = HostClassCache.load(baseMap.getClass().getClassLoader(), "kotlin.Pair", false);
+            return HostHandleBinder.newInstance(
+                    HostHandleBinder.publicConstructor(pairClass, Object.class, Object.class), first, second);
         } catch (ClassNotFoundException ignored) {
             return Map.entry(first, second);
         } catch (ReflectiveOperationException failure) {
@@ -685,7 +684,8 @@ abstract class BlendShapeHostSupport {
             Class<?>[] types = Arrays.stream(args)
                     .map(arg -> arg instanceof Float ? float.class : arg.getClass())
                     .toArray(Class<?>[]::new);
-            return MethodHandleCache.method(receiver.getClass(), name, types).invoke(receiver, args);
+            return HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(receiver.getClass(), name, types), receiver, args);
         } catch (IllegalAccessException | NoSuchMethodException failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } catch (InvocationTargetException failure) {

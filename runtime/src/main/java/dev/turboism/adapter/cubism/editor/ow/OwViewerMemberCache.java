@@ -65,7 +65,8 @@ final class OwViewerMemberCache {
     static Optional<HostMember> matchingMember(
             final Class<?> owner, final String name, final Match match, final Object[] args) {
         Objects.requireNonNull(match, "match");
-        return HostHandleBinder.matchingMember(owner, name, match.delegate, args).map(OwViewerMemberCache::wrap);
+        return HostHandleBinder.matchingMember(owner, name, match.delegate, args)
+                .map(OwViewerMemberCache::wrap);
     }
 
     static Optional<HostMember> nullableSetter(

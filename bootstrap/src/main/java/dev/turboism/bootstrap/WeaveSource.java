@@ -58,8 +58,8 @@ public final class WeaveSource {
      * @throws Exception when the class cannot be loaded or does not belong to the artifact/loader
      */
     public Class<?> load(final String internalName) throws Exception {
-        final Class<?> type =
-                HostClassCache.load(context.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(internalName), false);
+        final Class<?> type = HostClassCache.load(
+                context.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(internalName), false);
         VerifiedHookInstallerSupport.attestClassSource(
                 type, context.hostLoader(), context.artifact(), feature + " host loader or artifact mismatch");
         loaded.add(type);

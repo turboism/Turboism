@@ -1,12 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import dev.turboism.core.reflect.HostClassCache;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -112,7 +113,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String GET_EULER_METHOD = "getEulerAngles";
     private static final String GET_SCALE_METHOD = "getScale";
     private static final String VECTOR3_DESCRIPTOR = "()L" + VECTOR3_OWNER + ";";
-    private static final String STATIC_MATRIX_FIELD = "internalStaticMatrixLocalToParent";
+    private static final String STATIC_MATRIX_FIELD = hostSymbol("gTransform.internalStaticMatrixLocalToParentField");
     private static final String STATIC_MATRIX_DESCRIPTOR = "L" + MatrixScratchTransformer.MATRIX + ";";
     private static final String MATRIX_CONSTRUCTOR_DESCRIPTOR = "()V";
     private static final String MATRIX_DATA_METHOD = OptimizationMeshHostNames.MATRIX_DATA_METHOD;
@@ -819,7 +820,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final Class<?> matrixType,
             final MethodHandle entityGetTransform) {
         try {
-            final Class<?> meshRendererType = HostClassCache.load(loader, RenderMatrixTransformer.MESH_RENDERER_DOT, false);
+            final Class<?> meshRendererType =
+                    HostClassCache.load(loader, RenderMatrixTransformer.MESH_RENDERER_DOT, false);
             final Class<?> containerType = HostClassCache.load(loader, MESH_CONTAINER_OWNER.replace('/', '.'), false);
             final Class<?> meshType = HostClassCache.load(loader, MESH_OWNER.replace('/', '.'), false);
             final Class<?> cameraType = HostClassCache.load(loader, CAMERA_OWNER.replace('/', '.'), false);
@@ -926,7 +928,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static boolean hasPublicMethod(
             final Class<?> owner, final String name, final Class<?> returnType, final Class<?>... parameterTypes) {
-        for (final Method method : ReflectAccess.publicMethods(owner)) {
+        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.publicMethods(owner)) {
             if (name.equals(method.getName())
                     && Modifier.isPublic(method.getModifiers())
                     && !Modifier.isStatic(method.getModifiers())
@@ -1327,7 +1329,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static Object compileHostAccessor(final ClassLoader loader, final Class<?> transformType) {
         try {
-            final Field staticField = ReflectAccess.declaredField(transformType, STATIC_MATRIX_FIELD);
+            final Field staticField =
+                    dev.turboism.core.reflect.HostHandleBinder.declaredField(transformType, STATIC_MATRIX_FIELD);
             final MethodHandles.Lookup privateLookup =
                     MethodHandles.privateLookupIn(transformType, MethodHandles.lookup());
             final VarHandle staticMatrixVarHandle = privateLookup.unreflectVarHandle(staticField);

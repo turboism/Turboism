@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget;
@@ -24,6 +23,7 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -129,7 +129,8 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
             final JarFile cubism = cubismHandle.jar();
             final JarFile jogl = joglHandle.jar();
             verifyMutationInventory(jogl);
-            final Class<?> shader = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(UniformLocationCallSiteTransformer.OWNER), false);
+            final Class<?> shader = HostClassCache.load(
+                    loader, VerifiedHookInstallerSupport.toBinaryName(UniformLocationCallSiteTransformer.OWNER), false);
             VerifiedHookInstallerSupport.attestClassSource(
                     shader, loader, artifact, "uniform dependency loader/source mismatch: " + shader.getName());
             final var roles = UniformLocationLifecycleTransformer.Role.values();
@@ -140,7 +141,8 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
             captureTargets.add(shader);
             for (int index = 0; index < roles.length; index++) {
                 final var role = roles[index];
-                final Class<?> type = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false);
+                final Class<?> type = HostClassCache.load(
+                        loader, VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false);
                 final Path source = role.programMutations() ? joglArtifact : artifact;
                 final ClassLoader ownerLoader = role.programMutations() ? type.getClassLoader() : loader;
                 VerifiedHookInstallerSupport.attestClassSource(

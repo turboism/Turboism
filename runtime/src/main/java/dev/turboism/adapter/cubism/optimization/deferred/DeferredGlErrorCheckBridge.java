@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.DeferredGlFrameState;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;

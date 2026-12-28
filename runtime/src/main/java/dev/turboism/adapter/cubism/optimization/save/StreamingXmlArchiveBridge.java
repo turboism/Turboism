@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -35,7 +37,7 @@ public final class StreamingXmlArchiveBridge {
     private static final String RAW_OPTION_NAME = "RAW";
     private static final String FUNCTION2_CLASS = "kotlin.jvm.functions.Function2";
     private static final String FUNCTION2_INVOKE_METHOD = "invoke";
-    private static final String ADD_FILE_ENTRY_METHOD = "addFileEntry";
+    private static final String ADD_FILE_ENTRY_METHOD = hostSymbol("archiveWriter.addFileEntry");
     private static final String OBJECT_TO_STRING_METHOD = "toString";
     private static final String OBJECT_HASH_CODE_METHOD = "hashCode";
     private static final String OBJECT_EQUALS_METHOD = "equals";
@@ -165,15 +167,17 @@ public final class StreamingXmlArchiveBridge {
             return entryPath;
         }
         try {
-            final Class<?> lambdaIface = HostClassCache.load(archiveWriter.getClass().getClassLoader(), FUNCTION2_CLASS, false);
-            final java.lang.reflect.Method method = ReflectAccess.publicMethod(
+            final Class<?> lambdaIface =
+                    HostClassCache.load(archiveWriter.getClass().getClassLoader(), FUNCTION2_CLASS, false);
+            final java.lang.reflect.Method method = HostHandleBinder.publicMethod(
                     archiveWriter.getClass(),
                     ADD_FILE_ENTRY_METHOD,
                     String.class,
                     String.class,
                     compressOption.getClass(),
                     lambdaIface);
-            return (String) method.invoke(archiveWriter, entryPath, tag, compressOption, fallbackWriter);
+            return (String) HostHandleBinder.invokeMethod(
+                    method, archiveWriter, entryPath, tag, compressOption, fallbackWriter);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException("Failed to add main XML entry", failure);
@@ -190,7 +194,7 @@ public final class StreamingXmlArchiveBridge {
             final byte[] rawXml = serializeRawFallback(pending);
             final ClassLoader loader = archiveWriter.getClass().getClassLoader();
             final Class<?> lambdaIface = HostClassCache.load(loader, FUNCTION2_CLASS, false);
-            final java.lang.reflect.Method addEntry = ReflectAccess.publicMethod(
+            final java.lang.reflect.Method addEntry = HostHandleBinder.publicMethod(
                     archiveWriter.getClass(),
                     ADD_FILE_ENTRY_METHOD,
                     String.class,
@@ -213,7 +217,8 @@ public final class StreamingXmlArchiveBridge {
                             default -> throw new UnsupportedOperationException(method.getName());
                         };
                     });
-            return (String) addEntry.invoke(archiveWriter, entryPath, tag, compressOption, writerLambda);
+            return (String) HostHandleBinder.invokeMethod(
+                    addEntry, archiveWriter, entryPath, tag, compressOption, writerLambda);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException("Failed fallback XML serialization", failure);

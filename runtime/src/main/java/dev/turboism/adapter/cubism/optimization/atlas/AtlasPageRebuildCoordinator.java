@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasPageScheduler;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -361,7 +361,7 @@ public final class AtlasPageRebuildCoordinator {
                 if (foundAtlas == null || foundModel == null) {
                     return null;
                 }
-                final Method gMethod = ReflectAccess.publicMethod(taeClass, OptimizationAtlasHostNames.G_METHOD);
+                final Method gMethod = HostHandleBinder.publicMethod(taeClass, OptimizationAtlasHostNames.G_METHOD);
                 return new ConfirmTaskHandles(
                         foundAtlas, foundModel, MethodHandles.lookup().unreflect(gMethod));
             } catch (final ReflectiveOperationException | LinkageError failure) {
@@ -427,12 +427,13 @@ public final class AtlasPageRebuildCoordinator {
                 final Class<?> function1Class = HostClassCache.load(loader, CLASS_FUNCTION1, false);
                 final Class<?> unitClass = HostClassCache.load(loader, CLASS_UNIT, false);
                 final Object unitInstance =
-                        ReflectAccess.publicField(unitClass, "INSTANCE").get(null);
+                        HostHandleBinder.publicField(unitClass, "INSTANCE").get(null);
 
-                final Method updateTexM = ReflectAccess.publicMethod(
+                final Method updateTexM = HostHandleBinder.publicMethod(
                         atlasClass, "updateTexture", boolean.class, boolean.class, progressClass);
-                final Method cancelM = ReflectAccess.publicMethod(progressClass, OptimizationAtlasHostNames.CANCEL_M);
-                final Method subTaskM = ReflectAccess.publicMethod(
+                final Method cancelM =
+                        HostHandleBinder.publicMethod(progressClass, OptimizationAtlasHostNames.CANCEL_M);
+                final Method subTaskM = HostHandleBinder.publicMethod(
                         progressClass, OptimizationAtlasHostNames.SUB_TASK_M, int.class, function1Class);
 
                 return new HostCommitHandles(

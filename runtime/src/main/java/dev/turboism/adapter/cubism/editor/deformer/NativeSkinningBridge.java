@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.deformer;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -9,7 +8,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -77,12 +77,12 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
     private static final String ID_STRING = "getIdString";
     private static final String GET_GUID = "getGuid";
     private static final String GET_PARENT = "getTargetDeformerSource";
-    private static final String GET_MESH = "getArtMesh";
+    private static final String GET_MESH = hostSymbol("cModel.getArtMesh");
     private static final String IS_EDITING = "isEditing";
     private static final String IS_LOCKED = "isLockedInHierarchy";
     private static final String POINTS = "getAllPointRefEx";
-    private static final String GET_EXTENSIONS = "getExtensions";
-    private static final String GET_CURVE_ELEMENTS = "getCurveElements";
+    private static final String GET_EXTENSIONS = hostSymbol("controllableSource.getExtensions");
+    private static final String GET_CURVE_ELEMENTS = hostSymbol("cCurveForRotationDeformerExtension.getCurveElements");
     private static final String GET_EDIT_LEVEL = "getEditLevel";
     private static final String GET_CONTROL_CURVES = "getControlCurves";
     private static final String GET_CURVE_GUID = "getCurveGuid";
@@ -354,8 +354,8 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
 
             final ArrayList<Object> curveEntries = new ArrayList<>(controlCurves.size());
             for (final Object curve : controlCurves) {
-                curveEntries.add(
-                        dpHandles.curveEntryCtor().newInstance(primaryMesh.mesh(), controllerExtension, curve));
+                curveEntries.add(HostHandleBinder.newInstance(
+                        dpHandles.curveEntryCtor(), primaryMesh.mesh(), controllerExtension, curve));
             }
 
             final Set<String> beforeGlues = new HashSet<>(ids(list(context.source(), ALL_GLUES)));
@@ -634,7 +634,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
                 skinningOptions == null ? SkinningService.SkinningOptions.defaults() : skinningOptions;
         try {
             final OptionsHandles optionsHandles = handlesFor(loader).optionsHandles();
-            final Object nativeOptions = optionsHandles.optionsCtor().newInstance();
+            final Object nativeOptions = HostHandleBinder.newInstance(optionsHandles.optionsCtor());
             final String algorithmName = checked.weightAlgorithm().name();
             Object algorithmConstant = null;
             final Object[] enumConstants = optionsHandles.algorithmEnumType().getEnumConstants();
@@ -796,7 +796,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
             final Object rotationSource,
             final Map<Object, String> guidToId)
             throws ReflectiveOperationException {
-        if (ReflectAccess.findMethod(rotationSource.getClass(), GET_EXTENSIONS) == null) {
+        if (HostHandleBinder.findMethod(rotationSource.getClass(), GET_EXTENSIONS) == null) {
             return Optional.empty();
         }
         final List<?> extensions = list(rotationSource, GET_EXTENSIONS);
@@ -918,7 +918,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
 
     private static Object call(final Object receiver, final String name) throws ReflectiveOperationException {
         if (receiver == null) throw new UnsupportedOperationException(UNAVAILABLE);
-        final Method method = ReflectAccess.findMethod(receiver.getClass(), name);
+        final Method method = HostHandleBinder.findMethod(receiver.getClass(), name);
         if (method == null) throw new NoSuchMethodException(name);
         return invoke(method, receiver);
     }
@@ -926,7 +926,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
     private static Object invoke(final Method method, final Object receiver, final Object... arguments)
             throws ReflectiveOperationException {
         try {
-            return method.invoke(receiver, arguments);
+            return HostHandleBinder.invokeMethod(method, receiver, arguments);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
             if (failure.getCause() instanceof Error error) throw error;
@@ -1012,12 +1012,12 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
                 return resolved;
             }
             final Class<?> appType = type(loader, APP);
-            final Field companionField = ReflectAccess.publicField(appType, COMPANION);
+            final Field companionField = HostHandleBinder.publicField(appType, COMPANION);
             final Class<?> mainModeType = type(loader, MAIN_MODE);
             final Class<?> modelType = type(loader, MODEL);
             final Class<?> coreType = type(loader, CORE);
-            final Field coreSingletonField = ReflectAccess.publicField(coreType, SINGLETON);
-            ReflectAccess.publicMethod(
+            final Field coreSingletonField = HostHandleBinder.publicField(coreType, SINGLETON);
+            HostHandleBinder.publicMethod(
                     coreType,
                     SINGLETON,
                     modelType,
@@ -1025,7 +1025,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
                     List.class,
                     type(loader, OPTIONS),
                     type(loader, GROUP));
-            final Method applyMethod = ReflectAccess.open(NonInteractiveSkinningCore.resolve(coreType));
+            final Method applyMethod = HostHandleBinder.open(NonInteractiveSkinningCore.resolve(coreType));
             applyMethods.putIfAbsent(coreType, applyMethod);
             final Class<?> rotationType = type(loader, ROTATION_SOURCE);
             resolved = new ContextHandles(companionField, mainModeType, modelType, coreSingletonField, rotationType);
@@ -1044,19 +1044,19 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
                 throw new UnsupportedOperationException(
                         "Native Skinning algorithm type is not an enum: " + algorithmEnumType.getName());
             }
-            final Constructor<?> optionsCtor = ReflectAccess.publicConstructor(optionsType);
-            final Field algorithmField = ReflectAccess.declaredField(optionsType, OPTIONS_ALGORITHM_FIELD);
+            final Constructor<?> optionsCtor = HostHandleBinder.publicConstructor(optionsType);
+            final Field algorithmField = HostHandleBinder.declaredField(optionsType, OPTIONS_ALGORITHM_FIELD);
             if (algorithmField.getType() != algorithmEnumType) {
                 throw new UnsupportedOperationException("Native Skinning algorithm field type mismatch: "
                         + algorithmField.getType().getName());
             }
-            final Field powerField = ReflectAccess.declaredField(optionsType, OPTIONS_POWER_FIELD);
+            final Field powerField = HostHandleBinder.declaredField(optionsType, OPTIONS_POWER_FIELD);
             if (powerField.getType() != float.class) {
                 throw new UnsupportedOperationException("Native Skinning power field type mismatch: "
                         + powerField.getType().getName());
             }
-            ReflectAccess.open(algorithmField);
-            ReflectAccess.open(powerField);
+            HostHandleBinder.open(algorithmField);
+            HostHandleBinder.open(powerField);
             resolved = new OptionsHandles(optionsCtor, algorithmEnumType, algorithmField, powerField);
             this.optionsHandles = resolved;
             return resolved;
@@ -1073,11 +1073,11 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
             final Class<?> controllerExtType = type(loader, CONTROLLER_EXT);
             final Class<?> controllerCurveType = type(loader, CONTROLLER_CURVE);
             final Class<?> curveEntryType = type(loader, DEFORM_PATH_CURVE_ENTRY);
-            final Constructor<?> curveEntryCtor =
-                    ReflectAccess.publicConstructor(curveEntryType, meshType, controllerExtType, controllerCurveType);
+            final Constructor<?> curveEntryCtor = HostHandleBinder.publicConstructor(
+                    curveEntryType, meshType, controllerExtType, controllerCurveType);
             final Class<?> coreType = type(loader, DEFORM_PATH_CORE);
-            final Field coreSingletonField = ReflectAccess.publicField(coreType, DEFORM_PATH_CORE_SINGLETON);
-            final Method createMethod = ReflectAccess.open(ReflectAccess.declaredMethod(
+            final Field coreSingletonField = HostHandleBinder.publicField(coreType, DEFORM_PATH_CORE_SINGLETON);
+            final Method createMethod = HostHandleBinder.open(HostHandleBinder.declaredMethodMember(
                     coreType, DEFORM_PATH_CREATE_METHOD, List.class, int.class, modelType, meshType, groupType));
             resolved = new DeformPathHandles(controllerExtType, curveEntryCtor, coreSingletonField, createMethod);
             this.deformPathHandles = resolved;
@@ -1090,12 +1090,12 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
                 return resolved;
             }
             final Class<?> extensionType = type(loader, CURVE_EXTENSION);
-            final Method getCurveElementsMethod = ReflectAccess.publicMethod(extensionType, GET_CURVE_ELEMENTS);
+            final Method getCurveElementsMethod = HostHandleBinder.publicMethod(extensionType, GET_CURVE_ELEMENTS);
             final Class<?> elementType = type(loader, CURVE_EXTENSION_ELEMENT);
             final Method elementDeformerGuidMethod =
-                    ReflectAccess.publicMethod(elementType, CURVE_ELEMENT_DEFORMER_GUID);
-            final Method elementTMethod = ReflectAccess.publicMethod(elementType, CURVE_ELEMENT_T);
-            final Method elementIsCtrlPtMethod = ReflectAccess.publicMethod(elementType, CURVE_ELEMENT_IS_CTRL_PT);
+                    HostHandleBinder.publicMethod(elementType, CURVE_ELEMENT_DEFORMER_GUID);
+            final Method elementTMethod = HostHandleBinder.publicMethod(elementType, CURVE_ELEMENT_T);
+            final Method elementIsCtrlPtMethod = HostHandleBinder.publicMethod(elementType, CURVE_ELEMENT_IS_CTRL_PT);
             resolved = new CurveExtensionHandles(
                     extensionType,
                     getCurveElementsMethod,
@@ -1113,7 +1113,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(modelType, GET_MESH, guidType);
+            final Method resolved = HostHandleBinder.publicMethod(modelType, GET_MESH, guidType);
             final Method existing = getMeshMethods.putIfAbsent(key, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1123,7 +1123,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(
+            final Method resolved = HostHandleBinder.publicMethod(
                     coreClass, SINGLETON, contextHandles().modelType(), List.class);
             final Method existing = prepareMethods.putIfAbsent(coreClass, resolved);
             return existing == null ? resolved : existing;
@@ -1134,7 +1134,7 @@ public final class NativeSkinningBridge implements SkinningService, DeferredSema
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.open(NonInteractiveSkinningCore.resolve(coreClass));
+            final Method resolved = HostHandleBinder.open(NonInteractiveSkinningCore.resolve(coreClass));
             final Method existing = applyMethods.putIfAbsent(coreClass, resolved);
             return existing == null ? resolved : existing;
         }

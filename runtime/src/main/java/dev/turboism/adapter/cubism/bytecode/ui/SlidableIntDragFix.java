@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import java.awt.event.MouseMotionListener;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -142,7 +142,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
             }
             try {
                 final Field ownerField =
-                        ReflectAccess.declaredField(candidate, SlidableIntDragTransformer.LISTENER_FIELD_NAME);
+                        HostHandleBinder.declaredField(candidate, SlidableIntDragTransformer.LISTENER_FIELD_NAME);
                 if (ownerField.getType().equals(baseFieldClass)) {
                     return candidate;
                 }

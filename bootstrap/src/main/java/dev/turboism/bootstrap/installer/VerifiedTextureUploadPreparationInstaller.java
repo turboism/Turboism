@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
@@ -21,6 +20,7 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostClassCache;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -64,7 +64,10 @@ public final class VerifiedTextureUploadPreparationInstaller implements Verified
             VerifiedTextureUploadPreparationInstaller::resolve,
             WeavePlan.parallelPrepare(VerifiedTextureUploadPreparationInstaller::targets, WeavePlan.PostCheck.NONE),
             (contract, launch) -> {
-                final TextureUploadPreparationBridge bridge = new TextureUploadPreparationBridge(HostClassCache.load(launch.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER), false));
+                final TextureUploadPreparationBridge bridge = new TextureUploadPreparationBridge(HostClassCache.load(
+                        launch.hostLoader(),
+                        VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER),
+                        false));
                 return BridgeLayer.of(bridge::install, bridge);
             },
             WeaveEffects.none());
@@ -108,7 +111,10 @@ public final class VerifiedTextureUploadPreparationInstaller implements Verified
         final Path jogl = TextureUploadPreparationTarget.requireReviewedJogl(source.artifact());
         final String factoryOwner = TextureUploadPreparationTransformer.ownerForVersion(contract.sourceVersion());
         final Class<?> target = source.load(factoryOwner);
-        final Class<?> profile = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER), false);
+        final Class<?> profile = HostClassCache.load(
+                source.loader(),
+                VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER),
+                false);
         VerifiedHookInstallerSupport.attestClassSource(
                 profile, source.loader(), jogl, "texture factory/profile loader or code source mismatch");
         final TextureUploadPreparationTransformer transformer = new TextureUploadPreparationTransformer(

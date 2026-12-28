@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.backup;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.AutoBackupAliases;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -296,8 +298,8 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
         // Cubism 5.0.x returns FileContentInstanceGuid (subclass of com.live2d.type.Guid)
         // which exposes public String getUuidString().
         try {
-            final Object uuid =
-                    ReflectAccess.publicMethod(raw.getClass(), "getUuidString").invoke(raw);
+            final Object uuid = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(raw.getClass(), hostSymbol("guid.getUuidString")), raw);
             if (uuid instanceof String text) {
                 return text;
             }
@@ -480,8 +482,8 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
     private boolean isOwnerInstance(final String alias, final Object content) {
         final StaticSelector selector = resolver.verifiedSelector(alias);
         try {
-            final Class<?> owner =
-                    HostClassCache.load(resolver.hostClassLoader(), selector.ownerInternalName().replace('/', '.'), false);
+            final Class<?> owner = HostClassCache.load(
+                    resolver.hostClassLoader(), selector.ownerInternalName().replace('/', '.'), false);
             return owner.isInstance(content);
         } catch (ClassNotFoundException | LinkageError failure) {
             throw new IllegalStateException("verified saveDocument owner cannot be loaded for alias " + alias, failure);
@@ -553,7 +555,10 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 }
                 case CONSTRUCTOR, CLASS -> {
                     try {
-                        HostClassCache.load(resolver.hostClassLoader(), selector.ownerInternalName().replace('/', '.'), false);
+                        HostClassCache.load(
+                                resolver.hostClassLoader(),
+                                selector.ownerInternalName().replace('/', '.'),
+                                false);
                     } catch (ClassNotFoundException | LinkageError failure) {
                         throw new IllegalStateException(
                                 "verified host type cannot be loaded for alias " + alias, failure);

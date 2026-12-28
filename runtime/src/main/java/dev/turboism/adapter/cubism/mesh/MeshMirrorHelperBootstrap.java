@@ -29,7 +29,8 @@ public final class MeshMirrorHelperBootstrap {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         try {
-            final Class<?> visible = HostClassCache.load(hostClassLoader, NativeMeshMirrorBridge.class.getName(), false);
+            final Class<?> visible =
+                    HostClassCache.load(hostClassLoader, NativeMeshMirrorBridge.class.getName(), false);
             if (visible != NativeMeshMirrorBridge.class) {
                 throw new IllegalStateException("mesh mirror bridge class identity mismatch");
             }

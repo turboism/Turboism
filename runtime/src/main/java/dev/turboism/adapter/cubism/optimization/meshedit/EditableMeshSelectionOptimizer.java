@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -169,7 +169,8 @@ public final class EditableMeshSelectionOptimizer {
             try {
                 final ClassLoader loader = artMeshSelectionClass.getClassLoader();
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> selectorClass = HostClassCache.load(loader, "com.live2d.doc.selection.PointSelector", false);
+                final Class<?> selectorClass =
+                        HostClassCache.load(loader, "com.live2d.doc.selection.PointSelector", false);
                 final Class<?> iPointRef = HostClassCache.load(loader, "com.live2d.doc.selection.IPointRef", false);
                 final Class<?> meshPointRef =
                         HostClassCache.load(loader, "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef", false);

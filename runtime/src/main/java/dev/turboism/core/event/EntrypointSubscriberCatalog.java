@@ -1,6 +1,6 @@
 package dev.turboism.core.event;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.SubscribeEvent;
@@ -50,7 +50,7 @@ public final class EntrypointSubscriberCatalog {
     }
 
     private static void validateDeclaredMethods(final Class<?> type) {
-        for (Method method : ReflectAccess.declaredMethodsUp(type)) {
+        for (Method method : HostHandleBinder.declaredMethodsUp(type)) {
             if (!method.isAnnotationPresent(SubscribeEvent.class) || method.isBridge() || method.isSynthetic()) {
                 continue;
             }

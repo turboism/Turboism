@@ -122,8 +122,8 @@ final class HostHandleBinderTest {
         final Optional<MethodHandle> byArityA = HostHandleBinder.publicMethodByNameAndArity(classA, "scale", 1);
         assertTrue(byArityA.isPresent());
         assertEquals(8.0f, (Float) HostHandleBinder.invokeObjFloat(byArityA.get(), instA, 2.0f));
-        assertTrue(
-                HostHandleBinder.publicMethodByNameAndArity(classA, "missing", 1).isEmpty());
+        assertTrue(HostHandleBinder.publicMethodByNameAndArity(classA, "missing", 1)
+                .isEmpty());
     }
 
     @Test
@@ -162,14 +162,16 @@ final class HostHandleBinderTest {
         HostHandleBinder.invokeObjBool(flagSet, target, true);
         assertEquals(Boolean.TRUE, HostHandleBinder.invoke1(flagGet, target));
 
-        final MethodHandle combine = HostHandleBinder.method(DerivedFixture.class, "combine", String.class, float.class);
+        final MethodHandle combine =
+                HostHandleBinder.method(DerivedFixture.class, "combine", String.class, float.class);
         assertEquals("v:3.5", HostHandleBinder.invokeObjObjFloat(combine, target, "v", 3.5f));
         final MethodHandle combineBool =
                 HostHandleBinder.method(DerivedFixture.class, "combineBool", String.class, boolean.class);
         assertEquals("b:true", HostHandleBinder.invokeObjObjBool(combineBool, target, "b", true));
 
         assertThrows(NoSuchMethodException.class, () -> HostHandleBinder.method(DerivedFixture.class, "absent"));
-        assertThrows(NoSuchFieldException.class, () -> HostHandleBinder.declaredFieldGetterUp(DerivedFixture.class, "x"));
+        assertThrows(
+                NoSuchFieldException.class, () -> HostHandleBinder.declaredFieldGetterUp(DerivedFixture.class, "x"));
     }
 
     @Test
@@ -191,6 +193,43 @@ final class HostHandleBinderTest {
         assertThrows(
                 NoSuchMethodException.class,
                 () -> HostHandleBinder.declaredConstructor(PrivateConstructorFixture.class, int.class));
+    }
+
+    @Test
+    void invokesMethodsConstructorsAndFieldReadsViaUnifiedBinder() throws Exception {
+        final DerivedFixture target = new DerivedFixture();
+        final java.lang.reflect.Method setValue =
+                HostHandleBinder.publicMethod(DerivedFixture.class, "setValue", float.class);
+        assertNull(HostHandleBinder.invokeMethod(setValue, target, 7.25f));
+        assertEquals(7.25f, target.getValue());
+
+        final java.lang.reflect.Method combine =
+                HostHandleBinder.publicMethod(DerivedFixture.class, "combine", String.class, float.class);
+        assertEquals("hi:7.25", HostHandleBinder.invokeMethod(combine, target, "hi", 7.25f));
+
+        final java.lang.reflect.Method ownSecret =
+                HostHandleBinder.declaredMethodMember(DerivedFixture.class, "ownSecret");
+        assertEquals("own", HostHandleBinder.invokeMethod(ownSecret, target));
+
+        assertEquals(7.25f, (Float) HostHandleBinder.tryInvokeZeroArg(target, "getValue"));
+        assertNull(HostHandleBinder.tryInvokeZeroArg(target, "nonExistentZeroArg"));
+        assertEquals(7.25f, (Float) HostHandleBinder.readField(target, "value"));
+        assertNull(HostHandleBinder.readField(target, "nonExistentField"));
+
+        final java.lang.reflect.Constructor<?> zeroArgCtor =
+                HostHandleBinder.declaredConstructorMember(PrivateConstructorFixture.class);
+        assertEquals("empty", ((PrivateConstructorFixture) HostHandleBinder.newInstance(zeroArgCtor)).label());
+
+        final java.lang.reflect.Constructor<?> oneArgCtor =
+                HostHandleBinder.declaredConstructorMember(PrivateConstructorFixture.class, String.class);
+        assertEquals("hello", ((PrivateConstructorFixture) HostHandleBinder.newInstance(oneArgCtor, "hello")).label());
+
+        final MethodHandle virtualHandle = HostHandleBinder.virtual(
+                DerivedFixture.class,
+                "combine",
+                "(Ljava/lang/String;F)Ljava/lang/String;",
+                java.lang.invoke.MethodType.methodType(String.class, DerivedFixture.class, String.class, float.class));
+        assertEquals("mh:3.5", HostHandleBinder.invokeObjObjFloat(virtualHandle, target, "mh", 3.5f));
     }
 
     @Test

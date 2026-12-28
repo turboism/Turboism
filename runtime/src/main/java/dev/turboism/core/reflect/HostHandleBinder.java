@@ -5,8 +5,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.AccessibleObject;
-import java.lang.reflect.Executable;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -256,7 +256,8 @@ public final class HostHandleBinder {
         // pack the trailing arguments into the expected component array so spreadInvoker matches arity.
         final Class<?>[] paramTypes = executable.getParameterTypes();
         final Class<?> varargArrayType = paramTypes[paramCount - 1];
-        if (raw.length == paramCount && (raw[paramCount - 1] == null || varargArrayType.isInstance(raw[paramCount - 1]))) {
+        if (raw.length == paramCount
+                && (raw[paramCount - 1] == null || varargArrayType.isInstance(raw[paramCount - 1]))) {
             return raw;
         }
         if (raw.length < paramCount - 1) {
@@ -286,8 +287,7 @@ public final class HostHandleBinder {
     }
 
     private static BoundMember cachedConstructorHandle(final Constructor<?> constructor) throws IllegalAccessException {
-        final ConcurrentHashMap<Executable, BoundMember> map =
-                EXECUTABLE_HANDLES.get(constructor.getDeclaringClass());
+        final ConcurrentHashMap<Executable, BoundMember> map = EXECUTABLE_HANDLES.get(constructor.getDeclaringClass());
         final BoundMember existing = map.get(constructor);
         if (existing != null) {
             return existing;
@@ -329,7 +329,9 @@ public final class HostHandleBinder {
             try {
                 if (Modifier.isPublic(constructor.getModifiers())
                         && Modifier.isPublic(constructor.getDeclaringClass().getModifiers())) {
-                    return MethodHandles.publicLookup().unreflectConstructor(constructor).asFixedArity();
+                    return MethodHandles.publicLookup()
+                            .unreflectConstructor(constructor)
+                            .asFixedArity();
                 }
             } catch (IllegalAccessException ignored) {
                 // Fall through to opened reflective unreflect.
@@ -513,7 +515,6 @@ public final class HostHandleBinder {
             return null;
         }
     }
-
 
     /** Search order used when addressing a host member by name and live argument types. */
     public enum Match {

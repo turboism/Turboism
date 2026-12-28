@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.lang.invoke.MethodHandle;
@@ -40,10 +42,11 @@ public final class ExtendedInterpolationParallelBridge {
     private static final String FIELD_SETUP_FLAG = "setupFlag";
     private static final String FIELD_DRAWABLE_SET = "drawableSourceSet";
     private static final String FIELD_DEFORMER_SET = "deformerSourceSet";
-    private static final String METHOD_GET_EXTENSIONS = "getExtensions";
+    private static final String METHOD_GET_EXTENSIONS = hostSymbol("controllableSource.getExtensions");
     private static final String METHOD_GET_KEYFORMS = "getKeyforms";
     private static final String METHOD_GET_POSITIONS = "getPositions";
-    private static final String METHOD_SETUP_FORM_STRUCTURE = "setupFormStructure";
+    private static final String METHOD_SETUP_FORM_STRUCTURE =
+            hostSymbol("extendedKeyFormMorphTargetSet.setupFormStructure");
     private static final String EXT_INTERP_CLASS =
             "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
     private static final String CONTROLLABLE_CLASS = "com.live2d.cubism.doc.model.ACParameterControllableSource";
@@ -371,8 +374,8 @@ public final class ExtendedInterpolationParallelBridge {
     }
 
     private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = ReflectAccess.declaredField(owner, name);
-        ReflectAccess.open(field);
+        final Field field = HostHandleBinder.declaredField(owner, name);
+        HostHandleBinder.open(field);
         return field;
     }
 
@@ -383,7 +386,7 @@ public final class ExtendedInterpolationParallelBridge {
         }
         try {
             return MethodHandles.publicLookup()
-                    .unreflect(ReflectAccess.publicMethod(owner, name))
+                    .unreflect(HostHandleBinder.publicMethod(owner, name))
                     .asType(erasedType);
         } catch (final ReflectiveOperationException unavailable) {
             return null;
@@ -432,7 +435,7 @@ public final class ExtendedInterpolationParallelBridge {
             this.deformerSourceSet = openField(modelSourceClass, FIELD_DEFORMER_SET);
             this.controllableClass = HostClassCache.load(loader, CONTROLLABLE_CLASS, false);
             this.getExtensions = lookup.unreflect(
-                            ReflectAccess.publicMethod(this.controllableClass, METHOD_GET_EXTENSIONS))
+                            HostHandleBinder.publicMethod(this.controllableClass, METHOD_GET_EXTENSIONS))
                     .asType(MethodType.methodType(Object.class, Object.class));
             this.getKeyforms = tryOptionalMethod(
                     this.controllableClass, METHOD_GET_KEYFORMS, MethodType.methodType(Object.class, Object.class));
@@ -443,7 +446,7 @@ public final class ExtendedInterpolationParallelBridge {
             this.warpGetPositions = tryOptionalMethod(
                     this.warpFormClass, METHOD_GET_POSITIONS, MethodType.methodType(float[].class, Object.class));
             this.extInterpClass = HostClassCache.load(loader, EXT_INTERP_CLASS, false);
-            this.setupFormStructure = lookup.unreflect(ReflectAccess.publicMethod(
+            this.setupFormStructure = lookup.unreflect(HostHandleBinder.publicMethod(
                             this.extInterpClass, METHOD_SETUP_FORM_STRUCTURE, boolean.class, boolean.class))
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class, boolean.class));
         }

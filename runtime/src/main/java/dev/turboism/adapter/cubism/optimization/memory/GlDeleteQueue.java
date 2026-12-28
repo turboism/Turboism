@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
@@ -689,7 +688,7 @@ final class GlDeleteQueue {
 
     private HostHandles.HostField[] scanResourceFields(final Class<?> type) {
         final List<HostHandles.HostField> result = new ArrayList<>();
-        for (final Field f : ReflectAccess.declaredFieldsUp(type)) {
+        for (final Field f : dev.turboism.core.reflect.HostHandleBinder.declaredFieldsUp(type)) {
             if (Modifier.isStatic(f.getModifiers())) {
                 continue;
             }

@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.preview;
 
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicReference;
@@ -24,26 +24,30 @@ final class PreviewFramebufferCapture implements AutoCloseable {
         glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
         final Class<?> profileType = HostClassCache.load(loader, "com.jogamp.opengl.GLProfile", false);
         final Object profile = invoke(wrapper, "getGlProfile");
-        reader = ReflectAccess.publicConstructor(
+        reader = HostHandleBinder.newInstance(
+                HostHandleBinder.publicConstructor(
                         HostClassCache.load(loader, "com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true),
                         profileType,
-                        boolean.class)
-                .newInstance(profile, false);
+                        boolean.class),
+                profile,
+                false);
     }
 
     BufferedImage capture() throws Exception {
         final AtomicReference<BufferedImage> pixels = new AtomicReference<>();
-        withContext(gl -> pixels.set((BufferedImage)
-                ReflectAccess.publicMethod(reader.getClass(), "readPixelsToBufferedImage", glType, boolean.class)
-                        .invoke(reader, gl, true)));
+        withContext(gl -> pixels.set((BufferedImage) HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(reader.getClass(), "readPixelsToBufferedImage", glType, boolean.class),
+                reader,
+                gl,
+                true)));
         if (pixels.get() == null) throw new IllegalStateException("Preview framebuffer unavailable");
         return pixels.get();
     }
 
     @Override
     public void close() throws Exception {
-        withContext(gl ->
-                ReflectAccess.publicMethod(reader.getClass(), "dispose", glType).invoke(reader, gl));
+        withContext(gl -> HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(reader.getClass(), "dispose", glType), reader, gl));
     }
 
     private void withContext(final GlAction action) throws Exception {
@@ -52,8 +56,8 @@ final class PreviewFramebufferCapture implements AutoCloseable {
                 runnableType.getClassLoader(), new Class<?>[] {runnableType}, (proxy, method, arguments) -> {
                     if ("run".equals(method.getName())) {
                         try {
-                            final Object gl = ReflectAccess.publicMethod(drawableType, "getGL")
-                                    .invoke(arguments[0]);
+                            final Object gl = HostHandleBinder.invokeMethod(
+                                    HostHandleBinder.publicMethod(drawableType, "getGL"), arguments[0]);
                             action.run(gl);
                         } catch (Exception exception) {
                             failure.set(exception);
@@ -64,8 +68,11 @@ final class PreviewFramebufferCapture implements AutoCloseable {
                     if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
                     return arguments != null && arguments.length == 1 && proxy == arguments[0];
                 });
-        ReflectAccess.publicMethod(drawableType, "invoke", boolean.class, runnableType)
-                .invoke(drawable, true, callback);
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(drawableType, "invoke", boolean.class, runnableType),
+                drawable,
+                true,
+                callback);
         if (failure.get() != null) throw failure.get();
     }
 
@@ -76,7 +83,7 @@ final class PreviewFramebufferCapture implements AutoCloseable {
 
     static Object invoke(final Object target, final String name) throws Exception {
         final var method = MethodHandleCache.declaredByArity(target.getClass(), name, 0);
-        ReflectAccess.open(method);
-        return method.invoke(target);
+        HostHandleBinder.open(method);
+        return HostHandleBinder.invokeMethod(method, target);
     }
 }

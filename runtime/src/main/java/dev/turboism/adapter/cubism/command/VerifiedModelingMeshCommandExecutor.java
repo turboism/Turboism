@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

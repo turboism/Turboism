@@ -1,5 +1,6 @@
 package dev.turboism.permissions;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
@@ -585,7 +586,7 @@ public final class ServiceGateInstaller {
             }
             final Object result;
             try {
-                result = method.invoke(delegate, arguments);
+                result = HostHandleBinder.invokeMethod(method, delegate, arguments);
             } catch (InvocationTargetException failure) {
                 throw failure.getCause();
             }

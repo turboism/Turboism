@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -585,9 +585,9 @@ public final class PsdImageOps {
             try {
                 final Class<?> writableClass = HostClassCache.load(loader, WRITABLE_IMAGE_CLASS, false);
                 final Class<?> colorTypeClass = HostClassCache.load(loader, COLOR_TYPE_ENUM, false);
-                final Object argbType = ReflectAccess.publicField(colorTypeClass, FIELD_ARGB_TYPE)
+                final Object argbType = HostHandleBinder.publicField(colorTypeClass, FIELD_ARGB_TYPE)
                         .get(null);
-                final Object grayType = ReflectAccess.publicField(colorTypeClass, FIELD_GRAY_TYPE)
+                final Object grayType = HostHandleBinder.publicField(colorTypeClass, FIELD_GRAY_TYPE)
                         .get(null);
 
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
@@ -606,7 +606,7 @@ public final class PsdImageOps {
                         METHOD_CREATE_REDUCED,
                         MethodType.methodType(writableClass, int.class, int.class));
                 final MethodHandle newWritableImage = lookup.unreflectConstructor(
-                        ReflectAccess.publicConstructor(writableClass, int.class, int.class, colorTypeClass));
+                        HostHandleBinder.publicConstructor(writableClass, int.class, int.class, colorTypeClass));
 
                 MethodHandle hostEdgeClean = null;
                 try {

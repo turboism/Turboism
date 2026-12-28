@@ -1,8 +1,8 @@
 package dev.turboism.kernel;
 
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -37,19 +37,23 @@ final class CubismLoggerBridge {
         final ClassLoader loader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         final Class<?> loggerApi = HostClassCache.load(loader, "org.apache.logging.log4j.Logger", true);
         final Class<?> logManager = HostClassCache.load(loader, "org.apache.logging.log4j.LogManager", true);
-        final Object logger = ReflectAccess.publicMethod(logManager, "getLogger", String.class)
-                .invoke(null, LOGGER_NAME);
+        final Object logger = HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(logManager, "getLogger", String.class), null, LOGGER_NAME);
         final Handles handles = resolve(loggerApi);
 
         final Class<?> levelType = HostClassCache.load(loader, "org.apache.logging.log4j.Level", true);
-        final Class<?> configurator = HostClassCache.load(loader, "org.apache.logging.log4j.core.config.Configurator", true);
-        final Method setLevel = ReflectAccess.publicMethod(configurator, "setLevel", String.class, levelType);
+        final Class<?> configurator =
+                HostClassCache.load(loader, "org.apache.logging.log4j.core.config.Configurator", true);
+        final Method setLevel = HostHandleBinder.publicMethod(configurator, "setLevel", String.class, levelType);
         final Object previousLevel =
-                ReflectAccess.publicMethod(loggerApi, "getLevel").invoke(logger);
+                HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(loggerApi, "getLevel"), logger);
         final Runnable cleanup = () -> invokeLevel(setLevel, previousLevel);
 
-        setLevel.invoke(
-                null, LOGGER_NAME, ReflectAccess.publicField(levelType, "ALL").get(null));
+        HostHandleBinder.invokeMethod(
+                setLevel,
+                null,
+                LOGGER_NAME,
+                HostHandleBinder.publicField(levelType, "ALL").get(null));
         return new CubismLoggerBridge(logger, handles, cleanup);
     }
 
@@ -88,9 +92,9 @@ final class CubismLoggerBridge {
         for (KernelLog.Level level : levels) {
             final String name = level.name().toLowerCase(Locale.ROOT);
             plain[level.ordinal()] =
-                    HostHandles.virtual(ReflectAccess.publicMethod(loggerType, name, String.class), PLAIN_SHAPE);
+                    HostHandles.virtual(HostHandleBinder.publicMethod(loggerType, name, String.class), PLAIN_SHAPE);
             failure[level.ordinal()] = HostHandles.virtual(
-                    ReflectAccess.publicMethod(loggerType, name, String.class, Throwable.class), FAILURE_SHAPE);
+                    HostHandleBinder.publicMethod(loggerType, name, String.class, Throwable.class), FAILURE_SHAPE);
         }
         return new Handles(plain, failure);
     }
@@ -105,7 +109,7 @@ final class CubismLoggerBridge {
 
     private static void invokeLevel(final Method setLevel, final Object level) {
         try {
-            setLevel.invoke(null, LOGGER_NAME, level);
+            HostHandleBinder.invokeMethod(setLevel, null, LOGGER_NAME, level);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
             dev.turboism.runtime.log.RuntimeDiagnostics.debug(
                     "native-notice", "Cubism logger level restoration was unavailable");

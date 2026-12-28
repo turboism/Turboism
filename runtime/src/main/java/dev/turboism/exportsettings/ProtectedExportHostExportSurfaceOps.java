@@ -1,11 +1,11 @@
 package dev.turboism.exportsettings;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;

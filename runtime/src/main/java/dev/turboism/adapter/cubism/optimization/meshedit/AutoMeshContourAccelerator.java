@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -327,14 +327,15 @@ public final class AutoMeshContourAccelerator {
             Field labelDataField = null;
             Field labelWidthField = null;
             try {
-                final Field candidateMaker = ReflectAccess.declaredField(regionClass, REGION_MAKER_FIELD);
+                final Field candidateMaker = HostHandleBinder.declaredField(regionClass, REGION_MAKER_FIELD);
                 candidateMaker.setAccessible(true);
                 final Field candidateLabelMap =
-                        ReflectAccess.declaredField(candidateMaker.getType(), MAKER_LABEL_MAP_FIELD);
+                        HostHandleBinder.declaredField(candidateMaker.getType(), MAKER_LABEL_MAP_FIELD);
                 candidateLabelMap.setAccessible(true);
-                final Field candidateData = ReflectAccess.declaredField(candidateLabelMap.getType(), LABEL_DATA_FIELD);
+                final Field candidateData =
+                        HostHandleBinder.declaredField(candidateLabelMap.getType(), LABEL_DATA_FIELD);
                 final Field candidateWidth =
-                        ReflectAccess.declaredField(candidateLabelMap.getType(), LABEL_WIDTH_FIELD);
+                        HostHandleBinder.declaredField(candidateLabelMap.getType(), LABEL_WIDTH_FIELD);
                 candidateData.setAccessible(true);
                 candidateWidth.setAccessible(true);
                 if (candidateData.getType() == short[].class && candidateWidth.getType() == int.class) {

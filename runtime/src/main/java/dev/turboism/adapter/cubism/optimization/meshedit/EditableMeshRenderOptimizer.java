@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -1051,7 +1051,8 @@ public final class EditableMeshRenderOptimizer {
         static EdgeAccess resolve(final Class<?> type) {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = HostClassCache.load(type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
+                final Class<?> edgeTypeClass = HostClassCache.load(
+                        type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
                 return new EdgeAccess(
                         lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class))
                                 .asType(MethodType.methodType(int.class, Object.class)),
@@ -1318,7 +1319,8 @@ public final class EditableMeshRenderOptimizer {
         Object resolveRef(final Object weightEntry) throws Throwable {
             MethodHandle mh = entryGetRef;
             if (mh == null) {
-                final Class<?> ipr = HostClassCache.load(weightEntry.getClass().getClassLoader(), "com.live2d.doc.selection.IPointRef", false);
+                final Class<?> ipr = HostClassCache.load(
+                        weightEntry.getClass().getClassLoader(), "com.live2d.doc.selection.IPointRef", false);
                 mh = MethodHandles.publicLookup()
                         .findVirtual(
                                 weightEntry.getClass(),

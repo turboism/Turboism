@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_PARAMS;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.NativeAutoMeshOptions;
@@ -174,7 +174,7 @@ public final class NativeArtMeshTopologyWrite {
                 invokeArgs = new Object[] {pack, eventValue, callback};
             }
             NativeAutoMeshWrite.fireTopologyWillChange(source);
-            updateMesh.invoke(generator, invokeArgs);
+            HostHandleBinder.invokeMethod(updateMesh, generator, invokeArgs);
             if (!completed.get()) {
                 return false;
             }
@@ -225,8 +225,15 @@ public final class NativeArtMeshTopologyWrite {
             final Method autoConnectDefault = findAutoConnectDefaultMethod(editableMesh.getClass());
             NativeAutoMeshWrite.fireTopologyWillChange(source);
             NativeAutoMeshWrite.verifySource(source, false);
-            autoConnectDefault.invoke(
-                    null, editableMesh, Boolean.FALSE, Boolean.FALSE, null, AUTO_CONNECT_DEFAULT_PROGRESS_MASK, null);
+            HostHandleBinder.invokeMethod(
+                    autoConnectDefault,
+                    null,
+                    editableMesh,
+                    Boolean.FALSE,
+                    Boolean.FALSE,
+                    null,
+                    AUTO_CONNECT_DEFAULT_PROGRESS_MASK,
+                    null);
             NativeAutoMeshWrite.applyEditableMeshToSource(source, editableMesh);
             verifyAfterReplace(source);
             NativeAutoMeshWrite.publishSourceChange(source, null);
@@ -422,13 +429,13 @@ public final class NativeArtMeshTopologyWrite {
     private static Object resolveCompletePack(final ClassLoader loader) {
         try {
             final Class<?> appCtrlClass = HostClassCache.load(loader, APP_CONTROLLER_CLASS, false);
-            final Object instance = ReflectAccess.publicMethod(appCtrlClass, APP_INSTANCE_GETTER)
-                    .invoke(null);
+            final Object instance = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(appCtrlClass, APP_INSTANCE_GETTER), null);
             if (instance == null) {
                 return null;
             }
-            return ReflectAccess.publicMethod(instance.getClass(), GET_COMPLETE_PACK_METHOD)
-                    .invoke(instance);
+            return HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(instance.getClass(), GET_COMPLETE_PACK_METHOD), instance);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
@@ -449,7 +456,7 @@ public final class NativeArtMeshTopologyWrite {
             throws ReflectiveOperationException {
         final Class<?> unitClass = HostClassCache.load(loader, KOTLIN_UNIT_CLASS, false);
         final Object unitInstance =
-                ReflectAccess.publicField(unitClass, KOTLIN_UNIT_INSTANCE).get(null);
+                HostHandleBinder.publicField(unitClass, KOTLIN_UNIT_INSTANCE).get(null);
         return Proxy.newProxyInstance(loader, new Class<?>[] {functionInterface}, (proxy, method, args) -> {
             if ("invoke".equals(method.getName())) {
                 completed.set(true);
@@ -465,15 +472,32 @@ public final class NativeArtMeshTopologyWrite {
     private static void applyOptions(final Object nativeSetting, final NativeAutoMeshOptions options)
             throws ReflectiveOperationException {
         final Class<?> type = nativeSetting.getClass();
-        ReflectAccess.publicMethod(type, SET_OUTER_DENSITY, int.class).invoke(nativeSetting, options.outerDensity());
-        ReflectAccess.publicMethod(type, SET_INNER_DENSITY, int.class).invoke(nativeSetting, options.innerDensity());
-        ReflectAccess.publicMethod(type, SET_MARGIN, int.class).invoke(nativeSetting, options.margin());
-        ReflectAccess.publicMethod(type, SET_INNER_MARGIN, int.class).invoke(nativeSetting, options.innerMargin());
-        ReflectAccess.publicMethod(type, SET_MIN_MARGIN, int.class).invoke(nativeSetting, options.minMargin());
-        ReflectAccess.publicMethod(type, SET_DENSITY_SCALE, float.class).invoke(nativeSetting, options.densityScale());
-        ReflectAccess.publicMethod(type, SET_MIN_BOUNDS_PT, int.class).invoke(nativeSetting, options.minBoundsPt());
-        ReflectAccess.publicMethod(type, SET_THRESHOLD_ALPHA, int.class)
-                .invoke(nativeSetting, options.thresholdAlpha());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_OUTER_DENSITY, int.class),
+                nativeSetting,
+                options.outerDensity());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_INNER_DENSITY, int.class),
+                nativeSetting,
+                options.innerDensity());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_MARGIN, int.class), nativeSetting, options.margin());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_INNER_MARGIN, int.class), nativeSetting, options.innerMargin());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_MIN_MARGIN, int.class), nativeSetting, options.minMargin());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_DENSITY_SCALE, float.class),
+                nativeSetting,
+                options.densityScale());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_MIN_BOUNDS_PT, int.class),
+                nativeSetting,
+                options.minBoundsPt());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(type, SET_THRESHOLD_ALPHA, int.class),
+                nativeSetting,
+                options.thresholdAlpha());
     }
 
     private static void verifyAfterReplace(final Object source) throws ReflectiveOperationException {

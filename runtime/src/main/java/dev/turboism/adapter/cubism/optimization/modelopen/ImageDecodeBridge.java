@@ -1,9 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
-import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -96,7 +97,7 @@ public final class ImageDecodeBridge {
     private static final String METHOD_GET_MODEL_IMAGE_OR_NULL = "getModelImageOrNull";
     private static final String FIELD_MODEL_IMAGE_GUID = "_modelImageGuid";
     private static final String METHOD_GET_FILTERED_IMAGE = "getFilteredImage";
-    private static final String FIELD_FILTERED_IMAGE = "_filteredImage";
+    private static final String FIELD_FILTERED_IMAGE = hostSymbol("modelImage.filteredImageField");
     private static final String FIELD_IS_MODEL_IMAGE_MODE = "isTextureInputModelImageMode";
     private static final String FIELD_CURRENT_TEXTURE_INPUT_DATA = "currentTextureInputData";
     private static final String FIELD_IS_PREMULTIPLIED = "isPremultiplied";
@@ -109,7 +110,7 @@ public final class ImageDecodeBridge {
     private static final String METHOD_IS_DISPOSED = "isDisposed";
     private static final String METHOD_GET_WIDTH = "getWidth";
     private static final String METHOD_GET_HEIGHT = "getHeight";
-    private static final String METHOD_GET_IMAGE_OR_NULL = "getImageOrNullIfDisposed";
+    private static final String METHOD_GET_IMAGE_OR_NULL = hostSymbol("cImageResource.getImageOrNullIfDisposed");
     private static final String METHOD_NEEDS_PREDECODE = "turboism$needsPredecode";
 
     private static final Object BUDGET_LOCK = new Object();
@@ -1016,8 +1017,8 @@ public final class ImageDecodeBridge {
         try {
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final Class<?> managerClass = textureManager.getClass();
-            final Class<?> atlasClass =
-                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas", false);
+            final Class<?> atlasClass = HostClassCache.load(
+                    loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas", false);
             final Class<?> modelImageClass =
                     HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false);
             final Class<?> texGroupClass =
@@ -1041,7 +1042,7 @@ public final class ImageDecodeBridge {
                     modelImageClass, METHOD_GET_FILTERED_IMAGE, MethodType.methodType(imageResClass));
             MethodHandle getRawFilteredImage = null;
             try {
-                final Field filteredImageField = ReflectAccess.declaredField(modelImageClass, FIELD_FILTERED_IMAGE);
+                final Field filteredImageField = HostHandleBinder.declaredField(modelImageClass, FIELD_FILTERED_IMAGE);
                 filteredImageField.setAccessible(true);
                 getRawFilteredImage = MethodHandles.lookup().unreflectGetter(filteredImageField);
             } catch (final NoSuchFieldException | IllegalAccessException | RuntimeException ignored) {
@@ -1117,7 +1118,7 @@ public final class ImageDecodeBridge {
             final Class<?> writableClass = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
             return lookup.findVirtual(imageResClass, METHOD_GET_IMAGE_OR_NULL, MethodType.methodType(writableClass));
         } catch (final ClassNotFoundException | NoSuchMethodException ignored) {
-            final Method method = ReflectAccess.publicMethod(imageResClass, METHOD_GET_IMAGE_OR_NULL);
+            final Method method = HostHandleBinder.publicMethod(imageResClass, METHOD_GET_IMAGE_OR_NULL);
             return lookup.unreflect(method);
         }
     }
@@ -1467,10 +1468,10 @@ public final class ImageDecodeBridge {
         } catch (final ClassNotFoundException ignored) {
             return null;
         }
-        for (final Field field : ReflectAccess.declaredFieldsUp(inputDataClass)) {
+        for (final Field field : HostHandleBinder.declaredFieldsUp(inputDataClass)) {
             if (modelImageClass.isAssignableFrom(field.getType())) {
                 try {
-                    ReflectAccess.open(field);
+                    HostHandleBinder.open(field);
                     return MethodHandles.lookup().unreflectGetter(field);
                 } catch (final IllegalAccessException | RuntimeException ignored) {
                     // Continue scanning remaining fields and getters.
@@ -1504,7 +1505,7 @@ public final class ImageDecodeBridge {
 
     private static MethodHandle resolveZeroArgMethod(final Class<?> targetClass, final String methodName) {
         try {
-            final Method method = ReflectAccess.publicMethod(targetClass, methodName);
+            final Method method = HostHandleBinder.publicMethod(targetClass, methodName);
             return MethodHandles.publicLookup().unreflect(method);
         } catch (final NoSuchMethodException | IllegalAccessException | RuntimeException ignored) {
             return null;

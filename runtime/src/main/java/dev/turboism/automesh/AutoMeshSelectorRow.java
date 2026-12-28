@@ -1,8 +1,8 @@
 package dev.turboism.automesh;
 
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
@@ -396,7 +396,7 @@ public final class AutoMeshSelectorRow {
             this.container = container;
             this.mount = mount;
             this.loader = container.getClass().getClassLoader();
-            this.unit = ReflectAccess.publicField(type(UNIT_TYPE), UNIT_INSTANCE_FIELD)
+            this.unit = HostHandleBinder.publicField(type(UNIT_TYPE), UNIT_INSTANCE_FIELD)
                     .get(null);
             this.function1 = type(FUNCTION1_TYPE);
             this.widgetType = type(WIDGET_TYPE);
@@ -811,7 +811,7 @@ public final class AutoMeshSelectorRow {
                     label,
                     SET_HORIZONTAL_ALIGNMENT,
                     new Class<?>[] {type(ALIGNMENT_TYPE)},
-                    ReflectAccess.publicField(type(ALIGNMENT_TYPE), TRAILING_ALIGNMENT_FIELD)
+                    HostHandleBinder.publicField(type(ALIGNMENT_TYPE), TRAILING_ALIGNMENT_FIELD)
                             .get(null));
             return label;
         }
@@ -1043,7 +1043,7 @@ public final class AutoMeshSelectorRow {
                     SET_HGROW,
                     new Class<?>[] {widgetType, growType},
                     child,
-                    ReflectAccess.publicField(growType, GROW_WEIGHT_FIELD).get(null));
+                    HostHandleBinder.publicField(growType, GROW_WEIGHT_FIELD).get(null));
         }
 
         private void appendGroupSpacer(final Object group) throws ReflectiveOperationException {
@@ -1168,7 +1168,8 @@ public final class AutoMeshSelectorRow {
         final ClassLoader loader = root.getClass().getClassLoader();
         try {
             final Class<?> type = HostClassCache.load(loader, typeName, false);
-            final Class<?> excluded = excludedTypeName == null ? null : HostClassCache.load(loader, excludedTypeName, false);
+            final Class<?> excluded =
+                    excludedTypeName == null ? null : HostClassCache.load(loader, excludedTypeName, false);
             collectWidgets(root, type, excluded, found, 0);
         } catch (ClassNotFoundException | LinkageError absent) {
             return List.of();
@@ -1210,7 +1211,8 @@ public final class AutoMeshSelectorRow {
      */
     private Object build(final Object container) throws ReflectiveOperationException {
         final ClassLoader loader = container.getClass().getClassLoader();
-        final Object unit = ReflectAccess.publicField(HostClassCache.load(loader, UNIT_TYPE, false), UNIT_INSTANCE_FIELD)
+        final Object unit = HostHandleBinder.publicField(
+                        HostClassCache.load(loader, UNIT_TYPE, false), UNIT_INSTANCE_FIELD)
                 .get(null);
         final Class<?> function1 = HostClassCache.load(loader, FUNCTION1_TYPE, false);
         final Class<?> widgetType = HostClassCache.load(loader, WIDGET_TYPE, false);
@@ -1414,12 +1416,12 @@ public final class AutoMeshSelectorRow {
             throws ReflectiveOperationException {
         final Constructor<?> constructor;
         try {
-            constructor = ReflectAccess.publicConstructor(type, parameterTypes);
+            constructor = HostHandleBinder.publicConstructor(type, parameterTypes);
         } catch (NoSuchMethodException missing) {
             throw new NoSuchMethodException(type.getName() + "#" + CONSTRUCTOR_NAME + render(parameterTypes)
                     + DECLARED_SEPARATOR + declaredConstructors(type));
         }
-        return constructor.newInstance(arguments);
+        return HostHandleBinder.newInstance(constructor, arguments);
     }
 
     private static Object instantiate(
@@ -1491,7 +1493,7 @@ public final class AutoMeshSelectorRow {
             throw new NoSuchMethodException(target.getClass().getName() + "#" + name + render(parameterTypes)
                     + DECLARED_SEPARATOR + declaredMembers(target.getClass(), name));
         }
-        return method.invoke(target, arguments);
+        return HostHandleBinder.invokeMethod(method, target, arguments);
     }
 
     /**

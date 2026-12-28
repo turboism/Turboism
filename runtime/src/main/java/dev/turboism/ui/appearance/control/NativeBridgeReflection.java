@@ -1,6 +1,7 @@
 package dev.turboism.ui.appearance.control;
 
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -27,7 +28,7 @@ final class NativeBridgeReflection {
         if (!method.canAccess(target) && !method.trySetAccessible()) {
             return null;
         }
-        return method.invoke(target);
+        return HostHandleBinder.invokeMethod(method, target);
     }
 
     /**

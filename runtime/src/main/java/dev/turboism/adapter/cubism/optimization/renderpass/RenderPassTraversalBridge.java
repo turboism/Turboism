@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.HostAccessorFactory;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Constructor;
@@ -338,9 +338,9 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             if (!Modifier.isPublic(pairClass.getModifiers())) {
                 return null;
             }
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(pairClass, Object.class, Object.class);
-            final Method getFirst = ReflectAccess.publicMethod(pairClass, PAIR_GET_FIRST);
-            final Method getSecond = ReflectAccess.publicMethod(pairClass, PAIR_GET_SECOND);
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(pairClass, Object.class, Object.class);
+            final Method getFirst = HostHandleBinder.publicMethod(pairClass, PAIR_GET_FIRST);
+            final Method getSecond = HostHandleBinder.publicMethod(pairClass, PAIR_GET_SECOND);
             if (!Modifier.isPublic(ctor.getModifiers())
                     || !Modifier.isPublic(getFirst.getModifiers())
                     || !Modifier.isPublic(getSecond.getModifiers())

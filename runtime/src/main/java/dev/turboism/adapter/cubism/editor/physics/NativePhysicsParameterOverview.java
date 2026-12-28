@@ -54,6 +54,7 @@ import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceS
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowHandle;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowIndex;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowSource;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.ui.host.EdtDispatch;
@@ -202,7 +203,7 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
             if (borderPaneGetter == null || modelGetter == null) {
                 return null;
             }
-            final Object borderPane = borderPaneGetter.invoke(parameterPanel);
+            final Object borderPane = HostHandleBinder.invokeMethod(borderPaneGetter, parameterPanel);
             if (borderPane == null || invoke(borderPane, BORDER_PANE_GET_TOP) != null) {
                 return null;
             }
@@ -290,7 +291,7 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         if (!eventBridge.checkDisplayable(rootComponent)) {
             return;
         }
-        final Object model = modelGetter.invoke(attributeOwner);
+        final Object model = HostHandleBinder.invokeMethod(modelGetter, attributeOwner);
         if (model == null) {
             return;
         }
@@ -486,7 +487,7 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
             if (getter == null) {
                 return;
             }
-            final Object borderPane = getter.invoke(parameterPanel);
+            final Object borderPane = HostHandleBinder.invokeMethod(getter, parameterPanel);
             if (borderPane != null) {
                 invoke(borderPane, BORDER_PANE_SET_TOP, (Object) null);
                 invoke(borderPane, C_WIDGET_REVALIDATE);

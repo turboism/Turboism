@@ -1,10 +1,12 @@
 package dev.turboism.ui.table;
 
-import dev.turboism.core.reflect.HostClassCache;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.Sha256;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.profile.CubismSceneTableProfile;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -1147,7 +1149,7 @@ public final class SceneTableHostOperations
         private static final String METHOD_GET_CURRENT_EDIT_MODE = "getCurrentEditMode";
         private static final String METHOD_BEGIN_EDIT = "beginEdit";
         private static final String METHOD_END_EDIT = "endEdit";
-        private static final String METHOD_ADD_EDIT = "addEdit";
+        private static final String METHOD_ADD_EDIT = hostSymbol("undoManager.addEdit");
         private static final String METHOD_ADD_UNDO_REDO_LISTENER = "addUndoRedoListener";
         private static final String METHOD_GET_ANIMATION = "getAnimation";
         private static final String METHOD_GET_SCENES = "get_scenes";
@@ -1292,8 +1294,8 @@ public final class SceneTableHostOperations
                     return false;
                 }
                 final java.lang.reflect.Method addEdit =
-                        ReflectAccess.publicMethod(editGroup.getClass(), METHOD_ADD_EDIT, undoBase, boolean.class);
-                final Object result = addEdit.invoke(editGroup, undoable, Boolean.TRUE);
+                        HostHandleBinder.publicMethod(editGroup.getClass(), METHOD_ADD_EDIT, undoBase, boolean.class);
+                final Object result = HostHandleBinder.invokeMethod(addEdit, editGroup, undoable, Boolean.TRUE);
                 return !Boolean.FALSE.equals(result);
             } catch (Exception | LinkageError failure) {
                 return false;
@@ -1313,10 +1315,11 @@ public final class SceneTableHostOperations
             // ListUndo preserves live element references without triggering SimpleUndo's CArrayList warning.
             if (animationScenes instanceof ArrayList<?>) {
                 try {
-                    final Class<?> listUndo = HostClassCache.load(loader, CubismSceneTableProfile.LIST_UNDO_CLASS, false);
+                    final Class<?> listUndo =
+                            HostClassCache.load(loader, CubismSceneTableProfile.LIST_UNDO_CLASS, false);
                     final java.lang.reflect.Constructor<?> ctor =
-                            ReflectAccess.publicConstructor(listUndo, String.class, ArrayList.class);
-                    final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, animationScenes);
+                            HostHandleBinder.publicConstructor(listUndo, String.class, ArrayList.class);
+                    final Object undo = HostHandleBinder.newInstance(ctor, UNDO_LABEL_REORDER_SCENES, animationScenes);
                     attachUndoListener(undo, () -> {
                         syncSceneDocsToSources(liveSceneDocs, animationScenes, bindings);
                         markDirtyAndRefresh(completePack, content, sceneDoc);
@@ -1328,7 +1331,8 @@ public final class SceneTableHostOperations
                 }
             }
             try {
-                final Class<?> simpleUndo = HostClassCache.load(loader, CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false);
+                final Class<?> simpleUndo =
+                        HostClassCache.load(loader, CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false);
                 final Class<?> copyable = HostClassCache.load(loader, CubismSceneTableProfile.COPYABLE_CLASS, false);
                 final boolean isCArrayList = CubismSceneTableProfile.C_ARRAY_LIST_CLASS.equals(
                         liveSceneDocs.getClass().getName());
@@ -1336,7 +1340,8 @@ public final class SceneTableHostOperations
                     for (java.lang.reflect.Constructor<?> ctor : simpleUndo.getConstructors()) {
                         final Class<?>[] params = ctor.getParameterTypes();
                         if (params.length == 3 && params[0] == String.class && params[1].isAssignableFrom(copyable)) {
-                            final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, liveSceneDocs, null);
+                            final Object undo =
+                                    HostHandleBinder.newInstance(ctor, UNDO_LABEL_REORDER_SCENES, liveSceneDocs, null);
                             attachUndoListener(undo, () -> {
                                 markDirtyAndRefresh(completePack, content, sceneDoc);
                                 onUndoRedo.run();
@@ -1366,7 +1371,7 @@ public final class SceneTableHostOperations
                                 callback.run();
                                 return null;
                             });
-                    method.invoke(undo, proxy);
+                    HostHandleBinder.invokeMethod(method, undo, proxy);
                     return;
                 }
             } catch (Exception | LinkageError ignored) {
@@ -1396,11 +1401,11 @@ public final class SceneTableHostOperations
                 final Class<?>[] params = method.getParameterTypes();
                 try {
                     if (params.length == 2 && (params[0] == boolean.class || params[0] == Boolean.class)) {
-                        method.invoke(editMode, Boolean.valueOf(cancel), null);
+                        HostHandleBinder.invokeMethod(method, editMode, Boolean.valueOf(cancel), null);
                         return;
                     }
                     if (params.length == 1 && (params[0] == boolean.class || params[0] == Boolean.class)) {
-                        method.invoke(editMode, Boolean.valueOf(cancel));
+                        HostHandleBinder.invokeMethod(method, editMode, Boolean.valueOf(cancel));
                         return;
                     }
                 } catch (Exception | LinkageError ignored) {
@@ -1418,8 +1423,8 @@ public final class SceneTableHostOperations
             if (target == null) return null;
             try {
                 final java.lang.reflect.Method method =
-                        ReflectAccess.publicMethod(target.getClass(), methodName, types);
-                return method.invoke(target, args);
+                        HostHandleBinder.publicMethod(target.getClass(), methodName, types);
+                return HostHandleBinder.invokeMethod(method, target, args);
             } catch (Exception | LinkageError ignored) {
                 return null;
             }

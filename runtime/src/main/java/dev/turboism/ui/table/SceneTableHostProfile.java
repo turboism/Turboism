@@ -1,7 +1,7 @@
 package dev.turboism.ui.table;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.MaterializedVerificationRecords;
@@ -263,7 +263,7 @@ public final class SceneTableHostProfile {
                 throw accessFailure();
             }
             try {
-                return method.invoke(target, arguments);
+                return HostHandleBinder.invokeMethod(method, target, arguments);
             } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException failure) {
                 throw accessFailure();
             }
@@ -271,8 +271,8 @@ public final class SceneTableHostProfile {
 
         private void bind(final StaticSelector selector, final ClassLoader hostClassLoader) {
             try {
-                final Class<?> owner =
-                        HostClassCache.load(hostClassLoader, selector.ownerInternalName().replace('/', '.'), false);
+                final Class<?> owner = HostClassCache.load(
+                        hostClassLoader, selector.ownerInternalName().replace('/', '.'), false);
                 if (owner.getClassLoader() != hostClassLoader) {
                     throw accessFailure();
                 }
@@ -281,7 +281,7 @@ public final class SceneTableHostProfile {
                     return;
                 }
                 if (selector.kind() == StaticSelector.Kind.FIELD) {
-                    final Field field = ReflectAccess.declaredField(owner, selector.memberName());
+                    final Field field = HostHandleBinder.declaredField(owner, selector.memberName());
                     final Class<?> fieldType = MethodType.fromMethodDescriptorString(
                                     "()" + selector.descriptor(), hostClassLoader)
                             .returnType();
@@ -290,7 +290,8 @@ public final class SceneTableHostProfile {
                     return;
                 }
                 final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
-                final Method method = ReflectAccess.declaredMethod(owner, selector.memberName(), type.parameterArray());
+                final Method method =
+                        HostHandleBinder.declaredMethodMember(owner, selector.memberName(), type.parameterArray());
                 requireMemberShape(method.getModifiers(), method.getReturnType().equals(type.returnType()), selector);
                 methods.put(selector.alias(), method);
             } catch (ClassNotFoundException

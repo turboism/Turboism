@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import dev.turboism.core.reflect.HostClassCache;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationHandler;
@@ -47,11 +49,11 @@ public final class ExportDeepCopySupport {
     /** Copy-context entry point that drives one copy and finishes its post-processing. */
     private static final String COPY_DRIVER = OptimizationPersistenceHostNames.COPY_DRIVER;
 
-    private static final String DEEP_COPY = "deepCopy";
+    private static final String DEEP_COPY = hostSymbol("randomPose.deepCopyMethod");
     private static final String VERIFY = "verify";
     private static final String SETUP = "setup";
     private static final String GET_TEXTURE_MANAGER = "getTextureManager";
-    private static final String GET_TEXTURE_ATLASES = "getTextureAtlases";
+    private static final String GET_TEXTURE_ATLASES = hostSymbol("textureManager.getTextureAtlases");
     private static final String PROGRESS_SETTER = OptimizationPersistenceHostNames.PROGRESS_SETTER;
     private static final String EXTENDED_INTERPOLATION_ENABLED =
             OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_ENABLED;
@@ -101,8 +103,8 @@ public final class ExportDeepCopySupport {
 
     private static Object cloneThroughHostCopyEngine(final Object source) throws Exception {
         final Handles h = resolveHandles(source.getClass());
-        final Object copyParam = h.newCopyParam.newInstance(h.copyKind, KEEP_COPY_IDENTITIES);
-        final Object clone = h.driveCopy.invoke(copyParam, copyFunction(h, source, copyParam));
+        final Object copyParam = HostHandleBinder.newInstance(h.newCopyParam, h.copyKind, KEEP_COPY_IDENTITIES);
+        final Object clone = HostHandleBinder.invokeMethod(h.driveCopy, copyParam, copyFunction(h, source, copyParam));
         if (!h.modelClass.isInstance(clone)) {
             return null;
         }
@@ -114,7 +116,7 @@ public final class ExportDeepCopySupport {
 
     private static void verifyThoroughly(final Handles h, final Object clone) throws Exception {
         if (h.verify != null) {
-            h.verify.invoke(clone, VERIFY_THOROUGHLY, null);
+            HostHandleBinder.invokeMethod(h.verify, clone, VERIFY_THOROUGHLY, null);
         }
     }
 
@@ -131,12 +133,12 @@ public final class ExportDeepCopySupport {
         if (!h.hasExtendedInterpolation()) {
             throw new IllegalStateException("Turboism cannot rebuild extended interpolation for the export clone");
         }
-        if (!(Boolean) h.extendedInterpolationEnabled.invoke(h.extendedInterpolation)) {
+        if (!(Boolean) HostHandleBinder.invokeMethod(h.extendedInterpolationEnabled, h.extendedInterpolation)) {
             return;
         }
-        h.extendedInterpolationRebuild.invoke(h.extendedInterpolation, clone);
+        HostHandleBinder.invokeMethod(h.extendedInterpolationRebuild, h.extendedInterpolation, clone);
         if (h.setup != null) {
-            h.setup.invoke(clone);
+            HostHandleBinder.invokeMethod(h.setup, clone);
         }
         verifyThoroughly(h, clone);
     }
@@ -150,11 +152,11 @@ public final class ExportDeepCopySupport {
             return;
         }
         try {
-            final Object manager = h.getTextureManager.invoke(clone);
+            final Object manager = HostHandleBinder.invokeMethod(h.getTextureManager, clone);
             if (manager == null) {
                 return;
             }
-            final Object atlases = h.textureAtlases.invoke(manager);
+            final Object atlases = HostHandleBinder.invokeMethod(h.textureAtlases, manager);
             if (atlases instanceof List<?> list) {
                 for (final Object atlas : list) {
                     RuntimeExportScope.restoreCleanAtlasState(atlas);
@@ -169,9 +171,9 @@ public final class ExportDeepCopySupport {
         if (progress == null) {
             return;
         }
-        final Method setter =
-                ReflectAccess.open(ReflectAccess.publicMethod(progress.getClass(), PROGRESS_SETTER, boolean.class));
-        setter.invoke(progress, state);
+        final Method setter = HostHandleBinder.open(
+                HostHandleBinder.publicMethod(progress.getClass(), PROGRESS_SETTER, boolean.class));
+        HostHandleBinder.invokeMethod(setter, progress, state);
     }
 
     /**
@@ -187,7 +189,7 @@ public final class ExportDeepCopySupport {
 
     private static InvocationHandler copyCallback(final Handles h, final Object source, final Object copyParam) {
         return (proxy, method, args) -> switch (method.getName()) {
-            case FUNCTION0_INVOKE -> h.deepCopy.invoke(source, copyParam);
+            case FUNCTION0_INVOKE -> HostHandleBinder.invokeMethod(h.deepCopy, source, copyParam);
             case FUNCTION0_ARITY -> FUNCTION0_ARITY_VALUE;
             case OBJECT_HASH_CODE -> System.identityHashCode(proxy);
             case OBJECT_EQUALS -> args != null && args.length == 1 && referenceEquals(proxy, args[0]);
@@ -263,12 +265,14 @@ public final class ExportDeepCopySupport {
                 final Class<?> copyParamClass = load(COPY_PARAM_CLASS, loader);
                 final Class<?> copyKindClass = load(COPY_PARAM_KIND_CLASS, loader);
                 this.function0Class = load(FUNCTION0_CLASS, loader);
-                this.newCopyParam = ReflectAccess.publicConstructor(copyParamClass, copyKindClass, boolean.class);
-                this.copyKind = ReflectAccess.open(ReflectAccess.publicField(copyKindClass, COPY_KIND_NEW_IDENTITIES))
+                this.newCopyParam = HostHandleBinder.publicConstructor(copyParamClass, copyKindClass, boolean.class);
+                this.copyKind = HostHandleBinder.open(
+                                HostHandleBinder.publicField(copyKindClass, COPY_KIND_NEW_IDENTITIES))
                         .get(null);
-                this.driveCopy =
-                        ReflectAccess.open(ReflectAccess.publicMethod(copyParamClass, COPY_DRIVER, function0Class));
-                this.deepCopy = ReflectAccess.open(ReflectAccess.publicMethod(modelClass, DEEP_COPY, copyParamClass));
+                this.driveCopy = HostHandleBinder.open(
+                        HostHandleBinder.publicMethod(copyParamClass, COPY_DRIVER, function0Class));
+                this.deepCopy =
+                        HostHandleBinder.open(HostHandleBinder.publicMethod(modelClass, DEEP_COPY, copyParamClass));
                 this.verify = verify(optionalClass(VERIFY_CONTEXT_CLASS, loader), modelClass);
                 this.setup = optionalMethod(modelClass, SETUP);
                 this.getTextureManager = optionalMethod(modelClass, GET_TEXTURE_MANAGER);
@@ -276,16 +280,16 @@ public final class ExportDeepCopySupport {
                 final Class<?> extendedInterpolationClass = optionalClass(EXTENDED_INTERPOLATION_CLASS, loader);
                 this.extendedInterpolation = extendedInterpolationClass == null
                         ? null
-                        : ReflectAccess.open(ReflectAccess.publicField(
+                        : HostHandleBinder.open(HostHandleBinder.publicField(
                                         extendedInterpolationClass, EXTENDED_INTERPOLATION_SINGLETON))
                                 .get(null);
                 this.extendedInterpolationEnabled = extendedInterpolationClass == null
                         ? null
-                        : ReflectAccess.open(
-                                ReflectAccess.publicMethod(extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED));
+                        : HostHandleBinder.open(HostHandleBinder.publicMethod(
+                                extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED));
                 this.extendedInterpolationRebuild = extendedInterpolationClass == null
                         ? null
-                        : ReflectAccess.open(ReflectAccess.publicMethod(
+                        : HostHandleBinder.open(HostHandleBinder.publicMethod(
                                 extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED, modelClass));
             } catch (ReflectiveOperationException refusal) {
                 throw new IllegalStateException("Turboism cannot reach the host export copy engine", refusal);
@@ -303,8 +307,8 @@ public final class ExportDeepCopySupport {
                 return null;
             }
             try {
-                return ReflectAccess.open(
-                        ReflectAccess.publicMethod(getTextureManager.getReturnType(), GET_TEXTURE_ATLASES));
+                return HostHandleBinder.open(
+                        HostHandleBinder.publicMethod(getTextureManager.getReturnType(), GET_TEXTURE_ATLASES));
             } catch (NoSuchMethodException | SecurityException absent) {
                 return null;
             }
@@ -319,7 +323,7 @@ public final class ExportDeepCopySupport {
 
         private static Method optionalMethod(final Class<?> owner, final String name, final Class<?>... parameters) {
             try {
-                return ReflectAccess.open(ReflectAccess.publicMethod(owner, name, parameters));
+                return HostHandleBinder.open(HostHandleBinder.publicMethod(owner, name, parameters));
             } catch (NoSuchMethodException | SecurityException absent) {
                 return null;
             }

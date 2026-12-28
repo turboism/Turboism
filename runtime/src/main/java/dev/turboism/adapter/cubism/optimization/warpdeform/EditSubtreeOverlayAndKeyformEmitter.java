@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.*;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
@@ -8,7 +7,8 @@ import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.KeyformOps;
 import dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.OverlayOps;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import org.objectweb.asm.ClassWriter;
@@ -196,11 +196,11 @@ final class EditSubtreeOverlayAndKeyformEmitter {
         try {
             for (final String[] req : REQUIRED_KEYFORM_ZERO_ARG_METHODS) {
                 final Class<?> cls = HostClassCache.load(hostLoader, req[0].replace('/', '.'), false);
-                ReflectAccess.publicMethod(cls, req[1]);
+                HostHandleBinder.publicMethod(cls, req[1]);
             }
             final Class<?> paramSetCls = HostClassCache.load(hostLoader, CPARAM_SET.replace('/', '.'), false);
             final Class<?> paramGuidCls = HostClassCache.load(hostLoader, CPARAM_GUID.replace('/', '.'), false);
-            ReflectAccess.publicMethod(paramSetCls, "get", paramGuidCls);
+            HostHandleBinder.publicMethod(paramSetCls, "get", paramGuidCls);
 
             final String internalName = GENERATED_PACKAGE_PREFIX + "CompiledKeyformOps_" + CLASS_SEQ.incrementAndGet();
             final ClassWriter cw = HostClassWriters.newFrameWriter(hostLoader);

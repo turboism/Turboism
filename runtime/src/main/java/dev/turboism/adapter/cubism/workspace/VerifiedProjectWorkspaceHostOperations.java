@@ -1,10 +1,11 @@
 package dev.turboism.adapter.cubism.workspace;
 
-import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity;
 import dev.turboism.adapter.ui.AdapterHostException;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
@@ -691,7 +692,7 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
         if (target == null) return Optional.empty();
         try {
             final Method method = MethodHandleCache.method(target.getClass(), methodName);
-            return Optional.ofNullable(method.invoke(target));
+            return Optional.ofNullable(HostHandleBinder.invokeMethod(method, target));
         } catch (NoSuchMethodException | IllegalAccessException exception) {
             return Optional.empty();
         } catch (InvocationTargetException exception) {
