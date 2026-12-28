@@ -10,6 +10,10 @@ import java.util.Objects;
  * <p>{@code CTextureAtlas} carries the reviewed method shape on every reviewed Cubism
  * build, so the target is scoped by internal name and the whole-artifact identity; the
  * rewrite gate then verifies the exact body it substitutes.</p>
+ *
+ * @param internalName the internal name
+ * @param className the class name
+ * @param hostLabel the host label
  */
 public record AtlasCacheReuseTarget(String internalName, String className, String hostLabel) {
 
@@ -24,6 +28,13 @@ public record AtlasCacheReuseTarget(String internalName, String className, Strin
         this(internalName, internalName.replace('/', '.'), hostLabel);
     }
 
+    /**
+     * Creates a new {@code AtlasCacheReuseTarget} instance.
+     *
+     * @param internalName the internal name
+     * @param className the class name
+     * @param hostLabel the host label
+     */
     public AtlasCacheReuseTarget {
         Objects.requireNonNull(internalName, "internalName");
         Objects.requireNonNull(className, "className");

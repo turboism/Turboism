@@ -19,6 +19,9 @@ public final class ProgrammaticSuppressionGuard {
 
     /**
      * Marks that a parameter is being updated programmatically with an expected value.
+     *
+     * @param parameterId the parameter id
+     * @param expectedValue the expected value
      */
     public void markProgrammaticWrite(final String parameterId, final float expectedValue) {
         if (parameterId == null || parameterId.isBlank()) {
@@ -31,6 +34,10 @@ public final class ProgrammaticSuppressionGuard {
     /**
      * Determines whether an incoming parameter value change should be suppressed.
      * Returns {@code true} if the change was originated by this plugin's own programmatic write.
+     *
+     * @param parameterId the parameter id
+     * @param currentValue the current value
+     * @return {@code true} if should suppress
      */
     public boolean shouldSuppress(final String parameterId, final float currentValue) {
         if (parameterId == null || parameterId.isBlank()) {
@@ -51,7 +58,11 @@ public final class ProgrammaticSuppressionGuard {
         return Math.abs(state.expectedValue() - currentValue) < VALUE_TOLERANCE;
     }
 
-    /** Removes any pending suppression entry for a single parameter. */
+    /**
+     * Removes any pending suppression entry for a single parameter.
+     *
+     * @param parameterId the parameter id
+     */
     public void clearParameter(final String parameterId) {
         if (parameterId == null || parameterId.isBlank()) {
             return;

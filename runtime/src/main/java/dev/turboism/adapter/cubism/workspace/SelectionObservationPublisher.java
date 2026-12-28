@@ -123,6 +123,15 @@ public final class SelectionObservationPublisher implements AutoCloseable {
 
     private boolean closed;
 
+    /**
+     * Creates a new {@code SelectionObservationPublisher} instance.
+     *
+     * @param source the source
+     * @param hostReads the host reads
+     * @param scheduler the scheduler
+     * @param eventBroker the event broker
+     * @param observedSelection the observed selection
+     */
     public SelectionObservationPublisher(
             final HostSnapshotSource source,
             final SharedAsyncHostReadLane hostReads,

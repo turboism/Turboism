@@ -32,6 +32,11 @@ public final class RectPathPolygonPlanner implements TextureAtlasLayoutPlanner {
 
     private final Supplier<PolygonLayoutSettings> settings;
 
+    /**
+     * Creates a new {@code RectPathPolygonPlanner} instance.
+     *
+     * @param settings the settings
+     */
     public RectPathPolygonPlanner(final Supplier<PolygonLayoutSettings> settings) {
         this.settings = Objects.requireNonNull(settings, "settings");
     }

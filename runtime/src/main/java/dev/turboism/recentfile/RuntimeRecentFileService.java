@@ -11,10 +11,18 @@ import java.util.Objects;
 
 /** Runtime {@link RecentFileService}: permission-gated host Recent menu projection. */
 public final class RuntimeRecentFileService implements RecentFileService {
+    /** Permission. */
     public static final String PERMISSION = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_RECENT_FILE_READ;
+
     private final RecentFileAdapter adapter;
     private final PermissionChecker permissionChecker;
 
+    /**
+     * Creates a new {@code RuntimeRecentFileService} instance.
+     *
+     * @param adapter the adapter
+     * @param permissionChecker the permission checker
+     */
     public RuntimeRecentFileService(final RecentFileAdapter adapter, final PermissionChecker permissionChecker) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");

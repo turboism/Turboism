@@ -16,6 +16,12 @@ public final class BoundingBoxOverlayButtonContributionProvider implements Edito
     private final EditorUiProviderAdmission admission;
     private final BoundingBoxOverlayButtonHostOperations host;
 
+    /**
+     * Creates a new {@code BoundingBoxOverlayButtonContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     */
     public BoundingBoxOverlayButtonContributionProvider(
             final EditorUiProviderAdmission admission, final BoundingBoxOverlayButtonHostOperations host) {
         this.admission = Objects.requireNonNull(admission, "admission");

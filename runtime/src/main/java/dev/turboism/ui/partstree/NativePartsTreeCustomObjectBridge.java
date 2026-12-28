@@ -64,7 +64,11 @@ public final class NativePartsTreeCustomObjectBridge {
         COORDINATOR.set(null);
     }
 
-    /** Returns the active mutation revision, or {@code 0L} when no coordinator is installed. */
+    /**
+     * Returns the active mutation revision, or {@code 0L} when no coordinator is installed.
+     *
+     * @return the revision
+     */
     public static long revision() {
         final PartsTreeCustomObjectCoordinator coordinator = COORDINATOR.get();
         return coordinator == null ? 0L : coordinator.revision();
@@ -153,7 +157,13 @@ public final class NativePartsTreeCustomObjectBridge {
         return new InspectorViewportWrapper(rendered);
     }
 
-    /** Safely dispatches an Inspector palette control event to the custom object handler. */
+    /**
+     * Safely dispatches an Inspector palette control event to the custom object handler.
+     *
+     * @param entry the entry
+     * @param actionId the action id
+     * @param event the event
+     */
     public static void dispatchInspectorAction(
             final PartsTreeSyntheticEntry entry, final String actionId, final Optional<UiActionEvent> event) {
         if (entry == null || actionId == null) {
@@ -293,7 +303,11 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches single-click selection to the custom object handler. */
+    /**
+     * Safely dispatches single-click selection to the custom object handler.
+     *
+     * @param entry the entry
+     */
     public static void dispatchSelected(final PartsTreeSyntheticEntry entry) {
         if (entry == null) {
             return;
@@ -305,7 +319,11 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches double-click or Enter activation to the custom object handler. */
+    /**
+     * Safely dispatches double-click or Enter activation to the custom object handler.
+     *
+     * @param entry the entry
+     */
     public static void dispatchActivated(final PartsTreeSyntheticEntry entry) {
         if (entry == null) {
             return;
@@ -317,7 +335,12 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches a context-menu action invocation to the custom object handler. */
+    /**
+     * Safely dispatches a context-menu action invocation to the custom object handler.
+     *
+     * @param entry the entry
+     * @param actionId the action id
+     */
     public static void dispatchAction(final PartsTreeSyntheticEntry entry, final String actionId) {
         if (entry == null || actionId == null) {
             return;
@@ -329,7 +352,11 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches keyboard Delete requests to the custom object handler. */
+    /**
+     * Safely dispatches keyboard Delete requests to the custom object handler.
+     *
+     * @param entry the entry
+     */
     public static void dispatchDeleteRequested(final PartsTreeSyntheticEntry entry) {
         if (entry == null) {
             return;
@@ -341,7 +368,12 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches drag-and-drop reparent requests to the custom object handler. */
+    /**
+     * Safely dispatches drag-and-drop reparent requests to the custom object handler.
+     *
+     * @param entry the entry
+     * @param targetPartId the target part id
+     */
     public static void dispatchReparentRequested(
             final PartsTreeSyntheticEntry entry, final Optional<PartId> targetPartId) {
         if (entry == null || targetPartId == null) {
@@ -354,7 +386,12 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches eye-column clicks to the custom object handler. */
+    /**
+     * Safely dispatches eye-column clicks to the custom object handler.
+     *
+     * @param entry the entry
+     * @param visible whether visible is enabled
+     */
     public static void dispatchVisibilityToggled(final PartsTreeSyntheticEntry entry, final boolean visible) {
         if (entry == null) {
             return;
@@ -366,7 +403,12 @@ public final class NativePartsTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches lock-column clicks to the custom object handler. */
+    /**
+     * Safely dispatches lock-column clicks to the custom object handler.
+     *
+     * @param entry the entry
+     * @param locked whether locked is enabled
+     */
     public static void dispatchLockToggled(final PartsTreeSyntheticEntry entry, final boolean locked) {
         if (entry == null) {
             return;

@@ -92,7 +92,12 @@ public final class EventSubscriptionPermissionCatalog {
 
     private EventSubscriptionPermissionCatalog() {}
 
-    /** Checks every permission required to subscribe to the requested event type. */
+    /**
+     * Checks every permission required to subscribe to the requested event type.
+     *
+     * @param subscriptionType the subscription type
+     * @param permissionChecker the permission checker
+     */
     public static void check(
             final Class<? extends EventBus.TurboismEvent> subscriptionType, final PermissionChecker permissionChecker) {
         final Class<? extends EventBus.TurboismEvent> type =
@@ -112,6 +117,8 @@ public final class EventSubscriptionPermissionCatalog {
      * allowed to observe.
      *
      * @return true when every required domain permission is granted
+     * @param concreteType the concrete type
+     * @param permissionChecker the permission checker
      */
     public static boolean isPermitted(
             final Class<? extends EventBus.TurboismEvent> concreteType, final PermissionChecker permissionChecker) {
@@ -132,7 +139,12 @@ public final class EventSubscriptionPermissionCatalog {
         return true;
     }
 
-    /** Validates that a descriptor declares permissions required by its subscribers. */
+    /**
+     * Validates that a descriptor declares permissions required by its subscribers.
+     *
+     * @param descriptor the descriptor
+     * @param subscribers the subscribers
+     */
     public static void requireDeclared(
             final PluginDescriptor descriptor, final List<EventSubscriberDescriptor> subscribers) {
         final PluginDescriptor plugin = Objects.requireNonNull(descriptor, "descriptor");

@@ -179,7 +179,11 @@ public final class RuntimeModelAppearanceAccess implements AutoCloseable {
         this.nativeAuthoring = Objects.requireNonNull(nativeAuthoring, "nativeAuthoring");
     }
 
-    /** Enrolls plugin cleanup; closing the scope invalidates every returned facade. */
+    /**
+     * Enrolls plugin cleanup; closing the scope invalidates every returned facade.
+     *
+     * @param scope the scope
+     */
     public void bind(final DisposableScope scope) {
         Objects.requireNonNull(scope, "scope").register(this::close);
     }

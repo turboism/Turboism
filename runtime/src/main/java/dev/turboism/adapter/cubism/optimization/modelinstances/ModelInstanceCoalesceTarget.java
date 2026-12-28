@@ -18,6 +18,8 @@ import java.util.Set;
  * committed edit. The undo-group class is not rewritten; its dependency method is
  * still shape-verified against the official artifact by the installer, as is the
  * rewritten undo manager's undo/redo surface.</p>
+ *
+ * @param version the version
  */
 public record ModelInstanceCoalesceTarget(String version) {
 
@@ -45,6 +47,11 @@ public record ModelInstanceCoalesceTarget(String version) {
     private static final Set<String> PINNED_CLASSES =
             Set.of(SOURCE_OWNER, "com/live2d/cubism/doc/modeling/CModelingDocument", EDIT_MODE_OWNER);
 
+    /**
+     * Creates a new {@code ModelInstanceCoalesceTarget} instance.
+     *
+     * @param version the version
+     */
     public ModelInstanceCoalesceTarget {
         version = Objects.requireNonNull(version, "version").strip();
         if (version.isEmpty()) {

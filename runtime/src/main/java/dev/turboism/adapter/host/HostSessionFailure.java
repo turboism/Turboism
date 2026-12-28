@@ -10,6 +10,12 @@ import java.util.Objects;
  * @param message runtime-authored explanation; must not be blank
  */
 public record HostSessionFailure(Code code, String message) {
+    /**
+     * Creates a new {@code HostSessionFailure} instance.
+     *
+     * @param code the code
+     * @param message the message
+     */
     public HostSessionFailure {
         code = Objects.requireNonNull(code, "code");
         Objects.requireNonNull(message, "message");

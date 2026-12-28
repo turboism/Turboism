@@ -42,11 +42,17 @@ import javax.swing.plaf.basic.BasicSplitPaneUI;
  */
 public final class RightDockPanel extends JPanel {
 
+    /** Panel name. */
     public static final String PANEL_NAME = "turboism:vertical-toolbar:right-strip";
+    /** Toggle button name. */
     public static final String TOGGLE_BUTTON_NAME = "turboism:vertical-toolbar:expand-toggle";
+    /** Collapse button name. */
     public static final String COLLAPSE_BUTTON_NAME = "turboism:vertical-toolbar:collapse-toggle";
+    /** Tab bar name. */
     public static final String TAB_BAR_NAME = "turboism:vertical-toolbar:tab-bar";
+    /** Expand glyph. */
     public static final String EXPAND_GLYPH = "\u00AB";
+    /** Collapse glyph. */
     public static final String COLLAPSE_GLYPH = "\u00BB";
 
     static final int STRIP_WIDTH = 32;
@@ -94,8 +100,25 @@ public final class RightDockPanel extends JPanel {
     private static final String PANEL_BG_KEY = "Panel.background";
     private static final Color FALLBACK_ACCENT = new Color(76, 139, 245);
 
-    /** Registered tab entry mirroring a button contributed to the vertical strip. */
+    /**
+     * Registered tab entry mirroring a button contributed to the vertical strip.
+     *
+     * @param id the id
+     * @param title the title
+     * @param anchor the anchor
+     * @param trigger the trigger
+     * @param groupId the group id
+     */
     public record TabEntry(String id, String title, Component anchor, Runnable trigger, String groupId) {
+        /**
+         * Creates a new {@code TabEntry} instance.
+         *
+         * @param id the id
+         * @param title the title
+         * @param anchor the anchor
+         * @param trigger the trigger
+         * @param groupId the group id
+         */
         public TabEntry {
             id = Objects.requireNonNull(id, "id");
             title = Objects.requireNonNull(title, "title");
@@ -104,6 +127,14 @@ public final class RightDockPanel extends JPanel {
             groupId = groupId == null || groupId.isBlank() ? DEFAULT_GROUP_ID : groupId;
         }
 
+        /**
+         * Creates a new {@code TabEntry} instance.
+         *
+         * @param id the id
+         * @param title the title
+         * @param anchor the anchor
+         * @param trigger the trigger
+         */
         public TabEntry(final String id, final String title, final Component anchor, final Runnable trigger) {
             this(id, title, anchor, trigger, DEFAULT_GROUP_ID);
         }
@@ -138,22 +169,39 @@ public final class RightDockPanel extends JPanel {
 
     private record DropTarget(String targetGroupId, GroupPane pane, boolean bottomSplit) {}
 
+    /** Layout store. */
     private final RightDockLayoutStore layoutStore;
+    /** Icon strip. */
     private final JPanel iconStrip;
+    /** Strip slots. */
     private final JPanel stripSlots;
+    /** Expand button. */
     private final JButton expandButton;
+    /** Collapse button. */
     private final JButton collapseButton;
+    /** Expanded pane. */
     private final JPanel expandedPane;
+    /** Expanded groups container. */
     private final JPanel expandedGroupsContainer;
+    /** Tabs. */
     private final List<TabEntry> tabs = new ArrayList<>();
+    /** Group panes. */
     private final Map<String, GroupPane> groupPanes = new LinkedHashMap<>();
+    /** Highlighted drop pane. */
     private GroupPane highlightedDropPane;
+    /** Highlighted bottom split. */
     private boolean highlightedBottomSplit;
+    /** Suppress next tab click. */
     private boolean suppressNextTabClick;
+    /** Mode change handler. */
     private Consumer<Boolean> modeChangeHandler;
+    /** Dismiss flyouts handler. */
     private Runnable dismissFlyoutsHandler;
+    /** Group transfer handler. */
     private BiConsumer<String, String> groupTransferHandler;
+    /** Expanded. */
     private boolean expanded;
+    /** Expanded width. */
     private int expandedWidth;
 
     /** Creates a collapsed right-edge vertical toolbar dock with multi-row expanded tab bar. */
@@ -161,7 +209,12 @@ public final class RightDockPanel extends JPanel {
         this(RightDockLayoutStore.defaultStore());
     }
 
-    /** Creates a dock backed by an explicit layout file for unit tests. */
+    /**
+     * Creates a dock backed by an explicit layout file for unit tests.
+     *
+     * @param file the file
+     * @return the for layout file for test
+     */
     public static RightDockPanel forLayoutFileForTest(final java.nio.file.Path file) {
         return new RightDockPanel(RightDockLayoutStore.forFile(file));
     }
@@ -220,7 +273,12 @@ public final class RightDockPanel extends JPanel {
         });
     }
 
-    /** Finds the enclosing right dock for a vertical-toolbar anchor button, if present. */
+    /**
+     * Finds the enclosing right dock for a vertical-toolbar anchor button, if present.
+     *
+     * @param component the component
+     * @return the for
+     */
     public static Optional<RightDockPanel> findFor(final Component component) {
         if (component == null) {
             return Optional.empty();
@@ -229,29 +287,49 @@ public final class RightDockPanel extends JPanel {
         return ancestor instanceof RightDockPanel dock ? Optional.of(dock) : Optional.empty();
     }
 
-    /** Returns the container that hosts contributed plugin icon strips. */
+    /**
+     * Returns the container that hosts contributed plugin icon strips.
+     *
+     * @return the strip slots
+     */
     public JPanel stripSlots() {
         return stripSlots;
     }
 
-    /** Returns whether the dock is currently in expanded multi-tab mode. */
+    /**
+     * Returns whether the dock is currently in expanded multi-tab mode.
+     *
+     * @return {@code true} if is expanded
+     */
     public boolean isExpanded() {
         return expanded;
     }
 
-    /** Returns the target expanded panel width in pixels. */
+    /**
+     * Returns the target expanded panel width in pixels.
+     *
+     * @return the expanded width
+     */
     public int expandedWidth() {
         return expandedWidth;
     }
 
-    /** Registers a tab entry corresponding to a contributed vertical-toolbar button. */
+    /**
+     * Registers a tab entry corresponding to a contributed vertical-toolbar button.
+     *
+     * @param entry the entry
+     */
     public void registerTab(final TabEntry entry) {
         Objects.requireNonNull(entry, "entry");
         tabs.add(entry);
         rebuildTabBar();
     }
 
-    /** Unregisters all tab entries belonging to a removed toolbar contribution. */
+    /**
+     * Unregisters all tab entries belonging to a removed toolbar contribution.
+     *
+     * @param removed the removed
+     */
     public void unregisterTabs(final List<TabEntry> removed) {
         if (removed.isEmpty()) {
             return;
@@ -271,7 +349,11 @@ public final class RightDockPanel extends JPanel {
         rebuildTabBar();
     }
 
-    /** Records the most recently triggered tab ID within its group so expanding reopens it by default. */
+    /**
+     * Records the most recently triggered tab ID within its group so expanding reopens it by default.
+     *
+     * @param tabId the tab id
+     */
     public void recordActiveTabId(final String tabId) {
         final TabEntry entry = findTabById(tabId);
         if (entry == null) {
@@ -285,7 +367,11 @@ public final class RightDockPanel extends JPanel {
         updateTabStyles();
     }
 
-    /** Updates the highlighted tab based on the anchor component currently shown in the host. */
+    /**
+     * Updates the highlighted tab based on the anchor component currently shown in the host.
+     *
+     * @param anchor the anchor
+     */
     public void markActiveAnchor(final Component anchor) {
         for (final TabEntry entry : tabs) {
             if (entry.anchor() == anchor) {
@@ -295,7 +381,12 @@ public final class RightDockPanel extends JPanel {
         }
     }
 
-    /** Returns the group ID owning the given anchor component, defaulting to {@link #DEFAULT_GROUP_ID}. */
+    /**
+     * Returns the group ID owning the given anchor component, defaulting to {@link #DEFAULT_GROUP_ID}.
+     *
+     * @param anchor the anchor
+     * @return the group id for anchor
+     */
     public String groupIdForAnchor(final Component anchor) {
         for (final TabEntry entry : tabs) {
             if (entry.anchor() == anchor) {
@@ -305,7 +396,13 @@ public final class RightDockPanel extends JPanel {
         return DEFAULT_GROUP_ID;
     }
 
-    /** Resolves a persisted drag-assigned group ID for a tab when its plugin uses the default group. */
+    /**
+     * Resolves a persisted drag-assigned group ID for a tab when its plugin uses the default group.
+     *
+     * @param tabId the tab id
+     * @param fallbackGroupId the fallback group id
+     * @return the resolved persisted group id
+     */
     public String resolvePersistedGroupId(final String tabId, final String fallbackGroupId) {
         if (fallbackGroupId != null && !fallbackGroupId.isBlank() && !DEFAULT_GROUP_ID.equals(fallbackGroupId)) {
             return fallbackGroupId;
@@ -313,7 +410,12 @@ public final class RightDockPanel extends JPanel {
         return layoutStore.readTabGroup(tabId).orElse(DEFAULT_GROUP_ID);
     }
 
-    /** Moves a registered tab into another group, updating both expanded panes and collapsed strip dividers. */
+    /**
+     * Moves a registered tab into another group, updating both expanded panes and collapsed strip dividers.
+     *
+     * @param tabId the tab id
+     * @param targetGroupId the target group id
+     */
     public void moveTabToGroup(final String tabId, final String targetGroupId) {
         final TabEntry entry = findTabById(tabId);
         if (entry == null
@@ -368,7 +470,12 @@ public final class RightDockPanel extends JPanel {
         refreshLayout();
     }
 
-    /** Moves an anchor button and its spacer into a collapsed-strip container for the target group. */
+    /**
+     * Moves an anchor button and its spacer into a collapsed-strip container for the target group.
+     *
+     * @param anchor the anchor
+     * @param targetGroupId the target group id
+     */
     public void relocateAnchorStrip(final Component anchor, final String targetGroupId) {
         if (!(anchor instanceof JComponent swing)) {
             return;
@@ -461,7 +568,12 @@ public final class RightDockPanel extends JPanel {
         return divider;
     }
 
-    /** Invokes the registered toggle trigger for the given anchor component if present. */
+    /**
+     * Invokes the registered toggle trigger for the given anchor component if present.
+     *
+     * @param anchor the anchor
+     * @return {@code true} if trigger tab for anchor succeeds
+     */
     public boolean triggerTabForAnchor(final Component anchor) {
         for (final TabEntry entry : tabs) {
             if (entry.anchor() == anchor) {
@@ -472,7 +584,12 @@ public final class RightDockPanel extends JPanel {
         return false;
     }
 
-    /** Sets the vertical spacer height below an icon-strip anchor so lower buttons clear an open flyout. */
+    /**
+     * Sets the vertical spacer height below an icon-strip anchor so lower buttons clear an open flyout.
+     *
+     * @param anchor the anchor
+     * @param height the height
+     */
     public void setAnchorSpacerHeight(final Component anchor, final int height) {
         if (anchor instanceof JComponent swing
                 && swing.getClientProperty(ANCHOR_SPACER_PROPERTY) instanceof Box.Filler spacer) {
@@ -507,17 +624,29 @@ public final class RightDockPanel extends JPanel {
         iconStrip.repaint();
     }
 
-    /** Attaches the flyout host callback notified when switching between collapsed and expanded mode. */
+    /**
+     * Attaches the flyout host callback notified when switching between collapsed and expanded mode.
+     *
+     * @param handler the handler
+     */
     public void setModeChangeHandler(final Consumer<Boolean> handler) {
         this.modeChangeHandler = handler;
     }
 
-    /** Attaches the flyout host callback that closes all floating flyouts anchored to this dock. */
+    /**
+     * Attaches the flyout host callback that closes all floating flyouts anchored to this dock.
+     *
+     * @param handler the handler
+     */
     public void setDismissFlyoutsHandler(final Runnable handler) {
         this.dismissFlyoutsHandler = handler;
     }
 
-    /** Attaches the flyout host callback that synchronously transfers a mounted panel between groups. */
+    /**
+     * Attaches the flyout host callback that synchronously transfers a mounted panel between groups.
+     *
+     * @param handler the handler
+     */
     public void setGroupTransferHandler(final BiConsumer<String, String> handler) {
         this.groupTransferHandler = handler;
     }
@@ -590,12 +719,21 @@ public final class RightDockPanel extends JPanel {
         refreshLayout();
     }
 
-    /** Mounts live panel content inside the default group's docked expanded area. */
+    /**
+     * Mounts live panel content inside the default group's docked expanded area.
+     *
+     * @param content the content
+     */
     public void mountContent(final JComponent content) {
         mountContent(DEFAULT_GROUP_ID, content);
     }
 
-    /** Mounts live panel content inside the specified group's docked expanded area. */
+    /**
+     * Mounts live panel content inside the specified group's docked expanded area.
+     *
+     * @param groupId the group id
+     * @param content the content
+     */
     public void mountContent(final String groupId, final JComponent content) {
         Objects.requireNonNull(content, "content");
         final GroupPane pane = resolveOrCreateGroupPane(groupId);
@@ -615,7 +753,11 @@ public final class RightDockPanel extends JPanel {
         }
     }
 
-    /** Clears mounted content from the specified group's docked expanded area without altering mode. */
+    /**
+     * Clears mounted content from the specified group's docked expanded area without altering mode.
+     *
+     * @param groupId the group id
+     */
     public void clearContent(final String groupId) {
         final GroupPane pane = groupPanes.get(groupId == null || groupId.isBlank() ? DEFAULT_GROUP_ID : groupId);
         if (pane != null) {
@@ -625,7 +767,11 @@ public final class RightDockPanel extends JPanel {
         }
     }
 
-    /** Returns whether any expanded group area currently holds a mounted component. */
+    /**
+     * Returns whether any expanded group area currently holds a mounted component.
+     *
+     * @return {@code true} if has mounted content
+     */
     public boolean hasMountedContent() {
         for (final GroupPane pane : groupPanes.values()) {
             if (pane.hasMountedContent()) {
@@ -635,13 +781,22 @@ public final class RightDockPanel extends JPanel {
         return false;
     }
 
-    /** Returns whether the specified expanded group area currently holds a mounted component. */
+    /**
+     * Returns whether the specified expanded group area currently holds a mounted component.
+     *
+     * @param groupId the group id
+     * @return {@code true} if has mounted content
+     */
     public boolean hasMountedContent(final String groupId) {
         final GroupPane pane = groupPanes.get(groupId == null || groupId.isBlank() ? DEFAULT_GROUP_ID : groupId);
         return pane != null && pane.hasMountedContent();
     }
 
-    /** Returns the number of tabs currently displayed across all expanded group tab bars. */
+    /**
+     * Returns the number of tabs currently displayed across all expanded group tab bars.
+     *
+     * @return the tab count
+     */
     public int tabCount() {
         int total = 0;
         for (final GroupPane pane : groupPanes.values()) {
@@ -650,7 +805,11 @@ public final class RightDockPanel extends JPanel {
         return total;
     }
 
-    /** Returns the number of stacked panel groups currently present in expanded mode. */
+    /**
+     * Returns the number of stacked panel groups currently present in expanded mode.
+     *
+     * @return the group count
+     */
     public int groupCount() {
         return groupPanes.size();
     }

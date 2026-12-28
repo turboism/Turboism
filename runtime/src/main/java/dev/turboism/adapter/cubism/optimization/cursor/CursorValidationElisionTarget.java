@@ -15,6 +15,9 @@ import java.util.Optional;
  * hierarchy on the EDT. In addition, {@code java.awt.Container.getMousePosition(boolean)} allocates
  * a privileged action, queries the native pointer peer, and acquires the AWT tree lock for every
  * queried widget even when the pointer lies outside the container bounds.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record CursorValidationElisionTarget(HostArtifactDigest digest, String version) {
 
@@ -69,12 +72,23 @@ public record CursorValidationElisionTarget(HostArtifactDigest digest, String ve
     /** JRT module path for {@code java.awt.Component}. */
     public static final String COMPONENT_JRT_PATH = "/modules/java.desktop/java/awt/Component.class";
 
+    /**
+     * Creates a new {@code CursorValidationElisionTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public CursorValidationElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<CursorValidationElisionTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)

@@ -27,20 +27,44 @@ public final class ConfinedPaths {
 
     /** Filesystem probe abstraction allowing unit tests to simulate Wine {@code 0x1126} errors. */
     public interface AncestorProbe {
-        /** Reads basic attributes of {@code path} without following symbolic links. */
+        /**
+         * Reads basic attributes of {@code path} without following symbolic links.
+         *
+         * @param path the path
+         * @return the read no follow
+         * @throws java.io.IOException if an error occurs
+         */
         BasicFileAttributes readNoFollow(Path path) throws IOException;
 
-        /** Reads basic attributes of {@code path}, following symbolic links. */
+        /**
+         * Reads basic attributes of {@code path}, following symbolic links.
+         *
+         * @param path the path
+         * @return the read following
+         * @throws java.io.IOException if an error occurs
+         */
         BasicFileAttributes readFollowing(Path path) throws IOException;
 
-        /** Resolves {@code path} to its canonical real path on the filesystem. */
+        /**
+         * Resolves {@code path} to its canonical real path on the filesystem.
+         *
+         * @param path the path
+         * @return the real path representation
+         * @throws java.io.IOException if an error occurs
+         */
         Path toRealPath(Path path) throws IOException;
     }
 
     /** Attribute reader abstraction allowing callers and tests to supply custom directory probes. */
     @FunctionalInterface
     public interface AttributeReader {
-        /** Reads basic attributes for {@code path}. */
+        /**
+         * Reads basic attributes for {@code path}.
+         *
+         * @param path the path
+         * @return the read
+         * @throws java.io.IOException if an error occurs
+         */
         BasicFileAttributes read(Path path) throws IOException;
     }
 
@@ -64,7 +88,12 @@ public final class ConfinedPaths {
 
     private ConfinedPaths() {}
 
-    /** Normalizes a path to an absolute, normalized form. */
+    /**
+     * Normalizes a path to an absolute, normalized form.
+     *
+     * @param path the path
+     * @return the normalize
+     */
     public static Path normalize(final Path path) {
         return Objects.requireNonNull(path, "path").toAbsolutePath().normalize();
     }
@@ -72,6 +101,9 @@ public final class ConfinedPaths {
     /**
      * Normalizes {@code requested} and verifies that it stays within {@code root}.
      *
+     * @param root the root
+     * @param requested the requested
+     * @return the confine
      * @throws IOException if {@code requested} escapes {@code root}
      */
     public static Path confine(final Path root, final Path requested) throws IOException {
@@ -88,6 +120,8 @@ public final class ConfinedPaths {
      * under Wine where {@code NOFOLLOW_LINKS} fails with {@code 0x1126}.
      *
      * @return attributes if the path exists, or {@code null} if it does not exist
+     * @param path the path
+     * @throws java.io.IOException if an error occurs
      */
     public static BasicFileAttributes ancestorAttributesIfPresent(final Path path) throws IOException {
         return ancestorAttributesIfPresent(path, SYSTEM_PROBE);
@@ -98,6 +132,9 @@ public final class ConfinedPaths {
      * mount boundaries under Wine where {@code NOFOLLOW_LINKS} fails with {@code 0x1126}.
      *
      * @return attributes if the path exists, or {@code null} if it does not exist
+     * @param path the path
+     * @param probe the probe
+     * @throws java.io.IOException if an error occurs
      */
     public static BasicFileAttributes ancestorAttributesIfPresent(final Path path, final AncestorProbe probe)
             throws IOException {
@@ -142,6 +179,9 @@ public final class ConfinedPaths {
      * every ancestor up to and including {@code root}.
      *
      * @return the normalized confined path
+     * @param root the root
+     * @param requested the requested
+     * @throws java.io.IOException if an error occurs
      */
     public static Path rejectSymlinkChain(final Path root, final Path requested) throws IOException {
         return rejectSymlinkChain(root, requested, SYSTEM_PROBE);
@@ -152,6 +192,10 @@ public final class ConfinedPaths {
      * every ancestor up to and including {@code root}, using {@code probe}.
      *
      * @return the normalized confined path
+     * @param root the root
+     * @param requested the requested
+     * @param probe the probe
+     * @throws java.io.IOException if an error occurs
      */
     public static Path rejectSymlinkChain(final Path root, final Path requested, final AncestorProbe probe)
             throws IOException {
@@ -176,6 +220,8 @@ public final class ConfinedPaths {
      * Rejects symbolic links along {@code requested} and every ancestor up to the filesystem root.
      *
      * @return the normalized path
+     * @param requested the requested
+     * @throws java.io.IOException if an error occurs
      */
     public static Path rejectSymlinkChain(final Path requested) throws IOException {
         return rejectSymlinkChain(requested, SYSTEM_PROBE);
@@ -186,6 +232,9 @@ public final class ConfinedPaths {
      * using {@code probe}.
      *
      * @return the normalized path
+     * @param requested the requested
+     * @param probe the probe
+     * @throws java.io.IOException if an error occurs
      */
     public static Path rejectSymlinkChain(final Path requested, final AncestorProbe probe) throws IOException {
         Objects.requireNonNull(probe, "probe");
@@ -201,12 +250,27 @@ public final class ConfinedPaths {
         return normalized;
     }
 
-    /** Captures a verified parent directory identity confined under {@code root}. */
+    /**
+     * Captures a verified parent directory identity confined under {@code root}.
+     *
+     * @param root the root
+     * @param parent the parent
+     * @return the capture parent
+     * @throws java.io.IOException if an error occurs
+     */
     public static ParentIdentity captureParent(final Path root, final Path parent) throws IOException {
         return captureParent(root, parent, SYSTEM_PROBE);
     }
 
-    /** Captures a verified parent directory identity confined under {@code root} using {@code probe}. */
+    /**
+     * Captures a verified parent directory identity confined under {@code root} using {@code probe}.
+     *
+     * @param root the root
+     * @param parent the parent
+     * @param probe the probe
+     * @return the capture parent
+     * @throws java.io.IOException if an error occurs
+     */
     public static ParentIdentity captureParent(final Path root, final Path parent, final AncestorProbe probe)
             throws IOException {
         Objects.requireNonNull(probe, "probe");
@@ -216,7 +280,15 @@ public final class ConfinedPaths {
         return new ParentIdentity(normalizedRoot, normalizedParent, reader.read(normalizedParent), probe, reader);
     }
 
-    /** Captures a verified parent directory identity confined under {@code root} using {@code reader}. */
+    /**
+     * Captures a verified parent directory identity confined under {@code root} using {@code reader}.
+     *
+     * @param root the root
+     * @param parent the parent
+     * @param reader the reader
+     * @return the capture parent
+     * @throws java.io.IOException if an error occurs
+     */
     public static ParentIdentity captureParent(final Path root, final Path parent, final AttributeReader reader)
             throws IOException {
         Objects.requireNonNull(reader, "reader");
@@ -226,12 +298,25 @@ public final class ConfinedPaths {
         return new ParentIdentity(normalizedRoot, normalizedParent, attributes, SYSTEM_PROBE, reader);
     }
 
-    /** Captures a verified directory identity without a separate confinement root. */
+    /**
+     * Captures a verified directory identity without a separate confinement root.
+     *
+     * @param directory the directory
+     * @return the capture directory
+     * @throws java.io.IOException if an error occurs
+     */
     public static ParentIdentity captureDirectory(final Path directory) throws IOException {
         return captureDirectory(directory, SYSTEM_PROBE);
     }
 
-    /** Captures a verified directory identity without a separate confinement root using {@code probe}. */
+    /**
+     * Captures a verified directory identity without a separate confinement root using {@code probe}.
+     *
+     * @param directory the directory
+     * @param probe the probe
+     * @return the capture directory
+     * @throws java.io.IOException if an error occurs
+     */
     public static ParentIdentity captureDirectory(final Path directory, final AncestorProbe probe) throws IOException {
         Objects.requireNonNull(probe, "probe");
         final Path normalizedDirectory = rejectSymlinkChain(directory, probe);
@@ -239,7 +324,14 @@ public final class ConfinedPaths {
         return new ParentIdentity(null, normalizedDirectory, reader.read(normalizedDirectory), probe, reader);
     }
 
-    /** Captures a verified directory identity without a separate confinement root using {@code reader}. */
+    /**
+     * Captures a verified directory identity without a separate confinement root using {@code reader}.
+     *
+     * @param directory the directory
+     * @param reader the reader
+     * @return the capture directory
+     * @throws java.io.IOException if an error occurs
+     */
     public static ParentIdentity captureDirectory(final Path directory, final AttributeReader reader)
             throws IOException {
         Objects.requireNonNull(reader, "reader");
@@ -252,6 +344,9 @@ public final class ConfinedPaths {
      * Returns a {@link PublishGuard} that verifies symlink chains on {@code staged} and
      * {@code target} plus {@link ParentIdentity#verify()} before publication, and re-verifies
      * {@link ParentIdentity#verify()} after publication.
+     *
+     * @param parent the parent
+     * @return the publish guard
      */
     public static PublishGuard publishGuard(final ParentIdentity parent) {
         Objects.requireNonNull(parent, "parent");
@@ -295,10 +390,25 @@ public final class ConfinedPaths {
     /**
      * Snapshot of a vetted directory's attributes so callers can confirm {@code fileKey} stability
      * before and after {@link DurableFile} publication.
+     *
+     * @param root the root
+     * @param path the path
+     * @param attributes the attributes
+     * @param probe the probe
+     * @param reader the reader
      */
     public record ParentIdentity(
             Path root, Path path, BasicFileAttributes attributes, AncestorProbe probe, AttributeReader reader) {
 
+        /**
+         * Creates a new {@code ParentIdentity} instance.
+         *
+         * @param root the root
+         * @param path the path
+         * @param attributes the attributes
+         * @param probe the probe
+         * @param reader the reader
+         */
         public ParentIdentity {
             root = root == null ? null : normalize(root);
             path = normalize(path);
@@ -308,7 +418,11 @@ public final class ConfinedPaths {
             reader = reader == null ? p -> requireDirectoryAttributes(p, resolvedProbe) : reader;
         }
 
-        /** Verifies that no symlink appeared along the directory chain and that {@code fileKey} is unchanged. */
+        /**
+         * Verifies that no symlink appeared along the directory chain and that {@code fileKey} is unchanged.
+         *
+         * @throws java.io.IOException if the directory identity changed or cannot be read
+         */
         public void verify() throws IOException {
             if (root != null) {
                 rejectSymlinkChain(root, path, probe);

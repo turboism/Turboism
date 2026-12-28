@@ -21,7 +21,11 @@ public final class TextureAtlasAutoLayoutSelection {
         /** @return the stored selection; never null (use the native default when absent) */
         TextureAtlasLayoutSelection load();
 
-        /** Persists the selection; failures are the store's responsibility to report. */
+        /**
+         * Persists the selection; failures are the store's responsibility to report.
+         *
+         * @param selection the selection
+         */
         void save(TextureAtlasLayoutSelection selection);
     }
 
@@ -33,6 +37,11 @@ public final class TextureAtlasAutoLayoutSelection {
         this(null);
     }
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutSelection} instance.
+     *
+     * @param persistence the persistence
+     */
     public TextureAtlasAutoLayoutSelection(final Persistence persistence) {
         this.persistence = persistence;
         if (persistence != null) {
@@ -62,6 +71,8 @@ public final class TextureAtlasAutoLayoutSelection {
      * The mutation and the save are serialized under the monitor: a slower
      * earlier save can never overwrite a later selection in the store, so the
      * persisted state always matches the winning in-memory selection.</p>
+     *
+     * @param next the next
      */
     public void select(final TextureAtlasLayoutSelection next) {
         Objects.requireNonNull(next, "next");
@@ -89,6 +100,7 @@ public final class TextureAtlasAutoLayoutSelection {
      *
      * @return true when {@code next} was applied; false when a selection
      *     already existed and was kept
+     * @param next the next
      */
     public boolean selectIfUnset(final TextureAtlasLayoutSelection next) {
         Objects.requireNonNull(next, "next");

@@ -29,11 +29,28 @@ public final class PluginWorkExecutorRegistry {
     private final Function<String, ScheduledExecutorService> timeoutSchedulerFactory;
     private final ConcurrentMap<String, PluginExecutorSet> executors = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code PluginWorkExecutorRegistry} instance.
+     *
+     * @param workerCount the worker count
+     * @param queueCapacity the queue capacity
+     * @param diagnosticSink the diagnostic sink
+     * @param clock the clock
+     */
     public PluginWorkExecutorRegistry(
             int workerCount, int queueCapacity, Consumer<PluginWorkBudgetEvent> diagnosticSink, Clock clock) {
         this(500L, workerCount, queueCapacity, diagnosticSink, clock);
     }
 
+    /**
+     * Creates a new {@code PluginWorkExecutorRegistry} instance.
+     *
+     * @param timeoutMillis the timeout millis
+     * @param workerCount the worker count
+     * @param queueCapacity the queue capacity
+     * @param diagnosticSink the diagnostic sink
+     * @param clock the clock
+     */
     public PluginWorkExecutorRegistry(
             long timeoutMillis,
             int workerCount,
@@ -50,7 +67,13 @@ public final class PluginWorkExecutorRegistry {
                 clock);
     }
 
-    /** Creates a registry with explicit work and shutdown budgets. */
+    /**
+     * Creates a registry with explicit work and shutdown budgets.
+     *
+     * @param configuration the configuration
+     * @param diagnosticSink the diagnostic sink
+     * @param clock the clock
+     */
     public PluginWorkExecutorRegistry(
             PluginWorkExecutorConfiguration configuration,
             Consumer<PluginWorkBudgetEvent> diagnosticSink,
@@ -58,7 +81,14 @@ public final class PluginWorkExecutorRegistry {
         this(configuration, diagnosticSink, clock, PluginWorkExecutor::createTimeoutScheduler);
     }
 
-    /** Creates a registry whose task executors each own a timer returned by the factory. */
+    /**
+     * Creates a registry whose task executors each own a timer returned by the factory.
+     *
+     * @param configuration the configuration
+     * @param diagnosticSink the diagnostic sink
+     * @param clock the clock
+     * @param timeoutSchedulerFactory the timeout scheduler factory
+     */
     public PluginWorkExecutorRegistry(
             PluginWorkExecutorConfiguration configuration,
             Consumer<PluginWorkBudgetEvent> diagnosticSink,

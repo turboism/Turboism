@@ -19,6 +19,11 @@ public final class ThemePackageTransferService {
 
     private final UserFileAccessService files;
 
+    /**
+     * Creates a new {@code ThemePackageTransferService} instance.
+     *
+     * @param files the files
+     */
     public ThemePackageTransferService(final UserFileAccessService files) {
         this.files = Objects.requireNonNull(files, "files");
     }
@@ -118,9 +123,13 @@ public final class ThemePackageTransferService {
      * cancelled by the user, refused by the host, or failed to write.
      */
     public enum ExportOutcome {
+        /** Exported. */
         EXPORTED,
+        /** Canceled. */
         CANCELED,
+        /** Unavailable. */
         UNAVAILABLE,
+        /** Failed. */
         FAILED
     }
 
@@ -130,10 +139,15 @@ public final class ThemePackageTransferService {
      * unreadable.
      */
     public enum ImportOutcome {
+        /** Imported. */
         IMPORTED,
+        /** Canceled. */
         CANCELED,
+        /** Unavailable. */
         UNAVAILABLE,
+        /** Invalid. */
         INVALID,
+        /** Failed. */
         FAILED
     }
 
@@ -145,6 +159,12 @@ public final class ThemePackageTransferService {
      * @param diagnosticId the host's error code when it supplied one, otherwise empty
      */
     public record ExportResult(ExportOutcome outcome, Optional<String> diagnosticId) {
+        /**
+         * Creates a new {@code ExportResult} instance.
+         *
+         * @param outcome the outcome
+         * @param diagnosticId the diagnostic id
+         */
         public ExportResult {
             outcome = Objects.requireNonNull(outcome, "outcome");
             diagnosticId = Objects.requireNonNull(diagnosticId, "diagnosticId");
@@ -162,6 +182,13 @@ public final class ThemePackageTransferService {
      * @param diagnosticId the host error code or archive issue code on failure, otherwise empty
      */
     public record ImportResult(ImportOutcome outcome, Optional<ThemePackageData> theme, Optional<String> diagnosticId) {
+        /**
+         * Creates a new {@code ImportResult} instance.
+         *
+         * @param outcome the outcome
+         * @param theme the theme
+         * @param diagnosticId the diagnostic id
+         */
         public ImportResult {
             outcome = Objects.requireNonNull(outcome, "outcome");
             theme = Objects.requireNonNull(theme, "theme");

@@ -58,6 +58,11 @@ public final class CubismModelIdentity {
      *
      * <p>When {@code document} does not expose a {@code getFile()} method (for example in
      * synthetic unit-test doubles), the raw GUID is returned unchanged.</p>
+     *
+     * @param document the document
+     * @param modelSource the model source
+     * @param rawGuid the raw guid
+     * @return the resolved for document
      */
     public static String resolveForDocument(final Object document, final Object modelSource, final String rawGuid) {
         if (rawGuid == null || rawGuid.isBlank()) {
@@ -88,6 +93,10 @@ public final class CubismModelIdentity {
     /**
      * Derives the scoped model identity from a live {@code CModelSource} by resolving its owning
      * document via {@code getDocument()}.
+     *
+     * @param modelSource the model source
+     * @param rawGuid the raw guid
+     * @return the resolved for model source
      */
     public static String resolveForModelSource(final Object modelSource, final String rawGuid) {
         if (rawGuid == null || rawGuid.isBlank()) {
@@ -104,7 +113,14 @@ public final class CubismModelIdentity {
         return resolveForDocument(document, modelSource, rawGuid);
     }
 
-    /** Formats the collision-free model identity key from explicit components. */
+    /**
+     * Formats the collision-free model identity key from explicit components.
+     *
+     * @param rawGuid the raw guid
+     * @param documentFile the document file
+     * @param identityAnchor the identity anchor
+     * @return the scoped key
+     */
     public static String scopedKey(final String rawGuid, final File documentFile, final Object identityAnchor) {
         if (rawGuid == null || rawGuid.isBlank()) {
             return "";
@@ -125,7 +141,12 @@ public final class CubismModelIdentity {
         return rawGuid;
     }
 
-    /** Returns {@code true} when {@code modelId} was minted for an unsaved document. */
+    /**
+     * Returns {@code true} when {@code modelId} was minted for an unsaved document.
+     *
+     * @param modelId the model id
+     * @return {@code true} if is unsaved
+     */
     public static boolean isUnsaved(final String modelId) {
         return modelId != null && modelId.contains(SCOPE_SEPARATOR + UNSAVED_PREFIX);
     }

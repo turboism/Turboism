@@ -37,10 +37,15 @@ public final class CubismExportHostProfile {
 
     private CubismExportHostProfile() {}
 
+    /** Settings dialog owner. */
     public static final String SETTINGS_DIALOG_OWNER = value("settingsDialogOwner");
+    /** Settings dialog setting data. */
     public static final String SETTINGS_DIALOG_SETTING_DATA = value("settingsDialogSettingData");
+    /** Settings model source. */
     public static final String SETTINGS_MODEL_SOURCE = value("settingsModelSource");
+    /** Settings window base. */
     public static final String SETTINGS_WINDOW_BASE = latestValue("settingsWindowBase");
+    /** Chooser exporter. */
     public static final String CHOOSER_EXPORTER = value("chooserExporter");
 
     /**
@@ -54,12 +59,14 @@ public final class CubismExportHostProfile {
         return TargetClassTable.value(TABLE, hostVersion, "settingsWindowBase");
     }
 
+    /** Standard extension classes. */
     public static final Set<String> STANDARD_EXTENSION_CLASSES = Set.of(
             value("standardTextureInputExtension"),
             value("standardEditableMeshExtension"),
             value("standardMeshGeneratorExtension"),
             value("standardWarpBezierExtension"),
             latestValue("standardDeformerOriginalShapeExtension"));
+    /** Family prefixes. */
     public static final List<Map.Entry<String, String>> FAMILY_PREFIXES = List.of(
             Map.entry(value("familyDeformPathPrefix"), value("familyDeformPathLabel")),
             Map.entry(value("familyGluePrefix"), value("familyGlueLabel")),

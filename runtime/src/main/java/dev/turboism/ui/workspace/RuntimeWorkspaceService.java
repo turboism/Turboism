@@ -34,6 +34,12 @@ public final class RuntimeWorkspaceService implements WorkspaceService, AutoClos
     private final WorkspaceCoordinator coordinator;
     private volatile boolean closed;
 
+    /**
+     * Creates a new {@code RuntimeWorkspaceService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param coordinator the coordinator
+     */
     public RuntimeWorkspaceService(final PermissionChecker permissionChecker, final WorkspaceCoordinator coordinator) {
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");

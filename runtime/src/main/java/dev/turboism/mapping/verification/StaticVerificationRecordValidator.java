@@ -57,6 +57,7 @@ public final class StaticVerificationRecordValidator extends AbstractJsonValidat
             "status");
     private static final Set<String> ALLOWED_KINDS = Set.of("class", "constructor", "method", "field", "inherits");
 
+    /** Creates a new {@code StaticVerificationRecordValidator} instance. */
     public StaticVerificationRecordValidator() {
         super("turboism.static.verification.record", "STATIC_VERIFICATION_RECORD", 1, ALLOWED_FIELDS);
     }

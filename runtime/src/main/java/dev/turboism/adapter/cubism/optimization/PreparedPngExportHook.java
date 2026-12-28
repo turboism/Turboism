@@ -26,12 +26,22 @@ public final class PreparedPngExportHook {
 
     private PreparedPngExportHook() {}
 
-    /** Registers the consumer that drains prepared PNG payloads before fallback encoding. */
+    /**
+     * Registers the consumer that drains prepared PNG payloads before fallback encoding.
+     *
+     * @param consumer the consumer
+     */
     public static void registerPreparedPngConsumer(final PreparedPngConsumer consumer) {
         preparedPngConsumer = consumer;
     }
 
-    /** Attempts to write a prepared PNG payload to {@code output}. */
+    /**
+     * Attempts to write a prepared PNG payload to {@code output}.
+     *
+     * @param output the output
+     * @return {@code true} if try consume succeeds
+     * @throws java.io.IOException if an error occurs
+     */
     public static boolean tryConsume(final OutputStream output) throws IOException {
         final PreparedPngConsumer consumer = preparedPngConsumer;
         return consumer != null && consumer.tryConsume(output);

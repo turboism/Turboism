@@ -30,6 +30,7 @@ import javax.swing.SwingUtilities;
  * filesystem or class loader.</p>
  */
 public final class RuntimeUiResourceService implements AutoCloseable {
+    /** Default scale percent. */
     public static final int DEFAULT_SCALE_PERCENT = 100;
 
     private static final Presentation DEFAULT_PRESENTATION =
@@ -57,7 +58,11 @@ public final class RuntimeUiResourceService implements AutoCloseable {
         this.sdkView = new SdkView();
     }
 
-    /** Creates a connected owner with the explicit light/100% presentation fallback. */
+    /**
+     * Creates a connected owner with the explicit light/100% presentation fallback.
+     *
+     * @param resolver the resolver
+     */
     public RuntimeUiResourceService(final CubismNativeIconResolver resolver) {
         this(resolver, NativeIconVariant.Theme.LIGHT, DEFAULT_SCALE_PERCENT);
     }
@@ -67,6 +72,10 @@ public final class RuntimeUiResourceService implements AutoCloseable {
      *
      * <p>Null or unsupported values use an explicit light/100% presentation fallback only; this does
      * not attest host theme/DPI parity or expand the reviewed variant catalog.</p>
+     *
+     * @param resolver the resolver
+     * @param theme the theme
+     * @param scalePercent the scale percent
      */
     public RuntimeUiResourceService(
             final CubismNativeIconResolver resolver, final NativeIconVariant.Theme theme, final int scalePercent) {
@@ -77,6 +86,10 @@ public final class RuntimeUiResourceService implements AutoCloseable {
      * Creates a connected owner by sampling host presentation state once off the EDT.
      * Subsequent queries use only resolver-backed cached state. Call {@link #refreshPresentation()}
      * off the EDT after a host theme/DPI change.
+     *
+     * @param resolver the resolver
+     * @param themeStatus the theme status
+     * @param scalePercent the scale percent
      */
     public RuntimeUiResourceService(
             final CubismNativeIconResolver resolver,
@@ -92,6 +105,11 @@ public final class RuntimeUiResourceService implements AutoCloseable {
      * Explicit connected factory for host composition. This method does not preload. The host-binding
      * owner must retain and close the returned owner when the binding is replaced or disposed;
      * closing it releases the resolver's cached resources.
+     *
+     * @param resolver the resolver
+     * @param themeStatus the theme status
+     * @param scalePercent the scale percent
+     * @return the connected
      */
     public static RuntimeUiResourceService connected(
             final CubismNativeIconResolver resolver,
@@ -100,7 +118,14 @@ public final class RuntimeUiResourceService implements AutoCloseable {
         return new RuntimeUiResourceService(resolver, themeStatus, scalePercent);
     }
 
-    /** Creates a connected owner from already sampled presentation state. */
+    /**
+     * Creates a connected owner from already sampled presentation state.
+     *
+     * @param resolver the resolver
+     * @param theme the theme
+     * @param scalePercent the scale percent
+     * @return the connected
+     */
     public static RuntimeUiResourceService connected(
             final CubismNativeIconResolver resolver, final NativeIconVariant.Theme theme, final int scalePercent) {
         return new RuntimeUiResourceService(resolver, theme, scalePercent);
@@ -109,12 +134,18 @@ public final class RuntimeUiResourceService implements AutoCloseable {
     /**
      * Returns one stable, non-closeable SDK view for this owner. The same object is returned on every
      * call; it is intended to be composed into every plugin context for this host binding.
+     *
+     * @return the sdk view
      */
     public UiResourceService sdkView() {
         return sdkView;
     }
 
-    /** Returns the fail-closed owner used when no verified host-binding provider is installed. */
+    /**
+     * Returns the fail-closed owner used when no verified host-binding provider is installed.
+     *
+     * @return the unavailable
+     */
     public static RuntimeUiResourceService unavailable() {
         return UNAVAILABLE;
     }
@@ -122,6 +153,9 @@ public final class RuntimeUiResourceService implements AutoCloseable {
     /**
      * Returns current cached availability for the enabled presentation. The underlying resolver's
      * lookup is constant-space and performs no filesystem, host or decoding IO.
+     *
+     * @param reference the reference
+     * @return the availability
      */
     public synchronized UiIconAvailability availability(final UiIconRef reference) {
         Objects.requireNonNull(reference, "reference");
@@ -131,6 +165,10 @@ public final class RuntimeUiResourceService implements AutoCloseable {
     /**
      * Resolves one Runtime-only Swing display handle. The disabled flag changes presentation only;
      * it is never part of the SDK reference or history identity.
+     *
+     * @param reference the reference
+     * @param disabled whether disabled is enabled
+     * @return the resolve
      */
     public synchronized Optional<Icon> resolve(final UiIconRef reference, final boolean disabled) {
         Objects.requireNonNull(reference, "reference");
@@ -162,12 +200,22 @@ public final class RuntimeUiResourceService implements AutoCloseable {
         }
     }
 
-    /** Updates presentation from an already sampled host theme without performing host IO. */
+    /**
+     * Updates presentation from an already sampled host theme without performing host IO.
+     *
+     * @param snapshot the snapshot
+     * @param scalePercent the scale percent
+     */
     public void updatePresentationFromHost(final ThemeStatusSnapshot snapshot, final int scalePercent) {
         updatePresentation(themeOf(snapshot), scalePercent);
     }
 
-    /** Updates presentation from an already sampled Runtime theme without performing host IO. */
+    /**
+     * Updates presentation from an already sampled Runtime theme without performing host IO.
+     *
+     * @param theme the theme
+     * @param scalePercent the scale percent
+     */
     public synchronized void updatePresentation(final NativeIconVariant.Theme theme, final int scalePercent) {
         if (closed) return;
         apply(normalize(theme, scalePercent));
@@ -253,7 +301,14 @@ public final class RuntimeUiResourceService implements AutoCloseable {
         }
     }
 
-    /** Runtime-only rendering bridge; never exports native icons through the SDK service. */
+    /**
+     * Runtime-only rendering bridge; never exports native icons through the SDK service.
+     *
+     * @param service the service
+     * @param reference the reference
+     * @param disabled whether disabled is enabled
+     * @return the resolved for presentation
+     */
     public static Optional<Icon> resolveForPresentation(
             final UiResourceService service, final UiIconRef reference, final boolean disabled) {
         return service instanceof PresentationView view ? view.resolve(reference, disabled) : Optional.empty();
@@ -262,6 +317,10 @@ public final class RuntimeUiResourceService implements AutoCloseable {
     /**
      * Keeps native rendering behind a stable dynamic host view. Both lookups must lease the
      * current binding; the returned SDK view still exposes only cached availability.
+     *
+     * @param availability the availability
+     * @param resolve the resolve
+     * @return the forwarding view
      */
     public static UiResourceService forwardingView(
             final java.util.function.Function<UiIconRef, UiIconAvailability> availability,

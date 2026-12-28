@@ -104,12 +104,20 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         return Set.of();
     }
 
-    /** Returns internal names of classes actually rewritten by this transformer. */
+    /**
+     * Returns internal names of classes actually rewritten by this transformer.
+     *
+     * @return the woven owners
+     */
     public Set<String> wovenOwners() {
         return Set.copyOf(wovenOwners);
     }
 
-    /** Returns the number of Parts panel hook sites instrumented. */
+    /**
+     * Returns the number of Parts panel hook sites instrumented.
+     *
+     * @return the panel sites
+     */
     public int panelSites() {
         return panelSites;
     }

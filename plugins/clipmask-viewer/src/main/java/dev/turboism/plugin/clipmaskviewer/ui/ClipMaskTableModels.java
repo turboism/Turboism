@@ -23,11 +23,21 @@ public final class ClipMaskTableModels {
 
     /** Mask-first model: one row per distinct ArtMesh that another ArtMesh uses as a mask. */
     public static final class MaskPrimaryTableModel extends AbstractTableModel {
+        /** State. */
         private final ClipMaskViewerState state;
+        /** Localization. */
         private final PluginLocalization localization;
+        /** Mask guids. */
         private final List<String> maskGuids = new ArrayList<>();
+        /** Highlighted guids. */
         private Set<String> highlightedGuids = Set.of();
 
+        /**
+         * Creates a new {@code MaskPrimaryTableModel} instance.
+         *
+         * @param state the state
+         * @param localization the localization
+         */
         public MaskPrimaryTableModel(final ClipMaskViewerState state, final PluginLocalization localization) {
             this.state = state;
             this.localization = localization;
@@ -60,7 +70,12 @@ public final class ClipMaskTableModels {
             return state.byGuid().get(maskGuids.get(row));
         }
 
-        /** Mask GUID of the row. The mask may hold no clip-mask record of its own and still copies or highlights. */
+        /**
+         * Mask GUID of the row. The mask may hold no clip-mask record of its own and still copies or highlights.
+         *
+         * @param row the row
+         * @return the mask guid at
+         */
         public String getMaskGuidAt(final int row) {
             if (row < 0 || row >= maskGuids.size()) {
                 return null;
@@ -142,11 +157,21 @@ public final class ClipMaskTableModels {
 
     /** User-first model: one row per ArtMesh that holds a mask, with a suspected duplicate bucket on top. */
     public static final class UserPrimaryTableModel extends AbstractTableModel {
+        /** State. */
         private final ClipMaskViewerState state;
+        /** Localization. */
         private final PluginLocalization localization;
+        /** Users. */
         private final List<ClipMaskRecord> users = new ArrayList<>();
+        /** Highlighted guids. */
         private Set<String> highlightedGuids = Set.of();
 
+        /**
+         * Creates a new {@code UserPrimaryTableModel} instance.
+         *
+         * @param state the state
+         * @param localization the localization
+         */
         public UserPrimaryTableModel(final ClipMaskViewerState state, final PluginLocalization localization) {
             this.state = state;
             this.localization = localization;

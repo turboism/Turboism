@@ -68,6 +68,7 @@ public final class LocalFrameworkPackageInspector implements FrameworkPackageIns
     };
     private final PackageAccess access;
 
+    /** Creates a new {@code LocalFrameworkPackageInspector} instance. */
     public LocalFrameworkPackageInspector() {
         this(PackageAccess.FILE_SYSTEM);
     }

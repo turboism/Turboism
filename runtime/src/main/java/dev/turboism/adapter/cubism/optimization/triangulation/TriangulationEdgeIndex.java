@@ -293,6 +293,13 @@ public final class TriangulationEdgeIndex {
     /**
      * Replaces {@code LinkedHashSet.add}. Runs the real add first (its return value is the
      * official one), then bookkeeping that can only degrade — never alter — set semantics.
+     *
+     * @param s the s value
+     * @param tri the tri
+     * @param ia the ia
+     * @param ib the ib
+     * @param ic the ic
+     * @return {@code true} if add succeeds
      */
     public static boolean add(final LinkedHashSet<?> s, final Object tri, final int ia, final int ib, final int ic) {
         @SuppressWarnings("unchecked") // Woven bytecode passes raw host LinkedHashSet<Triangle>
@@ -324,6 +331,10 @@ public final class TriangulationEdgeIndex {
     /**
      * Preserves the exact native removal (including its victim in a treeified hash bucket).
      * Bookkeeping defers a bounded batch of identities, never invokes element equality again.
+     *
+     * @param s the s value
+     * @param tri the tri
+     * @return {@code true} if remove succeeds
      */
     public static boolean remove(final LinkedHashSet<?> s, final Object tri) {
         final Object victim;
@@ -453,6 +464,10 @@ public final class TriangulationEdgeIndex {
      * Unknown identities still require native geometric equality; never infer a negative
      * answer from the index. Cardinality and cleanliness use the same mutation protocol
      * as removal: all additions/clears are woven, iterator removal only shrinks the set.
+     *
+     * @param s the s value
+     * @param tri the tri
+     * @return {@code true} if contains
      */
     public static boolean contains(final LinkedHashSet<?> s, final Object tri) {
         try {
@@ -467,7 +482,11 @@ public final class TriangulationEdgeIndex {
         return s.contains(tri);
     }
 
-    /** Replaces {@code LinkedHashSet.clear}. */
+    /**
+     * Replaces {@code LinkedHashSet.clear}.
+     *
+     * @param s the s value
+     */
     public static void clear(final LinkedHashSet<?> s) {
         s.clear();
         try {
@@ -483,6 +502,9 @@ public final class TriangulationEdgeIndex {
      *
      * @return the insertion-ordered hit list snapshot, or {@code null} meaning "run the
      *     original scan"
+     * @param s the s value
+     * @param ja the ja
+     * @param jb the jb
      */
     public static List<Object> tryQuery(final LinkedHashSet<?> s, final int ja, final int jb) {
         final St t;

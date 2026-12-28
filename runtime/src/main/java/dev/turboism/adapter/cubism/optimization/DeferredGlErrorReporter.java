@@ -54,7 +54,15 @@ public final class DeferredGlErrorReporter {
             MethodHandle contextShared,
             MethodHandle contextCreated) {
 
-        /** Validates that every required handle is non-null. */
+        /**
+         * Validates that every required handle is non-null.
+         *
+         * @param frameToGl the frame to gl
+         * @param glToContext the gl to context
+         * @param currentContext the current context
+         * @param contextShared the context shared
+         * @param contextCreated the context created
+         */
         public FrameContextAccessors {
             Objects.requireNonNull(frameToGl, "frameToGl");
             Objects.requireNonNull(glToContext, "glToContext");

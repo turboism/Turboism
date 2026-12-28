@@ -116,7 +116,11 @@ public final class AutoMeshSelectorHost implements AutoCloseable {
         }
     }
 
-    /** @return the row of one container, or empty when it carries none */
+    /**
+     * @return the row of one container, or empty when it carries none
+     *
+     * @param instance the instance
+     */
     public Optional<AutoMeshSelectorRow> rowOf(final Object instance) {
         synchronized (rows) {
             return Optional.ofNullable(rows.get(instance));

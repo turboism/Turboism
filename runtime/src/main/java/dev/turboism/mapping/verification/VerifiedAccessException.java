@@ -6,10 +6,21 @@ import java.util.Objects;
 /** Sanitized runtime failure while invoking a verified host selector. */
 public final class VerifiedAccessException extends RuntimeException {
 
+    /** Alias. */
     private final String alias;
+    /** Failure kind. */
     private final FailureKind failureKind;
+    /** Host failure category. */
     private final HostFailureCategory hostFailureCategory;
 
+    /**
+     * Creates a new {@code VerifiedAccessException} instance.
+     *
+     * @param alias the alias
+     * @param failureKind the failure kind
+     * @param message the message
+     * @param cause the cause
+     */
     public VerifiedAccessException(
             final String alias, final FailureKind failureKind, final String message, final Throwable cause) {
         this(alias, failureKind, message, cause, HostFailureCategory.UNKNOWN);
@@ -44,7 +55,11 @@ public final class VerifiedAccessException extends RuntimeException {
         return failureKind;
     }
 
-    /** Fixed diagnostic category only; no host throwable, class name or message is retained. */
+    /**
+     * Fixed diagnostic category only; no host throwable, class name or message is retained.
+     *
+     * @return the host failure category
+     */
     public HostFailureCategory hostFailureCategory() {
         return hostFailureCategory;
     }
@@ -80,14 +95,23 @@ public final class VerifiedAccessException extends RuntimeException {
 
     /** Sanitized native failure category, without host paths or exception messages. */
     public enum HostFailureCategory {
+        /** Unknown. */
         UNKNOWN,
+        /** Out of memory. */
         OUT_OF_MEMORY,
+        /** Io. */
         IO,
+        /** Null pointer. */
         NULL_POINTER,
+        /** Illegal argument. */
         ILLEGAL_ARGUMENT,
+        /** Illegal state. */
         ILLEGAL_STATE,
+        /** Index out of bounds. */
         INDEX_OUT_OF_BOUNDS,
+        /** Security. */
         SECURITY,
+        /** Linkage. */
         LINKAGE
     }
 

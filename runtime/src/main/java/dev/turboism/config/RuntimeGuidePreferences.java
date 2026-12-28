@@ -24,6 +24,12 @@ public final class RuntimeGuidePreferences implements GuidePreferences {
 
     private final RuntimeConfigRepository config;
 
+    /**
+     * Creates a new {@code RuntimeGuidePreferences} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param diagnostic the diagnostic
+     */
     public RuntimeGuidePreferences(final Path turboismHome, final Consumer<String> diagnostic) {
         this(new RuntimeConfigRepository(turboismHome, diagnostic));
     }

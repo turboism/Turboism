@@ -119,6 +119,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * Injected at the head of the strip's mount routine with the strip instance.
      * Mounts all registered contributions on {@code stripInstance} without detaching
      * buttons from other concurrently open document strips.
+     *
+     * @param stripInstance the strip instance
      */
     public void mount(final Object stripInstance) {
         final int mountedCount;
@@ -823,6 +825,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * still resolve: the transformer injects an INVOKESTATIC to it on every
      * {@code a(N)} RETURN, and a missing method would throw
      * {@link NoSuchMethodError} inside the host dispatch.
+     *
+     * @param stripInstance the strip instance
      */
     public void positionButton(final Object stripInstance) {
         // Deliberately empty: the button's seat is owned by the native a(N)
@@ -841,6 +845,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     /** Carries the reflective phase that failed, for mount diagnostics. */
     public static final class PhaseTagged extends RuntimeException {
+        /** Phase. */
         public final String phase;
 
         PhaseTagged(final String phase, final Throwable cause) {

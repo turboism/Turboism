@@ -81,6 +81,10 @@ public final class AtlasPageRebuildCoordinator {
     /**
      * Captures a queued confirm rebuild step from patched {@code atlasEditor.impl.c} when a batch
      * scope is active, or falls back directly to {@code progress.a(steps, fn)}.
+     *
+     * @param progress the progress
+     * @param steps the steps
+     * @param function1 the function1
      */
     public static void enqueueConfirmPage(final Object progress, final int steps, final Object function1) {
         final List<ConfirmEntry> queue = CONFIRM_QUEUE.get();
@@ -99,6 +103,12 @@ public final class AtlasPageRebuildCoordinator {
     /**
      * Wraps {@code atlasEditor.impl.c.a(progress)} so serial page/layer model updates complete first
      * and unlocked pages bake their CPU rasters in parallel before sequential owner-thread commits.
+     *
+     * @param callerClass the caller class
+     * @param cInstance the c instance
+     * @param progress the progress
+     * @param origLoop the orig loop
+     * @throws java.lang.Throwable if an error occurs
      */
     public static void runConfirmBatch(
             final Class<?> callerClass, final Object cInstance, final Object progress, final MethodHandle origLoop)

@@ -22,6 +22,14 @@ public final class SyncRule {
     private final List<SyncGroupMember> members;
     private final boolean enabled;
 
+    /**
+     * Creates a new {@code SyncRule} instance.
+     *
+     * @param id the id
+     * @param name the name
+     * @param members the members
+     * @param enabled whether enabled is enabled
+     */
     public SyncRule(final String id, final String name, final List<SyncGroupMember> members, final boolean enabled) {
         this.id = id != null && !id.isBlank() ? id : UUID.randomUUID().toString();
         final List<SyncGroupMember> cleanMembers = new ArrayList<>();
@@ -42,10 +50,26 @@ public final class SyncRule {
         this.enabled = enabled;
     }
 
+    /**
+     * Creates a new {@code SyncRule} instance.
+     *
+     * @param id the id
+     * @param members the members
+     * @param enabled whether enabled is enabled
+     */
     public SyncRule(final String id, final List<SyncGroupMember> members, final boolean enabled) {
         this(id, null, members, enabled);
     }
 
+    /**
+     * Creates a new {@code SyncRule} instance.
+     *
+     * @param id the id
+     * @param sourceId the source id
+     * @param targets the targets
+     * @param bidirectional whether bidirectional is enabled
+     * @param enabled whether enabled is enabled
+     */
     public SyncRule(
             final String id,
             final String sourceId,
@@ -55,6 +79,18 @@ public final class SyncRule {
         this(id, null, adaptLegacyTargets(sourceId, targets), enabled);
     }
 
+    /**
+     * Creates a new {@code SyncRule} instance.
+     *
+     * @param id the id
+     * @param paramA the param a
+     * @param paramB the param b
+     * @param mode the mode
+     * @param ratio the ratio
+     * @param offset the offset
+     * @param bidirectional whether bidirectional is enabled
+     * @param enabled whether enabled is enabled
+     */
     public SyncRule(
             final String id,
             final String paramA,
@@ -73,7 +109,13 @@ public final class SyncRule {
                 enabled);
     }
 
-    /** Creates an enabled group for two parameters with normalized-range synchronization. */
+    /**
+     * Creates an enabled group for two parameters with normalized-range synchronization.
+     *
+     * @param paramA the param a
+     * @param paramB the param b
+     * @return the created default
+     */
     public static SyncRule createDefault(final String paramA, final String paramB) {
         return new SyncRule(
                 UUID.randomUUID().toString(),
@@ -82,7 +124,12 @@ public final class SyncRule {
                 true);
     }
 
-    /** Creates an enabled peer group from the supplied parameter IDs. */
+    /**
+     * Creates an enabled peer group from the supplied parameter IDs.
+     *
+     * @param parameterIds the parameter ids
+     * @return the resulting sync rule
+     */
     public static SyncRule of(final List<String> parameterIds) {
         final List<SyncGroupMember> list =
                 parameterIds.stream().map(SyncGroupMember::of).toList();
@@ -106,27 +153,48 @@ public final class SyncRule {
         return list;
     }
 
-    /** Returns the synchronization group ID. */
+    /**
+     * Returns the synchronization group ID.
+     *
+     * @return the id
+     */
     public String id() {
         return id;
     }
 
-    /** Returns the synchronization group display name. */
+    /**
+     * Returns the synchronization group display name.
+     *
+     * @return the name
+     */
     public String name() {
         return name;
     }
 
-    /** Returns the immutable synchronization group members. */
+    /**
+     * Returns the immutable synchronization group members.
+     *
+     * @return the members
+     */
     public List<SyncGroupMember> members() {
         return members;
     }
 
-    /** Returns whether the group is enabled. */
+    /**
+     * Returns whether the group is enabled.
+     *
+     * @return {@code true} if enabled succeeds
+     */
     public boolean enabled() {
         return enabled;
     }
 
-    /** Returns whether the parameter belongs to this group. */
+    /**
+     * Returns whether the parameter belongs to this group.
+     *
+     * @param parameterId the parameter id
+     * @return {@code true} if contains
+     */
     public boolean contains(final String parameterId) {
         if (parameterId == null) {
             return false;
@@ -134,7 +202,12 @@ public final class SyncRule {
         return members.stream().anyMatch(m -> m.parameterId().equals(parameterId));
     }
 
-    /** Returns the matching member, or empty when the parameter is absent. */
+    /**
+     * Returns the matching member, or empty when the parameter is absent.
+     *
+     * @param parameterId the parameter id
+     * @return the member
+     */
     public Optional<SyncGroupMember> member(final String parameterId) {
         if (parameterId == null) {
             return Optional.empty();
@@ -142,24 +215,40 @@ public final class SyncRule {
         return members.stream().filter(m -> m.parameterId().equals(parameterId)).findFirst();
     }
 
-    /** Returns parameter IDs in group order. */
+    /**
+     * Returns parameter IDs in group order.
+     *
+     * @return the member ids
+     */
     public List<String> memberIds() {
         return members.stream().map(SyncGroupMember::parameterId).toList();
     }
 
     // ── Legacy Compatibility Accessors ──
 
-    /** Returns the first member ID for compatibility with source-target rules. */
+    /**
+     * Returns the first member ID for compatibility with source-target rules.
+     *
+     * @return the source id
+     */
     public String sourceId() {
         return members.isEmpty() ? "" : members.get(0).parameterId();
     }
 
-    /** Returns the second member ID for compatibility with source-target rules. */
+    /**
+     * Returns the second member ID for compatibility with source-target rules.
+     *
+     * @return the target id
+     */
     public String targetId() {
         return members.size() > 1 ? members.get(1).parameterId() : "";
     }
 
-    /** Projects every member after the first as a compatibility target. */
+    /**
+     * Projects every member after the first as a compatibility target.
+     *
+     * @return the targets
+     */
     public List<SyncTarget> targets() {
         if (members.size() <= 1) {
             return List.of();
@@ -169,52 +258,98 @@ public final class SyncRule {
                 .toList();
     }
 
-    /** Returns the second member synchronization mode for legacy callers. */
+    /**
+     * Returns the second member synchronization mode for legacy callers.
+     *
+     * @return the mode
+     */
     public SyncMode mode() {
         return members.size() > 1 ? members.get(1).mode() : SyncMode.NORMALIZED_RANGE;
     }
 
-    /** Returns the second member ratio for legacy callers. */
+    /**
+     * Returns the second member ratio for legacy callers.
+     *
+     * @return the ratio
+     */
     public float ratio() {
         return members.size() > 1 ? members.get(1).ratio() : 1.0f;
     }
 
-    /** Returns the second member offset for legacy callers. */
+    /**
+     * Returns the second member offset for legacy callers.
+     *
+     * @return the offset
+     */
     public float offset() {
         return members.size() > 1 ? members.get(1).offset() : 0.0f;
     }
 
-    /** Returns true because synchronization group members are peers. */
+    /**
+     * Returns true because synchronization group members are peers.
+     *
+     * @return {@code true} if bidirectional succeeds
+     */
     public boolean bidirectional() {
         return true;
     }
 
-    /** Returns whether the parameter is a member, including the first member. */
+    /**
+     * Returns whether the parameter is a member, including the first member.
+     *
+     * @param parameterId the parameter id
+     * @return {@code true} if has target
+     */
     public boolean hasTarget(final String parameterId) {
         return contains(parameterId);
     }
 
-    /** Returns a copy with the supplied enabled state. */
+    /**
+     * Returns a copy with the supplied enabled state.
+     *
+     * @param enabled whether enabled is enabled
+     * @return the updated instance with enabled
+     */
     public SyncRule withEnabled(final boolean enabled) {
         return new SyncRule(id, name, members, enabled);
     }
 
-    /** Returns a copy with the supplied display name. */
+    /**
+     * Returns a copy with the supplied display name.
+     *
+     * @param name the name
+     * @return the updated instance with name
+     */
     public SyncRule withName(final String name) {
         return new SyncRule(id, name, members, enabled);
     }
 
-    /** Returns a copy with the supplied group members. */
+    /**
+     * Returns a copy with the supplied group members.
+     *
+     * @param newMembers the new members
+     * @return the updated instance with members
+     */
     public SyncRule withMembers(final List<SyncGroupMember> newMembers) {
         return new SyncRule(id, name, newMembers, enabled);
     }
 
-    /** Returns this peer group; the legacy direction flag is ignored. */
+    /**
+     * Returns this peer group; the legacy direction flag is ignored.
+     *
+     * @param ignored whether ignored is enabled
+     * @return the updated instance with bidirectional
+     */
     public SyncRule withBidirectional(final boolean ignored) {
         return this;
     }
 
-    /** Rebuilds the group from its first member and the supplied legacy targets. */
+    /**
+     * Rebuilds the group from its first member and the supplied legacy targets.
+     *
+     * @param newTargets the new targets
+     * @return the updated instance with targets
+     */
     public SyncRule withTargets(final List<SyncTarget> newTargets) {
         return new SyncRule(id, sourceId(), newTargets, true, enabled);
     }

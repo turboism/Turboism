@@ -22,6 +22,11 @@ public final class ThemePackageRepository {
 
     private final PluginStorage storage;
 
+    /**
+     * Creates a new {@code ThemePackageRepository} instance.
+     *
+     * @param storage the storage
+     */
     public ThemePackageRepository(final PluginStorage storage) {
         this.storage = Objects.requireNonNull(storage, "storage");
     }
@@ -142,15 +147,21 @@ public final class ThemePackageRepository {
 
     /** Outcome of a {@link ThemePackageRepository#save} attempt: written, refused because the id exists, or failed. */
     public enum SaveOutcome {
+        /** Saved. */
         SAVED,
+        /** Conflict. */
         CONFLICT,
+        /** Failed. */
         FAILED
     }
 
     /** Outcome of a {@link ThemePackageRepository#delete} attempt: removed, already absent, or failed. */
     public enum DeleteOutcome {
+        /** Deleted. */
         DELETED,
+        /** Not found. */
         NOT_FOUND,
+        /** Failed. */
         FAILED
     }
 
@@ -161,6 +172,12 @@ public final class ThemePackageRepository {
      * @param diagnosticId the underlying storage error code on {@code FAILED}, otherwise empty
      */
     public record DeleteResult(DeleteOutcome outcome, Optional<String> diagnosticId) {
+        /**
+         * Creates a new {@code DeleteResult} instance.
+         *
+         * @param outcome the outcome
+         * @param diagnosticId the diagnostic id
+         */
         public DeleteResult {
             outcome = Objects.requireNonNull(outcome, "outcome");
             diagnosticId = Objects.requireNonNull(diagnosticId, "diagnosticId");
@@ -174,6 +191,12 @@ public final class ThemePackageRepository {
      * @param diagnosticId the underlying storage error code on {@code FAILED}, otherwise empty
      */
     public record SaveResult(SaveOutcome outcome, Optional<String> diagnosticId) {
+        /**
+         * Creates a new {@code SaveResult} instance.
+         *
+         * @param outcome the outcome
+         * @param diagnosticId the diagnostic id
+         */
         public SaveResult {
             outcome = Objects.requireNonNull(outcome, "outcome");
             diagnosticId = Objects.requireNonNull(diagnosticId, "diagnosticId");

@@ -17,6 +17,7 @@ import java.util.concurrent.CancellationException;
  */
 public final class SoftwareModelRenderer {
 
+    /** Default background color. */
     public static final int DEFAULT_BACKGROUND_COLOR = 0xFF2B2D30;
 
     /**
@@ -43,7 +44,17 @@ public final class SoftwareModelRenderer {
             true,
             false);
 
-    /** Counts submitted, rendered, culled and transparent triangles for one frame. */
+    /**
+     * Counts submitted, rendered, culled and transparent triangles for one frame.
+     *
+     * @param totalTriangles the total triangles
+     * @param renderedTriangles the rendered triangles
+     * @param culledTriangles the culled triangles
+     * @param transparentTriangles the transparent triangles
+     * @param renderTimeNanos the render time nanos
+     * @param width the width
+     * @param height the height
+     */
     public record RenderStats(
             int totalTriangles,
             int renderedTriangles,
@@ -52,29 +63,52 @@ public final class SoftwareModelRenderer {
             long renderTimeNanos,
             int width,
             int height) {
-        /** Returns frame computation time in milliseconds. */
+        /**
+         * Returns frame computation time in milliseconds.
+         *
+         * @return the render time ms
+         */
         public double renderTimeMs() {
             return renderTimeNanos / 1_000_000.0;
         }
     }
 
-    /** Couples the owned frame image with its render statistics. */
+    /**
+     * Couples the owned frame image with its render statistics.
+     *
+     * @param image the image
+     * @param stats the stats
+     */
     public record RenderResult(BufferedImage image, RenderStats stats) {}
 
     private final int backgroundColor;
     private final ThreadLocal<WorkerBuffers> workerBuffers = ThreadLocal.withInitial(WorkerBuffers::new);
     private volatile RenderStats lastStats = new RenderStats(0, 0, 0, 0, 0, 0, 0);
 
+    /** Creates a new {@code SoftwareModelRenderer} instance. */
     public SoftwareModelRenderer() {
         this(DEFAULT_BACKGROUND_COLOR);
     }
 
+    /**
+     * Creates a new {@code SoftwareModelRenderer} instance.
+     *
+     * @param backgroundColor the background color
+     */
     public SoftwareModelRenderer(int backgroundColor) {
         this.backgroundColor = backgroundColor;
     }
 
     /**
      * Primary contract method: renders the given scene into a BufferedImage using source materials.
+     *
+     * @param scene the scene
+     * @param width the width
+     * @param height the height
+     * @param yawRadians the yaw radians
+     * @param pitchRadians the pitch radians
+     * @param zoom the zoom
+     * @return the render
      */
     public BufferedImage render(
             ViewerScene scene, int width, int height, double yawRadians, double pitchRadians, double zoom) {
@@ -83,6 +117,15 @@ public final class SoftwareModelRenderer {
 
     /**
      * Overload supporting selectable shading inspection modes.
+     *
+     * @param scene the scene
+     * @param width the width
+     * @param height the height
+     * @param yawRadians the yaw radians
+     * @param pitchRadians the pitch radians
+     * @param zoom the zoom
+     * @param shading the shading
+     * @return the render
      */
     public BufferedImage render(
             ViewerScene scene,
@@ -96,13 +139,25 @@ public final class SoftwareModelRenderer {
                 .image();
     }
 
-    /** Returns statistics for the most recently completed render. */
+    /**
+     * Returns statistics for the most recently completed render.
+     *
+     * @return the last render stats
+     */
     public RenderStats lastRenderStats() {
         return lastStats;
     }
 
     /**
      * Renders scene and returns both the image and observable render statistics using source materials.
+     *
+     * @param scene the scene
+     * @param width the width
+     * @param height the height
+     * @param yawRadians the yaw radians
+     * @param pitchRadians the pitch radians
+     * @param zoom the zoom
+     * @return the render with stats
      */
     public RenderResult renderWithStats(
             ViewerScene scene, int width, int height, double yawRadians, double pitchRadians, double zoom) {
@@ -111,6 +166,15 @@ public final class SoftwareModelRenderer {
 
     /**
      * Renders scene with specified shading mode and returns both the image and observable render statistics.
+     *
+     * @param scene the scene
+     * @param width the width
+     * @param height the height
+     * @param yawRadians the yaw radians
+     * @param pitchRadians the pitch radians
+     * @param zoom the zoom
+     * @param shading the shading
+     * @return the render with stats
      */
     public RenderResult renderWithStats(
             ViewerScene scene,

@@ -29,12 +29,21 @@ public final class DisplayScaleSampler {
 
     private DisplayScaleSampler() {}
 
-    /** Samples the default screen device scale as a reviewed variant percentage. */
+    /**
+     * Samples the default screen device scale as a reviewed variant percentage.
+     *
+     * @return the sample percent
+     */
     public static int samplePercent() {
         return percentOf(deviceScale());
     }
 
-    /** Converts a device scale factor to the smallest reviewed percentage that covers it. */
+    /**
+     * Converts a device scale factor to the smallest reviewed percentage that covers it.
+     *
+     * @param deviceScale the device scale
+     * @return the percent of
+     */
     public static int percentOf(final double deviceScale) {
         if (!(deviceScale > 0.0d) || Double.isInfinite(deviceScale)) {
             return FALLBACK_PERCENT;

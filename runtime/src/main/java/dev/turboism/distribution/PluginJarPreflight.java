@@ -15,7 +15,13 @@ public final class PluginJarPreflight {
     private static final String INVALID_ARCHIVE_CODE = "ARTIFACT_JAR_INVALID";
     private static final String INVALID_ARCHIVE_MESSAGE = "Invalid plugin JAR";
 
-    /** Structured inspection failure reported by {@link #inspectContent(Path, String)}. */
+    /**
+     * Structured inspection failure reported by {@link #inspectContent(Path, String)}.
+     *
+     * @param code the code
+     * @param message the message
+     * @param path the path
+     */
     public record InspectionFailure(String code, String message, String path) {}
 
     private PluginJarPreflight() {}

@@ -39,8 +39,11 @@ import java.util.function.Function;
  * receives immutable snapshots and invokes explicitly user-driven operations.</p>
  */
 public final class RuntimeUpdateService implements CoreUpdateService {
+    /** Startup delay. */
     public static final Duration STARTUP_DELAY = Duration.ofSeconds(15);
+    /** Automatic interval. */
     public static final Duration AUTOMATIC_INTERVAL = Duration.ofHours(24);
+
     private static final String CHANNEL_SWITCH_BUSY_MESSAGE =
             "Finish or cancel the active framework update before changing the update channel.";
 
@@ -84,6 +87,13 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     private boolean started;
     private boolean closed;
 
+    /**
+     * Creates a new {@code RuntimeUpdateService} instance.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     */
     public RuntimeUpdateService(
             final Path home, final RuntimeScheduler scheduler, final RuntimeSettingsService runtimeSettings) {
         this(
@@ -98,6 +108,15 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 ignored -> {});
     }
 
+    /**
+     * Creates a new {@code RuntimeUpdateService} instance.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     * @param transport the transport
+     * @param clock the clock
+     */
     public RuntimeUpdateService(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -116,7 +135,19 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 ignored -> {});
     }
 
-    /** Full deterministic construction seam used by focused runtime tests with a single transport. */
+    /**
+     * Full deterministic construction seam used by focused runtime tests with a single transport.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     * @param transport the transport
+     * @param clock the clock
+     * @param installed the installed
+     * @param startupDelay the startup delay
+     * @param automaticInterval the automatic interval
+     * @param diagnostic the diagnostic
+     */
     public RuntimeUpdateService(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -175,7 +206,19 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 diagnostic);
     }
 
-    /** Sole construction path: every transport is resolved per active channel. */
+    /**
+     * Sole construction path: every transport is resolved per active channel.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     * @param transportFactory the transport factory
+     * @param clock the clock
+     * @param installed the installed
+     * @param startupDelay the startup delay
+     * @param automaticInterval the automatic interval
+     * @param diagnostic the diagnostic
+     */
     public RuntimeUpdateService(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -235,7 +278,11 @@ public final class RuntimeUpdateService implements CoreUpdateService {
         this.sessionSafeMode = active;
     }
 
-    /** Product-owned binding only; never construct authority from a feed or a local status marker. */
+    /**
+     * Product-owned binding only; never construct authority from a feed or a local status marker.
+     *
+     * @param updates the updates
+     */
     public void bindFrameworkUpdates(final dev.turboism.internal.core.CoreFrameworkUpdates updates) {
         Objects.requireNonNull(updates, "updates");
         synchronized (lock) {
@@ -282,6 +329,8 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     /**
      * Returns complete metadata from the last successful check only while an update is available.
      * This is not signature authentication, installation evidence or permission to apply files.
+     *
+     * @return the incremental candidate
      */
     public Optional<UpdateDiscovery.Candidate> incrementalCandidate() {
         synchronized (lock) {
@@ -328,6 +377,12 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     /**
      * Builds a read-only staging request on the caller's IO worker. No cached status or caller hash map
      * can establish installation authority. No product keyring/receipt writer is enabled by this API.
+     *
+     * @param loader the loader
+     * @return the incremental request
+     * @throws InterruptedException if interrupted while building the request
+     * @throws UpdateManifestVerifier.UpdateManifestVerificationException if manifest verification fails
+     * @throws java.io.IOException if an I/O error occurs
      */
     public IncrementalRequest incrementalRequest(final FrameworkInstallationReceiptLoader loader)
             throws java.io.IOException, InterruptedException,
@@ -341,6 +396,9 @@ public final class RuntimeUpdateService implements CoreUpdateService {
      * @param loader authenticated installation evidence loader
      * @param version offered version text, or an empty string for the latest release
      * @return bound request that revalidates the exact discovery snapshot
+     * @throws UpdateManifestVerifier.UpdateManifestVerificationException if manifest verification fails
+     * @throws java.io.IOException if an I/O error occurs
+     * @throws InterruptedException if interrupted while building the request
      */
     @SuppressWarnings("ReferenceEquality") // Exact successful check snapshot, including repeated identical responses.
     public IncrementalRequest incrementalRequest(final FrameworkInstallationReceiptLoader loader, final String version)

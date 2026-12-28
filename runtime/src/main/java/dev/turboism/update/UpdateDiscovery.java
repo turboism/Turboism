@@ -19,6 +19,12 @@ import java.util.Set;
  * <p>Retains candidate identity and optional incremental metadata without granting signature
  * trust or installation ownership. Legacy discoveries keep the full-update path. Incremental
  * references contain digest/length identities, never arbitrary download URLs.</p>
+ *
+ * @param schemaVersion the schema version
+ * @param channel the channel
+ * @param status the status
+ * @param candidate the candidate
+ * @param installableVersions the installable versions
  */
 public record UpdateDiscovery(
         int schemaVersion,
@@ -26,35 +32,63 @@ public record UpdateDiscovery(
         Status status,
         Optional<Candidate> candidate,
         List<UpdateIncrementalDiscovery> installableVersions) {
+    /** Schema version. */
     public static final int SCHEMA_VERSION = 1;
     /** Maximum accepted in-place versions below the advertised release. */
     public static final int MAX_INSTALLABLE_VERSIONS = 128;
 
+    /** Channel stable. */
     public static final String CHANNEL_STABLE = "stable";
+    /** Channel beta. */
     public static final String CHANNEL_BETA = "beta";
+    /** Channel nightly. */
     public static final String CHANNEL_NIGHTLY = "nightly";
 
     /** Maximum accepted build number; mirrors the JSON safe-integer bound. */
     public static final long MAX_BUILD_NUMBER = 9_007_199_254_740_991L;
 
-    /** Creates a discovery without intermediate in-place versions. */
+    /**
+     * Creates a discovery without intermediate in-place versions.
+     *
+     * @param schemaVersion the schema version
+     * @param channel the channel
+     * @param status the status
+     * @param candidate the candidate
+     */
     public UpdateDiscovery(
             final int schemaVersion, final String channel, final Status status, final Optional<Candidate> candidate) {
         this(schemaVersion, channel, status, candidate, List.of());
     }
 
-    /** Returns whether {@code channel} is one of the supported product release channels. */
+    /**
+     * Returns whether {@code channel} is one of the supported product release channels.
+     *
+     * @param channel the channel
+     * @return {@code true} if is supported channel
+     */
     public static boolean isSupportedChannel(final String channel) {
         return CHANNEL_STABLE.equals(channel) || CHANNEL_BETA.equals(channel) || CHANNEL_NIGHTLY.equals(channel);
     }
 
     /** Published state of the requested release channel. */
     public enum Status {
+        /** Ready. */
         READY,
+        /** Not published. */
         NOT_PUBLISHED,
+        /** Unavailable. */
         UNAVAILABLE
     }
 
+    /**
+     * Creates a new {@code UpdateDiscovery} instance.
+     *
+     * @param schemaVersion the schema version
+     * @param channel the channel
+     * @param status the status
+     * @param candidate the candidate
+     * @param installableVersions the installable versions
+     */
     public UpdateDiscovery {
         if (schemaVersion != SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported discovery schema version");
@@ -105,12 +139,20 @@ public record UpdateDiscovery(
         }
     }
 
-    /** Returns the advertised candidate, present only for a ready document. */
+    /**
+     * Returns the advertised candidate, present only for a ready document.
+     *
+     * @return the cached candidate
+     */
     public Optional<Candidate> cachedCandidate() {
         return candidate;
     }
 
-    /** True when the channel exists but has no published build yet. */
+    /**
+     * True when the channel exists but has no published build yet.
+     *
+     * @return {@code true} if not published succeeds
+     */
     public boolean notPublished() {
         return status == Status.NOT_PUBLISHED;
     }
@@ -186,9 +228,26 @@ public record UpdateDiscovery(
     /**
      * Validated release asset metadata. The client only opens {@code url} in a first-party page and never downloads
      * the bytes, so any {@code sha256} field in the document is intentionally ignored.
+     *
+     * @param name the name
+     * @param kind the kind
+     * @param variant the variant
+     * @param platform the platform
+     * @param url the url
+     * @param size the size
      */
     public record Asset(
             String name, String kind, Optional<String> variant, Optional<String> platform, String url, long size) {
+        /**
+         * Creates a new {@code Asset} instance.
+         *
+         * @param name the name
+         * @param kind the kind
+         * @param variant the variant
+         * @param platform the platform
+         * @param url the url
+         * @param size the size
+         */
         public Asset {
             name = Objects.requireNonNull(name, "name");
             kind = Objects.requireNonNull(kind, "kind");
@@ -202,7 +261,18 @@ public record UpdateDiscovery(
         }
     }
 
-    /** One published product build offered by the requested channel. */
+    /**
+     * One published product build offered by the requested channel.
+     *
+     * @param version the version
+     * @param versionText the version text
+     * @param buildNumber the build number
+     * @param publishedAt the published at
+     * @param assets the assets
+     * @param sourceRevision the source revision
+     * @param incremental the incremental
+     * @param releaseNotes the release notes
+     */
     public record Candidate(
             UpdateVersion version,
             String versionText,
@@ -212,7 +282,17 @@ public record UpdateDiscovery(
             Optional<String> sourceRevision,
             Optional<UpdateIncrementalDiscovery> incremental,
             Map<String, String> releaseNotes) {
-        /** Creates a candidate without optional display notes, preserving earlier callers. */
+        /**
+         * Creates a candidate without optional display notes, preserving earlier callers.
+         *
+         * @param version the version
+         * @param versionText the version text
+         * @param buildNumber the build number
+         * @param publishedAt the published at
+         * @param assets the assets
+         * @param sourceRevision the source revision
+         * @param incremental the incremental
+         */
         public Candidate(
                 final UpdateVersion version,
                 final String versionText,
@@ -224,7 +304,15 @@ public record UpdateDiscovery(
             this(version, versionText, buildNumber, publishedAt, assets, sourceRevision, incremental, Map.of());
         }
 
-        /** Legacy full-update candidate without incremental discovery evidence. */
+        /**
+         * Legacy full-update candidate without incremental discovery evidence.
+         *
+         * @param version the version
+         * @param versionText the version text
+         * @param buildNumber the build number
+         * @param publishedAt the published at
+         * @param assets the assets
+         */
         public Candidate(
                 final UpdateVersion version,
                 final String versionText,
@@ -233,12 +321,26 @@ public record UpdateDiscovery(
                 final List<Asset> assets) {
             this(version, versionText, buildNumber, publishedAt, assets, Optional.empty(), Optional.empty());
         }
-        /** Creates a candidate whose wire version text equals the canonical numeric version. */
+        /**
+         * Creates a candidate whose wire version text equals the canonical numeric version.
+         *
+         * @param version the version
+         * @param buildNumber the build number
+         * @param publishedAt the published at
+         */
         public Candidate(
                 final UpdateVersion version, final OptionalLong buildNumber, final Optional<Instant> publishedAt) {
             this(Objects.requireNonNull(version, "version"), version.toString(), buildNumber, publishedAt, List.of());
         }
 
+        /**
+         * Creates a new {@code Candidate} instance.
+         *
+         * @param version the version
+         * @param versionText the version text
+         * @param buildNumber the build number
+         * @param publishedAt the published at
+         */
         public Candidate(
                 final UpdateVersion version,
                 final String versionText,
@@ -247,6 +349,18 @@ public record UpdateDiscovery(
             this(version, versionText, buildNumber, publishedAt, List.of());
         }
 
+        /**
+         * Creates a new {@code Candidate} instance.
+         *
+         * @param version the version
+         * @param versionText the version text
+         * @param buildNumber the build number
+         * @param publishedAt the published at
+         * @param assets the assets
+         * @param sourceRevision the source revision
+         * @param incremental the incremental
+         * @param releaseNotes the release notes
+         */
         public Candidate {
             version = Objects.requireNonNull(version, "version");
             versionText = Objects.requireNonNull(versionText, "versionText");
@@ -287,6 +401,9 @@ public record UpdateDiscovery(
          * <p>For 'full', looks for 'windows-installer-full' (or variant 'full'); falls back to legacy
          * 'windows-installer'. For 'thin', looks for 'windows-installer-thin' (or variant 'thin'); falls back
          * to legacy 'windows-installer'.</p>
+         *
+         * @param targetVariant the target variant
+         * @return the pick installer asset
          */
         public Optional<Asset> pickInstallerAsset(final String targetVariant) {
             final String variant =
@@ -321,7 +438,11 @@ public record UpdateDiscovery(
             return Optional.empty();
         }
 
-        /** Human-readable candidate identity, including the recorded build number when present. */
+        /**
+         * Human-readable candidate identity, including the recorded build number when present.
+         *
+         * @return the identity
+         */
         public String identity() {
             return buildNumber.isPresent() ? versionText + " (Build " + buildNumber.getAsLong() + ")" : versionText;
         }

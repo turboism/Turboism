@@ -28,7 +28,12 @@ public final class NativeTemporaryDeformBridge {
 
     private NativeTemporaryDeformBridge() {}
 
-    /** Installs JDK-only callback slots into system properties and returns a fenced registration. */
+    /**
+     * Installs JDK-only callback slots into system properties and returns a fenced registration.
+     *
+     * @param handler the handler
+     * @return the install
+     */
     public static Registration install(final Handler handler) {
         final Handler requested = Objects.requireNonNull(handler, "handler");
         final long generation =
@@ -139,16 +144,36 @@ public final class NativeTemporaryDeformBridge {
     /** Coordinator callbacks dispatched from instrumented host temporary-deform methods. */
     public interface Handler {
 
-        /** Notifies the coordinator that the native manager is unbinding any temporary handler. */
+        /**
+         * Notifies the coordinator that the native manager is unbinding any temporary handler.
+         *
+         * @param manager the manager
+         * @param actionContext the action context
+         */
         void onHostUnbind(Object manager, Object actionContext);
 
-        /** Notifies the coordinator that the native manager is switching to a built-in handler type. */
+        /**
+         * Notifies the coordinator that the native manager is switching to a built-in handler type.
+         *
+         * @param manager the manager
+         * @param handlerType the handler type
+         */
         void onHostSwitchToNative(Object manager, Object handlerType);
 
-        /** Notifies the coordinator after the native Tool Details panel initializes its controls. */
+        /**
+         * Notifies the coordinator after the native Tool Details panel initializes its controls.
+         *
+         * @param toolDetailPanel the tool detail panel
+         * @param completePack the complete pack
+         */
         void onToolDetailInit(Object toolDetailPanel, Object completePack);
 
-        /** Notifies the coordinator after the native Tool Details panel refreshes for a modeling view. */
+        /**
+         * Notifies the coordinator after the native Tool Details panel refreshes for a modeling view.
+         *
+         * @param toolDetailPanel the tool detail panel
+         * @param modelingView the modeling view
+         */
         void onToolDetailRefresh(Object toolDetailPanel, Object modelingView);
     }
 }

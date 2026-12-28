@@ -28,7 +28,9 @@ public final class SpriteSheetPreviewPanel extends JPanel {
     /** Theme-resolved colors for the sprite sheet preview canvas and framing. */
     record PreviewColors(Color canvasBackground, Color panelBorder, Color emptyText, Color imageFrameBorder) {}
 
+    /** Loc. */
     private final PluginLocalization loc;
+    /** Look and feel listener. */
     private final PropertyChangeListener lookAndFeelListener = event -> {
         if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
             if (SwingUtilities.isEventDispatchThread()) {
@@ -38,14 +40,23 @@ public final class SpriteSheetPreviewPanel extends JPanel {
             }
         }
     };
+    /** Listener registered. */
     private boolean listenerRegistered;
+    /** Image. */
     private BufferedImage image;
+    /** Config. */
     private SpriteSheetConfig config;
 
+    /** Creates a new {@code SpriteSheetPreviewPanel} instance. */
     public SpriteSheetPreviewPanel() {
         this(null);
     }
 
+    /**
+     * Creates a new {@code SpriteSheetPreviewPanel} instance.
+     *
+     * @param localization the localization
+     */
     public SpriteSheetPreviewPanel(final PluginLocalization localization) {
         this.loc = localization;
         setPreferredSize(new Dimension(340, 240));
@@ -93,7 +104,12 @@ public final class SpriteSheetPreviewPanel extends JPanel {
         super.removeNotify();
     }
 
-    /** Updates the displayed sprite sheet image and grid configuration. */
+    /**
+     * Updates the displayed sprite sheet image and grid configuration.
+     *
+     * @param image the image
+     * @param config the config
+     */
     public void update(final BufferedImage image, final SpriteSheetConfig config) {
         this.image = image;
         this.config = config;

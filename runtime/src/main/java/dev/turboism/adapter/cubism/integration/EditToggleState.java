@@ -30,7 +30,11 @@ public final class EditToggleState implements AutoCloseable {
     @FunctionalInterface
     public interface Listener {
 
-        /** Called once per effective state transition, never for no-op writes. */
+        /**
+         * Called once per effective state transition, never for no-op writes.
+         *
+         * @param enabled whether enabled is enabled
+         */
         void editToggleChanged(boolean enabled);
     }
 
@@ -80,6 +84,8 @@ public final class EditToggleState implements AutoCloseable {
     /**
      * Sets the toggle state and notifies listeners on transitions. Called by the injected
      * checkbox's item listener on the EDT; safe to call from any thread.
+     *
+     * @param value whether value is enabled
      */
     public void setEnabled(final boolean value) {
         if (enabled.compareAndSet(!value, value)) {
@@ -110,7 +116,11 @@ public final class EditToggleState implements AutoCloseable {
         };
     }
 
-    /** Registers {@code listener} for state transitions; never invoked for no-op writes. */
+    /**
+     * Registers {@code listener} for state transitions; never invoked for no-op writes.
+     *
+     * @param listener the listener
+     */
     public void addListener(final Listener listener) {
         subscribe(listener);
     }

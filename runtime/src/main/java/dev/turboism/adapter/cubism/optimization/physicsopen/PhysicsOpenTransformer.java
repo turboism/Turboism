@@ -85,17 +85,29 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
         this.reviewedShape = shape;
     }
 
-    /** Internal names this transformer actually rewrote. */
+    /**
+     * Internal names this transformer actually rewrote.
+     *
+     * @return the woven owners
+     */
     public Set<String> wovenOwners() {
         return Set.copyOf(wovenOwners);
     }
 
-    /** Rewritten class definitions observed so far. */
+    /**
+     * Rewritten class definitions observed so far.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches.get();
     }
 
-    /** Most recent rejection, or null when none has occurred. */
+    /**
+     * Most recent rejection, or null when none has occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }

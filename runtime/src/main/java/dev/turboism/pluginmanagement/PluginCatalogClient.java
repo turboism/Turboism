@@ -114,7 +114,13 @@ public final class PluginCatalogClient {
     /** Pluggable HTTP connection factory used by unit tests. */
     @FunctionalInterface
     public interface ConnectionFactory {
-        /** Opens an {@link HttpURLConnection} for {@code uri}. */
+        /**
+         * Opens an {@link HttpURLConnection} for {@code uri}.
+         *
+         * @param uri the uri
+         * @return the open
+         * @throws IOException if an error occurs
+         */
         HttpURLConnection open(URI uri) throws IOException;
     }
 
@@ -144,7 +150,14 @@ public final class PluginCatalogClient {
                 2);
     }
 
-    /** Creates a client with custom endpoints, request deadline, and connection factory. */
+    /**
+     * Creates a client with custom endpoints, request deadline, and connection factory.
+     *
+     * @param catalogUri the catalog uri
+     * @param signatureUri the signature uri
+     * @param requestDeadline the request deadline
+     * @param connectionFactory the connection factory
+     */
     public PluginCatalogClient(
             final URI catalogUri,
             final URI signatureUri,
@@ -153,7 +166,15 @@ public final class PluginCatalogClient {
         this(catalogUri, signatureUri, requestDeadline, requestDeadline, connectionFactory, 1);
     }
 
-    /** Creates a client with separate catalog and artifact budgets. Connections honor the supplied factory's proxy policy. */
+    /**
+     * Creates a client with separate catalog and artifact budgets. Connections honor the supplied factory's proxy policy.
+     *
+     * @param catalogUri the catalog uri
+     * @param signatureUri the signature uri
+     * @param requestDeadline the request deadline
+     * @param artifactDeadline the artifact deadline
+     * @param connectionFactory the connection factory
+     */
     public PluginCatalogClient(
             final URI catalogUri,
             final URI signatureUri,
@@ -184,7 +205,12 @@ public final class PluginCatalogClient {
         }
     }
 
-    /** Byte progress; completion still requires hash and package validation. */
+    /**
+     * Byte progress; completion still requires hash and package validation.
+     *
+     * @param receivedBytes the received bytes
+     * @param totalBytes the total bytes
+     */
     public record DownloadProgress(long receivedBytes, long totalBytes) {}
 
     /** Cancellation for one installation. Disconnecting never blocks the caller's UI thread. */
@@ -226,7 +252,11 @@ public final class PluginCatalogClient {
             }
         }
 
-        /** Requests cancellation until the installation starts committing files. */
+        /**
+         * Requests cancellation until the installation starts committing files.
+         *
+         * @return {@code true} if cancel
+         */
         public boolean cancel() {
             final List<DownloadControl> childrenToCancel;
             synchronized (childrenLock) {
@@ -268,17 +298,29 @@ public final class PluginCatalogClient {
             }
         }
 
-        /** Returns whether cancellation was accepted. */
+        /**
+         * Returns whether cancellation was accepted.
+         *
+         * @return {@code true} if is cancelled
+         */
         public boolean isCancelled() {
             return state.get() == State.CANCELLED;
         }
 
-        /** Ends cancellation admission immediately before applying or journalling an installation. */
+        /**
+         * Ends cancellation admission immediately before applying or journalling an installation.
+         *
+         * @return {@code true} if begin commit succeeds
+         */
         public boolean beginCommit() {
             return state.compareAndSet(State.ACTIVE, State.COMMITTED);
         }
 
-        /** Returns whether cancellation can still be requested. */
+        /**
+         * Returns whether cancellation can still be requested.
+         *
+         * @return {@code true} if can cancel
+         */
         public boolean canCancel() {
             return state.get() == State.ACTIVE;
         }
@@ -286,6 +328,7 @@ public final class PluginCatalogClient {
 
     /** Stable download failure code for actionable market feedback. */
     public static final class DownloadFailure extends IOException {
+        /** Code. */
         private final String code;
 
         private DownloadFailure(final String code, final String message, final Throwable cause) {
@@ -293,18 +336,30 @@ public final class PluginCatalogClient {
             this.code = code;
         }
 
-        /** Returns the failed download stage or verification code. */
+        /**
+         * Returns the failed download stage or verification code.
+         *
+         * @return the code
+         */
         public String code() {
             return code;
         }
     }
 
-    /** Returns the configured HTTPS catalog endpoint. */
+    /**
+     * Returns the configured HTTPS catalog endpoint.
+     *
+     * @return the catalog uri
+     */
     public URI catalogUri() {
         return catalogUri;
     }
 
-    /** Returns the configured HTTPS signature endpoint. */
+    /**
+     * Returns the configured HTTPS signature endpoint.
+     *
+     * @return the signature uri
+     */
     public URI signatureUri() {
         return signatureUri;
     }
@@ -572,7 +627,17 @@ public final class PluginCatalogClient {
         downloadArtifact(artifactUrl, expectedSize, expectedSha256, destination, new DownloadControl(), ignored -> {});
     }
 
-    /** Downloads a verified artifact with cancellable, worker-thread progress notifications. */
+    /**
+     * Downloads a verified artifact with cancellable, worker-thread progress notifications.
+     *
+     * @param artifactUrl the artifact url
+     * @param expectedSize the expected size
+     * @param expectedSha256 the expected sha256
+     * @param destination the destination
+     * @param control the control
+     * @param progress the progress
+     * @throws IOException if an error occurs
+     */
     public void downloadArtifact(
             final URI artifactUrl,
             final long expectedSize,
@@ -1055,7 +1120,13 @@ public final class PluginCatalogClient {
         }
     }
 
-    /** Validates that {@code uri} is a strict HTTPS endpoint without credentials, query, or fragment. */
+    /**
+     * Validates that {@code uri} is a strict HTTPS endpoint without credentials, query, or fragment.
+     *
+     * @param uri the uri
+     * @param name the name
+     * @return the require strict https endpoint
+     */
     public static URI requireStrictHttpsEndpoint(final URI uri, final String name) {
         Objects.requireNonNull(uri, name);
         if (!"https".equalsIgnoreCase(uri.getScheme())
@@ -1070,7 +1141,12 @@ public final class PluginCatalogClient {
         return uri;
     }
 
-    /** Validates that an initial artifact download URL targets an approved GitHub Release path over HTTPS. */
+    /**
+     * Validates that an initial artifact download URL targets an approved GitHub Release path over HTTPS.
+     *
+     * @param uri the uri
+     * @throws IOException if an error occurs
+     */
     public static void validateInitialArtifactUri(final URI uri) throws IOException {
         Objects.requireNonNull(uri, "uri");
         if (!"https".equalsIgnoreCase(uri.getScheme())
@@ -1138,9 +1214,22 @@ public final class PluginCatalogClient {
     /** Outcome of a catalog fetch with ETag revalidation. */
     public sealed interface CatalogFetchResult permits CatalogFetchResult.Fetched, CatalogFetchResult.NotModified {
 
-        /** HTTP 200 outcome carrying fresh catalog bytes, signature bytes, and optional ETag. */
+        /**
+         * HTTP 200 outcome carrying fresh catalog bytes, signature bytes, and optional ETag.
+         *
+         * @param catalogBytes the catalog bytes
+         * @param signatureBytes the signature bytes
+         * @param etag the etag
+         */
         record Fetched(byte[] catalogBytes, byte[] signatureBytes, Optional<String> etag)
                 implements CatalogFetchResult {
+            /**
+             * Creates a new {@code Fetched} instance.
+             *
+             * @param catalogBytes the catalog bytes
+             * @param signatureBytes the signature bytes
+             * @param etag the etag
+             */
             public Fetched {
                 catalogBytes =
                         Objects.requireNonNull(catalogBytes, "catalogBytes").clone();
@@ -1150,8 +1239,17 @@ public final class PluginCatalogClient {
             }
         }
 
-        /** HTTP 304 outcome indicating the cached catalog remains current. */
+        /**
+         * HTTP 304 outcome indicating the cached catalog remains current.
+         *
+         * @param etag the etag
+         */
         record NotModified(Optional<String> etag) implements CatalogFetchResult {
+            /**
+             * Creates a new {@code NotModified} instance.
+             *
+             * @param etag the etag
+             */
             public NotModified {
                 etag = Objects.requireNonNull(etag, "etag");
             }

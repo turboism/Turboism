@@ -36,8 +36,10 @@ public final class ClipMaskProbeTargets {
     /** Frame boundary: {@code CEViewContext.renderScene_exe(a, CRect, CRect)V}. */
     public static final String FRAME_OWNER = "com/live2d/cubism/view/context/CEViewContext";
 
+    /** Frame method. */
     public static final String FRAME_METHOD = "renderScene_exe";
 
+    /** Frame descriptor. */
     public static final String FRAME_DESCRIPTOR = hostSymbol("frameDescriptor");
 
     /** Trimmed mask-set accessor read by the render system once per real mask pass. */
@@ -46,26 +48,34 @@ public final class ClipMaskProbeTargets {
     /** {@code GRemovableClipping} overrides the accessor, so both declarations are woven. */
     public static final String REMOVABLE_MASK_SET_OWNER = "com/live2d/graphics3d/component/GRemovableClipping";
 
+    /** Mask set method. */
     public static final String MASK_SET_METHOD = "getClippingVaildMasks";
 
+    /** Mask set descriptor. */
     public static final String MASK_SET_DESCRIPTOR = "()Ljava/util/List;";
 
     /** Render-texture bind observed while a mask or group pass is in flight. */
     public static final String BIND_OWNER = "com/live2d/graphics3d/texture/GRenderTexture";
 
+    /** Bind method. */
     public static final String BIND_METHOD = "bind";
 
+    /** Bind descriptor. */
     public static final String BIND_DESCRIPTOR = hostSymbol("bindDescriptor");
 
     /** Transparent-group renderer: one offscreen ARGB FBO per group per frame. */
     public static final String GROUP_OWNER = "com/live2d/graphics3d/component/GGroupRenderer";
 
+    /** Group method. */
     public static final String GROUP_METHOD = "render";
 
+    /** Group descriptor. */
     public static final String GROUP_DESCRIPTOR = hostSymbol("groupDescriptor");
 
+    /** Mask dispatch method. */
     public static final String MASK_DISPATCH_METHOD = hostSymbol("maskDispatchMethod");
 
+    /** Mask dispatch descriptor. */
     public static final String MASK_DISPATCH_DESCRIPTOR = hostSymbol("maskDispatchDescriptor");
 
     private ClipMaskProbeTargets() {}
@@ -153,6 +163,14 @@ public final class ClipMaskProbeTargets {
      * @param kind       what the woven consult reports
      */
     public record Slot(String owner, String method, String descriptor, Kind kind) {
+        /**
+         * Creates a new {@code Slot} instance.
+         *
+         * @param owner the owner
+         * @param method the method
+         * @param descriptor the descriptor
+         * @param kind the kind
+         */
         public Slot {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(method, "method");

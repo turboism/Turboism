@@ -43,7 +43,15 @@ public final class StrictZipArchive implements AutoCloseable {
     private final Map<String, Entry> byName;
     private final Limits limits;
 
-    /** Strictly parses and opens a file-backed archive. */
+    /**
+     * Strictly parses and opens a file-backed archive.
+     *
+     * @param path the path
+     * @param limits the limits
+     * @param policy the policy
+     * @return the open
+     * @throws java.lang.Exception if an error occurs
+     */
     public static StrictZipArchive open(final Path path, final Limits limits, final ArchivePathPolicy policy)
             throws Exception {
         try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
@@ -56,6 +64,12 @@ public final class StrictZipArchive implements AutoCloseable {
      * Strictly parses an in-memory archive image. The bytes are treated as the complete
      * archive: trailing data, a missing EOCD, or a central/local disagreement all reject
      * exactly as they do for the file backend.
+     *
+     * @param bytes the bytes
+     * @param limits the limits
+     * @param policy the policy
+     * @return the open
+     * @throws java.lang.Exception if an error occurs
      */
     public static StrictZipArchive open(final byte[] bytes, final Limits limits, final ArchivePathPolicy policy)
             throws Exception {
@@ -89,7 +103,11 @@ public final class StrictZipArchive implements AutoCloseable {
         return entries;
     }
 
-    /** @return the entry recorded under {@code name} in the central directory */
+    /**
+     * @return the entry recorded under {@code name} in the central directory
+     *
+     * @param name the name
+     */
     public Entry entry(final String name) {
         return byName.get(name);
     }
@@ -98,6 +116,10 @@ public final class StrictZipArchive implements AutoCloseable {
      * Opens a raw decompression stream over the entry's data window. The stream itself
      * does not enforce bounds — integrity and limits are only proved by
      * {@link #consume}, which is the supported extraction path.
+     *
+     * @param entry the entry
+     * @return the stream
+     * @throws java.io.IOException if an error occurs
      */
     public InputStream stream(final Entry entry) throws IOException {
         return source.stream(entry);
@@ -107,6 +129,11 @@ public final class StrictZipArchive implements AutoCloseable {
      * Streams the entry through {@code target} while counting expanded bytes and
      * recomputing the CRC; the read aborts at the per-entry bound and the entry is only
      * accepted when the counted size and CRC match the central record exactly.
+     *
+     * @param entry the entry
+     * @param target the target
+     * @return the consume
+     * @throws java.lang.Exception if an error occurs
      */
     public Observation consume(final Entry entry, final OutputStream target) throws Exception {
         return consume(entry, target, null);
@@ -222,6 +249,16 @@ public final class StrictZipArchive implements AutoCloseable {
     /**
      * One central-directory record, already cross-checked against its local header.
      * {@code dataOffset} is where the entry's compressed data begins.
+     *
+     * @param name the name
+     * @param directory whether directory is enabled
+     * @param flags the flags
+     * @param method the method
+     * @param crc the crc
+     * @param compressed the compressed
+     * @param expanded the expanded
+     * @param localOffset the local offset
+     * @param dataOffset the data offset
      */
     public record Entry(
             String name,
@@ -234,7 +271,12 @@ public final class StrictZipArchive implements AutoCloseable {
             long localOffset,
             long dataOffset) {}
 
-    /** The measured result of {@link #consume}: actual expanded bytes and CRC-32. */
+    /**
+     * The measured result of {@link #consume}: actual expanded bytes and CRC-32.
+     *
+     * @param size the size
+     * @param crc the crc
+     */
     public record Observation(long size, long crc) {}
 
     /**
@@ -242,6 +284,12 @@ public final class StrictZipArchive implements AutoCloseable {
      * archive's raw bytes, {@code entryMax} each entry's expanded bytes,
      * {@code totalMax} the aggregate expanded bytes, {@code countMax} the entry count,
      * and {@code ratioMax} the expanded-to-compressed ratio.
+     *
+     * @param rawMax the raw max
+     * @param entryMax the entry max
+     * @param totalMax the total max
+     * @param countMax the count max
+     * @param ratioMax the ratio max
      */
     public record Limits(long rawMax, long entryMax, long totalMax, int countMax, double ratioMax) {}
 

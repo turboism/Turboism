@@ -684,6 +684,11 @@ abstract class EditorObjectHierarchyLowLevelSupport {
         }
     }
 
+    /**
+     * Relation capture available.
+     *
+     * @return the relation capture available
+     */
     public boolean relationCaptureAvailable() {
         return authoringCoordinator != null
                 && authoringBinding != null
@@ -733,6 +738,11 @@ abstract class EditorObjectHierarchyLowLevelSupport {
                 EditorObjectHierarchyEditSelectorContract.GLUE_CREATE_REQUIRED_ALIASES);
     }
 
+    /**
+     * Request.
+     *
+     * @param request the request
+     */
     public void requireCreateSupported(final ModelObjectCreateRequest request) {
         final ModelObjectCreateRequest checked = Objects.requireNonNull(request, "request");
         if (checked instanceof ModelObjectCreateRequest.ArtMesh artMesh) {
@@ -860,6 +870,13 @@ abstract class EditorObjectHierarchyLowLevelSupport {
         return text;
     }
 
+    /**
+     * Columns.
+     *
+     * @param rows the rows
+     * @param columns the columns
+     * @return the default warp grid
+     */
     public static WarpGrid defaultWarpGrid(final int rows, final int columns) {
         if (rows <= 0 || columns <= 0) {
             throw new IllegalArgumentException("rows and columns must be positive");

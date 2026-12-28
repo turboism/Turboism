@@ -12,6 +12,26 @@ import java.util.Optional;
 /**
  * Reviewed per-version Parts palette, tree-node, and Inspector selector profile backed by
  * {@code target-classes/parts-tree-custom-object.json}.
+ *
+ * @param hostVersion the host version
+ * @param partsPanelOwner the parts panel owner
+ * @param partsTableModelOwner the parts table model owner
+ * @param inspectorCtrlOwner the inspector ctrl owner
+ * @param partsTreeTablePrefix the parts tree table prefix
+ * @param buildTreeMethod the build tree method
+ * @param buildTreeDesc the build tree desc
+ * @param buildTreeDescPrefix the build tree desc prefix
+ * @param attachTableMethod the attach table method
+ * @param attachTableDesc the attach table desc
+ * @param tableValueMethod the table value method
+ * @param tableValueDesc the table value desc
+ * @param inspectorSetSelectionMethod the inspector set selection method
+ * @param inspectorSetSelectionDesc the inspector set selection desc
+ * @param treeCellRendererClass the tree cell renderer class
+ * @param partsVisualMetaClass the parts visual meta class
+ * @param inspectorContainerClass the inspector container class
+ * @param treeNodeBaseClass the tree node base class
+ * @param nodeSelectors the node selectors
  */
 public record PartsTreeCustomObjectHostProfile(
         String hostVersion,
@@ -34,6 +54,7 @@ public record PartsTreeCustomObjectHostProfile(
         String treeNodeBaseClass,
         NodeSelectors nodeSelectors) {
 
+    /** Table. */
     public static final String TABLE = "parts-tree-custom-object";
 
     private static final String PARTS_PANEL_OWNER_KEY = "partsPanelOwner";
@@ -66,7 +87,19 @@ public record PartsTreeCustomObjectHostProfile(
     private static final CubismVersionAdapter<PartsTreeCustomObjectHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, PartsTreeCustomObjectHostProfile::reviewed);
 
-    /** Reviewed obfuscated member names on the shared Cubism tree-node base class. */
+    /**
+     * Reviewed obfuscated member names on the shared Cubism tree-node base class.
+     *
+     * @param getUserObjectMethod the get user object method
+     * @param setUserObjectMethod the set user object method
+     * @param setGuidMethod the set guid method
+     * @param getChildrenMethod the get children method
+     * @param setChildrenMethod the set children method
+     * @param setNameMethod the set name method
+     * @param setVisibleMethod the set visible method
+     * @param setLockedMethod the set locked method
+     * @param setIdMethod the set id method
+     */
     public record NodeSelectors(
             String getUserObjectMethod,
             String setUserObjectMethod,
@@ -78,6 +111,19 @@ public record PartsTreeCustomObjectHostProfile(
             String setLockedMethod,
             String setIdMethod) {
 
+        /**
+         * Creates a new {@code NodeSelectors} instance.
+         *
+         * @param getUserObjectMethod the get user object method
+         * @param setUserObjectMethod the set user object method
+         * @param setGuidMethod the set guid method
+         * @param getChildrenMethod the get children method
+         * @param setChildrenMethod the set children method
+         * @param setNameMethod the set name method
+         * @param setVisibleMethod the set visible method
+         * @param setLockedMethod the set locked method
+         * @param setIdMethod the set id method
+         */
         public NodeSelectors {
             getUserObjectMethod = Requirements.text(getUserObjectMethod, NODE_GET_USER_OBJECT_METHOD_KEY);
             setUserObjectMethod = Requirements.text(setUserObjectMethod, NODE_SET_USER_OBJECT_METHOD_KEY);
@@ -91,6 +137,29 @@ public record PartsTreeCustomObjectHostProfile(
         }
     }
 
+    /**
+     * Creates a new {@code PartsTreeCustomObjectHostProfile} instance.
+     *
+     * @param hostVersion the host version
+     * @param partsPanelOwner the parts panel owner
+     * @param partsTableModelOwner the parts table model owner
+     * @param inspectorCtrlOwner the inspector ctrl owner
+     * @param partsTreeTablePrefix the parts tree table prefix
+     * @param buildTreeMethod the build tree method
+     * @param buildTreeDesc the build tree desc
+     * @param buildTreeDescPrefix the build tree desc prefix
+     * @param attachTableMethod the attach table method
+     * @param attachTableDesc the attach table desc
+     * @param tableValueMethod the table value method
+     * @param tableValueDesc the table value desc
+     * @param inspectorSetSelectionMethod the inspector set selection method
+     * @param inspectorSetSelectionDesc the inspector set selection desc
+     * @param treeCellRendererClass the tree cell renderer class
+     * @param partsVisualMetaClass the parts visual meta class
+     * @param inspectorContainerClass the inspector container class
+     * @param treeNodeBaseClass the tree node base class
+     * @param nodeSelectors the node selectors
+     */
     public PartsTreeCustomObjectHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         partsPanelOwner = Requirements.text(partsPanelOwner, PARTS_PANEL_OWNER_KEY);
@@ -116,12 +185,22 @@ public record PartsTreeCustomObjectHostProfile(
         nodeSelectors = Objects.requireNonNull(nodeSelectors, "nodeSelectors");
     }
 
-    /** Resolves the reviewed profile for a verified Cubism host artifact digest. */
+    /**
+     * Resolves the reviewed profile for a verified Cubism host artifact digest.
+     *
+     * @param artifact the artifact
+     * @return the for artifact
+     */
     public static Optional<PartsTreeCustomObjectHostProfile> forArtifact(final HostArtifactDigest artifact) {
         return PROFILES.forArtifact(artifact);
     }
 
-    /** Resolves the reviewed profile for a declared Cubism Editor version string. */
+    /**
+     * Resolves the reviewed profile for a declared Cubism Editor version string.
+     *
+     * @param version the version
+     * @return the for reviewed version
+     */
     public static Optional<PartsTreeCustomObjectHostProfile> forReviewedVersion(final String version) {
         if (version == null) {
             return Optional.empty();
@@ -129,7 +208,11 @@ public record PartsTreeCustomObjectHostProfile(
         return PROFILES.forReviewedVersion(version);
     }
 
-    /** Returns the default profile used when running outside a reviewed host artifact digest. */
+    /**
+     * Returns the default profile used when running outside a reviewed host artifact digest.
+     *
+     * @return the default profile
+     */
     public static PartsTreeCustomObjectHostProfile defaultProfile() {
         String latest = null;
         for (final String version : TargetClassTable.load(TABLE).keySet()) {

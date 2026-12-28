@@ -12,7 +12,11 @@ import java.util.List;
  */
 public interface AtlasPageScheduler {
 
-    /** Runs each page's rebuild task; serial implementations run them in list order. */
+    /**
+     * Runs each page's rebuild task; serial implementations run them in list order.
+     *
+     * @param pageRebuilds the page rebuilds
+     */
     void runPages(List<? extends Runnable> pageRebuilds);
 
     /**
@@ -51,17 +55,30 @@ public interface AtlasPageScheduler {
         PARALLEL_UNIFORM
     }
 
-    /** The serial scheduler — identical ordering and failure semantics to the host loop. */
+    /**
+     * The serial scheduler — identical ordering and failure semantics to the host loop.
+     *
+     * @return the serial
+     */
     static AtlasPageScheduler serial() {
         return new SerialAtlasPageScheduler();
     }
 
-    /** A bounded daemon worker pool scheduler for independent multi-page CPU rebuilds. */
+    /**
+     * A bounded daemon worker pool scheduler for independent multi-page CPU rebuilds.
+     *
+     * @return the parallel
+     */
     static AtlasPageScheduler parallel() {
         return new ParallelAtlasPageScheduler();
     }
 
-    /** Resolves the scheduler implementation matching {@code policy}. */
+    /**
+     * Resolves the scheduler implementation matching {@code policy}.
+     *
+     * @param policy the policy
+     * @return the for policy
+     */
     static AtlasPageScheduler forPolicy(final Policy policy) {
         return policy == Policy.PARALLEL_UNIFORM ? parallel() : serial();
     }
@@ -74,6 +91,7 @@ public interface AtlasPageScheduler {
      *
      * @param tileAreasPx per-tile pixel areas (post-transform footprint on the page)
      * @param tolerance max allowed ratio of largest tile area to the mean (e.g. 4.0)
+     * @return {@code true} if uniform tile areas succeeds
      */
     static boolean uniformTileAreas(final long[] tileAreasPx, final double tolerance) {
         if (tileAreasPx == null || tileAreasPx.length == 0) return false;

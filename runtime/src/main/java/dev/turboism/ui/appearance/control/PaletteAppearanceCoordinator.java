@@ -28,20 +28,31 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
 
     /** Identifies the Cubism palette surface targeted by an appearance override. */
     public enum Palette {
+        /** Part. */
         PART,
+        /** Deformer part. */
         DEFORMER_PART,
+        /** Deformer. */
         DEFORMER,
+        /** Parameter. */
         PARAMETER,
+        /** Parameter group. */
         PARAMETER_GROUP
     }
 
     /** Identifies the visual attribute modified by a palette override entry. */
     public enum Property {
+        /** Font size. */
         FONT_SIZE,
+        /** Bold. */
         BOLD,
+        /** Italic. */
         ITALIC,
+        /** Text color. */
         TEXT_COLOR,
+        /** Background color. */
         BACKGROUND_COLOR,
+        /** Leading action. */
         LEADING_ACTION
     }
 
@@ -67,6 +78,16 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             long modelGeneration,
             long hostGeneration,
             long providerGeneration) {
+        /**
+         * Creates a new {@code Scope} instance.
+         *
+         * @param contentId the content id
+         * @param contentGeneration the content generation
+         * @param modelId the model id
+         * @param modelGeneration the model generation
+         * @param hostGeneration the host generation
+         * @param providerGeneration the provider generation
+         */
         public Scope {
             contentId = Requirements.text(contentId, "contentId");
             modelId = Requirements.text(modelId, "modelId");
@@ -141,7 +162,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         result.content().ifPresent(content -> removeContent(content.contentId()));
     }
 
-    /** Installs the exact verified editor source for the current host session. */
+    /**
+     * Installs the exact verified editor source for the current host session.
+     *
+     * @param source the source
+     */
     public void bindParameterEditorSource(
             final java.util.function.BiFunction<Object, Boolean, ParameterEditorControls> source) {
         parameterEditors = java.util.Objects.requireNonNull(source, "source");
@@ -156,7 +181,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         return parameterEditors.apply(row, secondary);
     }
 
-    /** Supplies rows created before the appearance hook was installed, using the verified host plan. */
+    /**
+     * Supplies rows created before the appearance hook was installed, using the verified host plan.
+     *
+     * @param source the source
+     */
     public void bindParameterRowSource(final java.util.function.Supplier<Iterable<?>> source) {
         parameterRowSource = Objects.requireNonNull(source, "source");
     }
@@ -171,7 +200,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         NativeParameterAppearanceBridge.replayExistingRows(parameterRowSource.get());
     }
 
-    /** Binds native icon resolution to the current verified host connection. */
+    /**
+     * Binds native icon resolution to the current verified host connection.
+     *
+     * @param resolver the resolver
+     */
     public void bindNativeIconResolver(
             final java.util.function.BiFunction<
                             dev.turboism.sdk.ui.resource.UiIconRef, Boolean, Optional<javax.swing.Icon>>
@@ -188,7 +221,14 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         return nativeIcons.apply(ref, disabled);
     }
 
-    /** Returns the active leading row action for the supplied host generation and palette item. */
+    /**
+     * Returns the active leading row action for the supplied host generation and palette item.
+     *
+     * @param generation the generation
+     * @param palette the palette
+     * @param objectId the object id
+     * @return the resolved leading action
+     */
     public Optional<dev.turboism.sdk.ui.appearance.PaletteRowAction> resolveLeadingAction(
             final long generation, final Palette palette, final String objectId) {
         if (!activePalettes.contains(generation, palette)) return Optional.empty();
@@ -214,6 +254,8 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
      * Reconciles the active scope. Scope switches only change which scope is readable;
      * registrations remain owned by their original content until their registration, plugin,
      * or explicit invalidation closes them.
+     *
+     * @param scope the scope
      */
     public void reconcile(final Scope scope) {
         Objects.requireNonNull(scope, "scope");
@@ -307,7 +349,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         }
     }
 
-    /** Exact native parameter/folder IDs paired with their live Swing labels. */
+    /**
+     * Exact native parameter/folder IDs paired with their live Swing labels.
+     *
+     * @return the parameter control bindings
+     */
     public List<ParameterControlBinding> parameterControlBindings() {
         synchronized (monitor) {
             if (closed) return List.of();
@@ -379,7 +425,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         if (changed) notifyChange();
     }
 
-    /** Removes every transient override owned by one successfully closed content object. */
+    /**
+     * Removes every transient override owned by one successfully closed content object.
+     *
+     * @param contentId the content id
+     */
     public void removeContent(final String contentId) {
         final String id = Requirements.text(contentId, "contentId");
         boolean changed;
@@ -391,7 +441,18 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         if (changed) notifyChange();
     }
 
-    /** Registers one scoped appearance override and returns its revocation handle. */
+    /**
+     * Registers one scoped appearance override and returns its revocation handle.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param scope the scope
+     * @param palette the palette
+     * @param objectId the object id
+     * @param property the property
+     * @param value the value
+     * @return the register
+     */
     public Registration register(
             final String pluginId,
             final long pluginGeneration,
@@ -428,7 +489,14 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         };
     }
 
-    /** Computes the merged appearance state for one object within the current scope. */
+    /**
+     * Computes the merged appearance state for one object within the current scope.
+     *
+     * @param scope the scope
+     * @param palette the palette
+     * @param objectId the object id
+     * @return the resolve
+     */
     public PaletteEntryState resolve(final Scope scope, final Palette palette, final String objectId) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(palette, "palette");
@@ -474,7 +542,12 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         return activePalettes.contains(hostGeneration, palette);
     }
 
-    /** Removes all appearance overrides registered by one plugin generation. */
+    /**
+     * Removes all appearance overrides registered by one plugin generation.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     */
     public void removePlugin(final String pluginId, final long pluginGeneration) {
         final String owner = Requirements.text(pluginId, "pluginId");
         requireGeneration(pluginGeneration, "pluginGeneration");
@@ -494,7 +567,11 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         }
     }
 
-    /** Returns the number of active appearance override entries held by this coordinator. */
+    /**
+     * Returns the number of active appearance override entries held by this coordinator.
+     *
+     * @return the size
+     */
     public int size() {
         synchronized (monitor) {
             return overrides.size();
@@ -808,6 +885,13 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
      * @param label the live Swing label rendering that id; must not be {@code null}
      */
     public record ParameterControlBinding(boolean folder, String id, Component label) {
+        /**
+         * Creates a new {@code ParameterControlBinding} instance.
+         *
+         * @param folder whether folder is enabled
+         * @param id the id
+         * @param label the label
+         */
         public ParameterControlBinding {
             id = Objects.requireNonNull(id, "id");
             label = Objects.requireNonNull(label, "label");

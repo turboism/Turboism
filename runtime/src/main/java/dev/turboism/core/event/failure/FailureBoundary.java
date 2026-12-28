@@ -12,6 +12,10 @@ import java.lang.annotation.Target;
 @Target({ElementType.TYPE, ElementType.METHOD})
 public @interface FailureBoundary {
 
-    /** Stable operation identifier used by advice and structured diagnostics. */
+    /**
+     * Stable operation identifier used by advice and structured diagnostics.
+     *
+     * @return the value
+     */
     String value();
 }

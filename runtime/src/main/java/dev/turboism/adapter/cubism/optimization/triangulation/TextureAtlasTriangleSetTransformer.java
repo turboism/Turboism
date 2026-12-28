@@ -57,11 +57,21 @@ public final class TextureAtlasTriangleSetTransformer
     private final boolean indexEdges;
     private final boolean useGlobalHash;
 
+    /**
+     * Creates a new {@code TextureAtlasTriangleSetTransformer} instance.
+     *
+     * @param indexEdges whether index edges is enabled
+     */
     public TextureAtlasTriangleSetTransformer(final boolean indexEdges) {
         this(indexEdges, false);
     }
 
-    /** Enables atlas triangle-set acceleration, optionally using global hash equality semantics. */
+    /**
+     * Enables atlas triangle-set acceleration, optionally using global hash equality semantics.
+     *
+     * @param indexEdges whether index edges is enabled
+     * @param useGlobalHash whether use global hash
+     */
     public TextureAtlasTriangleSetTransformer(final boolean indexEdges, final boolean useGlobalHash) {
         this.indexEdges = indexEdges;
         this.useGlobalHash = useGlobalHash;

@@ -52,7 +52,11 @@ public final class RetryableCleanup implements AutoCloseable {
         if (failure != null) throw new IllegalStateException(message, failure);
     }
 
-    /** Returns true only after every stage has completed successfully. */
+    /**
+     * Returns true only after every stage has completed successfully.
+     *
+     * @return {@code true} if complete succeeds
+     */
     public synchronized boolean complete() {
         return steps.stream().allMatch(step -> step.action == null);
     }

@@ -3,7 +3,19 @@ package dev.turboism.failure;
 import dev.turboism.internal.Requirements;
 import java.util.Comparator;
 
-/** Neutral, immutable failure evidence containing report-safe scalar values only. */
+/**
+ * Neutral, immutable failure evidence containing report-safe scalar values only.
+ *
+ * @param code the code
+ * @param severity the severity
+ * @param phase the phase
+ * @param pluginId the plugin id
+ * @param operationId the operation id
+ * @param permissionId the permission id
+ * @param message the message
+ * @param relativePath the relative path
+ * @param count the count
+ */
 public record RuntimeFailure(
         String code,
         String severity,
@@ -23,6 +35,19 @@ public record RuntimeFailure(
             .thenComparing(RuntimeFailure::message)
             .thenComparing(RuntimeFailure::relativePath, Comparator.nullsFirst(String::compareTo));
 
+    /**
+     * Creates a new {@code RuntimeFailure} instance.
+     *
+     * @param code the code
+     * @param severity the severity
+     * @param phase the phase
+     * @param pluginId the plugin id
+     * @param operationId the operation id
+     * @param permissionId the permission id
+     * @param message the message
+     * @param relativePath the relative path
+     * @param count the count
+     */
     public RuntimeFailure {
         code = Requirements.text(code, "code");
         severity = Requirements.text(severity, "severity");

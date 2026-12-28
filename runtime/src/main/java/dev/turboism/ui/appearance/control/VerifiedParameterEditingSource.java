@@ -10,6 +10,11 @@ import javax.swing.SwingUtilities;
 public final class VerifiedParameterEditingSource implements BiFunction<Object, Boolean, ParameterEditorControls> {
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code VerifiedParameterEditingSource} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedParameterEditingSource(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }

@@ -95,6 +95,7 @@ public final class SceneTableHostOperations
     private boolean pendingWindowDiscovery;
     private final Set<Component> pendingDiscoveryCandidates = Collections.newSetFromMap(new IdentityHashMap<>());
 
+    /** Creates a new {@code SceneTableHostOperations} instance. */
     public SceneTableHostOperations() {
         this(
                 SceneTableHostProfile::bindArtifact,
@@ -115,12 +116,20 @@ public final class SceneTableHostOperations
         this.reorderCommitter = Objects.requireNonNull(reorderCommitter, "reorderCommitter");
         service = new RuntimeSceneTableService(this);
     }
-    /** Returns the runtime Scene-table service this host operations object backs. */
+    /**
+     * Returns the runtime Scene-table service this host operations object backs.
+     *
+     * @return the service
+     */
     public RuntimeSceneTableService service() {
         return service;
     }
 
-    /** Returns the current bridge connection state. */
+    /**
+     * Returns the current bridge connection state.
+     *
+     * @return the state
+     */
     public State state() {
         return state;
     }
@@ -133,6 +142,10 @@ public final class SceneTableHostOperations
     /**
      * Verifies and pre-binds the actual host contract before Scene palette discovery starts.
      * Unsupported artifacts and artifact-read or member-binding failures never enter polling.
+     *
+     * @param verifiedArtifact the verified artifact
+     * @param hostClassLoader the host class loader
+     * @return the connect
      */
     public State connect(final Path verifiedArtifact, final ClassLoader hostClassLoader) {
         Objects.requireNonNull(verifiedArtifact, "verifiedArtifact");
@@ -413,7 +426,11 @@ public final class SceneTableHostOperations
         });
     }
 
-    /** Attaches an already-resolved palette only after a verified profile has been admitted. */
+    /**
+     * Attaches an already-resolved palette only after a verified profile has been admitted.
+     *
+     * @param nativePalette the native palette
+     */
     public void attach(final Object nativePalette) {
         if (nativePalette == null) return;
         final long token = connectionToken.get();

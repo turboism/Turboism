@@ -71,6 +71,11 @@ public final class CoreShell implements ShellHandle {
     /** Identity the user dismissed, so acknowledging a build does not make it reappear. */
     private String dismissedHintIdentity;
 
+    /**
+     * Creates a new {@code CoreShell} instance.
+     *
+     * @param services the services
+     */
     public CoreShell(final ShellServices services) {
         this.services = java.util.Objects.requireNonNull(services, "services");
     }

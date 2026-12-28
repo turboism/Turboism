@@ -59,12 +59,20 @@ public final class LineRendererUploadSplitTransformer implements ClassFileTransf
         }
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten classes. */
+    /**
+     * Returns the number of rewritten classes.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

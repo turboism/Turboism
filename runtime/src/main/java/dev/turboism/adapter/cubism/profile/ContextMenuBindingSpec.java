@@ -59,6 +59,21 @@ public record ContextMenuBindingSpec(
         WORKSPACE_OBJECT
     }
 
+    /**
+     * Creates a new {@code ContextMenuBindingSpec} instance.
+     *
+     * @param operationOwner the operation owner
+     * @param operationMethod the operation method
+     * @param operationDescriptor the operation descriptor
+     * @param appendOwner the append owner
+     * @param appendMethod the append method
+     * @param appendDescriptor the append descriptor
+     * @param location the location
+     * @param shape the shape
+     * @param expectedAppendPoints the expected append points
+     * @param injectionPoint the injection point
+     * @param sourceLocals the source locals
+     */
     public ContextMenuBindingSpec {
         operationOwner = require(operationOwner, "operationOwner");
         operationMethod = require(operationMethod, "operationMethod");

@@ -50,29 +50,65 @@ public final class MirrorDirectionDialog extends JDialog {
             Color defaultBorder,
             Color selectedBorder) {}
 
-    /** User's confirmed choice: direction plus the preserve-descendants flag. */
+    /**
+     * User's confirmed choice: direction plus the preserve-descendants flag.
+     *
+     * @param direction the direction
+     * @param preserveDescendants whether preserve descendants is enabled
+     */
     public record Choice(WarpMirrorDirection direction, boolean preserveDescendants) {
+        /**
+         * Creates a new {@code Choice} instance.
+         *
+         * @param direction the direction
+         * @param preserveDescendants whether preserve descendants is enabled
+         */
         public Choice {
             direction = Objects.requireNonNull(direction, "direction");
         }
     }
 
+    /** Preserve children. */
     private final JCheckBox preserveChildren;
+    /** Direction buttons. */
     private final List<BasicArrowButton> directionButtons = new ArrayList<>(4);
+    /** Selected button. */
     private final AtomicReference<BasicArrowButton> selectedButton = new AtomicReference<>();
+    /** Hovered button. */
     private final AtomicReference<BasicArrowButton> hoveredButton = new AtomicReference<>();
+    /** Look and feel listener. */
     private final PropertyChangeListener lookAndFeelListener;
+    /** Listener registered. */
     private boolean listenerRegistered;
+    /** Result. */
     private Choice result;
 
+    /**
+     * Creates a new {@code MirrorDirectionDialog} instance.
+     *
+     * @param localization the localization
+     */
     public MirrorDirectionDialog(final PluginLocalization localization) {
         this(localization, true, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code MirrorDirectionDialog} instance.
+     *
+     * @param localization the localization
+     * @param initialPreserveDescendants whether initial preserve descendants is enabled
+     */
     public MirrorDirectionDialog(final PluginLocalization localization, final boolean initialPreserveDescendants) {
         this(localization, initialPreserveDescendants, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code MirrorDirectionDialog} instance.
+     *
+     * @param localization the localization
+     * @param initialPreserveDescendants whether initial preserve descendants is enabled
+     * @param onPreserveDescendantsChanged the on preserve descendants changed
+     */
     public MirrorDirectionDialog(
             final PluginLocalization localization,
             final boolean initialPreserveDescendants,
@@ -291,7 +327,11 @@ public final class MirrorDirectionDialog extends JDialog {
         super.dispose();
     }
 
-    /** Shows the dialog and returns the confirmed choice, empty when cancelled. */
+    /**
+     * Shows the dialog and returns the confirmed choice, empty when cancelled.
+     *
+     * @return the show dialog
+     */
     public Optional<Choice> showDialog() {
         setVisible(true);
         return Optional.ofNullable(result);

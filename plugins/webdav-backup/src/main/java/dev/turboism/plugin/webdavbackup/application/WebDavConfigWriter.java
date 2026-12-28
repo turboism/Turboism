@@ -24,29 +24,53 @@ import java.util.concurrent.CompletionStage;
  */
 public final class WebDavConfigWriter {
 
+    /** Max url length. */
     public static final int MAX_URL_LENGTH = 512;
+    /** Max username length. */
     public static final int MAX_USERNAME_LENGTH = 256;
+    /** Max password length. */
     public static final int MAX_PASSWORD_LENGTH = 512;
 
     /** Explicit intent for updating the stored password key. */
     public enum PasswordUpdate {
+        /** Keep. */
         KEEP,
+        /** Clear. */
         CLEAR,
+        /** Replace. */
         REPLACE
     }
 
     private final ConfigRevisionBridge bridge;
 
+    /**
+     * Creates a new {@code WebDavConfigWriter} instance.
+     *
+     * @param registry the registry
+     */
     public WebDavConfigWriter(final PluginConfigRegistry registry) {
         this.bridge = new ConfigRevisionBridge(Objects.requireNonNull(registry, "registry"));
     }
 
-    /** Reads a single typed key from the registry, falling back to its default. */
+    /**
+     * Reads a single typed key from the registry, falling back to its default.
+     *
+     * @param <T> the element or value type
+     * @param key the key
+     * @return the read
+     */
     public synchronized <T> T read(final ConfigKey<T> key) {
         return bridge.read(key);
     }
 
-    /** Writes a single typed key with one automatic retry on revision conflict. */
+    /**
+     * Writes a single typed key with one automatic retry on revision conflict.
+     *
+     * @param <T> the element or value type
+     * @param key the key
+     * @param value the value
+     * @return {@code true} if write succeeds
+     */
     public synchronized <T> boolean write(final ConfigKey<T> key, final T value) {
         return bridge.write(key, value);
     }
@@ -66,6 +90,8 @@ public final class WebDavConfigWriter {
 
     /**
      * Reads the current snapshot of all WebDAV settings from the config registry.
+     *
+     * @return the read config
      */
     public synchronized WebDavConfig readConfig() {
         return buildConfig(
@@ -129,6 +155,17 @@ public final class WebDavConfigWriter {
      * Preserves {@link WebDavConfigSchema#PASSWORD} when {@code passwordUpdate} is {@link PasswordUpdate#KEEP},
      * writes {@code ""} when {@link PasswordUpdate#CLEAR}, and writes the new clamped password when
      * {@link PasswordUpdate#REPLACE}.
+     *
+     * @param enabled whether enabled is enabled
+     * @param url the url
+     * @param username the username
+     * @param passwordUpdate the password update
+     * @param newPassword the new password
+     * @param remotePath the remote path
+     * @param verifyTls whether verify tls is enabled
+     * @param remoteTrigger the remote trigger
+     * @param timeoutSeconds the timeout seconds
+     * @return {@code true} if save window settings succeeds
      */
     public synchronized boolean saveWindowSettings(
             final boolean enabled,
@@ -221,7 +258,12 @@ public final class WebDavConfigWriter {
         return chain;
     }
 
-    /** True when {@code raw} is an http(s) endpoint with a non-blank host and no embedded credentials. */
+    /**
+     * True when {@code raw} is an http(s) endpoint with a non-blank host and no embedded credentials.
+     *
+     * @param raw the raw
+     * @return {@code true} if is supported url
+     */
     public static boolean isSupportedUrl(final String raw) {
         return isSupportedUrl(raw, true);
     }
@@ -246,7 +288,12 @@ public final class WebDavConfigWriter {
         }
     }
 
-    /** True when {@code raw} stays inside the collection root once normalized. */
+    /**
+     * True when {@code raw} stays inside the collection root once normalized.
+     *
+     * @param raw the raw
+     * @return {@code true} if is supported remote path
+     */
     public static boolean isSupportedRemotePath(final String raw) {
         try {
             WebDavConfig.normalizePath(raw == null ? "" : raw);
@@ -256,12 +303,25 @@ public final class WebDavConfigWriter {
         }
     }
 
-    /** Parses an integer within {@code [min, max]}, returning {@code null} when invalid. */
+    /**
+     * Parses an integer within {@code [min, max]}, returning {@code null} when invalid.
+     *
+     * @param raw the raw
+     * @param min the min
+     * @param max the max
+     * @return the parse bounded int or null
+     */
     public static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
         return SettingsContributionSupport.parseBoundedIntOrNull(raw, min, max);
     }
 
-    /** Truncates {@code raw} to at most {@code maxLength} characters. */
+    /**
+     * Truncates {@code raw} to at most {@code maxLength} characters.
+     *
+     * @param raw the raw
+     * @param maxLength the max length
+     * @return the clamp string
+     */
     public static String clampString(final String raw, final int maxLength) {
         return SettingsContributionSupport.clampString(raw, maxLength);
     }

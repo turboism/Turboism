@@ -15,7 +15,9 @@ import java.util.List;
  */
 public final class DomainMask {
 
+    /** Pad uv. */
     public static final double PAD_UV = 0.0015;
+
     private static final int PAINTED_ALPHA_FLOOR = 128;
 
     private final double u0;
@@ -53,6 +55,11 @@ public final class DomainMask {
     /**
      * Rasterizes the mesh's own UV triangles into a mask — the geometry-only stand-in for the
      * texture alpha footprint. {@code maxDim} caps the larger grid dimension.
+     *
+     * @param uvs the uvs
+     * @param triangleIndices the triangle indices
+     * @param maxDim the max dim
+     * @return the rasterize
      */
     public static DomainMask rasterize(final List<Point2> uvs, final List<Integer> triangleIndices, final int maxDim) {
         if (uvs.isEmpty()) {
@@ -91,6 +98,17 @@ public final class DomainMask {
      * and the mask covers {@code [u0,u1] x [v0,v1]} of it at the given cell size. Cells whose
      * center alpha is at least {@code threshold} are solid; luminance and edge (gradient
      * magnitude) channels are filled for line-art segmentation.
+     *
+     * @param argb the argb
+     * @param imageWidth the image width
+     * @param imageHeight the image height
+     * @param u0 the u0
+     * @param v0 the v0
+     * @param u1 the u1
+     * @param v1 the v1
+     * @param maxDim the max dim
+     * @param alphaThreshold the alpha threshold
+     * @return the from pixels
      */
     public static DomainMask fromPixels(
             final int[] argb,
@@ -110,6 +128,18 @@ public final class DomainMask {
      * but samples through {@code uvToPixel}, the 2x3 row-major affine that maps normalized
      * mesh uv to raster coordinates (the host's cached image can be padded or cropped
      * relative to naive {@code u * imageWidth}). A {@code null} affine is the identity.
+     *
+     * @param argb the argb
+     * @param imageWidth the image width
+     * @param imageHeight the image height
+     * @param uvToPixel the uv to pixel
+     * @param u0 the u0
+     * @param v0 the v0
+     * @param u1 the u1
+     * @param v1 the v1
+     * @param maxDim the max dim
+     * @param alphaThreshold the alpha threshold
+     * @return the from pixels
      */
     public static DomainMask fromPixels(
             final int[] argb,
@@ -172,6 +202,18 @@ public final class DomainMask {
      *
      * <p>Gradient magnitudes outside solid artwork pixels stay zero so transparent bleed cells
      * never inject spurious texture ridges along the dilated outline.</p>
+     *
+     * @param argb the argb
+     * @param imageWidth the image width
+     * @param imageHeight the image height
+     * @param uvToPixel the uv to pixel
+     * @param u0 the u0
+     * @param v0 the v0
+     * @param u1 the u1
+     * @param v1 the v1
+     * @param maxDim the max dim
+     * @param rings the rings
+     * @return the from pixels with rings
      */
     public static DomainMask fromPixelsWithRings(
             final int[] argb,
@@ -284,6 +326,9 @@ public final class DomainMask {
      * Returns a copy with every cell crossed by {@code ring} (plus its 8-neighbours) marked
      * solid. Boundary constraints live on the source outline even when the alpha silhouette
      * cuts inside it — this keeps their covering triangles alive through domain filtering.
+     *
+     * @param ring the ring
+     * @return the union ring
      */
     public DomainMask unionRing(final List<Point2> ring) {
         final boolean[] widened = solid.clone();
@@ -379,22 +424,40 @@ public final class DomainMask {
         }
     }
 
-    /** Cell-edge size in UV units; cells are square. */
+    /**
+     * Cell-edge size in UV units; cells are square.
+     *
+     * @return the cell uv
+     */
     public double cellUv() {
         return cellUv;
     }
 
-    /** Raster width in cells. */
+    /**
+     * Raster width in cells.
+     *
+     * @return the width
+     */
     public int width() {
         return width;
     }
 
-    /** Raster height in cells. */
+    /**
+     * Raster height in cells.
+     *
+     * @return the height
+     */
     public int height() {
         return height;
     }
 
-    /** Cell index or {@code -1} outside the raster. */
+    /**
+     * Cell index or {@code -1} outside the raster.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return the cell at uv
+     */
     public int cellAtUv(final double u, final double v) {
         // floor, not truncation: UVs just below the raster origin must not fold into cell 0
         // or an out-of-shape point reads as solid.
@@ -406,61 +469,118 @@ public final class DomainMask {
         return y * width + x;
     }
 
-    /** UV of a cell's center. */
+    /**
+     * UV of a cell's center.
+     *
+     * @param cell the cell
+     * @return the cell center uv
+     */
     public double[] cellCenterUv(final int cell) {
         final int x = cell % width;
         final int y = cell / width;
         return new double[] {u0 + (x + 0.5) * cellUv, v0 + (y + 0.5) * cellUv};
     }
 
-    /** Whether the cell index is inside the raster and covered by the domain. */
+    /**
+     * Whether the cell index is inside the raster and covered by the domain.
+     *
+     * @param cell the cell
+     * @return {@code true} if solid cell succeeds
+     */
     public boolean solidCell(final int cell) {
         return cell >= 0 && solid[cell];
     }
 
-    /** Occupancy at a UV position (nearest cell). Out-of-raster counts as empty. */
+    /**
+     * Occupancy at a UV position (nearest cell). Out-of-raster counts as empty.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return {@code true} if solid at uv succeeds
+     */
     public boolean solidAtUv(final double u, final double v) {
         return solidCell(cellAtUv(u, v));
     }
 
-    /** Optional luminance channel, present only for pixel-sourced masks. */
+    /**
+     * Optional luminance channel, present only for pixel-sourced masks.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return the luminance at uv
+     */
     public float luminanceAtUv(final double u, final double v) {
         final int cell = cellAtUv(u, v);
         return cell >= 0 && luminance.length > 0 ? luminance[cell] : 0f;
     }
 
-    /** Optional gradient-magnitude channel, present only for pixel-sourced masks. */
+    /**
+     * Optional gradient-magnitude channel, present only for pixel-sourced masks.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return the edge at uv
+     */
     public float edgeAtUv(final double u, final double v) {
         final int cell = cellAtUv(u, v);
         return cell >= 0 && edge.length > 0 ? edge[cell] : 0f;
     }
 
-    /** Whether texture channels (luminance/edge/rgb) were captured for this mask. */
+    /**
+     * Whether texture channels (luminance/edge/rgb) were captured for this mask.
+     *
+     * @return {@code true} if has texture channels
+     */
     public boolean hasTextureChannels() {
         return luminance.length > 0;
     }
 
-    /** Per-cell luminance in [0,1], or {@code 0} outside the raster / absent channel. */
+    /**
+     * Per-cell luminance in [0,1], or {@code 0} outside the raster / absent channel.
+     *
+     * @param cell the cell
+     * @return the luminance at
+     */
     public float luminanceAt(final int cell) {
         return cell >= 0 && cell < solid.length && luminance.length > 0 ? luminance[cell] : 0f;
     }
 
-    /** Per-cell RGB (alpha stripped), or {@code 0} outside the raster / absent channel. */
+    /**
+     * Per-cell RGB (alpha stripped), or {@code 0} outside the raster / absent channel.
+     *
+     * @param cell the cell
+     * @return the rgb at
+     */
     public int rgbAt(final int cell) {
         return cell >= 0 && cell < solid.length && rgb.length > 0 ? rgb[cell] : 0;
     }
 
-    /** Public read for feature analysis: per-cell luminance in [0,1]; {@code 0} when absent. */
+    /**
+     * Public read for feature analysis: per-cell luminance in [0,1]; {@code 0} when absent.
+     *
+     * @param cell the cell
+     * @return the luminance at cell
+     */
     public float luminanceAtCell(final int cell) {
         return luminanceAt(cell);
     }
 
-    /** Public read for feature analysis: per-cell RGB (alpha stripped); {@code 0} when absent. */
+    /**
+     * Public read for feature analysis: per-cell RGB (alpha stripped); {@code 0} when absent.
+     *
+     * @param cell the cell
+     * @return the rgb at cell
+     */
     public int rgbAtCell(final int cell) {
         return rgbAt(cell);
     }
 
-    /** Public read for feature analysis: per-cell gradient magnitude; {@code 0} when absent. */
+    /**
+     * Public read for feature analysis: per-cell gradient magnitude; {@code 0} when absent.
+     *
+     * @param cell the cell
+     * @return the edge at cell
+     */
     public float edgeAtCell(final int cell) {
         return edgeAt(cell);
     }
@@ -473,6 +593,10 @@ public final class DomainMask {
     /**
      * Distance in UV units from a UV position to the nearest empty cell; {@code 0} outside/empty.
      * Computed lazily by a two-pass chamfer scan over cell units.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return the distance to empty uv
      */
     public double distanceToEmptyUv(final double u, final double v) {
         final int cell = cellAtUv(u, v);
@@ -482,7 +606,11 @@ public final class DomainMask {
         return distanceTransform()[cell] * cellUv;
     }
 
-    /** Cell-unit chamfer distance to the nearest empty cell for every cell. */
+    /**
+     * Cell-unit chamfer distance to the nearest empty cell for every cell.
+     *
+     * @return the distance transform
+     */
     public float[] distanceTransform() {
         if (distanceCells != null) {
             return distanceCells;
@@ -619,7 +747,13 @@ public final class DomainMask {
         return result;
     }
 
-    /** Reports whether the raster cell at {@code (u, v)} or any of its 8-neighbors is solid. */
+    /**
+     * Reports whether the raster cell at {@code (u, v)} or any of its 8-neighbors is solid.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return {@code true} if contains or borders uv
+     */
     public boolean containsOrBordersUv(final double u, final double v) {
         final int cell = cellAtUv(u, v);
         if (cell < 0) {

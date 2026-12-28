@@ -18,6 +18,13 @@ import java.util.concurrent.CompletionStage;
  */
 public record PluginWorkSubmission(
         boolean accepted, PluginWorkStatus rejectionStatus, CompletionStage<PluginWorkResult> completion) {
+    /**
+     * Creates a new {@code PluginWorkSubmission} instance.
+     *
+     * @param accepted whether accepted is enabled
+     * @param rejectionStatus the rejection status
+     * @param completion the completion
+     */
     public PluginWorkSubmission {
         rejectionStatus = Objects.requireNonNull(rejectionStatus, "rejectionStatus");
         completion = Objects.requireNonNull(completion, "completion");

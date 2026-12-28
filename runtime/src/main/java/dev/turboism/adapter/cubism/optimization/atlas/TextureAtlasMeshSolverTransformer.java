@@ -68,7 +68,12 @@ public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileT
         return transform(bytes);
     }
 
-    /** Rewrites {@code editableMesh.b} when it matches the reviewed structure. */
+    /**
+     * Rewrites {@code editableMesh.b} when it matches the reviewed structure.
+     *
+     * @param bytes the bytes
+     * @return the transform
+     */
     public static byte[] transform(final byte[] bytes) {
         if (bytes == null) return null;
         final String progress = progressType(bytes);

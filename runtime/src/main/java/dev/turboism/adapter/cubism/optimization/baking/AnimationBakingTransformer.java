@@ -140,17 +140,29 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         this.expectedTotalSites = expectedSites;
     }
 
-    /** Latest observed transformation outcome. */
+    /**
+     * Latest observed transformation outcome.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.get();
     }
 
-    /** Diagnostic detail from the latest transformation event, or empty string. */
+    /**
+     * Diagnostic detail from the latest transformation event, or empty string.
+     *
+     * @return the diagnostic
+     */
     public String diagnostic() {
         return diagnostic.get();
     }
 
-    /** Returns the first failure reason recorded by this transformer, or {@code null}. */
+    /**
+     * Returns the first failure reason recorded by this transformer, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure.get();
     }
@@ -167,7 +179,11 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         }
     }
 
-    /** Returns expected total rewritten method sites derived from attested reference bytes. */
+    /**
+     * Returns expected total rewritten method sites derived from attested reference bytes.
+     *
+     * @return the expected total sites
+     */
     public int expectedTotalSites() {
         return expectedTotalSites;
     }
@@ -195,17 +211,29 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                 : expectedMethodsFor(owner, referenceBytes).size();
     }
 
-    /** Number of classes successfully transformed. */
+    /**
+     * Number of classes successfully transformed.
+     *
+     * @return the transformed classes
+     */
     public int transformedClasses() {
         return transformedClasses.get();
     }
 
-    /** Number of individual method sites successfully rewritten. */
+    /**
+     * Number of individual method sites successfully rewritten.
+     *
+     * @return the transformed sites
+     */
     public int transformedSites() {
         return transformedSites.get();
     }
 
-    /** Resolved version-specific target. */
+    /**
+     * Resolved version-specific target.
+     *
+     * @return the target
+     */
     public AnimationBakingTarget target() {
         return target;
     }

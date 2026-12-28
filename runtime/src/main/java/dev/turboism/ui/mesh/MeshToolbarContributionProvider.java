@@ -31,6 +31,13 @@ public final class MeshToolbarContributionProvider implements EditorUiContributi
     private final MeshToolbarHostOperations host;
     private final MeshToolToolbarCoordinator coordinator;
 
+    /**
+     * Creates a new {@code MeshToolbarContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param coordinator the coordinator
+     */
     public MeshToolbarContributionProvider(
             final EditorUiProviderAdmission admission,
             final MeshToolbarHostOperations host,

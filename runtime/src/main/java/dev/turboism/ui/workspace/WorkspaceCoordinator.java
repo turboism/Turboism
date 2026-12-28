@@ -89,6 +89,8 @@ public final class WorkspaceCoordinator implements AutoCloseable {
      * against connect/disconnect/close by holding the monitor at the EDT execution point. The
      * monitor is never held while dispatching to or waiting for the EDT, so a caller thread
      * blocked in {@link #dispatchOnEdt} cannot deadlock a concurrent disconnect.
+     *
+     * @return the current
      */
     public WorkspaceStatus current() {
         try {

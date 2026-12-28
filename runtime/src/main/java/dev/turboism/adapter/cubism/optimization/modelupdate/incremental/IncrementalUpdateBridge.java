@@ -205,6 +205,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     /**
      * Resolves every dependency method of {@code target} on {@code loader}'s host classes.
      *
+     * @param target the target
+     * @param loader the loader
      * @throws ReflectiveOperationException when any reviewed getter is absent or mistyped
      */
     public IncrementalUpdateBridge(final IncrementalUpdateTarget target, final ClassLoader loader)
@@ -321,17 +323,29 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         }
     }
 
-    /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset. */
+    /**
+     * Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** Updates the persisted-config fallback used when {@link #AFFECTER_PROPERTY} is unset. */
+    /**
+     * Updates the persisted-config fallback used when {@link #AFFECTER_PROPERTY} is unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setAffecterConfiguredDefault(final boolean enabled) {
         configuredAffecterDefault = enabled;
     }
 
-    /** Returns true only for an explicit experimental opt-in; missing or malformed values stay native. */
+    /**
+     * Returns true only for an explicit experimental opt-in; missing or malformed values stay native.
+     *
+     * @return {@code true} if flag enabled succeeds
+     */
     public static boolean flagEnabled() {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
@@ -349,6 +363,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      * Why glue-affecter models stay on the native path, or {@code null} when this installed
      * bridge admits them. Only meaningful after {@link #install()} succeeded: the host glue
      * class and the affecter switch are both known only once the handles are resolved.
+     *
+     * @return the affecter reuse refusal
      */
     public String affecterReuseRefusal() {
         if (glueType == null) return "host-glue-class-absent";
@@ -1001,7 +1017,11 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 failures::increment);
     }
 
-    /** Work counts only; no interaction benefit is inferred from them. */
+    /**
+     * Work counts only; no interaction benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.ofEntries(
                 Map.entry("active", active.get() ? 1L : 0L),

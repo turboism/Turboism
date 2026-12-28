@@ -21,8 +21,11 @@ import java.util.function.Consumer;
 /** Installs and owns the exact native texture-atlas automatic-layout entry transformer. */
 public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCloseable {
 
+    /** Capability id. */
     public static final String CAPABILITY_ID = "cubism.texture-atlas.auto-layout-hook";
+    /** Callback key. */
     public static final String CALLBACK_KEY = "dev.turboism.texture-atlas.auto-layout.runtime-ingress";
+
     static final String AUTO_LAYOUT_ALIAS = "cubism.texture-atlas.auto-layout.invoke";
     static final String DIALOG_INIT_ALIAS = "cubism.texture-atlas.dialog.init";
     static final String DIALOG_INGRESS_KEY = "dev.turboism.texture-atlas.auto-layout.dialog-ingress";
@@ -271,7 +274,14 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         this.lifecycleVeto = veto;
     }
 
-    /** Enables scale locks that persist with a successful model save. */
+    /**
+     * Enables scale locks that persist with a successful model save.
+     *
+     * @param home the home
+     * @param resources the resources
+     * @param locale the locale
+     * @param projectFiles the project files
+     */
     public void configureScaleLocks(
             final java.nio.file.Path home,
             final dev.turboism.sdk.ui.resource.UiResourceService resources,

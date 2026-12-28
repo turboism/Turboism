@@ -171,22 +171,38 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
         }
     }
 
-    /** Returns the latest fail-closed rejection detail, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection detail, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of classes rewritten so far. */
+    /**
+     * Returns the number of classes rewritten so far.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the number of methods rewritten so far. */
+    /**
+     * Returns the number of methods rewritten so far.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }
 
-    /** Returns the expected matched class count across configured owners. */
+    /**
+     * Returns the expected matched class count across configured owners.
+     *
+     * @return the expected matches
+     */
     public int expectedMatches() {
         return poolAcquireShape == null ? 1 : 2;
     }

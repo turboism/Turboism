@@ -66,7 +66,11 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         this.transformer = new PartsTreeCustomObjectTransformer(hostLoader, profile);
     }
 
-    /** Installs the bridge slots and retransforms the Parts palette targets. */
+    /**
+     * Installs the bridge slots and retransforms the Parts palette targets.
+     *
+     * @throws java.lang.Exception if installation or retransformation fails
+     */
     public synchronized void install() throws Exception {
         if (installed) {
             return;

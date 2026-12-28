@@ -38,6 +38,11 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
 
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code VerifiedTopMenuHostOperations} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedTopMenuHostOperations(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }

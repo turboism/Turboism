@@ -27,10 +27,21 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
     private final Map<String, String> environment;
     private final dev.turboism.graal.ManagedGraalRuntimeService managedRuntime;
 
+    /**
+     * Creates a new {@code CubismJvmSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     */
     public CubismJvmSettingsFileService(final Path turboismHome) {
         this(turboismHome, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code CubismJvmSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param configDiagnostic the config diagnostic
+     */
     public CubismJvmSettingsFileService(final Path turboismHome, final Consumer<String> configDiagnostic) {
         this(new RuntimeConfigRepository(turboismHome, configDiagnostic), turboismHome, System.getenv());
     }

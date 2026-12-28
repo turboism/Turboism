@@ -69,8 +69,17 @@ public interface UserFileGrantSource {
         }
     }
 
-    /** The user picked {@code path}. */
+    /**
+     * The user picked {@code path}.
+     *
+     * @param path the path
+     */
     record Selected(Path path) implements Decision {
+        /**
+         * Creates a new {@code Selected} instance.
+         *
+         * @param path the path
+         */
         public Selected {
             path = Objects.requireNonNull(path, "path");
         }
@@ -78,11 +87,13 @@ public interface UserFileGrantSource {
 
     /** The user dismissed the chooser without selecting. */
     enum Canceled implements Decision {
+        /** Instance. */
         INSTANCE
     }
 
     /** No chooser exists on this host. */
     enum Unavailable implements Decision {
+        /** Instance. */
         INSTANCE
     }
 }

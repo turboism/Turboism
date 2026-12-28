@@ -44,17 +44,26 @@ public final class CubismPaletteHostProfile {
     /** Table value naming the method descriptor of the parameter row context menu. */
     private static final String PARAMETER_MENU_DESCRIPTOR_ID = "parameterMenuDescriptor";
 
+    /** Frame prefix. */
     public static final String FRAME_PREFIX = ReviewedResourceTable.baselineValue(TABLE, FRAME_PREFIX_ID);
+    /** Palette id prefix. */
     public static final String PALETTE_ID_PREFIX = ReviewedResourceTable.baselineValue(TABLE, PALETTE_ID_PREFIX_ID);
+    /** Deformer table prefix. */
     public static final String DEFORMER_TABLE_PREFIX =
             ReviewedResourceTable.baselineValue(TABLE, DEFORMER_TABLE_PREFIX_ID);
+    /** Parts table prefix. */
     public static final String PARTS_TABLE_PREFIX = ReviewedResourceTable.baselineValue(TABLE, PARTS_TABLE_PREFIX_ID);
+    /** Scene listener class. */
     public static final String SCENE_LISTENER_CLASS =
             ReviewedResourceTable.baselineValue(TABLE, SCENE_LISTENER_CLASS_ID);
+    /** Parameter folder class. */
     public static final String PARAMETER_FOLDER_CLASS =
             ReviewedResourceTable.baselineValue(TABLE, PARAMETER_FOLDER_CLASS_ID);
+    /** Parameter row class. */
     public static final String PARAMETER_ROW_CLASS = ReviewedResourceTable.baselineValue(TABLE, PARAMETER_ROW_CLASS_ID);
+    /** Deformer node class. */
     public static final String DEFORMER_NODE_CLASS = ReviewedResourceTable.baselineValue(TABLE, DEFORMER_NODE_CLASS_ID);
+    /** Parameter menu descriptor. */
     public static final String PARAMETER_MENU_DESCRIPTOR =
             ReviewedResourceTable.baselineValue(TABLE, PARAMETER_MENU_DESCRIPTOR_ID);
 
@@ -73,12 +82,22 @@ public final class CubismPaletteHostProfile {
             PALETTE_ID_PREFIX + "Resource",
             PALETTE_ID_PREFIX + "Library");
 
-    /** Returns all known native Cubism palette IDs so closed tabs stay accessible in the flyout strip. */
+    /**
+     * Returns all known native Cubism palette IDs so closed tabs stay accessible in the flyout strip.
+     *
+     * @return the known native palette ids
+     */
     public static List<String> knownNativePaletteIds() {
         return KNOWN_NATIVE_PALETTE_IDS;
     }
 
-    /** Classifies a host palette ID into an SDK-safe semantic kind without leaking host prefixes. */
+    /**
+     * Classifies a host palette ID into an SDK-safe semantic kind without leaking host prefixes.
+     *
+     * @param paletteId the palette id
+     * @param custom whether custom is enabled
+     * @return the classify palette kind
+     */
     public static PaletteTabInfo.Kind classifyPaletteKind(final String paletteId, final boolean custom) {
         if (custom) {
             return PaletteTabInfo.Kind.CUSTOM;

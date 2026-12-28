@@ -15,6 +15,7 @@ import java.util.Optional;
  */
 public interface M12ReadSnapshotSource {
 
+    /** Empty. */
     M12ReadSnapshotSource EMPTY = new M12ReadSnapshotSource() {};
 
     /**

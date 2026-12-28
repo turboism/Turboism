@@ -41,6 +41,18 @@ import java.util.function.Consumer;
  *
  * <p>The default is safe mode. A launcher/host integration may pass connected
  * adapters without changing plugin-facing SDK APIs.</p>
+ *
+ * @param themeStatus the theme status
+ * @param renderStatus the render status
+ * @param projectWorkspace the project workspace
+ * @param clipMaskRead the clip mask read
+ * @param statusToolbar the status toolbar
+ * @param uiSurface the ui surface
+ * @param recentFiles the recent files
+ * @param screenshots the screenshots
+ * @param recentPreviews the recent previews
+ * @param autoBackup the auto backup
+ * @param uiResources the ui resources
  */
 public record RuntimeHostAdapters(
         ThemeStatusAdapter themeStatus,
@@ -55,6 +67,21 @@ public record RuntimeHostAdapters(
         AutoBackupAdapter autoBackup,
         UiResourceService uiResources) {
 
+    /**
+     * Creates a new {@code RuntimeHostAdapters} instance.
+     *
+     * @param themeStatus the theme status
+     * @param renderStatus the render status
+     * @param projectWorkspace the project workspace
+     * @param clipMaskRead the clip mask read
+     * @param statusToolbar the status toolbar
+     * @param uiSurface the ui surface
+     * @param recentFiles the recent files
+     * @param screenshots the screenshots
+     * @param recentPreviews the recent previews
+     * @param autoBackup the auto backup
+     * @param uiResources the ui resources
+     */
     public RuntimeHostAdapters {
         themeStatus = Objects.requireNonNull(themeStatus, "themeStatus");
         renderStatus = Objects.requireNonNull(renderStatus, "renderStatus");
@@ -69,7 +96,20 @@ public record RuntimeHostAdapters(
         uiResources = Objects.requireNonNull(uiResources, "uiResources");
     }
 
-    /** Compatibility constructor: the UI resource provider stays in fail-closed safe mode. */
+    /**
+     * Compatibility constructor: the UI resource provider stays in fail-closed safe mode.
+     *
+     * @param themeStatus the theme status
+     * @param renderStatus the render status
+     * @param projectWorkspace the project workspace
+     * @param clipMaskRead the clip mask read
+     * @param statusToolbar the status toolbar
+     * @param uiSurface the ui surface
+     * @param recentFiles the recent files
+     * @param screenshots the screenshots
+     * @param recentPreviews the recent previews
+     * @param autoBackup the auto backup
+     */
     public RuntimeHostAdapters(
             final ThemeStatusAdapter themeStatus,
             final RenderStatusAdapter renderStatus,
@@ -95,7 +135,16 @@ public record RuntimeHostAdapters(
                 UiResourceService.unavailable());
     }
 
-    /** Compatibility constructor: recent-preview slots stay in safe mode. */
+    /**
+     * Compatibility constructor: recent-preview slots stay in safe mode.
+     *
+     * @param themeStatus the theme status
+     * @param renderStatus the render status
+     * @param projectWorkspace the project workspace
+     * @param clipMaskRead the clip mask read
+     * @param statusToolbar the status toolbar
+     * @param uiSurface the ui surface
+     */
     public RuntimeHostAdapters(
             final ThemeStatusAdapter themeStatus,
             final RenderStatusAdapter renderStatus,
@@ -240,6 +289,11 @@ public record RuntimeHostAdapters(
      * Connects only the verified recent-files preview slice: menu list, bounded
      * capture, and the hover popup bridge. The popup bridge self-suppresses around
      * captures. Every other adapter is preserved.
+     *
+     * @param base the base
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     * @return the updated instance with verified recent preview
      */
     public static RuntimeHostAdapters withVerifiedRecentPreview(
             final RuntimeHostAdapters base,
@@ -249,7 +303,15 @@ public record RuntimeHostAdapters(
                 base, projectResolver, panelResolver, dev.turboism.i18n.CubismHostLocale::resolve);
     }
 
-    /** Connects the verified recent-preview slice with the caller's resolved effective locale. */
+    /**
+     * Connects the verified recent-preview slice with the caller's resolved effective locale.
+     *
+     * @param base the base
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     * @param locale the locale
+     * @return the updated instance with verified recent preview
+     */
     public static RuntimeHostAdapters withVerifiedRecentPreview(
             final RuntimeHostAdapters base,
             final VerifiedMemberResolver projectResolver,
@@ -258,7 +320,15 @@ public record RuntimeHostAdapters(
         return withVerifiedRecentPreview(base, projectResolver, panelResolver, locale, ignored -> {});
     }
 
-    /** Connects the verified recent-preview slice with the caller's effective-locale source. */
+    /**
+     * Connects the verified recent-preview slice with the caller's effective-locale source.
+     *
+     * @param base the base
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     * @param locale the locale
+     * @return the updated instance with verified recent preview
+     */
     public static RuntimeHostAdapters withVerifiedRecentPreview(
             final RuntimeHostAdapters base,
             final VerifiedMemberResolver projectResolver,
@@ -267,7 +337,16 @@ public record RuntimeHostAdapters(
         return withVerifiedRecentPreview(base, projectResolver, panelResolver, locale, ignored -> {});
     }
 
-    /** Connects the recent-preview slice and routes sanitized host diagnostics to the runtime sink. */
+    /**
+     * Connects the recent-preview slice and routes sanitized host diagnostics to the runtime sink.
+     *
+     * @param base the base
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     * @param locale the locale
+     * @param diagnostics the diagnostics
+     * @return the updated instance with verified recent preview
+     */
     public static RuntimeHostAdapters withVerifiedRecentPreview(
             final RuntimeHostAdapters base,
             final VerifiedMemberResolver projectResolver,
@@ -282,6 +361,11 @@ public record RuntimeHostAdapters(
      *
      * @param locale resolves the effective locale at render time, so a locale settled after this
      *     bundle's composition is honored
+     * @param base the base
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     * @param diagnostics the diagnostics
+     * @return the updated instance with verified recent preview
      */
     public static RuntimeHostAdapters withVerifiedRecentPreview(
             final RuntimeHostAdapters base,
@@ -391,6 +475,10 @@ public record RuntimeHostAdapters(
     /**
      * Wraps {@code base} so {@link UiSurfaceAdapter#listPaletteTabs()} and
      * {@link UiSurfaceAdapter#openPaletteFlyout} delegate to {@code panelOperations}.
+     *
+     * @param base the base
+     * @param panelOperations the panel operations
+     * @return the updated instance with palette flyout
      */
     public static RuntimeHostAdapters withPaletteFlyout(
             final RuntimeHostAdapters base,
@@ -469,6 +557,10 @@ public record RuntimeHostAdapters(
      * Connects only the verified auto-backup slice: the native auto-backup manager
      * settings/trigger surface for the exact resolved Cubism version. Every other
      * adapter is preserved.
+     *
+     * @param base the base
+     * @param autoBackupResolver the auto backup resolver
+     * @return the updated instance with verified auto backup
      */
     public static RuntimeHostAdapters withVerifiedAutoBackup(
             final RuntimeHostAdapters base, final VerifiedMemberResolver autoBackupResolver) {
@@ -498,6 +590,10 @@ public record RuntimeHostAdapters(
      * Adds one stable, non-closeable SDK view owned by an explicitly composed host-binding resource
      * owner without preloading or changing any other adapter slot. The caller retains close ownership
      * of the {@code RuntimeUiResourceService} owner, not this SDK view.
+     *
+     * @param base the base
+     * @param uiResources the ui resources
+     * @return the updated instance with ui resources
      */
     public static RuntimeHostAdapters withUiResources(
             final RuntimeHostAdapters base, final UiResourceService uiResources) {

@@ -20,6 +20,9 @@ import java.util.Set;
  * parent and siblings in constant time and keep the forced call, because
  * {@code updateInterpolatedForms(false)} only compares a sibling's own keyform
  * {@code editVersion} values and therefore misses parent and Part changes.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, String version) {
 
@@ -111,7 +114,12 @@ public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, Stri
     /** Descriptor of {@code CExtendedInterpolationExtension.updateInterpolatedForms(boolean)}. */
     public static final String UPDATE_FORMS_DESCRIPTOR = "(Z)Z";
 
-    /** Validates non-null target coordinates. */
+    /**
+     * Validates non-null target coordinates.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public ExtendedInterpolationSiblingTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -168,9 +176,21 @@ public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, Stri
                 new MethodDep(EXTENSION_OWNER, UPDATE_FORMS_METHOD, UPDATE_FORMS_DESCRIPTOR));
     }
 
-    /** Identifies one reviewed method dependency verified before retransformation. */
+    /**
+     * Identifies one reviewed method dependency verified before retransformation.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record MethodDep(String owner, String name, String descriptor) {
-        /** Validates non-null dependency coordinates. */
+        /**
+         * Validates non-null dependency coordinates.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

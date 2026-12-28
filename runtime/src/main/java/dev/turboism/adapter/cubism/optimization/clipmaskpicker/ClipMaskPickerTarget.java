@@ -12,6 +12,13 @@ import java.util.Set;
 /**
  * Defines reviewed host classes, fields, and method descriptors for Clipping Mask object-picker
  * tree popup acceleration.
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param popupOwner the popup owner
+ * @param rendererOwner the renderer owner
+ * @param openedOwner the opened owner
+ * @param treeNodeChildrenMethod the tree node children method
  */
 public record ClipMaskPickerTarget(
         HostArtifactDigest digest,
@@ -164,6 +171,16 @@ public record ClipMaskPickerTarget(
     /** Total expected weave sites across all three rewritten classes. */
     public static final int EXPECTED_SITES = 4;
 
+    /**
+     * Creates a new {@code ClipMaskPickerTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param popupOwner the popup owner
+     * @param rendererOwner the renderer owner
+     * @param openedOwner the opened owner
+     * @param treeNodeChildrenMethod the tree node children method
+     */
     public ClipMaskPickerTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -173,7 +190,12 @@ public record ClipMaskPickerTarget(
         Objects.requireNonNull(treeNodeChildrenMethod, "treeNodeChildrenMethod");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<ClipMaskPickerTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -181,12 +203,21 @@ public record ClipMaskPickerTarget(
                 .map(version -> targetForVersion(digest, version));
     }
 
-    /** Resolves the reviewed contract for an exact Cubism version string. */
+    /**
+     * Resolves the reviewed contract for an exact Cubism version string.
+     *
+     * @param cubismVersion the cubism version
+     * @return the for reviewed version
+     */
     public static Optional<ClipMaskPickerTarget> forReviewedVersion(final String cubismVersion) {
         return ReviewedHostArtifacts.forReviewedVersion(cubismVersion, ClipMaskPickerTarget::of);
     }
 
-    /** Returns every reviewed target in oldest-first version order. */
+    /**
+     * Returns every reviewed target in oldest-first version order.
+     *
+     * @return the all
+     */
     public static List<ClipMaskPickerTarget> all() {
         return ReviewedHostArtifacts.allReviewed(ClipMaskPickerTarget::of);
     }
@@ -201,12 +232,20 @@ public record ClipMaskPickerTarget(
                 TargetClassTable.value(TABLE, version, TREE_NODE_CHILDREN_METHOD_VALUE));
     }
 
-    /** Returns all class owners rewritten by {@link ClipMaskPickerTransformer} in stable order. */
+    /**
+     * Returns all class owners rewritten by {@link ClipMaskPickerTransformer} in stable order.
+     *
+     * @return the rewritten owners
+     */
     public List<String> rewrittenOwners() {
         return TargetClassTable.classes(TABLE, version);
     }
 
-    /** Returns all host methods verified before arming the weave. */
+    /**
+     * Returns all host methods verified before arming the weave.
+     *
+     * @return the method dependencies
+     */
     public List<MethodDep> methodDependencies() {
         return List.of(
                 new MethodDep(CTREE_OWNER, CTREE_GET_JTREE_METHOD, CTREE_GET_JTREE_DESCRIPTOR),
@@ -223,7 +262,11 @@ public record ClipMaskPickerTarget(
                 new MethodDep(CIMAGE_ICON_OWNER, GET_JFILLED_BG_ICON_METHOD, GET_JFILLED_BG_ICON_DESCRIPTOR));
     }
 
-    /** Returns all host fields verified before arming the weave. */
+    /**
+     * Returns all host fields verified before arming the weave.
+     *
+     * @return the field dependencies
+     */
     public List<FieldDep> fieldDependencies() {
         return List.of(
                 new FieldDep(popupOwner, POPUP_TREE_FIELD, CTREE_DESCRIPTOR),
@@ -232,8 +275,21 @@ public record ClipMaskPickerTarget(
                         THUMBNAIL_HELPER_OWNER, THUMBNAIL_HELPER_INSTANCE_FIELD, "L" + THUMBNAIL_HELPER_OWNER + ";"));
     }
 
-    /** Identifies one reviewed host method verified before arming the weave. */
+    /**
+     * Identifies one reviewed host method verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record MethodDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code MethodDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -241,8 +297,21 @@ public record ClipMaskPickerTarget(
         }
     }
 
-    /** Identifies one reviewed host field verified before arming the weave. */
+    /**
+     * Identifies one reviewed host field verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record FieldDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code FieldDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public FieldDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

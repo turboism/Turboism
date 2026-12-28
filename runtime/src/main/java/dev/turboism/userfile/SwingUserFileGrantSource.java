@@ -38,6 +38,7 @@ public final class SwingUserFileGrantSource implements UserFileGrantSource, Auto
     private PendingRequest pending;
     private VisibleChooser visible;
 
+    /** Creates a new {@code SwingUserFileGrantSource} instance. */
     public SwingUserFileGrantSource() {
         this(null, RuntimeFailureSink.noop(), new CleanupEvidenceCollector(), JFileChooser::new, EDT);
     }
@@ -46,6 +47,13 @@ public final class SwingUserFileGrantSource implements UserFileGrantSource, Auto
         this(null, RuntimeFailureSink.noop(), new CleanupEvidenceCollector(), chooserFactory, edt);
     }
 
+    /**
+     * Creates a new {@code SwingUserFileGrantSource} instance.
+     *
+     * @param pluginId the plugin id
+     * @param failureSink the failure sink
+     * @param cleanupEvidence the cleanup evidence
+     */
     public SwingUserFileGrantSource(
             final String pluginId,
             final RuntimeFailureSink failureSink,

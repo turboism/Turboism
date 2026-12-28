@@ -1369,8 +1369,8 @@ def check_gates(
     assert "@shared-plugin-javadoc" in dev_check, (
         "shared plugin library javadoc must run in devCheck on every pull request"
     )
-    assert ":runtime:checkStrictSubdomainJavadoc" in dev_check, (
-        "zero-backlog :runtime subdomain strict javadoc must run in devCheck on every pull request"
+    assert ":runtime:javadoc" in dev_check, (
+        "strict :runtime javadoc must run in devCheck on every pull request"
     )
     assert ":runtime:checkToolingJavadoc" in dev_check, (
         "runtime tooling strict javadoc must run in devCheck on every pull request"

@@ -23,6 +23,11 @@ public final class HostDocumentExportSettingsIdentitySource implements Supplier<
 
     private final HostSnapshotSource snapshots;
 
+    /**
+     * Creates a new {@code HostDocumentExportSettingsIdentitySource} instance.
+     *
+     * @param snapshots the snapshots
+     */
     public HostDocumentExportSettingsIdentitySource(final HostSnapshotSource snapshots) {
         this.snapshots = Objects.requireNonNull(snapshots, "snapshots");
     }

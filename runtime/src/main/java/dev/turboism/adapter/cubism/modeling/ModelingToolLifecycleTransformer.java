@@ -34,6 +34,14 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
     private final java.util.concurrent.atomic.AtomicInteger transformedCount =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /**
+     * Creates a new {@code ModelingToolLifecycleTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param diagnostic the diagnostic
+     */
     public ModelingToolLifecycleTransformer(
             final ModelingToolHostProfile profile,
             final ClassLoader expectedClassLoader,
@@ -47,17 +55,29 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
     }
 
-    /** Returns the exact reviewed owner internal name this transformer targets. */
+    /**
+     * Returns the exact reviewed owner internal name this transformer targets.
+     *
+     * @return the target class name
+     */
     public String targetClassName() {
         return profile.ownerInternalName();
     }
 
-    /** Returns the single reviewed native app owner. */
+    /**
+     * Returns the single reviewed native app owner.
+     *
+     * @return the target class names
+     */
     public Set<String> targetClassNames() {
         return Set.of(profile.ownerInternalName());
     }
 
-    /** Returns how many target classes were transformed since the last reset. */
+    /**
+     * Returns how many target classes were transformed since the last reset.
+     *
+     * @return the transformed count
+     */
     public int transformedCount() {
         return transformedCount.get();
     }
@@ -152,7 +172,11 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
         }
     }
 
-    /** Returns the latest fail-closed transformation outcome. */
+    /**
+     * Returns the latest fail-closed transformation outcome.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
@@ -169,11 +193,17 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
 
     /** Latest exact-owner admission or weaving outcome. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Target transformed. */
         TARGET_TRANSFORMED,
+        /** Method shape mismatch. */
         METHOD_SHAPE_MISMATCH,
+        /** Loader mismatch. */
         LOADER_MISMATCH,
+        /** Artifact mismatch. */
         ARTIFACT_MISMATCH,
+        /** Transformation failed. */
         TRANSFORMATION_FAILED
     }
 }

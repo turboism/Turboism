@@ -18,13 +18,25 @@ public final class ModelViewerController implements AutoCloseable {
 
     /** Receives session updates on the Swing EDT. */
     public interface View {
-        /** Displays a localized loading or failure message. */
+        /**
+         * Displays a localized loading or failure message.
+         *
+         * @param message the message
+         */
         void status(String message);
 
-        /** Reports the newly decoded scene. */
+        /**
+         * Reports the newly decoded scene.
+         *
+         * @param stats the stats
+         */
         void loaded(ViewerScene.Stats stats);
 
-        /** Replaces the displayed frame with a session-owned image. */
+        /**
+         * Replaces the displayed frame with a session-owned image.
+         *
+         * @param image the image
+         */
         void frame(BufferedImage image);
     }
 
@@ -54,7 +66,14 @@ public final class ModelViewerController implements AutoCloseable {
     private boolean selecting;
     private boolean loading;
 
-    /** Creates a session with authorized file access, EDT updates and localized messages. */
+    /**
+     * Creates a session with authorized file access, EDT updates and localized messages.
+     *
+     * @param files the files
+     * @param view the view
+     * @param text the text
+     * @param log the log
+     */
     public ModelViewerController(
             UserFileAccessService files, View view, Function<String, String> text, Consumer<Throwable> log) {
         this(files, view, text, log, GlbViewerLoader::load, defaultRenderer());
@@ -166,7 +185,11 @@ public final class ModelViewerController implements AutoCloseable {
         }
     }
 
-    /** Accepts already authorized bytes; also used by offline and exact-host probes. */
+    /**
+     * Accepts already authorized bytes; also used by offline and exact-host probes.
+     *
+     * @param bytes the bytes
+     */
     public synchronized void load(byte[] bytes) {
         if (closed) return;
         if (bytes.length > MAX_FILE_BYTES) throw new IllegalArgumentException("Viewer file budget exceeded");
@@ -207,7 +230,11 @@ public final class ModelViewerController implements AutoCloseable {
         });
     }
 
-    /** Shares an already decoded import scene without opening or reading another file. */
+    /**
+     * Shares an already decoded import scene without opening or reading another file.
+     *
+     * @param value the value
+     */
     public synchronized void load(ViewerScene value) {
         if (closed) return;
         long token = ++generation;
@@ -220,7 +247,12 @@ public final class ModelViewerController implements AutoCloseable {
         requestRender();
     }
 
-    /** Adds camera rotation in radians and coalesces pending renders. */
+    /**
+     * Adds camera rotation in radians and coalesces pending renders.
+     *
+     * @param yawDelta the yaw delta
+     * @param pitchDelta the pitch delta
+     */
     public synchronized void rotate(double yawDelta, double pitchDelta) {
         if (closed) return;
         camera = new Camera(
@@ -231,7 +263,11 @@ public final class ModelViewerController implements AutoCloseable {
         requestRender();
     }
 
-    /** Multiplies camera zoom within the session limits. */
+    /**
+     * Multiplies camera zoom within the session limits.
+     *
+     * @param factor the factor
+     */
     public synchronized void zoom(double factor) {
         if (closed || !Double.isFinite(factor) || factor <= 0) return;
         camera = new Camera(camera.yaw, camera.pitch, Math.max(.2, Math.min(8, camera.zoom * factor)));
@@ -239,7 +275,11 @@ public final class ModelViewerController implements AutoCloseable {
         requestRender();
     }
 
-    /** Selects neutral geometry inspection or source materials. */
+    /**
+     * Selects neutral geometry inspection or source materials.
+     *
+     * @param value whether value is enabled
+     */
     public synchronized void geometry(boolean value) {
         if (closed) return;
         geometry = value;
@@ -328,12 +368,20 @@ public final class ModelViewerController implements AutoCloseable {
         update(token, () -> view.status(text.apply("viewer.failed")));
     }
 
-    /** Reports whether the session has been closed. */
+    /**
+     * Reports whether the session has been closed.
+     *
+     * @return {@code true} if is closed
+     */
     public boolean isClosed() {
         return closed;
     }
 
-    /** Reports whether the background worker has stopped. */
+    /**
+     * Reports whether the background worker has stopped.
+     *
+     * @return {@code true} if is terminated
+     */
     public boolean isTerminated() {
         return worker.isTerminated();
     }

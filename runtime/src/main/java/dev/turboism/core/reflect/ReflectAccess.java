@@ -467,6 +467,9 @@ public final class ReflectAccess {
     /**
      * Makes {@code member} accessible and returns it.
      *
+     * @param <T> the element or value type
+     * @param member the member
+     * @return the open
      * @throws InaccessibleObjectException when the member's module does not open it to the runtime
      */
     public static <T extends AccessibleObject> T open(final T member) {

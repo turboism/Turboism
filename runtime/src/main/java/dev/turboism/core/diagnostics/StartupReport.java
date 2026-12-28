@@ -64,8 +64,11 @@ public final class StartupReport {
 
     /** How serious one collected problem is; only {@link #ERROR} counts for {@link #hasErrors()}. */
     public enum Severity {
+        /** Error. */
         ERROR,
+        /** Warning. */
         WARNING,
+        /** Info. */
         INFO
     }
 }

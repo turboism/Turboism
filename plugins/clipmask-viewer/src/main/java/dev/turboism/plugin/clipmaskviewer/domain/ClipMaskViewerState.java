@@ -56,7 +56,11 @@ public final class ClipMaskViewerState {
         apply(Snapshot.empty());
     }
 
-    /** Re-reads the SDK service and rebuilds every index. It is kept mainly for pure logic tests and non-Swing consumers. */
+    /**
+     * Re-reads the SDK service and rebuilds every index. It is kept mainly for pure logic tests and non-Swing consumers.
+     *
+     * @param service the service
+     */
     public void refreshData(final CubismClipMaskService service) {
         apply(load(service));
     }
@@ -65,13 +69,21 @@ public final class ClipMaskViewerState {
      * Reads the SDK service and fully analyzes one immutable snapshot. The method holds and
      * modifies no Swing component, so it runs on the plugin task thread, and the service
      * implementation owns its host read boundary.
+     *
+     * @param service the service
+     * @return the load
      */
     public static Snapshot load(final CubismClipMaskService service) {
         final List<ClipMaskRecord> collected = service.collectClipMaskRecords();
         return analyze(collected);
     }
 
-    /** Analyzes immutable records already detached from the host, so it runs safely on the plugin task thread. */
+    /**
+     * Analyzes immutable records already detached from the host, so it runs safely on the plugin task thread.
+     *
+     * @param collected the collected
+     * @return the analyze
+     */
     public static Snapshot analyze(final List<ClipMaskRecord> collected) {
         final List<ClipMaskRecord> records = collected == null ? List.of() : List.copyOf(collected);
         final Map<String, ClipMaskRecord> byGuid = ClipMaskAnalyzer.indexByGuid(records);
@@ -101,7 +113,11 @@ public final class ClipMaskViewerState {
                 countOrderConflicts(dupeBuckets));
     }
 
-    /** Atomically replaces every derived datum the window consumes. The window must call it on the EDT. */
+    /**
+     * Atomically replaces every derived datum the window consumes. The window must call it on the EDT.
+     *
+     * @param snapshot the snapshot
+     */
     public void apply(final Snapshot snapshot) {
         final Snapshot value = java.util.Objects.requireNonNull(snapshot, "snapshot");
         records = value.records();
@@ -114,22 +130,38 @@ public final class ClipMaskViewerState {
         countOrderConflicts = value.countOrderConflicts();
     }
 
-    /** Keeps only the nodes that take part in a mask relation, either as a mask or as a masked node. */
+    /**
+     * Keeps only the nodes that take part in a mask relation, either as a mask or as a masked node.
+     *
+     * @return the filter related
+     */
     public List<ClipMaskRecord> filterRelated() {
         return relatedRecords;
     }
 
-    /** Number of ArtMeshes that hold a clip-mask reference. */
+    /**
+     * Number of ArtMeshes that hold a clip-mask reference.
+     *
+     * @return the count with masks
+     */
     public int countWithMasks() {
         return countWithMasks;
     }
 
-    /** Number of distinct masking ArtMeshes. */
+    /**
+     * Number of distinct masking ArtMeshes.
+     *
+     * @return the count unique masks
+     */
     public int countUniqueMasks() {
         return countUniqueMasks;
     }
 
-    /** Number of suspected duplicates whose mask set agrees but whose order differs. */
+    /**
+     * Number of suspected duplicates whose mask set agrees but whose order differs.
+     *
+     * @return the count order conflicts
+     */
     public int countOrderConflicts() {
         return countOrderConflicts;
     }
@@ -150,7 +182,18 @@ public final class ClipMaskViewerState {
         return count;
     }
 
-    /** Complete immutable viewer data that crosses a thread boundary safely. */
+    /**
+     * Complete immutable viewer data that crosses a thread boundary safely.
+     *
+     * @param records the records
+     * @param byGuid the by guid
+     * @param maskUsers the mask users
+     * @param dupeBuckets the dupe buckets
+     * @param relatedRecords the related records
+     * @param countWithMasks the count with masks
+     * @param countUniqueMasks the count unique masks
+     * @param countOrderConflicts the count order conflicts
+     */
     public record Snapshot(
             List<ClipMaskRecord> records,
             Map<String, ClipMaskRecord> byGuid,
@@ -160,6 +203,18 @@ public final class ClipMaskViewerState {
             int countWithMasks,
             int countUniqueMasks,
             int countOrderConflicts) {
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param records the records
+         * @param byGuid the by guid
+         * @param maskUsers the mask users
+         * @param dupeBuckets the dupe buckets
+         * @param relatedRecords the related records
+         * @param countWithMasks the count with masks
+         * @param countUniqueMasks the count unique masks
+         * @param countOrderConflicts the count order conflicts
+         */
         public Snapshot {
             records = List.copyOf(records);
             byGuid = Collections.unmodifiableMap(new LinkedHashMap<>(byGuid));

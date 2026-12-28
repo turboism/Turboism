@@ -4,7 +4,10 @@ package dev.turboism.exportsettings.orchestration;
  * Bounded rejection carrying a stable failure identity for one armed protected-export session.
  */
 public class OrchestrationRejection extends RuntimeException {
+    /** Stable {@code protected-export.*} failure identity. */
     private final String failureKey;
+
+    /** Optional bounded diagnostic detail. */
     private final String detail;
 
     /**

@@ -24,6 +24,10 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
      *        on the calling thread; while it reports active without an {@link EditorAuthoringWriter},
      *        {@link #apply} refuses with {@link ApplyOutcome#REJECTED} before any native edit,
      *        staging or image work
+     * @param resolver the resolver
+     * @param sessionIdentity the session identity
+     * @param capture the capture
+     * @param profile the profile
      */
     public VerifiedTextureAtlasLayoutProvider(
             final VerifiedMemberResolver resolver,
@@ -38,6 +42,13 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
      * Creates a provider that composes writes through {@code authoringWriter} when supplied,
      * falling back to the standalone native {@code edit-mode} path when {@code authoringWriter}
      * is {@code null}.
+     *
+     * @param resolver the resolver
+     * @param sessionIdentity the session identity
+     * @param capture the capture
+     * @param profile the profile
+     * @param ambientScopeActive the ambient scope active
+     * @param authoringWriter the authoring writer
      */
     public VerifiedTextureAtlasLayoutProvider(
             final VerifiedMemberResolver resolver,

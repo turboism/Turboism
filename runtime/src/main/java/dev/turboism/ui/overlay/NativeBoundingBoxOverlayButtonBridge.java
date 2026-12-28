@@ -45,6 +45,8 @@ public final class NativeBoundingBoxOverlayButtonBridge {
      * Installs stable hook-scoped dispatcher slots into {@link System#getProperties()} before
      * host bytecode is woven so {@code ConstantDynamic} never caches a transient {@code null}
      * before a plugin registers custom buttons.
+     *
+     * @return the install stable slots
      */
     public static Registration installStableSlots() {
         final Properties properties = HostSlotRegistry.backingProperties();

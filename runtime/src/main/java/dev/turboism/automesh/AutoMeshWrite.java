@@ -13,10 +13,18 @@ import java.util.Objects;
  * @param undoLabel the label one Undo entry carries
  * @param targets the resolved targets, in selection order
  * @param layouts the plugin layout of each target, in the same order
+ * @param <T> the element or value type
  */
 public record AutoMeshWrite<T extends AutoMeshTarget>(
         String undoLabel, List<T> targets, List<AutoMeshWriteLayout> layouts) {
 
+    /**
+     * Creates a new {@code AutoMeshWrite} instance.
+     *
+     * @param undoLabel the undo label
+     * @param targets the targets
+     * @param layouts the layouts
+     */
     public AutoMeshWrite {
         undoLabel = Objects.requireNonNull(undoLabel, "undoLabel");
         targets = List.copyOf(Objects.requireNonNull(targets, "targets"));

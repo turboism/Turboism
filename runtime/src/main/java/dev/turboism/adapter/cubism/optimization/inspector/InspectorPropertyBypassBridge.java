@@ -73,12 +73,20 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         this.host = Objects.requireNonNull(host, "host");
     }
 
-    /** Updates the persisted-config fallback used when neither JVM switch is set. */
+    /**
+     * Updates the persisted-config fallback used when neither JVM switch is set.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** Whether the preference and any local override permit the bypass. */
+    /**
+     * Whether the preference and any local override permit the bypass.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
@@ -156,7 +164,11 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         ExternalMutationVersion.bump();
     }
 
-    /** Snapshot for diagnostics and tests. */
+    /**
+     * Snapshot for diagnostics and tests.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.of(
                 "calls", calls.sum(),

@@ -10,15 +10,31 @@ import java.util.List;
  */
 public interface PluginAdmissionView {
 
-    /** Stable plugin identifier. */
+    /**
+     * Stable plugin identifier.
+     *
+     * @return the id
+     */
     String id();
 
-    /** Current lifecycle state of the plugin. */
+    /**
+     * Current lifecycle state of the plugin.
+     *
+     * @return the state
+     */
     PluginLifecycleState state();
 
-    /** Permission ids currently granted to the plugin. */
+    /**
+     * Permission ids currently granted to the plugin.
+     *
+     * @return the permission ids
+     */
     List<String> permissionIds();
 
-    /** Capability keys the plugin declares. */
+    /**
+     * Capability keys the plugin declares.
+     *
+     * @return the capabilities
+     */
     List<String> capabilities();
 }

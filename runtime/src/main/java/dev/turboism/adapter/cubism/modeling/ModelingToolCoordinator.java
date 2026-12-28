@@ -66,6 +66,9 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     /**
      * Queues host generation binding and native view-change subscription on the EDT without
      * blocking startup while the host still owns the EDT.
+     *
+     * @param resolver the resolver
+     * @param hostGeneration the host generation
      */
     public void connect(VerifiedMemberResolver resolver, long hostGeneration) {
         everConnected = true;
@@ -100,7 +103,12 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         });
     }
 
-    /** Hook installation is an additional runtime prerequisite, separate from static admission. */
+    /**
+     * Hook installation is an additional runtime prerequisite, separate from static admission.
+     *
+     * @param hostGeneration the host generation
+     * @param ready whether ready is enabled
+     */
     public void lifecycleReady(long hostGeneration, boolean ready) {
         final Runnable update = () -> {
             if (generation != hostGeneration || closed) return;
@@ -115,7 +123,11 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         }
     }
 
-    /** Reports static admission plus successful lifecycle-hook installation. */
+    /**
+     * Reports static admission plus successful lifecycle-hook installation.
+     *
+     * @return {@code true} if is available
+     */
     public boolean isAvailable() {
         return EdtDispatch.call(
                 "modeling tool availability",
@@ -148,7 +160,15 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         });
     }
 
-    /** Registers exact plugin-generation logic; disposal revokes only this registration's lease. */
+    /**
+     * Registers exact plugin-generation logic; disposal revokes only this registration's lease.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param tool the tool
+     * @param permissions the permissions
+     * @return the register
+     */
     public Registration register(
             String pluginId, long pluginGeneration, ModelingTool tool, PermissionChecker permissions) {
         final Key key = new Key(pluginId, pluginGeneration, tool.id());
@@ -256,14 +276,24 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
                 () -> active != null && active.key.equals(new Key(pluginId, pluginGeneration, toolId)));
     }
 
-    /** Stops the matching activation without touching another plugin generation. */
+    /**
+     * Stops the matching activation without touching another plugin generation.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param toolId the tool id
+     */
     public void deactivate(String pluginId, long pluginGeneration, String toolId) {
         edtEventually(() -> {
             if (active != null && active.key.equals(new Key(pluginId, pluginGeneration, toolId))) deactivateOnEdt();
         });
     }
 
-    /** Receives normal native tool requests, including re-selection of the existing tool. */
+    /**
+     * Receives normal native tool requests, including re-selection of the existing tool.
+     *
+     * @param app the app
+     */
     public void nativeToolActivated(Object app) {
         edtEventually(() -> {
             if (active != null && active.identity.app() == app) deactivateOnEdt();
@@ -271,7 +301,12 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         });
     }
 
-    /** Revokes the activation only when its document moves to a different edit-mode identity. */
+    /**
+     * Revokes the activation only when its document moves to a different edit-mode identity.
+     *
+     * @param document the document
+     * @param mode the mode
+     */
     public void modeChanged(Object document, Object mode) {
         edtEventually(() -> {
             if (active != null && active.identity.document() == document && active.identity.mode() != mode)

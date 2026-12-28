@@ -21,6 +21,13 @@ public record WriteOptions(Atomicity atomicity, Permissions permissions, Durabil
     public static final WriteOptions DEFAULT =
             new WriteOptions(Atomicity.REQUIRED, Permissions.INHERIT, Durability.FILE);
 
+    /**
+     * Creates a new {@code WriteOptions} instance.
+     *
+     * @param atomicity the atomicity
+     * @param permissions the permissions
+     * @param durability the durability
+     */
     public WriteOptions {
         atomicity = Objects.requireNonNull(atomicity, "atomicity");
         permissions = Objects.requireNonNull(permissions, "permissions");
