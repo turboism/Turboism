@@ -32,6 +32,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.geometry.LocalMeshTopologyKernel;
 import dev.turboism.sdk.geometry.RigPreservingTransferEngine;
+import dev.turboism.sdk.geometry.VertexProvenance;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -497,6 +498,7 @@ public final class McpMeshEditDomain {
         out.put("removedVertices", summary.removedVertices());
         out.put("addedTriangles", summary.addedTriangles());
         out.put("removedTriangles", summary.removedTriangles());
+        out.put("provenanceSummary", serializeProvenanceSummary(topoResult.provenances()));
         out.put("ordinaryKeyformsUpdated", plan.ordinaryKeyformUpdates().size());
         out.put("morphKeyformsUpdated", plan.morphKeyformUpdates().size());
         out.put("gluesUpdated", plan.glueUpdates().size());
@@ -576,6 +578,29 @@ public final class McpMeshEditDomain {
                     "lostSeamVertices", g.lostSeamVertices()));
         }
         return Collections.unmodifiableList(rows);
+    }
+
+    private static Map<String, Object> serializeProvenanceSummary(final List<VertexProvenance> provenance) {
+        int original = 0;
+        int edgeLerp = 0;
+        int barycentric = 0;
+        int mergedCluster = 0;
+        for (final VertexProvenance entry : provenance) {
+            if (entry instanceof VertexProvenance.Original) {
+                original++;
+            } else if (entry instanceof VertexProvenance.EdgeLerp) {
+                edgeLerp++;
+            } else if (entry instanceof VertexProvenance.Barycentric) {
+                barycentric++;
+            } else if (entry instanceof VertexProvenance.MergedCluster) {
+                mergedCluster++;
+            }
+        }
+        return Map.of(
+                "original", original,
+                "edgeLerp", edgeLerp,
+                "barycentric", barycentric,
+                "mergedCluster", mergedCluster);
     }
 
     private static LocalMeshTopologyKernel.Result executeTopologyKernel(
@@ -1381,6 +1406,25 @@ public final class McpMeshEditDomain {
         okFields.put("removedVertices", Map.of("type", "integer", "minimum", 0));
         okFields.put("addedTriangles", Map.of("type", "integer", "minimum", 0));
         okFields.put("removedTriangles", Map.of("type", "integer", "minimum", 0));
+        okFields.put(
+                "provenanceSummary",
+                Map.of(
+                        "type",
+                        "object",
+                        "properties",
+                        Map.of(
+                                "original",
+                                Map.of("type", "integer", "minimum", 0),
+                                "edgeLerp",
+                                Map.of("type", "integer", "minimum", 0),
+                                "barycentric",
+                                Map.of("type", "integer", "minimum", 0),
+                                "mergedCluster",
+                                Map.of("type", "integer", "minimum", 0)),
+                        "required",
+                        List.of("original", "edgeLerp", "barycentric", "mergedCluster"),
+                        "additionalProperties",
+                        false));
         okFields.put("ordinaryKeyformsUpdated", Map.of("type", "integer", "minimum", 0));
         okFields.put("morphKeyformsUpdated", Map.of("type", "integer", "minimum", 0));
         okFields.put("gluesUpdated", Map.of("type", "integer", "minimum", 0));

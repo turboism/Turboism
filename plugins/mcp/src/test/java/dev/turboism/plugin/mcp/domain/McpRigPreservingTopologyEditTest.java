@@ -197,6 +197,9 @@ final class McpRigPreservingTopologyEditTest {
         assertEquals(Boolean.FALSE, preview.get("applied"));
         assertEquals("NO_CHANGE", preview.get("transactionOutcome"));
         assertEquals(10, preview.get("vertexCount"));
+        assertEquals(
+                Map.of("original", 9, "edgeLerp", 1, "barycentric", 0, "mergedCluster", 0),
+                preview.get("provenanceSummary"));
         assertEquals(1, fixture.transactions.dryRunCalls.get());
         assertEquals(0, fixture.transactions.undoStack.size(), "dryRun must not pollute Undo stack");
         assertEquals(beforeSnap, fixture.mesh.authoringSnapshot(), "dryRun must restore model state");
