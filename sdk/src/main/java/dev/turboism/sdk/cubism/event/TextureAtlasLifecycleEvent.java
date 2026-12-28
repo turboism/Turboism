@@ -50,7 +50,17 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
         /** The model texture preview reduction ratio was updated. */
         SET_PREVIEW_REDUCTION_RATIO,
         /** Raw layered images were headlessly restored from a locked cached texture atlas. */
-        GENERATE_RAW_IMAGES_FROM_ATLAS
+        GENERATE_RAW_IMAGES_FROM_ATLAS,
+        /** A new texture atlas page was added to the model. */
+        ADD_TEXTURE_ATLAS,
+        /** An existing texture atlas page was removed from the model. */
+        REMOVE_TEXTURE_ATLAS,
+        /** An existing texture atlas page was resized. */
+        RESIZE_TEXTURE_ATLAS,
+        /** One or more new texture atlas pages and placements were appended to the model. */
+        APPEND_TEXTURE_ATLAS_PAGES,
+        /** An ArtMesh texture-input extension was rebound to a texture atlas region. */
+        REBIND_TEXTURE_ATLAS_REGION
     }
 
     /**

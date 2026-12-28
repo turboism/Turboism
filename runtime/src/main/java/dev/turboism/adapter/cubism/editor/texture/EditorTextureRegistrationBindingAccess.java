@@ -174,6 +174,7 @@ final class EditorTextureRegistrationBindingAccess {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
     private final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder;
+    private volatile dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents lifecycleEvents;
 
     EditorTextureRegistrationBindingAccess(
             final VerifiedMemberResolver resolver,
@@ -194,6 +195,10 @@ final class EditorTextureRegistrationBindingAccess {
         this.authoringCoordinator = authoringCoordinator;
         this.bindingSupplier = bindingSupplier;
         this.imageLayersBinder = Objects.requireNonNull(imageLayersBinder, "imageLayersBinder");
+    }
+
+    void bindLifecycleEvents(final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events) {
+        this.lifecycleEvents = events;
     }
 
     private void requireRegisterBindAuthorization() {
@@ -400,21 +405,52 @@ final class EditorTextureRegistrationBindingAccess {
             final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
             final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
             final Object targetState = resolver.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
-            return executeRebind(
-                    active,
-                    binding,
-                    source,
-                    target,
-                    meshSource,
-                    extension,
-                    oldInputs,
-                    targetInput,
-                    targetState,
-                    syncSourceUvs,
-                    removePreviousInputs,
-                    "Turboism: Rebind ArtMesh Texture Atlas Region",
-                    "texture-atlas:" + atlas.value());
+            final dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation operation =
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.REBIND_TEXTURE_ATLAS_REGION;
+            vetoOrThrow(operation, "Rebind ArtMesh Texture Atlas Region");
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events = lifecycleEvents;
+            if (events != null) {
+                events.before(operation, Optional.empty());
+            }
+            boolean succeeded = false;
+            try {
+                final ArtMeshTextureInputs result = executeRebind(
+                        active,
+                        binding,
+                        source,
+                        target,
+                        meshSource,
+                        extension,
+                        oldInputs,
+                        targetInput,
+                        targetState,
+                        syncSourceUvs,
+                        removePreviousInputs,
+                        "Turboism: Rebind ArtMesh Texture Atlas Region",
+                        "texture-atlas:" + atlas.value());
+                if (events != null) {
+                    events.on(operation);
+                }
+                succeeded = true;
+                return result;
+            } finally {
+                if (events != null) {
+                    events.after(operation, succeeded, Optional.empty());
+                }
+            }
         });
+    }
+
+    private void vetoOrThrow(
+            final dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation operation, final String label) {
+        final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events == null) {
+            return;
+        }
+        final Optional<String> vetoReason = events.veto(operation, Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
     }
 
     /**

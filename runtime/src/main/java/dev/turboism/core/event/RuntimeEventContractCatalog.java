@@ -28,6 +28,7 @@ import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -110,7 +111,8 @@ public final class RuntimeEventContractCatalog {
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
-            ParameterStructureLifecycleEvent.class);
+            ParameterStructureLifecycleEvent.class,
+            OwViewerLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -174,6 +176,7 @@ public final class RuntimeEventContractCatalog {
             PsdTextureReplaceLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,

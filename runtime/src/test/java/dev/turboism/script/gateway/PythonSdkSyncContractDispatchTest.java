@@ -40,6 +40,7 @@ import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -646,6 +647,18 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 21. OwViewerLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(OwViewerLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("ow-viewer-vetoed");
+            try (var cb = OwViewerLifecycleEvent.BeforeVeto.openCallback(
+                    OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, Optional.of("model.model3.json"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("ow-viewer-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1093,7 +1106,9 @@ final class PythonSdkSyncContractDispatchTest {
                         "model-1",
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
                         Optional.empty(),
-                        Optional.empty()));
+                        Optional.empty()),
+                new OwViewerLifecycleEvent.Before(
+                        OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, Optional.of("model.model3.json")));
     }
 
     @SuppressWarnings("unchecked")

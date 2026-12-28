@@ -89,6 +89,10 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         return access.textures("model:1", source, model);
     }
 
+    EditorTextureAccess lastAccess() {
+        return access;
+    }
+
     private static EditorImageLayers fixtureLayers(final VerifiedMemberResolver resolver) {
         if (!resolver.hasAlias(M + "layered-image.children")) return null;
         try {

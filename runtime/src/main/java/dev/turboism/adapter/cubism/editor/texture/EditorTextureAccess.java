@@ -204,6 +204,9 @@ public final class EditorTextureAccess {
      * @param events events
      */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        this.libraryAccess.bindLifecycleEvents(events);
+        this.atlasAppendAccess.bindLifecycleEvents(events);
+        this.registrationBindingAccess.bindLifecycleEvents(events);
         this.modeAndRestoreAccess.bindLifecycleEvents(events);
     }
 

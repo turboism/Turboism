@@ -278,7 +278,19 @@ public enum CubismOperation {
     /** Updates the Editor's ArtPath default brush setting. */
     SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting"),
     /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
-    MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources");
+    MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources"),
+    /** Opens, closes, saves, imports, creates, updates, deletes, or previews Cubism Viewer (OW) expressions or poses. */
+    MANAGE_OW_EXPRESSION_POSE("cubism.ow.expression-pose.manage"),
+    /** Creates, renames, deletes, saves, resets, or imports MotionSync presets or OW audio playback state. */
+    MANAGE_MOTION_SYNC_PRESETS("cubism.ow.motion-sync.manage-presets"),
+    /** Creates, renames, binds, or deletes Cubism Viewer (OW) hit areas. */
+    MANAGE_OW_HIT_AREAS("cubism.ow.hit-area.manage"),
+    /** Imports, assigns, updates, binds audio, deletes, or previews Cubism Viewer (OW) motions. */
+    MANAGE_OW_MOTIONS("cubism.ow.motion.manage"),
+    /** Imports or unloads Cubism Viewer (OW) user data. */
+    MANAGE_OW_USER_DATA("cubism.ow.user-data.manage"),
+    /** Saves or updates dirty state for a Cubism Viewer (OW) project. */
+    UPDATE_OW_PROJECT("cubism.ow.project.update");
 
     private final String id;
 

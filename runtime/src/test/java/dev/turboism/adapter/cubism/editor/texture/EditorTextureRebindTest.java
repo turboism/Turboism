@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
@@ -17,9 +20,12 @@ import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -241,6 +247,78 @@ final class EditorTextureRebindTest {
             final ModelImageBinding second = f.textures().registerImageAndBind(png("second", 32, 32), MESH2);
 
             assertThrows(IllegalStateException.class, () -> f.textures().bindModelImage(second.modelImageId(), MESH));
+        });
+    }
+
+    @Test
+    void rebindTextureAtlasRegionEmitsFourPhaseLifecycleAndHonorsVetoAndFailure() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+            final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("texture.rebind.lifecycle.test");
+            final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+            final List<String> phases = new ArrayList<>();
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                phases.add("BeforeVeto:" + event.operation());
+                if (shouldVeto.get()) {
+                    event.cancel("blocked by policy");
+                }
+            });
+            broker.subscribe(
+                    owner.key(),
+                    TextureAtlasLifecycleEvent.Before.class,
+                    event -> phases.add("Before:" + event.operation()));
+            broker.subscribe(
+                    owner.key(), TextureAtlasLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    TextureAtlasLifecycleEvent.After.class,
+                    event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+
+            final var textures = f.textures();
+            f.lastAccess().bindTextureAtlasLifecycleEvents(lifecycleEvents);
+            textures.registerImageAndBind(png("first", 16, 16), MESH);
+            final var atlas =
+                    new EditorTextureRegistrationFixture.Atlas(new EditorTextureRegistrationFixture.Guid("atlas-01"));
+            f.manager.textureAtlases.add(atlas);
+
+            // 1. Admitted REBIND_TEXTURE_ATLAS_REGION
+            textures.rebindTextureAtlasRegion(MESH, new TextureAtlasId("atlas-01"), true, true);
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:REBIND_TEXTURE_ATLAS_REGION",
+                            "Before:REBIND_TEXTURE_ATLAS_REGION",
+                            "On:REBIND_TEXTURE_ATLAS_REGION",
+                            "After:REBIND_TEXTURE_ATLAS_REGION:true"),
+                    phases);
+
+            // 2. Vetoed REBIND_TEXTURE_ATLAS_REGION performs zero host mutations
+            shouldVeto.set(true);
+            final int historyBeforeVeto = f.history.size();
+            phases.clear();
+            final IllegalStateException vetoError = assertThrows(
+                    IllegalStateException.class,
+                    () -> textures.rebindTextureAtlasRegion(MESH, new TextureAtlasId("atlas-01"), true, true));
+            assertTrue(vetoError.getMessage().contains("blocked by policy"));
+            assertEquals(List.of("BeforeVeto:REBIND_TEXTURE_ATLAS_REGION"), phases);
+            assertEquals(historyBeforeVeto, f.history.size());
+
+            // 3. Failure after admission emits BeforeVeto -> Before -> After(succeeded=false)
+            shouldVeto.set(false);
+            f.failCachedImage = true;
+            phases.clear();
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> textures.rebindTextureAtlasRegion(MESH, new TextureAtlasId("atlas-01"), true, true));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:REBIND_TEXTURE_ATLAS_REGION",
+                            "Before:REBIND_TEXTURE_ATLAS_REGION",
+                            "After:REBIND_TEXTURE_ATLAS_REGION:false"),
+                    phases);
         });
     }
 

@@ -558,21 +558,36 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ViewerWindowState openWindow() {
                 requireExpressionPoseWrite(EXPRESSION_POSE_WINDOW_LIFECYCLE);
                 if (!source.isHostPresent()) return unavailable.openWindow();
-                return live.openWindow();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.OPEN_EXPRESSION_POSE_WINDOW,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Open Expression/Pose Window",
+                        live::openWindow);
             }
 
             @Override
             public ViewerWindowState closeWindow() {
                 requireExpressionPoseWrite(EXPRESSION_POSE_WINDOW_LIFECYCLE);
                 if (!source.isHostPresent()) return unavailable.closeWindow();
-                return live.closeWindow();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CLOSE_EXPRESSION_POSE_WINDOW,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Close Expression/Pose Window",
+                        live::closeWindow);
             }
 
             @Override
             public ViewerWindowState openProject(final java.nio.file.Path model3JsonFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_OPEN);
                 if (!source.isHostPresent()) return unavailable.openProject(model3JsonFile);
-                return live.openProject(model3JsonFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.OPEN_EXPRESSION_POSE_PROJECT,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(model3JsonFile),
+                        "Open Expression/Pose Project",
+                        () -> live.openProject(model3JsonFile));
             }
 
             @Override
@@ -582,21 +597,36 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(model3JsonFile, "model3JsonFile");
                 if (!source.isHostPresent()) return unavailable.openProject(model3JsonFile);
                 final java.nio.file.Path resolvedSource = resolveExpressionPoseReadSource(model3JsonFile);
-                return live.openProject(resolvedSource);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.OPEN_EXPRESSION_POSE_PROJECT,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(resolvedSource),
+                        "Open Expression/Pose Project",
+                        () -> live.openProject(resolvedSource));
             }
 
             @Override
             public ViewerWindowState saveProject() {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveProject();
-                return live.saveProject();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_POSE_PROJECT,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Save Expression/Pose Project",
+                        live::saveProject);
             }
 
             @Override
             public ViewerWindowState saveProjectAs(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_POSE_PROJECT_AS,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(targetFile),
+                        "Save Expression/Pose Project As",
+                        () -> live.saveProjectAs(targetFile));
             }
 
             @Override
@@ -606,14 +636,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_POSE_PROJECT_AS,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(resolvedTarget),
+                        "Save Expression/Pose Project As",
+                        () -> live.saveProjectAs(resolvedTarget));
             }
 
             @Override
             public ExpressionSnapshot createExpression(final String expressionName, final String fileName) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_CREATE);
                 if (!source.isHostPresent()) return unavailable.createExpression(expressionName, fileName);
-                return live.createExpression(expressionName, fileName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CREATE_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Create Expression",
+                        () -> live.createExpression(expressionName, fileName));
             }
 
             @Override
@@ -621,7 +661,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String expressionName, final java.nio.file.Path sourceFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importExpression(expressionName, sourceFile);
-                return live.importExpression(expressionName, sourceFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Import Expression",
+                        () -> live.importExpression(expressionName, sourceFile));
             }
 
             @Override
@@ -636,28 +681,48 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(sourceFile, "sourceFile");
                 if (!source.isHostPresent()) return unavailable.importExpression(expressionName, sourceFile);
                 final java.nio.file.Path resolvedSource = resolveExpressionPoseReadSource(sourceFile);
-                return live.importExpression(expressionName, resolvedSource);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Import Expression",
+                        () -> live.importExpression(expressionName, resolvedSource));
             }
 
             @Override
             public ViewerWindowState deleteExpression(final String expressionName) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_DELETE);
                 if (!source.isHostPresent()) return unavailable.deleteExpression(expressionName);
-                return live.deleteExpression(expressionName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.DELETE_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Delete Expression",
+                        () -> live.deleteExpression(expressionName));
             }
 
             @Override
             public PoseSnapshot createPose(final String fileName) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_CREATE);
                 if (!source.isHostPresent()) return unavailable.createPose(fileName);
-                return live.createPose(fileName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CREATE_POSE,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        fileName,
+                        "Create Pose",
+                        () -> live.createPose(fileName));
             }
 
             @Override
             public PoseSnapshot importPose(final java.nio.file.Path sourceFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPose(sourceFile);
-                return live.importPose(sourceFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_POSE,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(sourceFile),
+                        "Import Pose",
+                        () -> live.importPose(sourceFile));
             }
 
             @Override
@@ -667,14 +732,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(sourceFile, "sourceFile");
                 if (!source.isHostPresent()) return unavailable.importPose(sourceFile);
                 final java.nio.file.Path resolvedSource = resolveExpressionPoseReadSource(sourceFile);
-                return live.importPose(resolvedSource);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_POSE,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(resolvedSource),
+                        "Import Pose",
+                        () -> live.importPose(resolvedSource));
             }
 
             @Override
             public ViewerWindowState deletePose() {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_DELETE);
                 if (!source.isHostPresent()) return unavailable.deletePose();
-                return live.deletePose();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.DELETE_POSE,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Delete Pose",
+                        live::deletePose);
             }
 
             @Override
@@ -695,14 +770,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ExpressionSnapshot updateExpression(final ExpressionUpdateRequest request) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_UPDATE);
                 if (!source.isHostPresent()) return unavailable.updateExpression(request);
-                return live.updateExpression(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UPDATE_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Update Expression",
+                        () -> live.updateExpression(request));
             }
 
             @Override
             public ExpressionSnapshot saveExpression(final String expressionName) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveExpression(expressionName);
-                return live.saveExpression(expressionName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Save Expression",
+                        () -> live.saveExpression(expressionName));
             }
 
             @Override
@@ -710,7 +795,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String expressionName, final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
-                return live.saveExpressionTo(expressionName, targetFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_TO,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Save Expression To",
+                        () -> live.saveExpressionTo(expressionName, targetFile));
             }
 
             @Override
@@ -725,7 +815,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveExpressionTo(expressionName, resolvedTarget);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_TO,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Save Expression To",
+                        () -> live.saveExpressionTo(expressionName, resolvedTarget));
             }
 
             @Override
@@ -739,21 +834,36 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PoseSnapshot updatePose(final PoseUpdateRequest request) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_UPDATE);
                 if (!source.isHostPresent()) return unavailable.updatePose(request);
-                return live.updatePose(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UPDATE_POSE,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Update Pose",
+                        () -> live.updatePose(request));
             }
 
             @Override
             public PoseSnapshot savePose() {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.savePose();
-                return live.savePose();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_POSE,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Save Pose",
+                        live::savePose);
             }
 
             @Override
             public PoseSnapshot savePoseTo(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
-                return live.savePoseTo(targetFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_POSE_TO,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(targetFile),
+                        "Save Pose To",
+                        () -> live.savePoseTo(targetFile));
             }
 
             @Override
@@ -763,21 +873,36 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.savePoseTo(resolvedTarget);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_POSE_TO,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        pathFileName(resolvedTarget),
+                        "Save Pose To",
+                        () -> live.savePoseTo(resolvedTarget));
             }
 
             @Override
             public ViewerWindowState previewExpression(final String expressionName) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PREVIEW);
                 if (!source.isHostPresent()) return unavailable.previewExpression(expressionName);
-                return live.previewExpression(expressionName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.PREVIEW_EXPRESSION,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        expressionName,
+                        "Preview Expression",
+                        () -> live.previewExpression(expressionName));
             }
 
             @Override
             public ViewerWindowState syncPosePreview() {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PREVIEW);
                 if (!source.isHostPresent()) return unavailable.syncPosePreview();
-                return live.syncPosePreview();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SYNC_POSE_PREVIEW,
+                        CubismOperation.MANAGE_OW_EXPRESSION_POSE,
+                        null,
+                        "Sync Pose Preview",
+                        live::syncPosePreview);
             }
 
             private void requireExpressionPoseWrite(final String operation) {
@@ -839,21 +964,36 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PresetEntry createPreset(final CreatePresetRequest request) {
                 requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
                 if (!source.isHostPresent()) return unavailable.createPreset(request);
-                return live.createPreset(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CREATE_MOTION_SYNC_PRESET,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        null,
+                        "Create MotionSync Preset",
+                        () -> live.createPreset(request));
             }
 
             @Override
             public PresetEntry renamePreset(final String presetId, final String newName) {
                 requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
                 if (!source.isHostPresent()) return unavailable.renamePreset(presetId, newName);
-                return live.renamePreset(presetId, newName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.RENAME_MOTION_SYNC_PRESET,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        presetId,
+                        "Rename MotionSync Preset",
+                        () -> live.renamePreset(presetId, newName));
             }
 
             @Override
             public DeletePresetsResult deletePresets(final List<String> presetIds) {
                 requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
                 if (!source.isHostPresent()) return unavailable.deletePresets(presetIds);
-                return live.deletePresets(presetIds);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.DELETE_MOTION_SYNC_PRESETS,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        null,
+                        "Delete MotionSync Presets",
+                        () -> live.deletePresets(presetIds));
             }
 
             @Override
@@ -878,14 +1018,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     unavailable.savePresets();
                     return;
                 }
-                live.savePresets();
+                runOwWriteVoid(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_MOTION_SYNC_PRESETS,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        null,
+                        "Save MotionSync Presets",
+                        live::savePresets);
             }
 
             @Override
             public PresetCatalog resetPresets() {
                 requireMotionSyncWrite(MOTION_SYNC_PRESETS_WRITE);
                 if (!source.isHostPresent()) return unavailable.resetPresets();
-                return live.resetPresets();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.RESET_MOTION_SYNC_PRESETS,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        null,
+                        "Reset MotionSync Presets",
+                        live::resetPresets);
             }
 
             @Override
@@ -917,14 +1067,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public MotionSyncJsonImportResult importMotionSyncJson(final byte[] jsonBytes) {
                 requireMotionSyncWrite(MOTION_SYNC_IO_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importMotionSyncJson(jsonBytes);
-                return live.importMotionSyncJson(jsonBytes);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_MOTION_SYNC_JSON,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        null,
+                        "Import MotionSync JSON",
+                        () -> live.importMotionSyncJson(jsonBytes));
             }
 
             @Override
             public MotionSyncJsonImportResult importMotionSyncJson(final java.nio.file.Path inputPath) {
                 requireMotionSyncWrite(MOTION_SYNC_IO_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importMotionSyncJson(inputPath);
-                return live.importMotionSyncJson(inputPath);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_MOTION_SYNC_JSON,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        pathFileName(inputPath),
+                        "Import MotionSync JSON",
+                        () -> live.importMotionSyncJson(inputPath));
             }
 
             @Override
@@ -934,7 +1094,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(inputFile, "inputFile");
                 if (!source.isHostPresent()) return unavailable.importMotionSyncJson(inputFile);
                 final java.nio.file.Path resolvedSource = resolveMotionSyncReadSource(inputFile);
-                return live.importMotionSyncJson(resolvedSource);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_MOTION_SYNC_JSON,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        pathFileName(resolvedSource),
+                        "Import MotionSync JSON",
+                        () -> live.importMotionSyncJson(resolvedSource));
             }
 
             @Override
@@ -948,7 +1113,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public OwAudioPreviewState loadOwAudio(final java.nio.file.Path audioFile) {
                 requireMotionSyncWrite(MOTION_SYNC_OW_WRITE);
                 if (!source.isHostPresent()) return unavailable.loadOwAudio(audioFile);
-                return live.loadOwAudio(audioFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.LOAD_OW_AUDIO,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        pathFileName(audioFile),
+                        "Load OW Audio",
+                        () -> live.loadOwAudio(audioFile));
             }
 
             @Override
@@ -958,14 +1128,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(audioFile, "audioFile");
                 if (!source.isHostPresent()) return unavailable.loadOwAudio(audioFile);
                 final java.nio.file.Path resolvedAudio = resolveMotionSyncReadSource(audioFile);
-                return live.loadOwAudio(resolvedAudio);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.LOAD_OW_AUDIO,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        pathFileName(resolvedAudio),
+                        "Load OW Audio",
+                        () -> live.loadOwAudio(resolvedAudio));
             }
 
             @Override
             public OwAudioPreviewState controlOwAudio(final OwAudioControlRequest request) {
                 requireMotionSyncWrite(MOTION_SYNC_OW_WRITE);
                 if (!source.isHostPresent()) return unavailable.controlOwAudio(request);
-                return live.controlOwAudio(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CONTROL_OW_AUDIO,
+                        CubismOperation.MANAGE_MOTION_SYNC_PRESETS,
+                        null,
+                        "Control OW Audio",
+                        () -> live.controlOwAudio(request));
             }
 
             @Override
@@ -1041,28 +1221,48 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public HitAreaSnapshot createHitArea(final String drawableId, final String name) {
                 requireOwWrite(OW_HIT_AREAS_WRITE);
                 if (!source.isHostPresent()) return unavailable.createHitArea(drawableId, name);
-                return live.createHitArea(drawableId, name);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CREATE_OW_HIT_AREA,
+                        CubismOperation.MANAGE_OW_HIT_AREAS,
+                        name != null && !name.isBlank() ? name : drawableId,
+                        "Create OW Hit Area",
+                        () -> live.createHitArea(drawableId, name));
             }
 
             @Override
             public HitAreaSnapshot renameHitArea(final String idOrName, final String newName) {
                 requireOwWrite(OW_HIT_AREAS_WRITE);
                 if (!source.isHostPresent()) return unavailable.renameHitArea(idOrName, newName);
-                return live.renameHitArea(idOrName, newName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.RENAME_OW_HIT_AREA,
+                        CubismOperation.MANAGE_OW_HIT_AREAS,
+                        idOrName,
+                        "Rename OW Hit Area",
+                        () -> live.renameHitArea(idOrName, newName));
             }
 
             @Override
             public HitAreaSnapshot bindHitAreaDrawable(final String idOrName, final String newDrawableId) {
                 requireOwWrite(OW_HIT_AREAS_WRITE);
                 if (!source.isHostPresent()) return unavailable.bindHitAreaDrawable(idOrName, newDrawableId);
-                return live.bindHitAreaDrawable(idOrName, newDrawableId);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.BIND_OW_HIT_AREA_DRAWABLE,
+                        CubismOperation.MANAGE_OW_HIT_AREAS,
+                        idOrName,
+                        "Bind OW Hit Area Drawable",
+                        () -> live.bindHitAreaDrawable(idOrName, newDrawableId));
             }
 
             @Override
             public List<HitAreaSnapshot> deleteHitArea(final String idOrName) {
                 requireOwWrite(OW_HIT_AREAS_WRITE);
                 if (!source.isHostPresent()) return unavailable.deleteHitArea(idOrName);
-                return live.deleteHitArea(idOrName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.DELETE_OW_HIT_AREA,
+                        CubismOperation.MANAGE_OW_HIT_AREAS,
+                        idOrName,
+                        "Delete OW Hit Area",
+                        () -> live.deleteHitArea(idOrName));
             }
         };
     }
@@ -1177,7 +1377,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public MotionSnapshot importMotion(final String groupName, final java.nio.file.Path sourceFile) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.importMotion(groupName, sourceFile);
-                return live.importMotion(groupName, sourceFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_OW_MOTION,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        groupName,
+                        "Import OW Motion",
+                        () -> live.importMotion(groupName, sourceFile));
             }
 
             @Override
@@ -1188,28 +1393,48 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(sourceFile, "sourceFile");
                 if (!source.isHostPresent()) return unavailable.importMotion(groupName, sourceFile);
                 final java.nio.file.Path resolved = resolveOwReadSource(sourceFile);
-                return live.importMotion(groupName, resolved);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_OW_MOTION,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        groupName,
+                        "Import OW Motion",
+                        () -> live.importMotion(groupName, resolved));
             }
 
             @Override
             public MotionSnapshot assignGroup(final String motionId, final String targetGroupName) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.assignGroup(motionId, targetGroupName);
-                return live.assignGroup(motionId, targetGroupName);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.ASSIGN_OW_MOTION_GROUP,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Assign OW Motion Group",
+                        () -> live.assignGroup(motionId, targetGroupName));
             }
 
             @Override
             public MotionSnapshot updateMotionSettings(final MotionSettingsUpdateRequest request) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.updateMotionSettings(request);
-                return live.updateMotionSettings(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UPDATE_OW_MOTION_SETTINGS,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        null,
+                        "Update OW Motion Settings",
+                        () -> live.updateMotionSettings(request));
             }
 
             @Override
             public MotionSnapshot bindAudio(final String motionId, final java.nio.file.Path audioFile) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.bindAudio(motionId, audioFile);
-                return live.bindAudio(motionId, audioFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.BIND_OW_MOTION_AUDIO,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Bind OW Motion Audio",
+                        () -> live.bindAudio(motionId, audioFile));
             }
 
             @Override
@@ -1219,35 +1444,60 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(audioFile, "audioFile");
                 if (!source.isHostPresent()) return unavailable.bindAudio(motionId, audioFile);
                 final java.nio.file.Path resolved = resolveOwReadSource(audioFile);
-                return live.bindAudio(motionId, resolved);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.BIND_OW_MOTION_AUDIO,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Bind OW Motion Audio",
+                        () -> live.bindAudio(motionId, resolved));
             }
 
             @Override
             public MotionSnapshot clearAudio(final String motionId) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.clearAudio(motionId);
-                return live.clearAudio(motionId);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.CLEAR_OW_MOTION_AUDIO,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Clear OW Motion Audio",
+                        () -> live.clearAudio(motionId));
             }
 
             @Override
             public List<MotionSnapshot> deleteMotion(final String motionId) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.deleteMotion(motionId);
-                return live.deleteMotion(motionId);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.DELETE_OW_MOTION,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Delete OW Motion",
+                        () -> live.deleteMotion(motionId));
             }
 
             @Override
             public MotionPreviewState previewPlay(final String motionId) {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.previewPlay(motionId);
-                return live.previewPlay(motionId);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.PLAY_OW_MOTION_PREVIEW,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Play OW Motion Preview",
+                        () -> live.previewPlay(motionId));
             }
 
             @Override
             public MotionPreviewState previewStop() {
                 requireOwWrite(OW_MOTIONS_WRITE);
                 if (!source.isHostPresent()) return unavailable.previewStop();
-                return live.previewStop();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.STOP_OW_MOTION_PREVIEW,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        null,
+                        "Stop OW Motion Preview",
+                        live::previewStop);
             }
 
             @Override
@@ -1289,7 +1539,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public UserDataSnapshot importUserData(final java.nio.file.Path sourceFile) {
                 requireOwWrite(OW_USER_DATA_WRITE);
                 if (!source.isHostPresent()) return unavailable.importUserData(sourceFile);
-                return live.importUserData(sourceFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_OW_USER_DATA,
+                        CubismOperation.MANAGE_OW_USER_DATA,
+                        pathFileName(sourceFile),
+                        "Import OW User Data",
+                        () -> live.importUserData(sourceFile));
             }
 
             @Override
@@ -1299,14 +1554,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(sourceFile, "sourceFile");
                 if (!source.isHostPresent()) return unavailable.importUserData(sourceFile);
                 final java.nio.file.Path resolved = resolveOwReadSource(sourceFile);
-                return live.importUserData(resolved);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.IMPORT_OW_USER_DATA,
+                        CubismOperation.MANAGE_OW_USER_DATA,
+                        pathFileName(resolved),
+                        "Import OW User Data",
+                        () -> live.importUserData(resolved));
             }
 
             @Override
             public UserDataSnapshot unloadUserData() {
                 requireOwWrite(OW_USER_DATA_WRITE);
                 if (!source.isHostPresent()) return unavailable.unloadUserData();
-                return live.unloadUserData();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UNLOAD_OW_USER_DATA,
+                        CubismOperation.MANAGE_OW_USER_DATA,
+                        null,
+                        "Unload OW User Data",
+                        live::unloadUserData);
             }
         };
     }
@@ -1652,14 +1917,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ProjectStateSnapshot saveProject() {
                 requireOwWrite(OW_PROJECT_WRITE);
                 if (!source.isHostPresent()) return unavailable.saveProject();
-                return live.saveProject();
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        null,
+                        "Save OW Project",
+                        live::saveProject);
             }
 
             @Override
             public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
                 requireOwWrite(OW_PROJECT_WRITE);
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT_AS,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        pathFileName(targetFile),
+                        "Save OW Project As",
+                        () -> live.saveProjectAs(targetFile));
             }
 
             @Override
@@ -1669,14 +1944,24 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveOwWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT_AS,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        pathFileName(resolvedTarget),
+                        "Save OW Project As",
+                        () -> live.saveProjectAs(resolvedTarget));
             }
 
             @Override
             public ProjectStateSnapshot setDirty(final boolean dirty) {
                 requireOwWrite(OW_PROJECT_WRITE);
                 if (!source.isHostPresent()) return unavailable.setDirty(dirty);
-                return live.setDirty(dirty);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SET_OW_PROJECT_DIRTY,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        "dirty:" + dirty,
+                        "Set OW Project Dirty",
+                        () -> live.setDirty(dirty));
             }
         };
     }
@@ -2856,6 +3141,51 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         optionalSubjectId(subjectId),
                         invocation,
                         result -> true);
+    }
+
+    <T> T runOwWrite(
+            final dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation owOperation,
+            final CubismOperation semanticOperation,
+            final String subjectId,
+            final String label,
+            final Supplier<T> invocation) {
+        final Optional<String> subject = optionalSubjectId(subjectId);
+        final dev.turboism.adapter.cubism.editor.ow.OwViewerLifecycleEvents events =
+                editorObjectLifecycle.owViewerEvents();
+        final Optional<String> vetoReason = events.veto(owOperation, subject);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
+        events.before(owOperation, subject);
+        boolean succeeded = false;
+        try {
+            final T result = runSemanticWithOutcome(semanticOperation, subjectId, invocation);
+            events.on(owOperation, subject);
+            succeeded = true;
+            return result;
+        } finally {
+            events.after(owOperation, succeeded, subject);
+        }
+    }
+
+    void runOwWriteVoid(
+            final dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation owOperation,
+            final CubismOperation semanticOperation,
+            final String subjectId,
+            final String label,
+            final Runnable invocation) {
+        runOwWrite(owOperation, semanticOperation, subjectId, label, () -> {
+            invocation.run();
+            return null;
+        });
+    }
+
+    private static String pathFileName(final java.nio.file.Path path) {
+        if (path == null) {
+            return null;
+        }
+        final java.nio.file.Path fileName = path.getFileName();
+        return fileName == null ? null : fileName.toString();
     }
 
     private static Optional<String> optionalSubjectId(final String subjectId) {

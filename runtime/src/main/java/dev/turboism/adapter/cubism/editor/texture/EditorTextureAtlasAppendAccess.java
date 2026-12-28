@@ -6,12 +6,14 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
@@ -99,6 +101,7 @@ final class EditorTextureAtlasAppendAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private final ArtMeshInputObserver inputObserver;
+    private volatile TextureAtlasLifecycleEvents lifecycleEvents;
 
     EditorTextureAtlasAppendAccess(
             final VerifiedMemberResolver resolver,
@@ -109,6 +112,10 @@ final class EditorTextureAtlasAppendAccess {
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
         this.inputObserver = Objects.requireNonNull(inputObserver, "inputObserver");
+    }
+
+    void bindLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        this.lifecycleEvents = events;
     }
 
     private boolean writeAuthorized() {
@@ -274,38 +281,56 @@ final class EditorTextureAtlasAppendAccess {
         final Object app = resolver.invokeStatic(APP_INSTANCE);
         final Object completePack = app == null ? null : resolver.invoke(COMPLETE_PACK, app);
 
-        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, APPEND_LABEL)
-                .subject("texture:" + APPEND_LABEL)
-                .refusalLabel(APPEND_LABEL)
-                .admit((edit, transactionLabel) ->
-                        applyUndoAndRegisterListener(edit, undo, source, manager, completePack, oldPageCount))
-                .mutate(() -> {
-                    relinkTextureInputs(source, manager, true);
-                    refreshAtlas(source, completePack);
-                })
-                .verifyApplied(() -> verifyAtlasApplied(
-                        identity,
-                        model,
-                        manager,
-                        oldAtlases,
-                        oldGuids,
-                        newAtlases,
-                        plan.pageCount(),
-                        source,
-                        beforeMeshInputs,
-                        plan.placements(),
-                        createdPageIds))
-                .compensate(() -> rollbackAppend(undo, source, manager, completePack, oldPageCount))
-                .restored(() ->
-                        verifyAtlasRestored(identity, model, manager, oldAtlases, oldGuids, source, beforeMeshInputs))
-                .refresh(EnumSet.of(
-                        EditorRefreshRequirement.MODEL_INSTANCES,
-                        EditorRefreshRequirement.PART_PALETTE,
-                        EditorRefreshRequirement.PROJECT_PALETTE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
-                .build());
-        return createdPageIds;
+        final TextureAtlasLifecycleEvent.Operation operation =
+                TextureAtlasLifecycleEvent.Operation.APPEND_TEXTURE_ATLAS_PAGES;
+        vetoOrThrow(operation, "Append Texture Atlas Pages");
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, APPEND_LABEL)
+                    .subject("texture:" + APPEND_LABEL)
+                    .refusalLabel(APPEND_LABEL)
+                    .admit((edit, transactionLabel) ->
+                            applyUndoAndRegisterListener(edit, undo, source, manager, completePack, oldPageCount))
+                    .mutate(() -> {
+                        relinkTextureInputs(source, manager, true);
+                        refreshAtlas(source, completePack);
+                    })
+                    .verifyApplied(() -> verifyAtlasApplied(
+                            identity,
+                            model,
+                            manager,
+                            oldAtlases,
+                            oldGuids,
+                            newAtlases,
+                            plan.pageCount(),
+                            source,
+                            beforeMeshInputs,
+                            plan.placements(),
+                            createdPageIds))
+                    .compensate(() -> rollbackAppend(undo, source, manager, completePack, oldPageCount))
+                    .restored(() -> verifyAtlasRestored(
+                            identity, model, manager, oldAtlases, oldGuids, source, beforeMeshInputs))
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.PART_PALETTE,
+                            EditorRefreshRequirement.PROJECT_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
+            if (events != null) {
+                events.on(operation);
+            }
+            succeeded = true;
+            return createdPageIds;
+        } finally {
+            if (events != null) {
+                events.after(operation, succeeded, Optional.empty());
+            }
+        }
     }
 
     void resizeTextureAtlas(
@@ -427,42 +452,71 @@ final class EditorTextureAtlasAppendAccess {
         final Object completePack = app == null ? null : resolver.invoke(COMPLETE_PACK, app);
         final int finalTargetIndex = targetIndex;
 
-        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, RESIZE_LABEL)
-                .subject("texture:" + RESIZE_LABEL + ":" + id.value())
-                .refusalLabel(RESIZE_LABEL)
-                .admit((edit, transactionLabel) ->
-                        applyResizeUndoAndRegisterListener(edit, undo, source, manager, completePack))
-                .mutate(() -> {
-                    relinkTextureInputs(source, manager, !newAtlases.isEmpty());
-                    refreshAtlas(source, completePack);
-                })
-                .verifyApplied(() -> verifyResizeApplied(
-                        identity,
-                        model,
-                        manager,
-                        oldAtlases,
-                        oldGuids,
-                        finalTargetIndex,
-                        resizedAtlas,
-                        id,
-                        widthPixels,
-                        heightPixels,
-                        source,
-                        beforeMeshInputs))
-                .compensate(() -> {
-                    resolver.invoke(UNDO_REVERT, undo);
-                    relinkTextureInputs(source, manager, !oldAtlases.isEmpty());
-                    refreshAtlas(source, completePack);
-                })
-                .restored(() ->
-                        verifyAtlasRestored(identity, model, manager, oldAtlases, oldGuids, source, beforeMeshInputs))
-                .refresh(EnumSet.of(
-                        EditorRefreshRequirement.MODEL_INSTANCES,
-                        EditorRefreshRequirement.PART_PALETTE,
-                        EditorRefreshRequirement.PROJECT_PALETTE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
-                .build());
+        final TextureAtlasLifecycleEvent.Operation operation =
+                TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS;
+        vetoOrThrow(operation, "Resize Texture Atlas");
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, RESIZE_LABEL)
+                    .subject("texture:" + RESIZE_LABEL + ":" + id.value())
+                    .refusalLabel(RESIZE_LABEL)
+                    .admit((edit, transactionLabel) ->
+                            applyResizeUndoAndRegisterListener(edit, undo, source, manager, completePack))
+                    .mutate(() -> {
+                        relinkTextureInputs(source, manager, !newAtlases.isEmpty());
+                        refreshAtlas(source, completePack);
+                    })
+                    .verifyApplied(() -> verifyResizeApplied(
+                            identity,
+                            model,
+                            manager,
+                            oldAtlases,
+                            oldGuids,
+                            finalTargetIndex,
+                            resizedAtlas,
+                            id,
+                            widthPixels,
+                            heightPixels,
+                            source,
+                            beforeMeshInputs))
+                    .compensate(() -> {
+                        resolver.invoke(UNDO_REVERT, undo);
+                        relinkTextureInputs(source, manager, !oldAtlases.isEmpty());
+                        refreshAtlas(source, completePack);
+                    })
+                    .restored(() -> verifyAtlasRestored(
+                            identity, model, manager, oldAtlases, oldGuids, source, beforeMeshInputs))
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.PART_PALETTE,
+                            EditorRefreshRequirement.PROJECT_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
+            if (events != null) {
+                events.on(operation);
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, succeeded, Optional.empty());
+            }
+        }
+    }
+
+    private void vetoOrThrow(final TextureAtlasLifecycleEvent.Operation operation, final String label) {
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events == null) {
+            return;
+        }
+        final Optional<String> vetoReason = events.veto(operation, Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
     }
 
     private record CopiedEntry(Object imageGuid, AffineTransform transform) {}
