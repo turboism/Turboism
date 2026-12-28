@@ -8,6 +8,10 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 
 ## [Unreleased]
 
+### 変更
+
+- **破壊的変更（Python SDK）**：`@dataclass(frozen=True)` の `SdkRecord` フィールドと衝突する 50 の Python SDK インターフェースファミリーの引数なしインスタンスアクセサーを読み取り専用 `@property` 属性へ統一しました（113 個のインターフェースプロパティ、`BeforeVeto`/`Before` などの 32 個の非レコードプロキシクラス、および 3 個のレコード非コンポーネントオーバーライド）。これによりインターフェース・非レコードプロキシ・レコード間で一貫したポリモーフィック属性アクセスが可能になり、`# pyright: ignore[reportIncompatibleMethodOverride]` 抑制コメントを完全に除去しました（例：`event.kind()` -> `event.kind`）。対象シンボル一覧と移行例は [Python SDK インターフェースプロパティ移行ガイド](../python-sdk-property-migration.md) を参照してください。
+
 ## [0.70.19] - 2026-12-25
 
 ### 追加
