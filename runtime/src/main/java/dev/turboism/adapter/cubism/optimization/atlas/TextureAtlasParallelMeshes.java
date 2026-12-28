@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -45,7 +47,11 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final int MIN_WORKERS = 2;
     private static final int MAX_QUEUE_CAPACITY = 65_536;
     private static final Duration IDLE_KEEP_ALIVE = Duration.ofSeconds(30);
-    private static final int MIN_POINTS = 48;
+    static final int MIN_POINTS = 48;
+    static final int MIN_SMALL_MESH_POINTS = 3;
+    static final int SMALL_BATCH_MAX_MESHES = 16;
+    static final int SMALL_BATCH_TARGET_POINTS = 256;
+    static final int SMALL_BATCH_MIN_MESHES = 4;
     private static final int MAX_IN_FLIGHT_POINTS = 256_000;
     private static final int MAX_TOTAL_PREPARED_POINTS = 4_000_000;
     private static final int TRIANGLE_EDGES = 3;
@@ -94,6 +100,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final ThreadLocal<Boolean> WORKER = new ThreadLocal<>();
 
     private final IdentityHashMap<Object, PreparedTask> prepared = new IdentityHashMap<>();
+    private final List<Future<?>> submittedTasks = new ArrayList<>();
     private final PointBudget inFlightBudget = new PointBudget(MAX_IN_FLIGHT_POINTS);
     private ExecutorService executor;
     private Host host;
@@ -163,7 +170,8 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         final int cpus = Runtime.getRuntime().availableProcessors();
         if (cpus < MIN_WORKERS) return;
 
-        final List<Candidate> meshes = new ArrayList<>();
+        final List<Candidate> largeMeshes = new ArrayList<>();
+        final List<Candidate> smallMeshes = new ArrayList<>();
         final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final Object group : drawables.values()) {
             if (!(group instanceof Iterable<?> sources)) continue;
@@ -173,7 +181,9 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     if (mesh == null || !seen.add(mesh) || !admitted.needsDelaunayTriangulation(mesh)) continue;
                     final int pointCount = (int) admitted.pointCount().invokeExact(mesh);
                     if (pointCount >= MIN_POINTS) {
-                        meshes.add(new Candidate(mesh, pointCount, admitted.revision(mesh)));
+                        largeMeshes.add(new Candidate(mesh, pointCount, admitted.revision(mesh)));
+                    } else if (pointCount >= MIN_SMALL_MESH_POINTS) {
+                        smallMeshes.add(new Candidate(mesh, pointCount, admitted.revision(mesh)));
                     }
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
@@ -181,31 +191,139 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                 }
             }
         }
-        if (meshes.size() < MIN_WORKERS) return;
+        if (largeMeshes.isEmpty() && smallMeshes.size() < SMALL_BATCH_MIN_MESHES) return;
 
-        meshes.sort(Comparator.comparingInt(Candidate::pointCount).reversed());
-        final List<Candidate> scheduled = new ArrayList<>(meshes.size());
+        largeMeshes.sort(Comparator.comparingInt(Candidate::pointCount).reversed());
+        smallMeshes.sort(Comparator.comparingInt(Candidate::pointCount).reversed());
+
         long remainingPreparedBudget = MAX_TOTAL_PREPARED_POINTS;
-        for (final Candidate candidate : meshes) {
+        final List<Candidate> scheduledLarge = new ArrayList<>(largeMeshes.size());
+        for (final Candidate candidate : largeMeshes) {
             if (candidate.pointCount() > remainingPreparedBudget) continue;
             remainingPreparedBudget -= candidate.pointCount();
-            scheduled.add(candidate);
+            scheduledLarge.add(candidate);
         }
-        if (scheduled.size() < MIN_WORKERS) return;
+        final List<Candidate> scheduledSmall = new ArrayList<>(smallMeshes.size());
+        for (final Candidate candidate : smallMeshes) {
+            if (candidate.pointCount() > remainingPreparedBudget) continue;
+            remainingPreparedBudget -= candidate.pointCount();
+            scheduledSmall.add(candidate);
+        }
+
+        final List<List<Candidate>> smallBatches = packSmallBatches(scheduledSmall, scheduledLarge.isEmpty());
+        if (scheduledLarge.size() + smallBatches.size() < MIN_WORKERS) return;
 
         executor = sharedPool(admitted.loader());
 
-        for (final Candidate candidate : scheduled) {
+        for (final Candidate candidate : scheduledLarge) {
             final Object mesh = candidate.mesh();
             final int points = candidate.pointCount();
             final Revision revision = candidate.revision();
             try {
                 final Future<PreparedResult> future =
                         executor.submit(() -> solveOffEdt(admitted, mesh, points, revision));
+                submittedTasks.add(future);
                 prepared.put(mesh, new PreparedTask(revision, future));
             } catch (RejectedExecutionException rejected) {
                 RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, rejected);
+                return;
+            }
+        }
+
+        for (final List<Candidate> batch : smallBatches) {
+            final List<BatchedItem> items = new ArrayList<>(batch.size());
+            int batchPoints = 0;
+            for (final Candidate candidate : batch) {
+                items.add(new BatchedItem(candidate, new CompletableFuture<>()));
+                batchPoints += candidate.pointCount();
+            }
+            final int permitPoints = batchPoints;
+            try {
+                final Future<?> taskFuture = executor.submit(() -> solveBatchOffEdt(admitted, items, permitPoints));
+                submittedTasks.add(taskFuture);
+                for (final BatchedItem item : items) {
+                    prepared.put(
+                            item.candidate().mesh(),
+                            new PreparedTask(item.candidate().revision(), item.future()));
+                }
+            } catch (RejectedExecutionException rejected) {
+                RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, rejected);
                 break;
+            }
+        }
+    }
+
+    static List<List<Candidate>> packSmallBatches(final List<Candidate> smallMeshes, final boolean smallOnly) {
+        if (smallMeshes.isEmpty()) {
+            return List.of();
+        }
+        if (smallOnly && smallMeshes.size() < SMALL_BATCH_MIN_MESHES) {
+            return List.of();
+        }
+        final List<List<Candidate>> batches = new ArrayList<>();
+        List<Candidate> current = new ArrayList<>(SMALL_BATCH_MAX_MESHES);
+        int currentPoints = 0;
+        for (final Candidate candidate : smallMeshes) {
+            if (!current.isEmpty()
+                    && (current.size() >= SMALL_BATCH_MAX_MESHES
+                            || currentPoints + candidate.pointCount() > SMALL_BATCH_TARGET_POINTS)) {
+                batches.add(current);
+                current = new ArrayList<>(SMALL_BATCH_MAX_MESHES);
+                currentPoints = 0;
+            }
+            current.add(candidate);
+            currentPoints += candidate.pointCount();
+        }
+        if (!current.isEmpty()) {
+            batches.add(current);
+        }
+        if (smallOnly && batches.size() < MIN_WORKERS && smallMeshes.size() >= SMALL_BATCH_MIN_MESHES) {
+            final int split = smallMeshes.size() / MIN_WORKERS;
+            final List<List<Candidate>> balanced = new ArrayList<>(MIN_WORKERS);
+            balanced.add(new ArrayList<>(smallMeshes.subList(0, split)));
+            balanced.add(new ArrayList<>(smallMeshes.subList(split, smallMeshes.size())));
+            return balanced;
+        }
+        return batches;
+    }
+
+    private void solveBatchOffEdt(final Host admitted, final List<BatchedItem> items, final int batchPoints) {
+        final int permitCost = Math.min(Math.max(1, batchPoints), MAX_IN_FLIGHT_POINTS);
+        boolean acquired = false;
+        try {
+            inFlightBudget.acquire(permitCost);
+            acquired = true;
+            WORKER.set(Boolean.TRUE);
+            for (int i = 0; i < items.size(); i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    break;
+                }
+                final BatchedItem item = items.get(i);
+                final CompletableFuture<PreparedResult> future = item.future();
+                if (future.isCancelled()) {
+                    continue;
+                }
+                try {
+                    final Candidate candidate = item.candidate();
+                    final PreparedResult result = solveMesh(admitted, candidate.mesh(), candidate.revision());
+                    future.complete(result);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    future.completeExceptionally(failure);
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            WORKER.remove();
+            if (acquired) {
+                inFlightBudget.release(permitCost);
+            }
+            for (int i = 0; i < items.size(); i++) {
+                final CompletableFuture<PreparedResult> future = items.get(i).future();
+                if (!future.isDone()) {
+                    future.cancel(false);
+                }
             }
         }
     }
@@ -216,44 +334,45 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         final int permitCost = Math.min(pointCount, MAX_IN_FLIGHT_POINTS);
         inFlightBudget.acquire(permitCost);
         WORKER.set(Boolean.TRUE);
-        Object solver = null;
         try {
-            if (!expectedRevision.equals(admitted.revision(mesh))) {
-                return PreparedResult.STALE;
-            }
-            final TextureAtlasMeshFastOps.OutlineSnapshot snapshot =
-                    TextureAtlasMeshFastOps.extractOutlinesAndPoints(mesh);
-            final List<int[]> contours = snapshot.contours();
-            if (contours.isEmpty()) {
-                return PreparedResult.EMPTY_CONTOURS;
-            }
-
-            solver = admitted.newSolver();
-            final Object ctx = admitted.solverContext().invokeExact(solver);
-            admitted.contextSetPoints().invokeExact(ctx, snapshot.points());
-            final int[] fixedEdgeU = snapshot.fixedEdgeU();
-            final int[] fixedEdgeV = snapshot.fixedEdgeV();
-            for (int i = 0; i < fixedEdgeU.length; i++) {
-                admitted.contextAddEdge().invokeExact(ctx, fixedEdgeU[i], fixedEdgeV[i]);
-            }
-            admitted.contextSetContours().invokeExact(ctx, contours);
-            admitted.solverSolve().invokeExact(solver, admitted.progress());
-
-            final int[][] triangles = (int[][]) admitted.contextTriangles().invokeExact(ctx);
-            solver = null;
-            final boolean cwFlag = TextureAtlasMeshFastOps.queryCwPatchFlag(mesh);
-            final int[] cachedIndices =
-                    TextureAtlasMeshFastOps.orientTriangleIndices(triangles, snapshot.positionsXY(), cwFlag);
-            final int[] uniqueEdgePairs = TextureAtlasMeshFastOps.deduplicateTriangleEdges(triangles);
-            return new PreparedResult(false, false, cachedIndices, uniqueEdgePairs, triangles.length * TRIANGLE_EDGES);
+            return solveMesh(admitted, mesh, expectedRevision);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw FatalErrors.propagate(failure);
         } finally {
-            solver = null;
             WORKER.remove();
             inFlightBudget.release(permitCost);
         }
+    }
+
+    private static PreparedResult solveMesh(final Host admitted, final Object mesh, final Revision expectedRevision)
+            throws Throwable {
+        if (!expectedRevision.equals(admitted.revision(mesh))) {
+            return PreparedResult.STALE;
+        }
+        final TextureAtlasMeshFastOps.OutlineSnapshot snapshot = TextureAtlasMeshFastOps.extractOutlinesAndPoints(mesh);
+        final List<int[]> contours = snapshot.contours();
+        if (contours.isEmpty()) {
+            return PreparedResult.EMPTY_CONTOURS;
+        }
+
+        final Object solver = admitted.newSolver();
+        final Object ctx = admitted.solverContext().invokeExact(solver);
+        admitted.contextSetPoints().invokeExact(ctx, snapshot.points());
+        final int[] fixedEdgeU = snapshot.fixedEdgeU();
+        final int[] fixedEdgeV = snapshot.fixedEdgeV();
+        for (int i = 0; i < fixedEdgeU.length; i++) {
+            admitted.contextAddEdge().invokeExact(ctx, fixedEdgeU[i], fixedEdgeV[i]);
+        }
+        admitted.contextSetContours().invokeExact(ctx, contours);
+        admitted.solverSolve().invokeExact(solver, admitted.progress());
+
+        final int[][] triangles = (int[][]) admitted.contextTriangles().invokeExact(ctx);
+        final boolean cwFlag = TextureAtlasMeshFastOps.queryCwPatchFlag(mesh);
+        final int[] cachedIndices =
+                TextureAtlasMeshFastOps.orientTriangleIndices(triangles, snapshot.positionsXY(), cwFlag);
+        final int[] uniqueEdgePairs = TextureAtlasMeshFastOps.deduplicateTriangleEdges(triangles);
+        return new PreparedResult(false, false, cachedIndices, uniqueEdgePairs, triangles.length * TRIANGLE_EDGES);
     }
 
     private boolean applyPrepared(final Object mesh) {
@@ -273,6 +392,8 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             }
             return TextureAtlasMeshFastOps.applyPrepared(
                     mesh, result.cachedIndices(), result.uniqueEdgePairs(), result.triEdgeCallCount());
+        } catch (CancellationException cancelled) {
+            return false;
         } catch (ExecutionException failure) {
             final Throwable cause = failure.getCause();
             FatalErrors.rethrowIfFatal(cause);
@@ -291,6 +412,10 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
 
     @Override
     public void close() {
+        for (int i = 0; i < submittedTasks.size(); i++) {
+            submittedTasks.get(i).cancel(true);
+        }
+        submittedTasks.clear();
         for (final PreparedTask entry : prepared.values()) {
             entry.future().cancel(true);
         }
@@ -330,9 +455,11 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         }
     }
 
-    private record Candidate(Object mesh, int pointCount, Revision revision) {}
+    record Candidate(Object mesh, int pointCount, Revision revision) {}
 
-    private record Revision(int edges, int positions) {}
+    record Revision(int edges, int positions) {}
+
+    private record BatchedItem(Candidate candidate, CompletableFuture<PreparedResult> future) {}
 
     private record PreparedTask(Revision revision, Future<PreparedResult> future) {}
 

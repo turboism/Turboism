@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -844,6 +845,10 @@ final class TextureAtlasPipelineParityTest {
                     throw new RuntimeException(failure);
                 }
             });
+            assertTrue(
+                    TextureAtlasPreviewImages.awaitActiveAsyncSessionForTest(10, TimeUnit.SECONDS),
+                    "Async preview backfill did not complete in time");
+            EventQueue.invokeAndWait(() -> {});
 
             final int[] nativeLargePixels = extractPreviewPixels(nativeLargeLayer);
             final int[] patchedFirstPixels = extractPreviewPixels(patchedLayers.get(0));
@@ -861,7 +866,7 @@ final class TextureAtlasPipelineParityTest {
         final Object sharedLayer2 = createPreviewLayer(state.loader(), state.largeSrc(), true, sharedLayer1);
         final Object smallLayer = createPreviewLayer(state.loader(), state.smallSrc(), false);
         final Method getPreview = sharedLayer1.getClass().getMethod("getPreviewImg$cubism");
-        // Verify previews > 250_000 pixels remain deferred until TextureAtlasLoading.run calls awaitAll().
+        // Verify previews > 250_000 pixels remain deferred until async EDT backfill completes.
         assertNull(getPreview.invoke(sharedLayer1));
         assertNull(getPreview.invoke(sharedLayer2));
         state.out().add(sharedLayer1);
