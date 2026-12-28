@@ -74,7 +74,55 @@ class HistoryDecoderCallSitesTest {
                         "obj",
                         "()Ljava/lang/Object;"),
                 method("cubism.editor-model.effect-form-edit.flatten-view", owner, "obj", "()Ljava/lang/Object;"),
-                method("cubism.editor-model.parameter-source.param-type", owner, "obj", "()Ljava/lang/Object;"));
+                method("cubism.editor-model.parameter-source.param-type", owner, "obj", "()Ljava/lang/Object;"),
+                StaticSelector.classSelector("cubism.editor-model.parameter-bookmark-label-set.class", owner),
+                StaticSelector.classSelector("cubism.editor-model.parameter-bookmark-carrier-track-set.class", owner),
+                StaticSelector.classSelector("cubism.editor-model.parameter-bookmark-label.class", owner),
+                method("cubism.editor-model.parameter-bookmark-label-set.owner", owner, "obj", "()Ljava/lang/Object;"),
+                method("cubism.editor-model.parameter-bookmark-label-set.labels", owner, "obj", "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method("cubism.editor-model.parameter-bookmark-label.title", owner, "obj", "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-label.owner-track-guid",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method("cubism.editor-model.parameter-bookmark-label.param-ids", owner, "obj", "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-label.track-position",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-label.canvas-position",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-label.view-position",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-bookmark-label.window-position",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method("cubism.editor-model.track-source.guid", owner, "obj", "()Ljava/lang/Object;"),
+                method("cubism.editor-model.guid.value", owner, "obj", "()Ljava/lang/Object;"),
+                method("cubism.editor-model.vector.x", owner, "num", "()F"),
+                method("cubism.editor-model.vector.y", owner, "num", "()F"),
+                method("cubism.editor-model.point.x", owner, "num", "()F"),
+                method("cubism.editor-model.point.y", owner, "num", "()F"));
         final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
                 "adapter.history.decoder.test",
                 Set.of("history.decoder"),
@@ -117,6 +165,26 @@ class HistoryDecoderCallSitesTest {
         assertNotNull(handles.formEditLocal);
         assertNotNull(handles.formEditFlatten);
         assertNotNull(handles.parameterSourceParamType);
+        assertNotNull(handles.parameterBookmarkLabelSetClass);
+        assertNotNull(handles.parameterBookmarkCarrierTrackSetClass);
+        assertNotNull(handles.parameterBookmarkLabelClass);
+        assertNotNull(handles.parameterBookmarkLabelSetOwner);
+        assertNotNull(handles.parameterBookmarkLabelSetLabels);
+        assertNotNull(handles.parameterBookmarkCarrierTrackSetSortedTrack);
+        assertNotNull(handles.parameterBookmarkCarrierTrackSetAllKeyObjects);
+        assertNotNull(handles.parameterBookmarkLabelTitle);
+        assertNotNull(handles.parameterBookmarkLabelOwnerTrackGuid);
+        assertNotNull(handles.parameterBookmarkLabelParamIds);
+        assertNotNull(handles.parameterBookmarkLabelTrackPosition);
+        assertNotNull(handles.parameterBookmarkLabelCanvasPosition);
+        assertNotNull(handles.parameterBookmarkLabelViewPosition);
+        assertNotNull(handles.parameterBookmarkLabelWindowPosition);
+        assertNotNull(handles.trackSourceGuid);
+        assertNotNull(handles.guidValue);
+        assertNotNull(handles.vectorX);
+        assertNotNull(handles.vectorY);
+        assertNotNull(handles.pointX);
+        assertNotNull(handles.pointY);
 
         handles.close();
         assertTrue(handles.isClosed());
@@ -129,6 +197,12 @@ class HistoryDecoderCallSitesTest {
         assertTrue(handles.formEditLocal.isClosed());
         assertTrue(handles.formEditFlatten.isClosed());
         assertTrue(handles.parameterSourceParamType.isClosed());
+        assertTrue(handles.parameterBookmarkLabelSetClass.isClosed());
+        assertTrue(handles.parameterBookmarkCarrierTrackSetClass.isClosed());
+        assertTrue(handles.parameterBookmarkLabelClass.isClosed());
+        assertTrue(handles.parameterBookmarkLabelSetLabels.isClosed());
+        assertTrue(handles.parameterBookmarkCarrierTrackSetAllKeyObjects.isClosed());
+        assertTrue(handles.pointY.isClosed());
     }
 
     @Test

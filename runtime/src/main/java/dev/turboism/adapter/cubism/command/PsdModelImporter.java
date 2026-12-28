@@ -6,11 +6,15 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHo
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
+import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Objects;
+import java.util.OptionalInt;
+import java.util.Set;
 
 /**
  * Imports a PSD file directly into a new Cubism modeling document without triggering interactive
@@ -37,6 +41,12 @@ final class PsdModelImporter {
     private static final String GET_HEIGHT_METHOD = "getHeight";
     private static final String OBFUSCATED_STATIC_INSTANCE_FIELD = hostSymbol("obfuscatedStaticInstanceField");
     private static final String OBFUSCATED_INVOKE_METHOD = hostSymbol("obfuscatedInvokeMethod");
+    private static final String PSD_IMPORT_SINGLETON_FIELD_KEY = "psdImportSingletonField";
+    private static final String PSD_IMPORT_FOUR_ARG_METHOD_KEY = "psdImportFourArgMethod";
+    private static final String PSD_IMPORT_FIVE_ARG_METHOD_KEY = "psdImportFiveArgMethod";
+    private static final String PSD_IMPORT_MODE_CLASS_KEY = "psdImportModeClass";
+    private static final String PSD_IMPORT_MODE_FOLLOW_TARGET_FIELD_KEY = "psdImportModeFollowTargetField";
+    private static final String PSD_IMPORT_MODE_FORCE_52_EARLIER_FIELD_KEY = "psdImportModeForce52EarlierField";
     private static final char EXTENSION_SEPARATOR = '.';
 
     private static final int FULL_RESOLUTION_MAX_EDGE = 2048;
@@ -59,14 +69,64 @@ final class PsdModelImporter {
     }
 
     /**
+     * Reports whether the admitted Cubism Editor version supports {@code blendModePolicy} for
+     * non-interactive PSD import.
+     *
+     * @param cubismVersion admitted Cubism version, or {@code null} when unspecified
+     * @param blendModePolicy requested blend-mode compatibility policy
+     * @return {@code true} if the policy is supported by the host version
+     */
+    static boolean supportsBlendModePolicy(final String cubismVersion, final PsdBlendModePolicy blendModePolicy) {
+        Objects.requireNonNull(blendModePolicy, "blendModePolicy");
+        if (blendModePolicy == PsdBlendModePolicy.FOLLOW_TARGET_VERSION) {
+            return true;
+        }
+        return resolvePsdImportModeClassName(cubismVersion) != null
+                && resolveOptionalHostSymbol(cubismVersion, PSD_IMPORT_FIVE_ARG_METHOD_KEY) != null
+                && resolveOptionalHostSymbol(cubismVersion, PSD_IMPORT_MODE_FORCE_52_EARLIER_FIELD_KEY) != null;
+    }
+
+    /**
      * Imports {@code psdFile} into a fresh Cubism modeling document using the host classloader of
      * {@code appCtrl} and the admitted Cubism version. Returns {@code false} when the host does
      * not expose the non-interactive PSD import types.
      */
     static boolean importIntoNewModel(final Object appCtrl, final File psdFile, final String cubismVersion)
             throws Exception {
+        return importIntoNewModel(
+                appCtrl, psdFile, cubismVersion, PsdBlendModePolicy.FOLLOW_TARGET_VERSION, OptionalInt.empty());
+    }
+
+    /**
+     * Imports {@code psdFile} into a fresh Cubism modeling document using the host classloader of
+     * {@code appCtrl}, the admitted Cubism version, an explicit blend-mode policy, and an optional
+     * preview reduction ratio override. Returns {@code false} when the host does not expose the
+     * non-interactive PSD import types.
+     *
+     * @param appCtrl Cubism application controller instance
+     * @param psdFile source PSD file
+     * @param cubismVersion admitted Cubism version, or {@code null} when unspecified
+     * @param blendModePolicy blend-mode compatibility policy
+     * @param previewReductionRatio optional explicit preview reduction ratio ({@code 1}, {@code 2},
+     *     {@code 4}, or {@code 8})
+     * @return {@code true} if non-interactive PSD import completed, {@code false} if the host does
+     *     not expose the required PSD import types
+     */
+    static boolean importIntoNewModel(
+            final Object appCtrl,
+            final File psdFile,
+            final String cubismVersion,
+            final PsdBlendModePolicy blendModePolicy,
+            final OptionalInt previewReductionRatio)
+            throws Exception {
         Objects.requireNonNull(appCtrl, "appCtrl");
         Objects.requireNonNull(psdFile, "psdFile");
+        Objects.requireNonNull(blendModePolicy, "blendModePolicy");
+        Objects.requireNonNull(previewReductionRatio, "previewReductionRatio");
+        if (previewReductionRatio.isPresent()
+                && !EditorPsdImportOptions.isValidPreviewReductionRatio(previewReductionRatio.getAsInt())) {
+            throw new IllegalArgumentException("Invalid previewReductionRatio: " + previewReductionRatio.getAsInt());
+        }
         final ClassLoader loader = appCtrl.getClass().getClassLoader();
         if (loader == null) {
             return false;
@@ -94,7 +154,9 @@ final class PsdModelImporter {
         final String modelName = stripExtension(psdFile.getName());
         final Object modelSource = newModelSource(modelSourceClass, modelName);
 
-        final int ratio = recommendedPreviewRatio(layeredImage);
+        final int ratio = previewReductionRatio.isPresent()
+                ? previewReductionRatio.getAsInt()
+                : recommendedPreviewRatio(layeredImage);
         final Object textureManager = HostHandleBinder.invokeMethod(
                 HostHandleBinder.publicMethod(modelSourceClass, GET_TEXTURE_MANAGER_METHOD), modelSource);
         HostHandleBinder.invokeMethod(
@@ -102,7 +164,8 @@ final class PsdModelImporter {
                 textureManager,
                 ratio);
 
-        final Object importer = HostHandleBinder.publicField(psdImportClass, OBFUSCATED_STATIC_INSTANCE_FIELD)
+        final Object importer = HostHandleBinder.publicField(
+                        psdImportClass, resolvePsdImportSingletonFieldName(cubismVersion))
                 .get(null);
         final Object groupUndo =
                 HostHandleBinder.newInstance(HostHandleBinder.declaredConstructorMember(groupUndoClass));
@@ -117,7 +180,8 @@ final class PsdModelImporter {
                 groupUndoClass,
                 groupUndo,
                 loader,
-                cubismVersion);
+                cubismVersion,
+                blendModePolicy);
 
         final Method openModelDocument = HostHandleBinder.publicMethod(
                 appCtrl.getClass(),
@@ -214,11 +278,25 @@ final class PsdModelImporter {
             final ParsedPsd parsed,
             final String cubismVersion)
             throws Exception {
+        applyParsedLayeredImage(
+                appCtrl, modelSource, groupUndo, parsed, cubismVersion, PsdBlendModePolicy.FOLLOW_TARGET_VERSION);
+    }
+
+    static void applyParsedLayeredImage(
+            final Object appCtrl,
+            final Object modelSource,
+            final Object groupUndo,
+            final ParsedPsd parsed,
+            final String cubismVersion,
+            final PsdBlendModePolicy blendModePolicy)
+            throws Exception {
         Objects.requireNonNull(appCtrl, "appCtrl");
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(groupUndo, "groupUndo");
         Objects.requireNonNull(parsed, "parsed");
-        final Object importer = HostHandleBinder.publicField(parsed.psdImportClass(), OBFUSCATED_STATIC_INSTANCE_FIELD)
+        Objects.requireNonNull(blendModePolicy, "blendModePolicy");
+        final Object importer = HostHandleBinder.publicField(
+                        parsed.psdImportClass(), resolvePsdImportSingletonFieldName(cubismVersion))
                 .get(null);
         invokePsdImport(
                 parsed.psdImportClass(),
@@ -231,7 +309,8 @@ final class PsdModelImporter {
                 parsed.groupUndoClass(),
                 groupUndo,
                 parsed.loader(),
-                cubismVersion);
+                cubismVersion,
+                blendModePolicy);
         refreshEditorPalettes(appCtrl);
     }
 
@@ -273,44 +352,76 @@ final class PsdModelImporter {
             final Class<?> groupUndoClass,
             final Object groupUndo,
             final ClassLoader loader,
-            final String cubismVersion)
+            final String cubismVersion,
+            final PsdBlendModePolicy blendModePolicy)
             throws Exception {
         final String modeClassName = resolvePsdImportModeClassName(cubismVersion);
         final Class<?> modeClass = modeClassName == null ? null : loadOrNull(loader, modeClassName);
-        if (modeClass != null) {
+        final String fiveArgMethodName = resolveOptionalHostSymbol(cubismVersion, PSD_IMPORT_FIVE_ARG_METHOD_KEY);
+        final String modeFieldKey = blendModePolicy == PsdBlendModePolicy.FORCE_5_2_EARLIER
+                ? PSD_IMPORT_MODE_FORCE_52_EARLIER_FIELD_KEY
+                : PSD_IMPORT_MODE_FOLLOW_TARGET_FIELD_KEY;
+        final String modeFieldName = resolveOptionalHostSymbol(cubismVersion, modeFieldKey);
+        if (modeClass != null && fiveArgMethodName != null && modeFieldName != null) {
             try {
                 final Method fiveArg = HostHandleBinder.publicMethod(
                         psdImportClass,
-                        OBFUSCATED_INVOKE_METHOD,
+                        fiveArgMethodName,
                         modelSourceClass,
                         File.class,
                         layeredImageClass,
                         modeClass,
                         groupUndoClass);
-                final Object defaultMode = HostHandleBinder.publicField(modeClass, OBFUSCATED_STATIC_INSTANCE_FIELD)
-                        .get(null);
+                final Object modeValue =
+                        HostHandleBinder.publicField(modeClass, modeFieldName).get(null);
                 HostHandleBinder.invokeMethod(
-                        fiveArg, importer, modelSource, psdFile, layeredImage, defaultMode, groupUndo);
+                        fiveArg, importer, modelSource, psdFile, layeredImage, modeValue, groupUndo);
                 return;
             } catch (NoSuchMethodException ignored) {
-                // Fall back to the 4-argument 5.2/5.3.00 signature.
+                if (blendModePolicy == PsdBlendModePolicy.FORCE_5_2_EARLIER) {
+                    throw new IllegalStateException(
+                            "Host does not expose 5-argument PSD import required for " + blendModePolicy, ignored);
+                }
+                // Fall back to the 4-argument 5.0..5.3.00 signature for default policy.
             }
+        } else if (blendModePolicy == PsdBlendModePolicy.FORCE_5_2_EARLIER) {
+            throw new IllegalStateException(
+                    "Host version " + cubismVersion + " does not support PSD blend-mode policy " + blendModePolicy);
         }
+        final String fourArgMethodName = resolvePsdImportFourArgMethodName(cubismVersion);
         final Method fourArg = HostHandleBinder.publicMethod(
-                psdImportClass,
-                OBFUSCATED_INVOKE_METHOD,
-                modelSourceClass,
-                File.class,
-                layeredImageClass,
-                groupUndoClass);
+                psdImportClass, fourArgMethodName, modelSourceClass, File.class, layeredImageClass, groupUndoClass);
         HostHandleBinder.invokeMethod(fourArg, importer, modelSource, psdFile, layeredImage, groupUndo);
     }
 
     static String resolvePsdImportModeClassName(final String cubismVersion) {
+        return resolveOptionalHostSymbol(cubismVersion, PSD_IMPORT_MODE_CLASS_KEY);
+    }
+
+    private static String resolvePsdImportSingletonFieldName(final String cubismVersion) {
         if (cubismVersion != null && !cubismVersion.isBlank()) {
-            return optionalHostSymbol(cubismVersion, "psdImportModeClass").orElse(null);
+            return hostSymbol(cubismVersion, PSD_IMPORT_SINGLETON_FIELD_KEY);
         }
-        final java.util.Set<String> candidates = hostSymbolValues("psdImportModeClass");
+        return hostSymbol(PSD_IMPORT_SINGLETON_FIELD_KEY);
+    }
+
+    private static String resolvePsdImportFourArgMethodName(final String cubismVersion) {
+        final String exact = resolveOptionalHostSymbol(cubismVersion, PSD_IMPORT_FOUR_ARG_METHOD_KEY);
+        if (exact != null) {
+            return exact;
+        }
+        final Set<String> candidates = hostSymbolValues(PSD_IMPORT_FOUR_ARG_METHOD_KEY);
+        if (candidates.isEmpty()) {
+            throw new IllegalStateException("Missing host symbol " + PSD_IMPORT_FOUR_ARG_METHOD_KEY);
+        }
+        return candidates.iterator().next();
+    }
+
+    private static String resolveOptionalHostSymbol(final String cubismVersion, final String key) {
+        if (cubismVersion != null && !cubismVersion.isBlank()) {
+            return optionalHostSymbol(cubismVersion, key).orElse(null);
+        }
+        final Set<String> candidates = hostSymbolValues(key);
         return candidates.isEmpty() ? null : candidates.iterator().next();
     }
 

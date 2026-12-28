@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
+import sys
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_file_and_size
 
 from .constants import REF_DIR, VERIFICATION_DIR
 
@@ -29,11 +35,11 @@ def artifact_facts(
     if ref_dir is None:
         ref_dir = REF_DIR
     path = ref_dir / version / jar_name
-    data = path.read_bytes()
+    digest, size = sha256_file_and_size(path)
     return {
         "name": jar_name,
-        "size": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
+        "size": size,
+        "sha256": digest,
     }
 
 

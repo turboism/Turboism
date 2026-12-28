@@ -37,6 +37,7 @@ PR883_SMOKE_TASKS = frozenset(
         "project-inspector",
         "project-work-time",
         "recent-project-board",
+        "rotation-chain-ik-fk",
         "texture-atlas-stats",
         "virtual-bone-deformer",
         "warp-row-column-deform",
@@ -134,7 +135,7 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         planned_5305 = {item["task"] for item in plan["items"]}
         skipped_static_5305 = {entry["task"] for entry in plan["skippedStatic"]}
         self.assertEqual(runnable_5305, planned_5305 | skipped_static_5305)
-        self.assertEqual(15, plan["probeKindCounts"]["lifecycle-smoke"])
+        self.assertEqual(16, plan["probeKindCounts"]["lifecycle-smoke"])
 
         # Non-runnable tasks are never submitted.
         non_runnable = {name for name, task in self.manifest.tasks.items() if not task.runnable}

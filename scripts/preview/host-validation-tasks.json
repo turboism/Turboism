@@ -139,7 +139,34 @@
         "reduced-assisted": [ "{version}", "{runLabel}-reduced", "--windows-env", "TURBOISM_REDUCE_AUTO_BACKUP=1", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
       "defaultVariant": "default",
-      "plugin": "webdav-backup"
+      "plugin": "webdav-backup",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/backup-host-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildBackupHostProbe first"
+        } ],
+        "resultFile": "state/dev.turboism.validation.backup/backup-validation-result.properties",
+        "readyTimeout": 480,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{repoRoot}/build/backup-host-validation-exerciser.jar",
+          "target": "backup-host-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.fixture={FIXTURE}" ],
+        "readyMarkers": [ "BACKUP_EXERCISER_READY" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "BACKUP_VALIDATION_RESULT status=FAIL" ]
+      }
     },
     "backup-webdav": {
       "description": "WebDAV backup end-to-end host validation: production webdav plugin uploads to the probe's recording WebDAV mock after a semantic SAVE.",
@@ -180,7 +207,35 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "clipmask-viewer"
+      "plugin": "clipmask-viewer",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-clipmask-viewer-validation",
+        "trigger": "state/dev.turboism.validation.clipmask-viewer/exerciser.flag",
+        "resultFile": "state/clipmask-viewer-validation-result.properties",
+        "requireAssertions": true,
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/clipmask-viewer.jar",
+          "target": "clipmask-viewer.jar"
+        }, {
+          "path": "{repoRoot}/build/clipmask-viewer-validation-exerciser.jar",
+          "target": "clipmask-viewer-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "envVar": "TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK",
+          "shaEnvVar": "TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256",
+          "fallbackToStandard": true,
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "CLIPMASK_VIEWER_PROBE_READY", "ClipMaskViewerPlugin enabled", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "CLIPMASK_VIEWER_MATRIX_RESULT status=FAIL", "CLIPMASK_VIEWER_MATRIX_RESULT status=BLOCKED", "CLIPMASK_VIEWER_MATRIX_RESULT status=SKIPPED", "CLIPMASK_VIEWER_PROBE_FLAG_TIMEOUT" ]
+      }
     },
     "core-acquisition": {
       "description": "Cubism Core acquisition validation.",
@@ -194,6 +249,25 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.coreAcquisition.startFree=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "coreAcquisitionMetadata": true,
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-core-acquisition-validation",
+        "resultFile": "state/core-acquisition-result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 480,
+        "exitTimeout": 120,
+        "auxAgents": [ {
+          "path": "{bundleRoot}/core-acquisition-probe-agent.jar",
+          "target": "core-acquisition-probe-agent.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.coreAcquisition.profile={profile}", "-Dturboism.coreAcquisition.expectedEditorSha256={editorJarSha256}", "-Dturboism.coreAcquisition.expectedCoreSha256={coreJarSha256}", "-Dturboism.coreAcquisition.exitOnComplete=true" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ]
       }
     },
     "dialog-automation": {
@@ -205,7 +279,23 @@
         "host-slot": 1
       },
       "runnable": false,
-      "blockedReason": "The wrapper requires caller-supplied --fixture-remote and --fixture-sha256 runner arguments."
+      "blockedReason": "The wrapper requires caller-supplied --fixture-remote and --fixture-sha256 runner arguments.",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-dialog-automation-validation",
+        "resultFile": "state/dialog-automation-result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 300,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/validation-probe.jar",
+          "target": "validation-probe.jar"
+        } ],
+        "jvmOptions": [ "-Dturboism.validation.hostVersion={version}" ],
+        "readyMarkers": [ "DIALOG_AUTO_PROBE_READY" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "DIALOG_AUTO_RESULT status=FAIL" ]
+      }
     },
     "fps": {
       "description": "FPS counting and render-driving validation; machine-exclusive performance evidence.",
@@ -396,7 +486,35 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "parameter-batch-transfer"
+      "plugin": "parameter-batch-transfer",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-parameter-batch-transfer-validation",
+        "trigger": "state/dev.turboism.validation.parameter-batch-transfer/exerciser.flag",
+        "resultFile": "state/parameter-batch-transfer-validation-result.properties",
+        "requireAssertions": true,
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/parameter-batch-transfer.jar",
+          "target": "parameter-batch-transfer.jar"
+        }, {
+          "path": "{repoRoot}/build/parameter-batch-transfer-host-validation-probe.jar",
+          "target": "parameter-batch-transfer-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "envVar": "TURBOISM_HOST_VALIDATION_FIXTURE_PBT_{version}",
+          "shaEnvVar": "TURBOISM_HOST_VALIDATION_FIXTURE_PBT_{version}_SHA256",
+          "fallbackToStandard": true,
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}" ],
+        "readyMarkers": [ "Plugin load complete", "ParameterBatchTransferPlugin enabled", "PBT_PROBE_READY" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "PBT_MATRIX_RESULT status=FAIL", "PBT_MATRIX_RESULT status=BLOCKED", "PBT_MATRIX_RESULT status=SKIPPED", "PBT_PROBE_FLAG_TIMEOUT" ]
+      }
     },
     "psd-clip-mask": {
       "description": "PSD clip-mask read/write/Undo/Redo validation.",
@@ -462,7 +580,29 @@
       "resources": {
         "host-slot": 1
       },
-      "plugin": "recent-preview"
+      "plugin": "recent-preview",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-recent-preview-validation",
+        "resultFile": "state/dev.turboism.validation.recent-preview/result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/recent-preview.jar",
+          "target": "recent-preview.jar"
+        }, {
+          "path": "{bundleRoot}/plugins/recent-preview-validation-probe.jar",
+          "target": "recent-preview-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote"
+        },
+        "jvmOptions": [ "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.exitOnComplete=true" ],
+        "readyMarkers": [ "Windows recent preview validation probe initialized", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "RECENT_PREVIEW_HOST_RESULT status=FAIL" ]
+      }
     },
     "selection-brush": {
       "description": "Selection Brush gestures, native selection, real input, lifecycle and invariant verification.",
@@ -496,7 +636,31 @@
         "zgc-assisted-gl": [ "{version}", "{runLabel}-zgc", "--jvm-option", "-XX:+UseZGC", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=true", "--jvm-option", "-Dturboism.optimization.uniformLocationCache=true", "--linux-env", "mesa_glthread=true" ],
         "zgc-assisted": [ "{version}", "{runLabel}-zgc", "--jvm-option", "-XX:+UseZGC", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "defaultVariant": "default"
+      "defaultVariant": "default",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/selection-lag-validation",
+        "trigger": "state/dev.turboism.validation.selection-lag/exerciser.flag",
+        "resultFile": "state/selection-lag-result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/parameter.jar",
+          "target": "parameter.jar"
+        }, {
+          "path": "{repoRoot}/build/selection-lag-probe.jar",
+          "target": "selection-lag-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.thresholdMs=100" ],
+        "readyMarkers": [ "SELECTION_LAG_PROBE_READY", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "SELECTION_LAG_PROBE_RESULT status=FAIL", "SELECTION_LAG_PROBE_RESULT status=BLOCKED", "SELECTION_LAG_PROBE_FLAG_TIMEOUT" ]
+      }
     },
     "separate-save-path": {
       "description": "Separate project/export save-path validation.",
@@ -509,6 +673,36 @@
       },
       "resources": {
         "host-slot": 1
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/separate-save-path-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildSeparateSavePathHostProbe first"
+        } ],
+        "resultFile": "state/dev.turboism.validation.separatesavepath/host-validation-result.properties",
+        "resultTimeout": 300,
+        "readyTimeout": 300,
+        "exitTimeout": 120,
+        "homeFiles": [ {
+          "path": "{repoRoot}/validation/separate-save-path-host-probe/fixtures/save-directory-history.properties",
+          "target": "config/turboism.core/save-directory-history.properties"
+        } ],
+        "plugins": [ {
+          "path": "{repoRoot}/build/separate-save-path-host-validation-probe.jar",
+          "target": "separate-save-path-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.separateSavePath.expectEnabled=false" ],
+        "readyMarkers": [ "SEPARATE_SAVE_PATH_PROBE_ENABLED" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ]
       }
     },
     "startup-suppression": {
@@ -522,6 +716,37 @@
       },
       "resources": {
         "host-slot": 1
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/startup-suppression-validation",
+        "agent": "{repoRoot}/build/preview/{worktreeId}/turboism-agent.jar",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: missing required artifact: {path}",
+          "exitCode": 2
+        }, {
+          "path": "{repoRoot}/build/startup-suppression-host-validation-exerciser.jar",
+          "errorMessage": "error: missing required artifact: {path}",
+          "exitCode": 2
+        }, {
+          "path": "{repoRoot}/validation/startup-suppression-host-probe/home-config.json",
+          "errorMessage": "error: missing required artifact: {path}",
+          "exitCode": 2
+        } ],
+        "homeConfig": "{repoRoot}/validation/startup-suppression-host-probe/home-config.json",
+        "resultFile": "state/dev.turboism.validation.startup/startup-suppression-result.properties",
+        "plugins": [ {
+          "path": "{repoRoot}/build/startup-suppression-host-validation-exerciser.jar",
+          "target": "startup-suppression-host-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "readyMarkers": [ "STARTUP_SUPPRESSION_VALIDATION_READY" ],
+        "resultPassLines": [ "terminal=PASS" ],
+        "resultFailLines": [ "terminal=FAIL" ],
+        "failureMarkers": [ "STARTUP_SUPPRESSION_VALIDATION_RESULT status=FAIL" ]
       }
     },
     "status-bar": {
@@ -535,6 +760,30 @@
       },
       "resources": {
         "host-slot": 1
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/status-bar-host-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildStatusBarHostProbe first"
+        } ],
+        "resultFile": "state/dev.turboism.validation.statusbar/matrix-result.txt",
+        "resultTimeout": 300,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{repoRoot}/build/status-bar-host-validation-exerciser.jar",
+          "target": "status-bar-host-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.statusBar.mode=manager" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ]
       }
     },
     "theme": {
@@ -549,7 +798,28 @@
       "resources": {
         "host-slot": 1
       },
-      "plugin": "ui-theme"
+      "plugin": "ui-theme",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-theme-validation",
+        "trigger": "state/dev.turboism.validation.theme/exerciser.flag",
+        "resultMarker": "THEME_MATRIX_RESULT status=PASS",
+        "readyTimeout": 240,
+        "resultTimeout": 180,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/ui-theme.jar",
+          "target": "ui-theme.jar"
+        }, {
+          "path": "{repoRoot}/build/theme-host-validation-exerciser.jar",
+          "target": "theme-host-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "readyMarkers": [ "THEME_EXERCISER_READY", "Plugin load complete", "UiThemePlugin enabled" ],
+        "failureMarkers": [ "THEME_MATRIX_RESULT status=FAIL", "THEME_EXERCISER_FLAG_TIMEOUT" ]
+      }
     },
     "update-check": {
       "description": "Stable update-check request, comparison and rendered UI on an exact host.",
@@ -581,6 +851,30 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-workspace-validation",
+        "resultFile": "state/workspace-host-validation.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "auxAgents": [ {
+          "path": "{bundleRoot}/workspace-validation-agent.jar",
+          "target": "workspace-validation-agent.jar"
+        } ],
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/workspace-validation-probe.jar",
+          "target": "workspace-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.workspaceValidation.mode=matrix", "-Dturboism.validation.exitOnComplete=true" ],
+        "readyMarkers": [ "Windows workspace validation probe initialized", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "WORKSPACE_HOST_VALIDATION_RESULT status=FAIL" ]
       }
     },
     "edit": {
@@ -595,6 +889,34 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "usageArgs": "[mode|run-label] [mode|run-label] [runner-options...]",
+        "modeArg": {
+          "default": "matrix",
+          "allowed": [ "matrix", "lock", "cancel", "semantics", "getobject" ],
+          "interchangeableWithRunLabel": true,
+          "appendToRunLabel": true
+        },
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-edit-validation",
+        "trigger": "state/dev.turboism.validation.edit-host/exerciser.flag",
+        "resultFile": "state/edit-host-validation-result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{repoRoot}/build/edit-host-validation-probe.jar",
+          "target": "edit-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.edit.validation.mode={mode}", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}" ],
+        "readyMarkers": [ "Plugin load complete", "EDIT_PROBE_READY" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "EDIT_HOST_PROBE_RESULT status=FAIL", "EDIT_PROBE_FLAG_TIMEOUT" ]
       }
     },
     "edit-protocol": {
@@ -609,6 +931,31 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-edit-protocol-validation",
+        "clientScript": {
+          "path": "{repoRoot}/validation/protocol-edit-compat-host-probe/client/protocol_edit_host_probe.py",
+          "target": "protocol-edit-host-probe.py"
+        },
+        "clientPython": true,
+        "resultFile": "state/edit-protocol-host-validation-result.properties",
+        "readyTimeout": 360,
+        "resultTimeout": 1200,
+        "exitTimeout": 240,
+        "plugins": [ {
+          "path": "{repoRoot}/build/edit-protocol-host-validation-probe.jar",
+          "target": "edit-protocol-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.editProtocol.validation.enabled=true" ],
+        "readyMarkers": [ "Plugin load complete", "EDIT_PROTOCOL_PROBE_READY", "TURBOISM_EDIT_API_DISPATCH installation=COMPLETE" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "EDIT_PROTOCOL_SERVICE_TIMEOUT", "EDIT_PROTOCOL_PROBE_DISABLED" ]
       }
     },
     "animation-timeline": {
@@ -622,6 +969,27 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-animation-timeline-validation",
+        "trigger": "state/dev.turboism.validation.animation-timeline/exerciser.flag",
+        "resultFile": "state/animation-timeline-validation-result.properties",
+        "requireAssertions": true,
+        "readyTimeout": 300,
+        "resultTimeout": 900,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{repoRoot}/build/animation-timeline-host-validation-probe.jar",
+          "target": "animation-timeline-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote"
+        },
+        "jvmOptions": [ "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}" ],
+        "readyMarkers": [ "ANIM_PROBE_READY" ],
+        "resultPassLines": [ "terminal=PASS" ],
+        "resultFailLines": [ "terminal=FAIL", "terminal=BLOCKED", "terminal=SKIPPED" ],
+        "failureMarkers": [ "ANIM_MATRIX_RESULT status=FAIL", "ANIM_MATRIX_RESULT status=BLOCKED", "ANIM_MATRIX_RESULT status=SKIPPED", "ANIM_PROBE_FLAG_TIMEOUT" ]
       }
     },
     "warp-deformer-alt-symmetry": {
@@ -670,7 +1038,46 @@
         "host-slot": 1,
         "display-input": 1
       },
-      "plugin": "boundingbox-warp-mirror"
+      "plugin": "boundingbox-warp-mirror",
+      "dispatch": {
+        "versionRequired": false,
+        "defaultVersionEnv": "TURBOISM_HOST_VALIDATION_DEFAULT_FIXTURE_VERSION",
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/boundingbox-warp-mirror-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildBoundingBoxWarpMirrorHostProbe first"
+        } ],
+        "resultFile": "state/boundingbox-warp-mirror-result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 2400,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{repoRoot}/build/boundingbox-warp-mirror-host-validation-probe.jar",
+          "target": "boundingbox-warp-mirror-host-validation-probe.jar"
+        }, {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/boundingbox-warp-mirror/libs",
+          "globPattern": "boundingbox-warp-mirror-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/boundingbox-warp-mirror/libs/; build :plugins:boundingbox-warp-mirror:jar first",
+          "target": "boundingbox-warp-mirror.jar"
+        }, {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/warp-deformer-alt-symmetry/libs",
+          "globPattern": "warp-deformer-alt-symmetry-*.jar",
+          "errorMessage": "error: warp-alt-mirror consumer plugin jar not found under build/worktree/{worktreeId}/warp-deformer-alt-symmetry/libs/; build :plugins:warp-deformer-alt-symmetry:jar first",
+          "target": "warp-deformer-alt-symmetry.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.boundingBoxOverlay.buttonPositions=true" ],
+        "readyMarkers": [ "WARP_MIRROR_PROBE_READY", "Turboism Developer Preview started" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "WARP_MIRROR_PROBE_RESULT status=FAIL", "WARP_MIRROR_RESULT_WRITE_FAILED" ]
+      }
     },
     "core-owned-moc": {
       "description": "Production SDK owned-MOC structural reads, evaluation and ownership closure; separate from Editor persistence and full MCP.",
@@ -694,6 +1101,27 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.textures.startFree=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "runnerName": "texture-relations-smoke",
+        "versionRequired": false,
+        "defaultRunLabel": "025-us1",
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "resultFile": "state/dev.turboism.validation.textures/relations-result.properties",
+        "resultTimeout": 240,
+        "exitTimeout": 60,
+        "plugins": [ {
+          "path": "{repoRoot}/build/texture-relations-host-probe.jar",
+          "target": "texture-relations-host-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "host",
+          "name": "texture-relations-025.cmo3",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.textures.runId={TASK_ID}", "-Dturboism.validation.textures.expectedVersion={version}" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ]
       }
     },
     "psd-export-observation": {
@@ -710,6 +1138,26 @@
         "assisted": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.textures.startFree=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ],
         "saved-only": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.textures.exportSaveOnly=true" ],
         "saved-only-assisted": [ "{version}", "{runLabel}", "--jvm-option", "-Dturboism.validation.textures.startFree=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false", "--jvm-option", "-Dturboism.validation.textures.exportSaveOnly=true" ]
+      },
+      "dispatch": {
+        "versionRequired": false,
+        "defaultRunLabel": "025-us2-observation",
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "resultFile": "state/dev.turboism.validation.textures/relations-result.properties",
+        "resultTimeout": 360,
+        "exitTimeout": 60,
+        "plugins": [ {
+          "path": "{repoRoot}/build/psd-export-observation-host-probe.jar",
+          "target": "psd-export-observation-host-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "host",
+          "name": "psd-export-observation-025.cmo3",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.textures.runId={TASK_ID}", "-Dturboism.validation.textures.expectedVersion={version}", "-Dturboism.validation.textures.exportObservation=true" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ]
       }
     },
     "session-standard": {
@@ -735,7 +1183,56 @@
         "host-slot": 1,
         "display-input": 1
       },
-      "plugin": "acp"
+      "plugin": "acp",
+      "dispatch": {
+        "versionVars": {
+          "nativeRender": {
+            "default": "0",
+            "byVersion": {
+              "5303": "1"
+            }
+          }
+        },
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-acp-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/testing/host-validation/acp/settings-{version}.properties",
+          "errorMessage": "error: ACP settings seed not found: {path}"
+        } ],
+        "resultFile": "state/acp-host-validation.properties",
+        "readyTimeout": 360,
+        "resultTimeout": 900,
+        "exitTimeout": 240,
+        "homeFiles": [ {
+          "path": "{repoRoot}/testing/host-validation/acp/settings-{version}.properties",
+          "target": "config/dev.turboism.plugin.acp/settings.properties"
+        }, {
+          "path": "{bundleRoot}/acp-validation/acp-fake-agent.jar",
+          "target": "acp-validation/acp-fake-agent.jar"
+        }, {
+          "path": "{bundleRoot}/acp-validation/agent.properties",
+          "target": "acp-validation/agent.properties"
+        } ],
+        "windowsEnv": [ "TURBOISM_ACP_FAKE_RUN_ID={TASK_ID}", "TURBOISM_ACP_FAKE_NATIVE_RENDER={nativeRender}" ],
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/mcp.jar",
+          "target": "mcp.jar"
+        }, {
+          "path": "{bundleRoot}/plugins/acp.jar",
+          "target": "acp.jar"
+        }, {
+          "path": "{bundleRoot}/plugins/acp-host-validation-probe.jar",
+          "target": "acp-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "host",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.acp.validation.bridge=true", "-Dturboism.acp.validation.bridgeClassPath={HOME}\\acp-validation\\acp-fake-agent.jar", "-Dturboism.acp.validation.bridgeConfig={HOME}\\acp-validation\\agent.properties", "-Dturboism.mcp.port=0", "-Dturboism.mcp.requestsPerMinute=600", "-Dturboism.validation.exitOnComplete=true" ],
+        "readyMarkers": [ "ACP host validation probe initialized", "Turboism MCP server started on the local loopback interface", "Turboism ACP enabled", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "Turboism MCP startup failed" ]
+      }
     },
     "official-viewer": {
       "description": "Official Viewer observation without Turboism; private display and contained queue only.",
@@ -815,6 +1312,33 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/bounding-box-overlay-host-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildBoundingBoxOverlayHostProbe first"
+        } ],
+        "trigger": "state/dev.turboism.validation.boundingbox/exerciser.flag",
+        "resultFile": "state/bounding-box-overlay-host-validation-result.properties",
+        "readyTimeout": 300,
+        "resultTimeout": 600,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{repoRoot}/build/bounding-box-overlay-host-validation-exerciser.jar",
+          "target": "bounding-box-overlay-host-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "readyMarkers": [ "BOUNDING_BOX_PROBE_READY", "Turboism Developer Preview started" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ],
+        "failureMarkers": [ "BOUNDING_BOX_PROBE_RESULT status=FAIL", "BOUNDING_BOX_PROBE_FLAG_TIMEOUT", "BOUNDING_BOX_SCREEN_CAPTURE_FAILED" ]
       }
     },
     "external-psd-edit": {
@@ -955,7 +1479,55 @@
         "host-slot": 1,
         "display-input": 1
       },
-      "plugin": "history-panel"
+      "plugin": "history-panel",
+      "dispatch": {
+        "defaultRunLabel": "semantic-history-r1",
+        "transportEnv": true,
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-history-panel-validation",
+        "requiredFiles": [ {
+          "path": "{bundleRoot}/turboism-agent.jar",
+          "errorMessage": "error: history validation bundle artifact missing: {path}"
+        }, {
+          "path": "{bundleRoot}/config.json",
+          "errorMessage": "error: history validation bundle artifact missing: {path}"
+        }, {
+          "path": "{bundleRoot}/plugins/history-panel.jar",
+          "errorMessage": "error: history validation bundle artifact missing: {path}"
+        }, {
+          "path": "{bundleRoot}/plugins/history-seed-validation-probe.jar",
+          "errorMessage": "error: history validation bundle artifact missing: {path}"
+        }, {
+          "path": "{bundleRoot}/plugins/history-validation-probe.jar",
+          "errorMessage": "error: history validation bundle artifact missing: {path}"
+        }, {
+          "path": "{repoRoot}/scripts/preview/collect-history-validation-evidence.sh",
+          "errorMessage": "error: history validation bundle artifact missing: {path}"
+        } ],
+        "homeConfig": "{bundleRoot}/config.json",
+        "remotePreCleanup": "{repoRoot}/scripts/preview/collect-history-validation-evidence.sh",
+        "resultFile": "data/dev.turboism.validation.history-seed/history-seed.jsonl",
+        "readyTimeout": 300,
+        "resultTimeout": 600,
+        "exitTimeout": 300,
+        "localEvidenceDir": "{repoRoot}/build/host-validation/semantic-history/{version}",
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/history-panel.jar",
+          "target": "history-panel.jar"
+        }, {
+          "path": "{bundleRoot}/plugins/history-seed-validation-probe.jar",
+          "target": "history-seed-validation-probe.jar"
+        }, {
+          "path": "{bundleRoot}/plugins/history-validation-probe.jar",
+          "target": "history-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "readyMarkers": [ "History seed validation probe initialized", "Read-only history manager validation probe initialized", "Plugin load complete" ],
+        "resultPassLines": [ "{\"type\":\"summary\",\"status\":\"PASS\"}" ],
+        "resultFailLines": [ "{\"type\":\"summary\",\"status\":\"FAIL\"}" ]
+      }
     },
     "semantic-history-native-ui": {
       "description": "Operator-driven native Editor UI history ingress validation.",
@@ -998,6 +1570,29 @@
       "resources": {
         "host-slot": 1,
         "display-input": 1
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/preview/{worktreeId}",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/settings-page-host-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run validation/settings-page-probe/build.sh first"
+        } ],
+        "resultFile": "state/dev.turboism.validation.settingspage/settings-result.txt",
+        "resultTimeout": 900,
+        "exitTimeout": 180,
+        "plugins": [ {
+          "path": "{repoRoot}/build/settings-page-host-probe.jar",
+          "target": "settings-page-host-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "local",
+          "requireUnchanged": true
+        },
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL" ]
       }
     },
     "texture-upload": {
@@ -1104,7 +1699,55 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "turbo-mesh"
+      "plugin": "turbo-mesh",
+      "dispatch": {
+        "envDefaults": {
+          "meshIds": {
+            "env": "TURBOISM_AUTOMESH_MESH_IDS",
+            "default": "ArtMesh342,hfa10"
+          },
+          "multiKeyformMeshIds": {
+            "env": "TURBOISM_AUTOMESH_MULTI_KEYFORM_IDS",
+            "default": ""
+          },
+          "settleSeconds": {
+            "env": "TURBOISM_AUTOMESH_SETTLE_SECONDS",
+            "default": "30"
+          }
+        },
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/automesh-framework-validation",
+        "requiredFiles": [ {
+          "path": "{bundleRoot}/turboism-agent.jar",
+          "errorMessage": "bundle missing: {bundleRoot}"
+        }, {
+          "path": "{bundleRoot}/plugins/turbo-mesh.jar",
+          "errorMessage": "turbo-mesh plugin missing: {bundleRoot}"
+        }, {
+          "path": "{bundleRoot}/plugins/automesh-framework-validation-probe.jar",
+          "errorMessage": "auto mesh probe missing: {bundleRoot}"
+        } ],
+        "homeConfig": "{bundleRoot}/home-config.json",
+        "resultFile": "state/dev.turboism.validation.automesh-framework/automesh-framework-validation.properties",
+        "requireAssertions": true,
+        "readyTimeout": 300,
+        "resultTimeout": 1800,
+        "exitTimeout": 120,
+        "plugins": [ {
+          "path": "{bundleRoot}/plugins/turbo-mesh.jar",
+          "target": "turbo-mesh.jar"
+        }, {
+          "path": "{bundleRoot}/plugins/automesh-framework-validation-probe.jar",
+          "target": "automesh-framework-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote"
+        },
+        "jvmOptions": [ "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.exitOnComplete=true", "-Dturboism.automeshValidation.meshIds={meshIds}", "-Dturboism.automeshValidation.multiKeyformMeshIds={multiKeyformMeshIds}", "-Dturboism.automeshValidation.customSettleTimeoutSeconds={settleSeconds}" ],
+        "readyMarkers": [ "AUTOMESH_FRAMEWORK_PROBE_READY", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "AUTOMESH_FRAMEWORK_RESULT status=FAIL" ]
+      }
     },
     "deformer-rename": {
       "description": "Deformer batch-rename read and write cost on the exact host.",
@@ -1118,7 +1761,35 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "deformer-batch-rename"
+      "plugin": "deformer-batch-rename",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-deformer-rename-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/deformer-rename-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/deformer-rename-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.deformer-rename/exerciser.flag",
+        "resultFile": "state/deformer-rename-validation-result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/deformer-batch-rename/libs",
+          "globPattern": "deformer-batch-rename-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/deformer-batch-rename/libs/; build :plugins:deformer-batch-rename:jar first",
+          "target": "deformer-batch-rename.jar"
+        }, {
+          "path": "{repoRoot}/build/deformer-rename-validation-exerciser.jar",
+          "target": "deformer-rename-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "DEFORMER_RENAME_PROBE_READY", "[dev.turboism.plugin.deformer-batch-rename] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "DEFORMER_RENAME_PROBE_RESULT status=FAIL", "DEFORMER_RENAME_PROBE_RESULT status=BLOCKED", "DEFORMER_RENAME_PROBE_RESULT status=SKIPPED" ]
+      }
     },
     "paste-in-place": {
       "description": "Paste-in-place real-host probe: EditorClipboardLifecycleEvent observation, native Copy/Paste, and parts-tree reparenting.",
@@ -1132,7 +1803,35 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "paste-in-place"
+      "plugin": "paste-in-place",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-paste-in-place-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/paste-in-place-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/paste-in-place-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.paste-in-place/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.paste-in-place/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/paste-in-place/libs",
+          "globPattern": "paste-in-place-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/paste-in-place/libs/; build :plugins:paste-in-place:jar first",
+          "target": "paste-in-place.jar"
+        }, {
+          "path": "{repoRoot}/build/paste-in-place-host-validation-probe.jar",
+          "target": "paste-in-place-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "PASTE_IN_PLACE_PROBE_READY", "[dev.turboism.plugin.paste-in-place] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "PASTE_IN_PLACE_PROBE_TERMINAL status=FAIL", "PASTE_IN_PLACE_PROBE_TERMINAL status=BLOCKED", "PASTE_IN_PLACE_PROBE_TERMINAL status=SKIPPED" ]
+      }
     },
     "mirror-relation": {
       "description": "Mirror-relation real-host probe: ProjectDocumentLifecycleEvent observation, active model discovery, and mirror-relation service availability.",
@@ -1146,7 +1845,35 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "mirror-relation"
+      "plugin": "mirror-relation",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-mirror-relation-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/mirror-relation-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/mirror-relation-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.mirror-relation/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.mirror-relation/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/mirror-relation/libs",
+          "globPattern": "mirror-relation-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/mirror-relation/libs/; build :plugins:mirror-relation:jar first",
+          "target": "mirror-relation.jar"
+        }, {
+          "path": "{repoRoot}/build/mirror-relation-host-validation-probe.jar",
+          "target": "mirror-relation-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "MIRROR_RELATION_PROBE_READY", "[dev.turboism.plugin.mirror-relation] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "MIRROR_RELATION_PROBE_TERMINAL status=FAIL", "MIRROR_RELATION_PROBE_TERMINAL status=BLOCKED", "MIRROR_RELATION_PROBE_TERMINAL status=SKIPPED" ]
+      }
     },
     "physics-editor-group-batch": {
       "description": "Physics-editor-group-batch real-host probe: PreviewFrameService, PhysicsEditorService, and HostTableSurfaceService availability.",
@@ -1202,7 +1929,35 @@
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       },
-      "plugin": "parameter-sync"
+      "plugin": "parameter-sync",
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-parameter-sync-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/parameter-sync-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/parameter-sync-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.parameter-sync/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.parameter-sync/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/parameter-sync/libs",
+          "globPattern": "parameter-sync-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/parameter-sync/libs/; build :plugins:parameter-sync:jar first",
+          "target": "parameter-sync.jar"
+        }, {
+          "path": "{repoRoot}/build/parameter-sync-host-validation-probe.jar",
+          "target": "parameter-sync-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "PARAMETER_SYNC_PROBE_READY", "[dev.turboism.plugin.parameter-sync] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "PARAMETER_SYNC_PROBE_TERMINAL status=FAIL", "PARAMETER_SYNC_PROBE_TERMINAL status=BLOCKED", "PARAMETER_SYNC_PROBE_TERMINAL status=SKIPPED" ]
+      }
     },
     "parameter-lock": {
       "description": "Parameter-lock real-host probe: active model discovery, document file-identity scoping, and row lock override/restoration.",
@@ -1216,6 +1971,34 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-parameter-lock-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/parameter-lock-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/parameter-lock-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.parameter-lock/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.parameter-lock/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/parameter-lock/libs",
+          "globPattern": "parameter-lock-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/parameter-lock/libs/; build :plugins:parameter-lock:jar first",
+          "target": "parameter-lock.jar"
+        }, {
+          "path": "{repoRoot}/build/parameter-lock-validation-exerciser.jar",
+          "target": "parameter-lock-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "PARAMETER_LOCK_PROBE_READY", "[dev.turboism.plugin.parameter-lock] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "PARAMETER_LOCK_PROBE_TERMINAL status=FAIL", "PARAMETER_LOCK_PROBE_TERMINAL status=BLOCKED", "PARAMETER_LOCK_PROBE_TERMINAL status=SKIPPED" ]
       }
     },
     "scene-palette-enhancer": {
@@ -1230,6 +2013,34 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-scene-palette-enhancer-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/scene-palette-enhancer-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/scene-palette-enhancer-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.scene-palette-enhancer/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.scene-palette-enhancer/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/scene-palette-enhancer/libs",
+          "globPattern": "scene-palette-enhancer-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/scene-palette-enhancer/libs/; build :plugins:scene-palette-enhancer:jar first",
+          "target": "scene-palette-enhancer.jar"
+        }, {
+          "path": "{repoRoot}/build/scene-palette-enhancer-validation-exerciser.jar",
+          "target": "scene-palette-enhancer-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "SCENE_PALETTE_PROBE_READY", "[dev.turboism.plugin.scene-palette-enhancer] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "SCENE_PALETTE_PROBE_TERMINAL status=FAIL", "SCENE_PALETTE_PROBE_TERMINAL status=BLOCKED", "SCENE_PALETTE_PROBE_TERMINAL status=SKIPPED" ]
       }
     },
     "modeling-guide": {
@@ -1244,6 +2055,34 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-modeling-guide-validation",
+        "requiredFiles": [ {
+          "path": "{repoRoot}/build/modeling-guide-validation-exerciser.jar",
+          "errorMessage": "error: probe jar not found at {path}; run ./gradlew :sdk:jar && validation/modeling-guide-host-probe/build.sh first"
+        } ],
+        "trigger": "state/dev.turboism.validation.modeling-guide/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.modeling-guide/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "globDir": "{repoRoot}/build/worktree/{worktreeId}/modeling-guide/libs",
+          "globPattern": "modeling-guide-*.jar",
+          "errorMessage": "error: production plugin jar not found under build/worktree/{worktreeId}/modeling-guide/libs/; build :plugins:modeling-guide:jar first",
+          "target": "modeling-guide.jar"
+        }, {
+          "path": "{repoRoot}/build/modeling-guide-validation-exerciser.jar",
+          "target": "modeling-guide-validation-exerciser.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "MODELING_GUIDE_PROBE_READY", "[dev.turboism.plugin.modeling-guide] Plugin lifecycle: load succeeded", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "MODELING_GUIDE_PROBE_TERMINAL status=FAIL", "MODELING_GUIDE_PROBE_TERMINAL status=BLOCKED", "MODELING_GUIDE_PROBE_TERMINAL status=SKIPPED" ]
       }
     },
     "artmesh-mirror": {
@@ -1414,6 +2253,20 @@
         "assisted": [ "recent-project-board", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
+    "rotation-chain-ik-fk": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for rotation-chain-ik-fk.",
+      "plugin": "rotation-chain-ik-fk",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "rotation-chain-ik-fk", "{version}", "{runLabel}" ],
+        "assisted": [ "rotation-chain-ik-fk", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
     "texture-atlas-stats": {
       "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for texture-atlas-stats.",
       "plugin": "texture-atlas-stats",
@@ -1467,6 +2320,33 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-cubism5-deform-path-validation",
+        "agent": "{repoRoot}/build/preview/{worktreeId}/turboism-agent.jar",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/cubism5-deform-path-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildCubism5DeformPathHostProbe first"
+        } ],
+        "trigger": "state/dev.turboism.validation.cubism5-deform-path/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.cubism5-deform-path/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "path": "{repoRoot}/build/cubism5-deform-path-host-validation-probe.jar",
+          "target": "cubism5-deform-path-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "CUBISM5_DEFORM_PATH_PROBE_READY", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "CUBISM5_DEFORM_PATH_PROBE_TERMINAL status=FAIL", "CUBISM5_DEFORM_PATH_PROBE_TERMINAL status=BLOCKED", "CUBISM5_DEFORM_PATH_PROBE_TERMINAL status=SKIPPED" ]
       }
     },
     "cubism5-moc-metadata-export": {
@@ -1480,6 +2360,33 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-cubism5-moc-metadata-export-validation",
+        "agent": "{repoRoot}/build/preview/{worktreeId}/turboism-agent.jar",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/cubism5-moc-metadata-export-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildCubism5MocMetadataExportHostProbe first"
+        } ],
+        "trigger": "state/dev.turboism.validation.cubism5-moc-metadata-export/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.cubism5-moc-metadata-export/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "path": "{repoRoot}/build/cubism5-moc-metadata-export-host-validation-probe.jar",
+          "target": "cubism5-moc-metadata-export-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "CUBISM5_MOC_METADATA_PROBE_READY", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "CUBISM5_MOC_METADATA_PROBE_TERMINAL status=FAIL", "CUBISM5_MOC_METADATA_PROBE_TERMINAL status=BLOCKED", "CUBISM5_MOC_METADATA_PROBE_TERMINAL status=SKIPPED" ]
       }
     },
     "cubism5-art-path": {
@@ -1493,6 +2400,33 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-cubism5-art-path-validation",
+        "agent": "{repoRoot}/build/preview/{worktreeId}/turboism-agent.jar",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/cubism5-art-path-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildCubism5ArtPathHostProbe first"
+        } ],
+        "trigger": "state/dev.turboism.validation.cubism5-art-path/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.cubism5-art-path/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "path": "{repoRoot}/build/cubism5-art-path-host-validation-probe.jar",
+          "target": "cubism5-art-path-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "CUBISM5_ART_PATH_PROBE_READY", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "CUBISM5_ART_PATH_PROBE_TERMINAL status=FAIL", "CUBISM5_ART_PATH_PROBE_TERMINAL status=BLOCKED", "CUBISM5_ART_PATH_PROBE_TERMINAL status=SKIPPED" ]
       }
     },
     "cubism5-modeling-extensions": {
@@ -1506,6 +2440,33 @@
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
         "assisted": [ "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      },
+      "dispatch": {
+        "bundleRoot": "{repoRoot}/build/manual-test/{worktreeId}/windows-cubism5-modeling-extensions-validation",
+        "agent": "{repoRoot}/build/preview/{worktreeId}/turboism-agent.jar",
+        "requiredFiles": [ {
+          "path": "{agent}",
+          "errorMessage": "error: agent jar not found at {path}; run previewBundle first"
+        }, {
+          "path": "{repoRoot}/build/cubism5-modeling-extensions-host-validation-probe.jar",
+          "errorMessage": "error: probe jar not found at {path}; run buildCubism5ModelingExtensionsHostProbe first"
+        } ],
+        "trigger": "state/dev.turboism.validation.cubism5-modeling-extensions/exerciser.flag",
+        "resultFile": "state/dev.turboism.validation.cubism5-modeling-extensions/result.properties",
+        "requireAssertions": true,
+        "plugins": [ {
+          "path": "{repoRoot}/build/cubism5-modeling-extensions-host-validation-probe.jar",
+          "target": "cubism5-modeling-extensions-host-validation-probe.jar"
+        } ],
+        "fixture": {
+          "mode": "remote",
+          "requireUnchanged": true
+        },
+        "jvmOptions": [ "-Dturboism.validation.exitOnComplete=true", "-Dturboism.validation.hostVersion={version}", "-Dturboism.validation.runId={TASK_ID}", "-Dturboism.validation.fixturePath={FIXTURE}" ],
+        "readyMarkers": [ "CUBISM5_MODELING_EXTENSIONS_PROBE_READY", "Plugin load complete" ],
+        "resultPassLines": [ "status=PASS" ],
+        "resultFailLines": [ "status=FAIL", "status=BLOCKED", "status=SKIPPED" ],
+        "failureMarkers": [ "CUBISM5_MODELING_EXTENSIONS_PROBE_TERMINAL status=FAIL", "CUBISM5_MODELING_EXTENSIONS_PROBE_TERMINAL status=BLOCKED", "CUBISM5_MODELING_EXTENSIONS_PROBE_TERMINAL status=SKIPPED" ]
       }
     }
   }

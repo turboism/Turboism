@@ -91,7 +91,8 @@ final class ProjectedTrackEffectsSupport {
             if (!isMotionExportableTrack()) {
                 return Optional.empty();
             }
-            final Object effect = core.handles().trackModelEyeBlink().invoke(trackSource);
+            final Object effect =
+                    core.handles().trackCurve().trackModelEyeBlink().invoke(trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -104,16 +105,18 @@ final class ProjectedTrackEffectsSupport {
     }
 
     private AnimationEyeBlinkEffect readEyeBlinkEffectOnEdt(final Object effect) {
-        final boolean active =
-                core.flag(core.handles().effectActive().invoke(effect), "Editor animation EyeBlink active flag");
-        final Object rawName = core.handles().effectEyeBlinkName().invoke(effect);
+        final boolean active = core.flag(
+                core.handles().trackCurve().effectActive().invoke(effect), "Editor animation EyeBlink active flag");
+        final Object rawName = core.handles().trackCurve().effectEyeBlinkName().invoke(effect);
         final String effectName = rawName instanceof String s ? s : "";
         final List<ParameterId> paramIds = decodeEffectParameterIds(
-                core.handles().effectEyeBlinkParamAttrIds().invoke(effect));
-        final boolean invert =
-                core.flag(core.handles().effectEyeBlinkInvert().read(effect), "Editor animation EyeBlink invert flag");
+                core.handles().trackCurve().effectEyeBlinkParamAttrIds().invoke(effect));
+        final boolean invert = core.flag(
+                core.handles().trackCurve().effectEyeBlinkInvert().read(effect),
+                "Editor animation EyeBlink invert flag");
         final boolean relative = core.flag(
-                core.handles().effectEyeBlinkRelative().read(effect), "Editor animation EyeBlink relative flag");
+                core.handles().trackCurve().effectEyeBlinkRelative().read(effect),
+                "Editor animation EyeBlink relative flag");
         return new AnimationEyeBlinkEffect(active, effectName, paramIds, invert, relative);
     }
 
@@ -123,7 +126,8 @@ final class ProjectedTrackEffectsSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireMotionExportableTrack();
-            final Object nativeEffect = core.handles().trackModelEyeBlink().invoke(trackSource);
+            final Object nativeEffect =
+                    core.handles().trackCurve().trackModelEyeBlink().invoke(trackSource);
             if (nativeEffect == null) {
                 throw new IllegalStateException("Motion-exportable track has no EyeBlink effect: " + guid);
             }
@@ -138,11 +142,14 @@ final class ProjectedTrackEffectsSupport {
                     nativeEffect,
                     "Turboism: Set EyeBlink Effect",
                     () -> {
-                        core.handles().effectSetActive().invoke(nativeEffect, effect.active());
-                        core.handles().effectEyeBlinkSetName().invoke(nativeEffect, effect.name());
-                        core.handles().effectEyeBlinkSetParamAttrIds().invoke(nativeEffect, attrIdList);
-                        core.handles().effectEyeBlinkInvert().write(nativeEffect, effect.invert());
-                        core.handles().effectEyeBlinkRelative().write(nativeEffect, effect.relative());
+                        core.handles().trackCurve().effectSetActive().invoke(nativeEffect, effect.active());
+                        core.handles().trackCurve().effectEyeBlinkSetName().invoke(nativeEffect, effect.name());
+                        core.handles()
+                                .trackCurve()
+                                .effectEyeBlinkSetParamAttrIds()
+                                .invoke(nativeEffect, attrIdList);
+                        core.handles().trackCurve().effectEyeBlinkInvert().write(nativeEffect, effect.invert());
+                        core.handles().trackCurve().effectEyeBlinkRelative().write(nativeEffect, effect.relative());
                     },
                     () -> effect.equals(readEyeBlinkEffectOnEdt(nativeEffect)));
             return null;
@@ -155,7 +162,8 @@ final class ProjectedTrackEffectsSupport {
             if (!isMotionExportableTrack()) {
                 return Optional.empty();
             }
-            final Object effect = core.handles().trackModelLipSync().invoke(trackSource);
+            final Object effect =
+                    core.handles().trackCurve().trackModelLipSync().invoke(trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -166,17 +174,20 @@ final class ProjectedTrackEffectsSupport {
     }
 
     private AnimationLipSyncEffect readLipSyncEffectOnEdt(final Object effect) {
-        final boolean active =
-                core.flag(core.handles().effectActive().invoke(effect), "Editor animation LipSync active flag");
-        final Object rawName = core.handles().effectLipSyncName().invoke(effect);
+        final boolean active = core.flag(
+                core.handles().trackCurve().effectActive().invoke(effect), "Editor animation LipSync active flag");
+        final Object rawName = core.handles().trackCurve().effectLipSyncName().invoke(effect);
         final String effectName = rawName instanceof String s ? s : "";
         final List<ParameterId> paramIds = decodeEffectParameterIds(
-                core.handles().effectLipSyncParamAttrIds().invoke(effect));
-        final boolean invert =
-                core.flag(core.handles().effectLipSyncInvert().invoke(effect), "Editor animation LipSync invert flag");
+                core.handles().trackCurve().effectLipSyncParamAttrIds().invoke(effect));
+        final boolean invert = core.flag(
+                core.handles().trackCurve().effectLipSyncInvert().invoke(effect),
+                "Editor animation LipSync invert flag");
         final boolean relative = core.flag(
-                core.handles().effectLipSyncRelative().invoke(effect), "Editor animation LipSync relative flag");
-        final Object rawSyncGuid = core.handles().effectLipSyncSyncTrackGuid().read(effect);
+                core.handles().trackCurve().effectLipSyncRelative().invoke(effect),
+                "Editor animation LipSync relative flag");
+        final Object rawSyncGuid =
+                core.handles().trackCurve().effectLipSyncSyncTrackGuid().read(effect);
         final Optional<String> syncGuid = rawSyncGuid == null
                 ? Optional.empty()
                 : Optional.of(core.guidValue(rawSyncGuid, "Editor animation LipSync sync track guid"));
@@ -202,7 +213,8 @@ final class ProjectedTrackEffectsSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireMotionExportableTrack();
-            final Object nativeEffect = core.handles().trackModelLipSync().invoke(trackSource);
+            final Object nativeEffect =
+                    core.handles().trackCurve().trackModelLipSync().invoke(trackSource);
             if (nativeEffect == null) {
                 throw new IllegalStateException("Motion-exportable track has no LipSync effect: " + guid);
             }
@@ -220,12 +232,15 @@ final class ProjectedTrackEffectsSupport {
                     nativeEffect,
                     "Turboism: Set LipSync Effect",
                     () -> {
-                        core.handles().effectSetActive().invoke(nativeEffect, effect.active());
-                        core.handles().effectLipSyncSetName().invoke(nativeEffect, effect.name());
-                        core.handles().effectLipSyncSetParamAttrIds().invoke(nativeEffect, attrIdList);
-                        core.handles().effectLipSyncSetInvert().invoke(nativeEffect, effect.invert());
-                        core.handles().effectLipSyncSetRelative().invoke(nativeEffect, effect.relative());
-                        core.handles().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
+                        core.handles().trackCurve().effectSetActive().invoke(nativeEffect, effect.active());
+                        core.handles().trackCurve().effectLipSyncSetName().invoke(nativeEffect, effect.name());
+                        core.handles()
+                                .trackCurve()
+                                .effectLipSyncSetParamAttrIds()
+                                .invoke(nativeEffect, attrIdList);
+                        core.handles().trackCurve().effectLipSyncSetInvert().invoke(nativeEffect, effect.invert());
+                        core.handles().trackCurve().effectLipSyncSetRelative().invoke(nativeEffect, effect.relative());
+                        core.handles().trackCurve().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
                     },
                     () -> effect.equals(readLipSyncEffectOnEdt(nativeEffect)));
             return null;
@@ -238,7 +253,8 @@ final class ProjectedTrackEffectsSupport {
             if (!isLive2dModelTrack()) {
                 return Optional.empty();
             }
-            final Object effect = core.handles().trackModelFormEdit().invoke(trackSource);
+            final Object effect =
+                    core.handles().trackCurve().trackModelFormEdit().invoke(trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -252,13 +268,13 @@ final class ProjectedTrackEffectsSupport {
 
     private AnimationFormEditEffect readFormEditEffectOnEdt(final Object effect) {
         final boolean applyEditResult = core.flag(
-                core.handles().effectFormEditApplyEditResult().invoke(effect),
+                core.handles().trackCurve().effectFormEditApplyEditResult().invoke(effect),
                 "Editor animation FormEdit applyEditResult flag");
         final boolean localFormAnimation = core.flag(
-                core.handles().effectFormEditLocalFormAnimation().invoke(effect),
+                core.handles().trackCurve().effectFormEditLocalFormAnimation().invoke(effect),
                 "Editor animation FormEdit localFormAnimation flag");
         final boolean flattenView = core.flag(
-                core.handles().effectFormEditFlattenView().invoke(effect),
+                core.handles().trackCurve().effectFormEditFlattenView().invoke(effect),
                 "Editor animation FormEdit flattenView flag");
         return new AnimationFormEditEffect(applyEditResult, localFormAnimation, flattenView);
     }
@@ -269,7 +285,8 @@ final class ProjectedTrackEffectsSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireLive2dModelTrack();
-            final Object nativeEffect = core.handles().trackModelFormEdit().invoke(trackSource);
+            final Object nativeEffect =
+                    core.handles().trackCurve().trackModelFormEdit().invoke(trackSource);
             if (nativeEffect == null) {
                 throw new IllegalStateException("Live2D model track has no FormEdit effect: " + guid);
             }
@@ -284,12 +301,17 @@ final class ProjectedTrackEffectsSupport {
                     "Turboism: Set FormEdit Effect",
                     () -> {
                         core.handles()
+                                .trackCurve()
                                 .effectFormEditSetApplyEditResult()
                                 .invoke(nativeEffect, effect.applyEditResult());
                         core.handles()
+                                .trackCurve()
                                 .effectFormEditSetLocalFormAnimation()
                                 .invoke(nativeEffect, effect.localFormAnimation());
-                        core.handles().effectFormEditSetFlattenView().invoke(nativeEffect, effect.flattenView());
+                        core.handles()
+                                .trackCurve()
+                                .effectFormEditSetFlattenView()
+                                .invoke(nativeEffect, effect.flattenView());
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
@@ -299,12 +321,12 @@ final class ProjectedTrackEffectsSupport {
 
     private boolean isLive2dModelTrack() {
         return kind == AnimationTrackKind.LIVE2D_MODEL
-                && core.handles().trackModelClass().isInstance(trackSource);
+                && core.handles().trackCurve().trackModelClass().isInstance(trackSource);
     }
 
     private boolean isMotionExportableTrack() {
         return (kind == AnimationTrackKind.LIVE2D_MODEL || kind == AnimationTrackKind.MOC3)
-                && core.handles().trackMotionExportableClass().isInstance(trackSource);
+                && core.handles().trackCurve().trackMotionExportableClass().isInstance(trackSource);
     }
 
     Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
@@ -327,9 +349,13 @@ final class ProjectedTrackEffectsSupport {
                     sceneDocument,
                     trackSource,
                     "Turboism: Set Scene Track Work Area Reference",
-                    () -> core.handles().trackSceneSetWorkAreaReferenced().invoke(trackSource, referenced),
+                    () -> core.handles()
+                            .trackCurve()
+                            .trackSceneSetWorkAreaReferenced()
+                            .invoke(trackSource, referenced),
                     () -> core.flag(
                                     core.handles()
+                                            .trackCurve()
                                             .trackSceneWorkAreaReferenced()
                                             .invoke(trackSource),
                                     "Editor animation scene track work-area reference flag")
@@ -350,13 +376,22 @@ final class ProjectedTrackEffectsSupport {
                     "Turboism: Set Scene Track Time Remapping",
                     () -> {
                         if (enabled) {
-                            core.handles().trackSceneAddTimeRemapEffect().invoke(trackSource, Boolean.FALSE);
+                            core.handles()
+                                    .trackCurve()
+                                    .trackSceneAddTimeRemapEffect()
+                                    .invoke(trackSource, Boolean.FALSE);
                         } else {
-                            core.handles().trackSceneRemoveTimeRemapEffect().invoke(trackSource);
+                            core.handles()
+                                    .trackCurve()
+                                    .trackSceneRemoveTimeRemapEffect()
+                                    .invoke(trackSource);
                         }
                     },
                     () -> core.flag(
-                                    core.handles().trackSceneTimeRemapped().invoke(trackSource),
+                                    core.handles()
+                                            .trackCurve()
+                                            .trackSceneTimeRemapped()
+                                            .invoke(trackSource),
                                     "Editor animation scene track time remapping flag")
                             == enabled);
             return null;
@@ -364,14 +399,15 @@ final class ProjectedTrackEffectsSupport {
     }
 
     void requireTextTrack() {
-        if (kind != AnimationTrackKind.TEXT || !core.handles().trackTextClass().isInstance(trackSource)) {
+        if (kind != AnimationTrackKind.TEXT
+                || !core.handles().trackCurve().trackTextClass().isInstance(trackSource)) {
             throw new IllegalStateException("Track is not a text track: " + guid);
         }
     }
 
     private void requireSceneTrack() {
         if (kind != AnimationTrackKind.SCENE
-                || !core.handles().trackSceneClass().isInstance(trackSource)) {
+                || !core.handles().trackCurve().trackSceneClass().isInstance(trackSource)) {
             throw new IllegalStateException("Track is not a nested scene track: " + guid);
         }
     }
@@ -399,7 +435,8 @@ final class ProjectedTrackEffectsSupport {
                 continue;
             }
             final String raw = core.text(
-                    core.handles().idValue().invoke(attrId), "Editor animation effect parameter attribute id");
+                    core.handles().sceneMovie().idValue().invoke(attrId),
+                    "Editor animation effect parameter attribute id");
             final String paramId = raw.startsWith("live2dParam_") ? raw.substring("live2dParam_".length()) : raw;
             if (!paramId.isBlank()) {
                 result.add(new ParameterId(paramId));

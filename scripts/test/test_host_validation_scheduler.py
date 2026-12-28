@@ -109,6 +109,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "recent-preview",
             "recent-project-board",
             "resource",
+            "rotation-chain-ik-fk",
             "scene-palette-enhancer",
             "selection-brush",
             "selection-lag",

@@ -23,7 +23,14 @@ from turboism_dev.class_pins import (
     load,
     write,
 )
-from turboism_dev.json_io import dump_json, read_json, write_json
+from turboism_dev.hashing import (
+    sha256_bytes,
+    sha256_file,
+    sha256_file_and_size,
+    sha256_json,
+    sha256_text,
+)
+from turboism_dev.json_io import atomic_write_json, dump_json, read_json, write_json
 from turboism_dev.paths import REPO_ROOT, repo_root, scripts_dir
 from turboism_dev.versions import (
     compact_to_dotted,
@@ -71,6 +78,43 @@ class TestTurboismDevJsonIo(unittest.TestCase):
             rendered = dump_json(data, indent=2)
             self.assertTrue(rendered.endswith("\n"))
             self.assertIn("中文", rendered)
+
+    def test_atomic_write_json_replaces_and_leaves_no_temp_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            file_path = Path(tmp) / "nested" / "state.json"
+            atomic_write_json(file_path, {"b": 2, "a": 1}, sort_keys=True)
+            self.assertEqual({"a": 1, "b": 2}, read_json(file_path))
+            self.assertEqual(["state.json"], [p.name for p in file_path.parent.iterdir()])
+
+            atomic_write_json(file_path, {"a": 3, "unicode": "中文"}, sort_keys=True)
+            self.assertEqual({"a": 3, "unicode": "中文"}, read_json(file_path))
+            self.assertEqual(["state.json"], [p.name for p in file_path.parent.iterdir()])
+
+
+class TestTurboismDevHashing(unittest.TestCase):
+    def test_sha256_bytes_and_text(self) -> None:
+        empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        self.assertEqual(empty, sha256_bytes(b""))
+        self.assertEqual(empty, sha256_text(""))
+        self.assertEqual(sha256_bytes("中文".encode()), sha256_text("中文"))
+
+    def test_sha256_file_and_size_chunked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = b"turboism-hash-payload-" * 500
+            file_path = Path(tmp) / "blob.bin"
+            file_path.write_bytes(payload)
+            expected = sha256_bytes(payload)
+            self.assertEqual(expected, sha256_file(file_path, chunk_size=64))
+            self.assertEqual(
+                (expected, len(payload)),
+                sha256_file_and_size(file_path, chunk_size=64),
+            )
+
+    def test_sha256_json_is_key_order_independent(self) -> None:
+        self.assertEqual(
+            sha256_json({"b": 2, "a": [1, "中文"]}),
+            sha256_json({"a": [1, "中文"], "b": 2}),
+        )
 
 
 class TestTurboismDevVersions(unittest.TestCase):

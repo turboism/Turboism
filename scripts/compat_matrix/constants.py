@@ -224,6 +224,7 @@ TASK_PLUGIN_ALIASES = {
     "modeling-guide": "modeling-guide",
     "paste-in-place": "paste-in-place",
     "mirror-relation": "mirror-relation",
+    "rotation-chain-ik-fk": "rotation-chain-ik-fk",
     "physics-editor-group-batch": "physics-editor-group-batch",
     "physics-gif-recorder": "physics-gif-recorder",
     "physics-runtime-parameter-monitor": "physics-runtime-parameter-monitor",

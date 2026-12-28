@@ -271,7 +271,7 @@
     "id": "DP13",
     "satisfiesFrId": "FR13",
     "summary": "Mesh/deformer symmetry bridges, TemporaryDeformToolRegistry, and mirror/warp/3D-import plugins.",
-    "modules": [ ":runtime", ":plugins:artmesh-mirror", ":plugins:mesh-edit-mirror-axis-enhance", ":plugins:mirror-relation", ":plugins:boundingbox-warp-mirror", ":plugins:warp-deformer-alt-symmetry", ":plugins:warp-row-column-deform", ":plugins:deformer-batch-rename", ":plugins:model-import-3d" ],
+    "modules": [ ":runtime", ":plugins:artmesh-mirror", ":plugins:mesh-edit-mirror-axis-enhance", ":plugins:mirror-relation", ":plugins:rotation-chain-ik-fk", ":plugins:boundingbox-warp-mirror", ":plugins:warp-deformer-alt-symmetry", ":plugins:warp-row-column-deform", ":plugins:deformer-batch-rename", ":plugins:model-import-3d" ],
     "codePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java", "plugins/artmesh-mirror/src/main/java", "plugins/warp-row-column-deform/src/main/java" ]
   }, {
     "id": "DP14",
