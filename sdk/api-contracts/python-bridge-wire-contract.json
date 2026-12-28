@@ -129,6 +129,7 @@
         "optional": [ "id" ],
         "required": [ "t" ]
       },
+      "legacy_receive_only": true,
       "sides": [ "python" ]
     },
     "PL_DISABLE": {
@@ -153,6 +154,7 @@
         "optional": [ "owner", "symbol", "vendorDir" ],
         "required": [ "ctx", "id", "path", "pluginKey", "t" ]
       },
+      "legacy_receive_only": true,
       "sides": [ "python" ]
     },
     "PL_LOAD": {

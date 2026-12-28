@@ -4181,6 +4181,7 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         }
         additive["runtime_frames"]["INV"]["fields"]["optional"].append("traceId")
         additive["runtime_frames"]["PING"]["sides"].append("host")
+        additive["runtime_frames"]["PING"].pop("legacy_receive_only", None)
         additive["envelope_fields"]["python_to_host"].append("traceId")
         additive["envelope_fields"]["err_payload_fields"]["optional"].append("causeChain")
         additive["exception_fields"]["TextureAtlasPackingException"].append("atlas_index")
@@ -4239,6 +4240,10 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         # Comparing v1 baseline against expanded v2 contract must have zero false positives
         self.assertEqual(check_bridge_wire_compatibility(legacy_v1, current_v2), [])
 
+        # Downgrading schema_version (2 -> 1) must be rejected
+        downgrade_codes = {v.code for v in check_bridge_wire_compatibility(current_v2, legacy_v1)}
+        self.assertIn("BRIDGE_SCHEMA_VERSION_DOWNGRADED", downgrade_codes)
+
         # Real breaking changes in v1-covered sections must still be caught against v1 baseline
         broken_v2 = json.loads(json.dumps(current_v2))
         broken_v2["reserved_wire_tags"].remove("$fut")
@@ -4247,7 +4252,8 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         self.assertIn("BRIDGE_WIRE_TAG_REMOVED", codes)
         self.assertIn("BRIDGE_HANDSHAKE_FIELD_REMOVED", codes)
 
-        # Schema v2 parser must reject missing new sections or non-snake_case exception keys
+        # Schema v2 parser must reject missing new sections, non-snake_case exception keys,
+        # or receive-only frames that omit legacy_receive_only
         missing_section = json.loads(json.dumps(current_v2))
         del missing_section["runtime_frames"]
         with self.assertRaises(BridgeContractError):
@@ -4257,6 +4263,194 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         bad_case_exc["exception_fields"]["ModelObjectOperationException"] = ["committedRef"]
         with self.assertRaises(BridgeContractError):
             parse_bridge_contract(bad_case_exc)
+
+        missing_legacy_flag = json.loads(json.dumps(current_v2))
+        missing_legacy_flag["runtime_frames"]["PING"].pop("legacy_receive_only", None)
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(missing_legacy_flag)
+
+        misused_legacy_flag = json.loads(json.dumps(current_v2))
+        misused_legacy_flag["runtime_frames"]["INV"]["legacy_receive_only"] = True
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(misused_legacy_flag)
+
+    def test_bridge_contract_fail_closed_java_map_of_and_send_frame(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'active.worker.sendFrame(Map.of("t", "CANCEL", "execId", id.value()));'
+        self.assertIn(anchor, host_src)
+
+        # 1. Reordered Map.of("execId", "x", "t", "SNEAK") must be detected as undeclared frame
+        reordered_host = host_src.replace(
+            anchor,
+            anchor
+            + '\n                    active.worker.sendFrame(Map.of("execId", "x", "t", "SNEAK"));',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=reordered_host,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. Map.of with nested call/commas and undeclared field must be caught
+        nested_comma_host = host_src.replace(
+            anchor,
+            'active.worker.sendFrame(Map.of("execId", String.join(",", "a", "b"), "t", "CANCEL", "extra", "1"));',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=nested_comma_host,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 3. Unclassified dynamic sendFrame(...) / Map.of(...) must fail closed
+        for injected in (
+            'active.worker.sendFrame(Map.of("t", dynamicType));',
+            "active.worker.sendFrame(buildSneakFrame());",
+            "active.worker.sendFrame(unknownMapVar);",
+        ):
+            mutated_host = host_src.replace(anchor, anchor + "\n" + injected, 1)
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=mutated_host,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for: {injected}",
+            )
+
+    def test_bridge_contract_fail_closed_python_non_literal_sends(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'self.send_frame({"t": "BYE"})'
+        self.assertIn(anchor, runtime_src)
+
+        for injected in (
+            'sneak = {}\n                    sneak["t"] = "SNEAK"\n                    self.send_frame(sneak)',
+            'sneak = {}\n                    sneak.update({"t": "SNEAK"})\n                    self.send_frame(sneak)',
+            "sneak = {}\n                    sneak.update(dynamic_payload)\n                    self.send_frame(sneak)",
+            "self.send_frame(build_sneak_frame())",
+            'self.request(dynamic_op, {"x": 1})',
+            'self.request("INV", build_inv_body())',
+        ):
+            mutated_py = runtime_src.replace(
+                anchor, anchor + "\n                    " + injected, 1
+            )
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=mutated_py,
+                host_manager_source=host_src,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for Python injection: {injected}",
+            )
+
+    def test_bridge_contract_fail_closed_java_receiver_type_comparisons(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'if ("CB_DIAG".equals(type)) {'
+        self.assertIn(anchor, host_src)
+
+        # 1. Reversed type.equals("SNEAK") branch reading frame.get("zzz")
+        reversed_eq = host_src.replace(
+            anchor,
+            'if (type.equals("SNEAK")) {\n            frame.get("zzz");\n            return;\n        }\n        '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=reversed_eq,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. switch (type) colon and arrow case labels
+        for switch_snippet in (
+            'switch (type) { case "SNEAK": frame.get("zzz"); return; default: break; }',
+            'switch (type) { case "SNEAK" -> { frame.get("zzz"); return; } default -> {} }',
+            "switch (type) { case DYNAMIC_TYPE: return; default: break; }",
+            "if (type.equals(dynamicType)) { return; }",
+            'if (type.startsWith("SNEAK")) { return; }',
+        ):
+            mutated_host = host_src.replace(anchor, switch_snippet + "\n        " + anchor, 1)
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=mutated_host,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for Java receiver snippet: {switch_snippet}",
+            )
+
+    def test_bridge_contract_fail_closed_java_exception_fields(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = "if (failure instanceof EditCancelledException cancelled) {"
+        self.assertIn(anchor, gateway_src)
+
+        # 1. Unbound instanceof introducing an undeclared exception class
+        unbound_exc = gateway_src.replace(
+            anchor,
+            'if (failure instanceof SneakException) {\n                    fields.put("sneak_code", "x");\n                }\n                '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=unbound_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 2. Unbraced instanceof branch must fail closed
+        unbraced_exc = gateway_src.replace(
+            anchor,
+            'if (failure instanceof SneakException sneak) fields.put("sneak_code", sneak.code());\n                '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=unbraced_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 3. Trailing else branch in encodeExceptionFields must fail closed
+        else_target = (
+            "if (failure instanceof EditCancelledException cancelled) {\n"
+            '                    fields.put("source", toWire(cancelled.source()));\n'
+            "                }"
+        )
+        self.assertIn(else_target, gateway_src)
+        else_exc = gateway_src.replace(
+            else_target,
+            else_target
+            + ' else {\n                    fields.put("fallback", "x");\n                }',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=else_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
 
     def test_python_transitive_base_class_and_narrowing_exceptions(self) -> None:
         baseline = {
