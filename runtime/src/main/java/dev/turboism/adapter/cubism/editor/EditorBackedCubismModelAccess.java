@@ -153,8 +153,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this::authoringParticipationBinding);
 
-        this.physicsAuthoringRuntime =
-                new PhysicsAuthoringRuntime(this.authoringWriter, resolver, this::publishPhysicsCommitted);
+        this.physicsAuthoringRuntime = new PhysicsAuthoringRuntime(
+                this.authoringWriter, resolver, this::publishPhysicsCommitted, this::requireCurrent);
         this.documentReadAccess = new EditorDocumentReadAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this.physicsAuthoringRuntime);
         this.modelInstanceAccess = new EditorModelInstanceAccess(resolver, this::requireCurrent);

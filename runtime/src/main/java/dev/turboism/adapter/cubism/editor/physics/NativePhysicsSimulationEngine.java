@@ -164,15 +164,18 @@ final class NativePhysicsSimulationEngine {
             final PhysicsSimulatorService.OutputAdjustmentRequest request) {
         Objects.requireNonNull(request, "request");
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        final int[] targetSpec = snapshotCurrentSpec(OPERATION_ADJUST_SCALE);
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                snapshotCurrentSpec(OPERATION_ADJUST_SCALE, authoring);
+        final boolean[] mutated = {false};
         return PhysicsSettingsWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.lifecycleEvents(),
                 PhysicsSettingsLifecycleEvent.Operation.ADJUST_OUTPUT_SCALE,
-                NativePhysicsSimulatorBridge.resolveModelIdentity(),
-                targetSpec[0],
-                targetSpec[1],
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
                 () -> EditorHostThread.dispatch(OPERATION_ADJUST_SCALE, () -> {
                     final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
                     final List<?> sources = asList(invoke(context.settingsSet(), GET_SOURCES));
                     final Map<String, Object> groupsById = groupsById(sources);
                     final List<String> groupIds = resolveGroupIds(sources, request.groupIds());
@@ -240,13 +243,17 @@ final class NativePhysicsSimulationEngine {
                                         .afterCommit(
                                                 () -> authoring.notifyCommitted(subjectId, LABEL_ADJUST_OUTPUT_SCALE))
                                         .build());
+                        mutated[0] = true;
                     }
                     if (request.autoUpdateMaxOutput() != null) {
                         applyAutoUpdateMaxOutput(
                                 context, request.autoUpdateMaxOutput().booleanValue());
+                        mutated[0] = true;
                     }
+                    authoring.requireCurrentModel(snapshot.modelIdentity(), context.model());
                     return new PhysicsSimulatorService.OutputAdjustmentResult(true, request.action(), adjusted);
-                }));
+                }),
+                result -> result != null && result.available() && mutated[0]);
     }
 
     /** Replaces the active model physics settings from a {@code .physics3.json} payload. */
@@ -255,16 +262,26 @@ final class NativePhysicsSimulationEngine {
             throw new IllegalArgumentException(ERR_JSON_PAYLOAD);
         }
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        final int[] fallbackSpec = snapshotCurrentSpec(OPERATION_IMPORT_JSON);
-        final int[] targetSpec = extractJsonTargetSpec(jsonBytes, fallbackSpec[0], fallbackSpec[1]);
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot fallbackSnapshot =
+                snapshotCurrentSpec(OPERATION_IMPORT_JSON, authoring);
+        final int[] targetSpec =
+                extractJsonTargetSpec(jsonBytes, fallbackSnapshot.groupCount(), fallbackSnapshot.settingFps());
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                new PhysicsSettingsWriteCoordinator.TargetSnapshot(
+                        fallbackSnapshot.modelIdentity(),
+                        fallbackSnapshot.model(),
+                        fallbackSnapshot.settingsSet(),
+                        targetSpec[0],
+                        targetSpec[1]);
         return PhysicsSettingsWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.lifecycleEvents(),
                 PhysicsSettingsLifecycleEvent.Operation.IMPORT_JSON,
-                NativePhysicsSimulatorBridge.resolveModelIdentity(),
-                targetSpec[0],
-                targetSpec[1],
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
                 () -> EditorHostThread.dispatch(OPERATION_IMPORT_JSON, () -> {
                     final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
                     Path tempFile = null;
                     try {
                         tempFile = Files.createTempFile(TEMP_PHYSICS_JSON_PREFIX, PHYSICS_JSON_SUFFIX);
@@ -304,6 +321,7 @@ final class NativePhysicsSimulationEngine {
                                             }
                                         })
                                         .build());
+                        authoring.requireCurrentModel(snapshot.modelIdentity(), context.model());
                         return new PhysicsSimulatorService.PhysicsJsonImportResult(
                                 true,
                                 Boolean.TRUE.equals(importedHolder[0]),
@@ -315,7 +333,8 @@ final class NativePhysicsSimulationEngine {
                     } finally {
                         deleteQuietly(tempFile);
                     }
-                }));
+                }),
+                result -> result != null && result.imported());
     }
 
     /** Exports the active model physics settings as {@code .physics3.json} text. */
@@ -335,21 +354,31 @@ final class NativePhysicsSimulationEngine {
     /** Resets the active model physics calculation FPS to Cubism's default value. */
     static int resetCalculationFps() {
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        final int[] targetSpec = EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final int groupCount =
-                    asList(invoke(context.settingsSet(), GET_SOURCES)).size();
-            final int defaultFps = defaultCalculationFps(context.loader());
-            return new int[] {groupCount, defaultFps};
-        });
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final Object settingsSet = context.settingsSet();
+                    if (settingsSet == null) {
+                        throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+                    }
+                    final String modelIdentity = NativePhysicsSimulatorBridge.resolveModelIdentity();
+                    authoring.requireCurrentModel(modelIdentity, context.model());
+                    final int groupCount =
+                            asList(invoke(settingsSet, GET_SOURCES)).size();
+                    final int defaultFps = defaultCalculationFps(context.loader());
+                    return new PhysicsSettingsWriteCoordinator.TargetSnapshot(
+                            modelIdentity, context.model(), settingsSet, groupCount, defaultFps);
+                });
+        final boolean[] mutated = {false};
         return PhysicsSettingsWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.lifecycleEvents(),
                 PhysicsSettingsLifecycleEvent.Operation.RESET_CALCULATION_FPS,
-                NativePhysicsSimulatorBridge.resolveModelIdentity(),
-                targetSpec[0],
-                targetSpec[1],
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
                 () -> EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
                     final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
                     final int defaultFps = defaultCalculationFps(context.loader());
                     final Integer beforeFps = currentSettingFps(context.settingsSet());
                     if (beforeFps != null && beforeFps.intValue() == defaultFps) {
@@ -382,23 +411,28 @@ final class NativePhysicsSimulationEngine {
                                     .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                                     .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_RESET_FPS))
                                     .build());
+                    mutated[0] = true;
+                    authoring.requireCurrentModel(snapshot.modelIdentity(), context.model());
                     NativePhysicsWindowController.refreshCalculationFps(Integer.valueOf(defaultFps));
                     return effectiveFps(context.settingsSet(), defaultFps);
-                }));
+                }),
+                fps -> mutated[0] && fps != null && fps > 0);
     }
 
     /** Removes physics bindings whose parameter no longer exists on the active model. */
     static int cleanInvalidParameters() {
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        final int[] targetSpec = snapshotCurrentSpec(OPERATION_SIMULATE);
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                snapshotCurrentSpec(OPERATION_SIMULATE, authoring);
         return PhysicsSettingsWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.lifecycleEvents(),
                 PhysicsSettingsLifecycleEvent.Operation.CLEAN_INVALID_PARAMETERS,
-                NativePhysicsSimulatorBridge.resolveModelIdentity(),
-                targetSpec[0],
-                targetSpec[1],
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
                 () -> EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
                     final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
                     final Object parameterSources =
                             invoke(context.source(), NativePhysicsSimulatorBridge.PARAMETER_SOURCE_SET_GETTER);
                     if (parameterSources == null) {
@@ -461,8 +495,10 @@ final class NativePhysicsSimulationEngine {
                                     .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                                     .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_CLEAN_INVALID_PARAMS))
                                     .build());
+                    authoring.requireCurrentModel(snapshot.modelIdentity(), context.model());
                     return removed;
-                }));
+                }),
+                removed -> removed != null && removed > 0);
     }
 
     /**
@@ -627,16 +663,20 @@ final class NativePhysicsSimulationEngine {
         return true;
     }
 
-    private static int[] snapshotCurrentSpec(final String operationLabel) {
+    private static PhysicsSettingsWriteCoordinator.TargetSnapshot snapshotCurrentSpec(
+            final String operationLabel, final PhysicsAuthoringRuntime authoring) {
         return EditorHostThread.dispatch(operationLabel, () -> {
             final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
             final Object settingsSet = context.settingsSet();
             if (settingsSet == null) {
                 throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
             }
+            final String modelIdentity = NativePhysicsSimulatorBridge.resolveModelIdentity();
+            authoring.requireCurrentModel(modelIdentity, context.model());
             final int groupCount = asList(invoke(settingsSet, GET_SOURCES)).size();
             final int settingFps = effectiveFps(settingsSet, 0);
-            return new int[] {groupCount, settingFps};
+            return new PhysicsSettingsWriteCoordinator.TargetSnapshot(
+                    modelIdentity, context.model(), settingsSet, groupCount, settingFps);
         });
     }
 

@@ -341,7 +341,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_PRESET_CREATE);
                 if (!source.isHostPresent()) return unavailable.createPreset(request);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_PRESET_CREATE,
                         () -> live.createPreset(request),
                         Objects::nonNull);
@@ -352,7 +352,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_PRESET_UPDATE);
                 if (!source.isHostPresent()) return unavailable.updatePreset(request);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_PRESET_UPDATE,
                         () -> live.updatePreset(request),
                         Objects::nonNull);
@@ -366,7 +366,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_PRESET_RENAME);
                 if (!source.isHostPresent()) return unavailable.renamePreset(kind, currentName, newName);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_PRESET_RENAME,
                         () -> live.renamePreset(kind, currentName, newName),
                         Objects::nonNull);
@@ -378,7 +378,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_PRESET_DELETE);
                 if (!source.isHostPresent()) return unavailable.deletePreset(kind, name);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_PRESET_DELETE,
                         () -> live.deletePreset(kind, name),
                         Boolean::booleanValue);
@@ -389,7 +389,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_PRESET_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPresetsXml(xmlBytes);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_PRESET_IMPORT,
                         () -> live.importPresetsXml(xmlBytes),
                         Objects::nonNull);
@@ -408,7 +408,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_PRESET_RESET);
                 if (!source.isHostPresent()) return unavailable.resetPresets(kind);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_PRESET_RESET,
                         () -> live.resetPresets(kind),
                         Objects::nonNull);
@@ -432,7 +432,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_SIMULATE);
                 if (!source.isHostPresent()) return unavailable.simulate(request);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
                         PHYSICS_SIMULATE,
                         () -> live.simulate(request),
                         result -> result != null && result.available());
@@ -541,7 +541,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_WINDOW_OPEN);
                 if (!source.isHostPresent()) return unavailable.openWindow();
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
                         PHYSICS_WINDOW_OPEN,
                         live::openWindow,
                         result -> result != null && result.open());
@@ -552,7 +552,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_WINDOW_CLOSE);
                 if (!source.isHostPresent()) return unavailable.closeWindow();
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
                         PHYSICS_WINDOW_CLOSE,
                         live::closeWindow,
                         Boolean::booleanValue);
@@ -563,7 +563,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_WINDOW_CONFIGURE);
                 if (!source.isHostPresent()) return unavailable.configureWindow(request);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
                         PHYSICS_WINDOW_CONFIGURE,
                         () -> live.configureWindow(request),
                         result -> result != null && result.available());
@@ -610,7 +610,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!source.isHostPresent()) return unavailable.executeRandomPose(presetIndex);
                 return runSemanticWithOutcome(
-                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                        CubismOperation.SET_PARAMETER_VALUE,
                         PHYSICS_RANDOM_POSE_WRITE,
                         () -> live.executeRandomPose(presetIndex),
                         result -> result != null && !result.isEmpty());
@@ -627,7 +627,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         instanceof
                         dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator
                                 .VetoGuardedPhysicsSimulator) {
-                    return dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator
+                    return dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
                             .withDeferredSemanticWrapper(
                                     admitted -> runSemanticWithOutcome(
                                             operation,

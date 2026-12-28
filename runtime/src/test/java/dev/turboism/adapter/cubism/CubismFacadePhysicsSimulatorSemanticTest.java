@@ -154,37 +154,37 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.presets.create",
                     () -> service.createPreset(createReq));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.presets.update",
                     () -> service.updatePreset(createReq));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.presets.rename",
                     () -> service.renamePreset(PhysicsSimulatorService.PresetKind.INPUT, "A", "B"));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.presets.delete",
                     () -> service.deletePreset(PhysicsSimulatorService.PresetKind.INPUT, "B"));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.presets.import",
                     () -> service.importPresetsXml("<presets/>".getBytes(StandardCharsets.UTF_8)));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.presets.reset",
                     () -> service.resetPresets(PhysicsSimulatorService.PresetKind.INPUT));
             assertConfirmedWrite(
@@ -196,7 +196,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     "physics.simulate",
                     () -> service.simulate(simReq));
             assertConfirmedWrite(
@@ -237,19 +237,19 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.UPDATE_EDITOR_UI_STATE,
                     "physics.window.open",
                     service::openWindow);
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.UPDATE_EDITOR_UI_STATE,
                     "physics.window.close",
                     service::closeWindow);
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.UPDATE_EDITOR_UI_STATE,
                     "physics.window.configure",
                     () -> service.configureWindow(windowReq));
             assertConfirmedWrite(
@@ -267,7 +267,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.SET_PARAMETER_VALUE,
                     "physics.random_pose.write",
                     () -> service.executeRandomPose(0));
 
@@ -276,7 +276,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertUnconfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
                     () -> service.deletePreset(PhysicsSimulatorService.PresetKind.INPUT, "Missing"));
             assertUnconfirmedWrite(
                     events, afterLatch, CubismOperation.UPDATE_PHYSICS_SETTINGS, service::cleanInvalidParameters);
@@ -285,10 +285,129 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     afterLatch,
                     CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     () -> service.importPhysicsJson("{}".getBytes(StandardCharsets.UTF_8)));
-            assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_PHYSICS_SETTINGS, service::openWindow);
-            assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_PHYSICS_SETTINGS, service::closeWindow);
+            assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_EDITOR_UI_STATE, service::openWindow);
+            assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_EDITOR_UI_STATE, service::closeWindow);
             assertUnconfirmedWrite(
-                    events, afterLatch, CubismOperation.UPDATE_PHYSICS_SETTINGS, () -> service.executeRandomPose(0));
+                    events, afterLatch, CubismOperation.SET_PARAMETER_VALUE, () -> service.executeRandomPose(0));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void thrownExceptionEmitsSemanticAfterUnconfirmedWithoutDanglingBefore() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.facade.physics.semantic.exception");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final PhysicsSettingsLifecycleEvents physicsEvents = new PhysicsSettingsLifecycleEvents();
+            physicsEvents.attachEventBroker(broker);
+            final EditorObjectLifecycleCoordinator objectLifecycle = new EditorObjectLifecycleCoordinator();
+            objectLifecycle.attachEventBroker(broker);
+
+            final List<CubismOperationLifecycleEvent> semanticEvents = new CopyOnWriteArrayList<>();
+            final List<PhysicsSettingsLifecycleEvent> physicsRecorded = new CopyOnWriteArrayList<>();
+            final AtomicReference<CountDownLatch> afterLatch = new AtomicReference<>(new CountDownLatch(1));
+
+            bus.subscribe(CubismOperationLifecycleEvent.Before.class, semanticEvents::add);
+            bus.subscribe(CubismOperationLifecycleEvent.On.class, semanticEvents::add);
+            bus.subscribe(CubismOperationLifecycleEvent.After.class, event -> {
+                semanticEvents.add(event);
+                afterLatch.get().countDown();
+            });
+            bus.subscribe(PhysicsSettingsLifecycleEvent.BeforeVeto.class, physicsRecorded::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.Before.class, physicsRecorded::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.On.class, physicsRecorded::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.After.class, event -> {
+                physicsRecorded.add(event);
+                afterLatch.get().countDown();
+            });
+
+            // 1. Direct semantic-wrapped write throwing RuntimeException must close Before with After(confirmed=false).
+            final RecordingPhysicsSimulator throwingDirect = new RecordingPhysicsSimulator() {
+                @Override
+                public boolean closeWindow() {
+                    throw new IllegalStateException("window-close-exploded");
+                }
+            };
+            final PhysicsSimulatorService directService =
+                    buildFacade(objectLifecycle, throwingDirect).physicsSimulator();
+            final IllegalStateException directError =
+                    assertThrows(IllegalStateException.class, directService::closeWindow);
+            assertEquals("window-close-exploded", directError.getMessage());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected semantic After on thrown exception");
+            assertEquals(
+                    1,
+                    semanticEvents.stream()
+                            .filter(CubismOperationLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    0,
+                    semanticEvents.stream()
+                            .filter(CubismOperationLifecycleEvent.On.class::isInstance)
+                            .count(),
+                    "Thrown exception must never emit semantic On");
+            final CubismOperationLifecycleEvent.After directAfter = semanticEvents.stream()
+                    .filter(CubismOperationLifecycleEvent.After.class::isInstance)
+                    .map(CubismOperationLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(directAfter.confirmed(), "Thrown exception must emit After(confirmed=false)");
+            assertEquals(
+                    CubismOperation.UPDATE_EDITOR_UI_STATE,
+                    directAfter.operation().operation());
+
+            // 2. Veto-guarded write throwing after admission must close BOTH physics and semantic Before phases.
+            semanticEvents.clear();
+            physicsRecorded.clear();
+            afterLatch.set(new CountDownLatch(2));
+            final VetoGuardedStub throwingGuarded = new VetoGuardedStub(physicsEvents) {
+                @Override
+                public int resetCalculationFps() {
+                    return PhysicsWriteCoordinatorLifecycleTest.executeThroughCoordinator(
+                            physicsEvents,
+                            PhysicsSettingsLifecycleEvent.Operation.RESET_CALCULATION_FPS,
+                            "model-guarded",
+                            1,
+                            60,
+                            () -> {
+                                throw new IllegalStateException("fps-reset-exploded");
+                            });
+                }
+            };
+            final PhysicsSimulatorService guardedService =
+                    buildFacade(objectLifecycle, throwingGuarded).physicsSimulator();
+            final IllegalStateException guardedError =
+                    assertThrows(IllegalStateException.class, guardedService::resetCalculationFps);
+            assertEquals("fps-reset-exploded", guardedError.getMessage());
+            assertTrue(
+                    afterLatch.get().await(5, TimeUnit.SECONDS),
+                    "Expected both physics After and semantic After on thrown exception");
+            assertEquals(
+                    0,
+                    semanticEvents.stream()
+                            .filter(CubismOperationLifecycleEvent.On.class::isInstance)
+                            .count());
+            assertEquals(
+                    0,
+                    physicsRecorded.stream()
+                            .filter(PhysicsSettingsLifecycleEvent.On.class::isInstance)
+                            .count());
+            final CubismOperationLifecycleEvent.After guardedSemanticAfter = semanticEvents.stream()
+                    .filter(CubismOperationLifecycleEvent.After.class::isInstance)
+                    .map(CubismOperationLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(guardedSemanticAfter.confirmed());
+            final PhysicsSettingsLifecycleEvent.After guardedPhysicsAfter = physicsRecorded.stream()
+                    .filter(PhysicsSettingsLifecycleEvent.After.class::isInstance)
+                    .map(PhysicsSettingsLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(guardedPhysicsAfter.succeeded());
         } finally {
             scheduler.shutdown();
         }
@@ -651,7 +770,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
         }
     }
 
-    private static final class VetoGuardedStub extends RecordingPhysicsSimulator
+    private static class VetoGuardedStub extends RecordingPhysicsSimulator
             implements PhysicsSettingsWriteCoordinator.VetoGuardedPhysicsSimulator {
 
         private final PhysicsSettingsLifecycleEvents physicsEvents;

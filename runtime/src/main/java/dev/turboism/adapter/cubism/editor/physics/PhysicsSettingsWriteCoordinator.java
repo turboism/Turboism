@@ -11,13 +11,14 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.asList;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.invoke;
 
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -35,8 +36,6 @@ public final class PhysicsSettingsWriteCoordinator {
     private static final String CLEAR_SOURCE = "clearSource";
     private static final String SET_GRAVITY = "setGravity";
     private static final String SET_WIND = "setWind";
-
-    private static final ThreadLocal<DeferredSemanticScope> DEFERRED_SEMANTIC_SCOPE = new ThreadLocal<>();
 
     private PhysicsSettingsWriteCoordinator() {}
 
@@ -60,23 +59,12 @@ public final class PhysicsSettingsWriteCoordinator {
      */
     public static <T> T withDeferredSemanticWrapper(
             final Function<Supplier<Object>, Object> wrapper, final Supplier<T> action) {
-        Objects.requireNonNull(wrapper, "wrapper");
-        Objects.requireNonNull(action, "action");
-        final DeferredSemanticScope previous = DEFERRED_SEMANTIC_SCOPE.get();
-        DEFERRED_SEMANTIC_SCOPE.set(new DeferredSemanticScope(wrapper));
-        try {
-            return action.get();
-        } finally {
-            if (previous == null) {
-                DEFERRED_SEMANTIC_SCOPE.remove();
-            } else {
-                DEFERRED_SEMANTIC_SCOPE.set(previous);
-            }
-        }
+        return SemanticOperationLifecycleCoordinator.withDeferredSemanticWrapper(wrapper, action);
     }
 
     /**
-     * Executes one model physics-settings write through the unified lifecycle coordinator.
+     * Executes one model physics-settings write through the unified lifecycle coordinator where
+     * normal completion confirms the write.
      *
      * @param <T> return type of the write action
      * @param lifecycleEvents event publisher, or {@code null} when unbound (treated as a no-op)
@@ -86,6 +74,7 @@ public final class PhysicsSettingsWriteCoordinator {
      * @param settingFps target physics calculation FPS ({@code >= 0})
      * @param action mutation action executed only if {@code BeforeVeto} admits the write
      * @return the result returned by {@code action}
+     * @throws IllegalArgumentException if {@code groupCount < 0} or {@code settingFps < 0}
      * @throws IllegalStateException if a {@code BeforeVeto} subscriber cancels the write
      */
     static <T> T execute(
@@ -95,59 +84,97 @@ public final class PhysicsSettingsWriteCoordinator {
             final int groupCount,
             final int settingFps,
             final Supplier<T> action) {
-        Objects.requireNonNull(operation, "operation");
-        Objects.requireNonNull(modelIdentity, "modelIdentity");
-        Objects.requireNonNull(action, "action");
-        final PhysicsSettingsLifecycleEvents events =
-                lifecycleEvents != null ? lifecycleEvents : new PhysicsSettingsLifecycleEvents();
-        final int safeGroupCount = Math.max(0, groupCount);
-        final int safeSettingFps = Math.max(0, settingFps);
-
-        final Optional<String> vetoReason = events.veto(operation, modelIdentity, safeGroupCount, safeSettingFps);
-        if (vetoReason.isPresent()) {
-            throw new IllegalStateException(vetoMessage(operation, vetoReason.orElseThrow()));
-        }
-
-        final DeferredSemanticScope scope = claimDeferredSemanticScope();
-        final Supplier<T> admittedExecution = () -> {
-            events.before(operation, modelIdentity, safeGroupCount, safeSettingFps);
-            boolean succeeded = false;
-            try {
-                final T result = action.get();
-                succeeded = true;
-                events.on(operation, modelIdentity, safeGroupCount, safeSettingFps);
-                return result;
-            } finally {
-                events.after(operation, modelIdentity, safeGroupCount, safeSettingFps, succeeded);
-            }
-        };
-        if (scope != null) {
-            final AtomicReference<T> resultRef = new AtomicReference<>();
-            scope.wrap(() -> {
-                final T result = admittedExecution.get();
-                resultRef.set(result);
-                return result;
-            });
-            return resultRef.get();
-        }
-        return admittedExecution.get();
+        return execute(lifecycleEvents, operation, modelIdentity, groupCount, settingFps, action, ignored -> true);
     }
 
     /**
-     * Executes a void model physics-settings write through the unified lifecycle coordinator.
+     * Executes one model physics-settings write through the unified lifecycle coordinator,
+     * emitting {@code On} and {@code After(succeeded=true)} only when {@code reachedResult}
+     * confirms the outcome.
+     *
+     * @param <T> return type of the write action
+     * @param lifecycleEvents event publisher, or {@code null} when unbound (treated as a no-op)
+     * @param operation typed physics-settings operation kind
+     * @param modelIdentity logical model identity string
+     * @param groupCount target physics group count ({@code >= 0})
+     * @param settingFps target physics calculation FPS ({@code >= 0})
+     * @param action mutation action executed only if {@code BeforeVeto} admits the write
+     * @param reachedResult predicate deciding whether the returned result confirms a real write
+     * @return the result returned by {@code action}
+     * @throws IllegalArgumentException if {@code groupCount < 0} or {@code settingFps < 0}
+     * @throws IllegalStateException if a {@code BeforeVeto} subscriber cancels the write
      */
-    static void executeVoid(
+    static <T> T execute(
             final PhysicsSettingsLifecycleEvents lifecycleEvents,
             final PhysicsSettingsLifecycleEvent.Operation operation,
             final String modelIdentity,
             final int groupCount,
             final int settingFps,
-            final Runnable action) {
+            final Supplier<T> action,
+            final Predicate<T> reachedResult) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(modelIdentity, "modelIdentity");
         Objects.requireNonNull(action, "action");
-        execute(lifecycleEvents, operation, modelIdentity, groupCount, settingFps, () -> {
-            action.run();
-            return null;
-        });
+        Objects.requireNonNull(reachedResult, "reachedResult");
+        if (groupCount < 0) {
+            throw new IllegalArgumentException("groupCount must be >= 0: " + groupCount);
+        }
+        if (settingFps < 0) {
+            throw new IllegalArgumentException("settingFps must be >= 0: " + settingFps);
+        }
+        final PhysicsSettingsLifecycleEvents events =
+                lifecycleEvents != null ? lifecycleEvents : new PhysicsSettingsLifecycleEvents();
+
+        final Optional<String> vetoReason = events.veto(operation, modelIdentity, groupCount, settingFps);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(vetoMessage(operation, vetoReason.orElseThrow()));
+        }
+
+        final Supplier<T> admittedExecution = () -> {
+            events.before(operation, modelIdentity, groupCount, settingFps);
+            boolean succeeded = false;
+            try {
+                final T result = action.get();
+                succeeded = reachedResult.test(result);
+                if (succeeded) {
+                    events.on(operation, modelIdentity, groupCount, settingFps);
+                }
+                return result;
+            } finally {
+                events.after(operation, modelIdentity, groupCount, settingFps, succeeded);
+            }
+        };
+        return SemanticOperationLifecycleCoordinator.invokeDeferredSemanticWrapper(admittedExecution);
+    }
+
+    /**
+     * Revalidates inside the mutation host-thread dispatch that the active model, settings set,
+     * and model identity have not changed since the pre-veto snapshot was taken.
+     */
+    static void revalidateTargetModel(
+            final PhysicsAuthoringRuntime authoring,
+            final TargetSnapshot snapshot,
+            final NativePhysicsSimulatorBridge.HostContext context) {
+        Objects.requireNonNull(authoring, "authoring");
+        revalidateTargetModel(authoring::requireCurrentModel, snapshot, context);
+    }
+
+    static void revalidateTargetModel(
+            final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+            final TargetSnapshot snapshot,
+            final NativePhysicsSimulatorBridge.HostContext context) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(context, "context");
+        if (context.model() != snapshot.model() || context.settingsSet() != snapshot.settingsSet()) {
+            throw new IllegalStateException("Active model changed between physics snapshot and mutation.");
+        }
+        final String currentIdentity = NativePhysicsSimulatorBridge.resolveModelIdentity();
+        if (!Objects.equals(currentIdentity, snapshot.modelIdentity())) {
+            throw new IllegalStateException("Active model identity changed between physics snapshot and mutation.");
+        }
+        if (modelGuard != null) {
+            modelGuard.requireCurrent(snapshot.modelIdentity(), snapshot.model());
+        }
     }
 
     /** Captures a shallow snapshot of a native {@code CPhysicsSettingsSourceSet} for compensation. */
@@ -166,12 +193,18 @@ public final class PhysicsSettingsWriteCoordinator {
         final Object settingsSet = context.settingsSet();
         if (backup.gravity() != null) {
             invoke(settingsSet, SET_GRAVITY, backup.gravity());
+        } else if (invoke(settingsSet, GET_GRAVITY) != null) {
+            invoke(settingsSet, SET_GRAVITY, new Object[] {null});
         }
         if (backup.wind() != null) {
             invoke(settingsSet, SET_WIND, backup.wind());
+        } else if (invoke(settingsSet, GET_WIND) != null) {
+            invoke(settingsSet, SET_WIND, new Object[] {null});
         }
         if (backup.fps() != null) {
             invoke(settingsSet, SET_SETTING_FPS, backup.fps());
+        } else if (invoke(settingsSet, GET_SETTING_FPS) != null) {
+            invoke(settingsSet, SET_SETTING_FPS, new Object[] {null});
         }
         invoke(settingsSet, CLEAR_SOURCE);
         int index = 0;
@@ -183,10 +216,14 @@ public final class PhysicsSettingsWriteCoordinator {
 
     /** Verifies that a native {@code CPhysicsSettingsSourceSet} matches its captured backup. */
     static boolean verifySettingsBackup(final Object settingsSet, final SettingsBackup backup) {
+        final Object currentGravity = invoke(settingsSet, GET_GRAVITY);
+        final Object currentWind = invoke(settingsSet, GET_WIND);
         final Object rawFps = invoke(settingsSet, GET_SETTING_FPS);
         final Integer currentFps = rawFps instanceof Integer value ? value : null;
         final List<?> currentSources = asList(invoke(settingsSet, GET_SOURCES));
-        if (!Objects.equals(currentFps, backup.fps())
+        if (!Objects.equals(currentGravity, backup.gravity())
+                || !Objects.equals(currentWind, backup.wind())
+                || !Objects.equals(currentFps, backup.fps())
                 || currentSources.size() != backup.sources().size()) {
             return false;
         }
@@ -207,42 +244,13 @@ public final class PhysicsSettingsWriteCoordinator {
     /** Shallow snapshot of a native {@code CPhysicsSettingsSourceSet}. */
     record SettingsBackup(Object gravity, Object wind, Integer fps, List<Object> sources) {}
 
-    private static DeferredSemanticScope claimDeferredSemanticScope() {
-        final DeferredSemanticScope scope = DEFERRED_SEMANTIC_SCOPE.get();
-        if (scope == null || !scope.claim()) {
-            return null;
-        }
-        return scope;
-    }
+    /** Pre-veto snapshot of the active model and target physics spec used to revalidate mutation dispatch. */
+    record TargetSnapshot(String modelIdentity, Object model, Object settingsSet, int groupCount, int settingFps) {}
 
     private static String vetoMessage(final PhysicsSettingsLifecycleEvent.Operation operation, final String reason) {
         if (operation == PhysicsSettingsLifecycleEvent.Operation.REPLACE) {
             return "Physics settings replacement was vetoed: " + reason;
         }
         return "Physics settings operation " + operation.name() + " was vetoed: " + reason;
-    }
-
-    private static final class DeferredSemanticScope {
-        private final Function<Supplier<Object>, Object> wrapper;
-        private boolean claimed;
-
-        private DeferredSemanticScope(final Function<Supplier<Object>, Object> wrapper) {
-            this.wrapper = wrapper;
-        }
-
-        private boolean claim() {
-            if (claimed) {
-                return false;
-            }
-            claimed = true;
-            return true;
-        }
-
-        private void wrap(final Supplier<Object> action) {
-            final Object unused = wrapper.apply(action);
-            if (unused == null) {
-                return;
-            }
-        }
     }
 }

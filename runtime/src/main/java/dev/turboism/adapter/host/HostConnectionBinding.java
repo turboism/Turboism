@@ -241,8 +241,14 @@ final class HostConnectionBinding {
                 final Optional<String> presentation = Optional.ofNullable(label);
                 final var semantic = coordinators.editorObjectLifecycle().semantic();
                 if (!dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
-                        .isActiveOnCurrentThread(
-                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS)) {
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS)
+                        && !dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS)
+                        && !dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.RESET_PARAMETER_TO_DEFAULT)) {
                     semantic.publishObserved(
                             dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS,
                             dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,

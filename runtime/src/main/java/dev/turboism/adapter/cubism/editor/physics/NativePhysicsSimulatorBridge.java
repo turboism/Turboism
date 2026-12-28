@@ -120,6 +120,7 @@ public final class NativePhysicsSimulatorBridge {
     /** Sentinel distinguishing an absent arity overload from a host method that returned null. */
     private static final Object MISSING = new Object();
 
+    private static final System.Logger LOGGER = System.getLogger(NativePhysicsSimulatorBridge.class.getName());
     private static final String DEFAULT_MODEL_IDENTITY = "active-model";
 
     private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
@@ -204,8 +205,13 @@ public final class NativePhysicsSimulatorBridge {
                 if (identity != null && !identity.isBlank()) {
                     return identity;
                 }
-            } catch (RuntimeException ignored) {
-                // Fall back to the default model identity when no active model generation is minted yet.
+            } catch (RuntimeException failure) {
+                LOGGER.log(
+                        System.Logger.Level.WARNING,
+                        "Failed to resolve active model identity for physics write; falling back to '"
+                                + DEFAULT_MODEL_IDENTITY
+                                + "'.",
+                        failure);
             }
         }
         return DEFAULT_MODEL_IDENTITY;
