@@ -35,7 +35,7 @@ final class VerifiedImageArchiveReuseInstaller implements VerifiedHookInstaller 
             ADMISSION,
             "image archive reuse",
             VerifiedImageArchiveReuseInstaller::resolve,
-            new WeavePlan<>(VerifiedImageArchiveReuseInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedImageArchiveReuseInstaller::targets, WeavePlan.PostCheck.NONE),
             (contract, context) -> {
                 final ImageArchiveReuseBridge bridge = new ImageArchiveReuseBridge(
                         load(context, ImageArchiveReuseTarget.RESOURCE_OWNER),

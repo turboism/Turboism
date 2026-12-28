@@ -44,6 +44,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -530,21 +531,15 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             throws IOException, InterruptedException, InstallFailure {
         final AtomicReference<InputStream> activeBody = new AtomicReference<>();
         final AtomicBoolean timedOut = new AtomicBoolean(false);
+        final AtomicBoolean finished = new AtomicBoolean(false);
         final Thread installer = Thread.currentThread();
-        final Thread deadline = new Thread(
-                () -> {
-                    try {
-                        Thread.sleep(downloadTimeout.toMillis());
-                        timedOut.set(true);
-                        closeQuietly(activeBody.get());
-                        installer.interrupt();
-                    } catch (InterruptedException completed) {
-                        Thread.currentThread().interrupt();
-                    }
-                },
-                "turboism-graal-runtime-download-deadline");
-        deadline.setDaemon(true);
-        deadline.start();
+        final ScheduledFuture<?> deadline = RuntimeThreads.scheduleSharedDeadline(downloadTimeout, () -> {
+            if (finished.compareAndSet(false, true)) {
+                timedOut.set(true);
+                closeQuietly(activeBody.get());
+                installer.interrupt();
+            }
+        });
         try {
             return downloadBeforeDeadline(operation, target, activeBody, timedOut);
         } catch (IOException failure) {
@@ -566,7 +561,8 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             }
             throw interrupted;
         } finally {
-            deadline.interrupt();
+            finished.set(true);
+            deadline.cancel(false);
             closeQuietly(activeBody.getAndSet(null));
         }
     }

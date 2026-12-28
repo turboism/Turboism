@@ -1,15 +1,19 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
 import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
 import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
@@ -22,10 +26,18 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -420,6 +432,257 @@ final class MirrorRelationCoordinatorTest {
         } finally {
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void attachEventBrokerAndCloseConcurrentlyLeavesNoActiveProjectFileSubscription() throws Exception {
+        // Deterministic re-entrant close triggered during subscribeInternal must close the new subscription.
+        final RuntimeEventBroker reentrantBroker = RuntimeEventBroker.synchronousOnly();
+        final MirrorRelationCoordinator reentrantCoordinator = new MirrorRelationCoordinator();
+        reentrantBroker.addSubscriptionDemandListener(eventType -> {
+            if (eventType == ProjectFileLifecycleEvent.After.class) {
+                reentrantCoordinator.close();
+            }
+        });
+        reentrantCoordinator.attachEventBroker(reentrantBroker);
+        assertFalse(reentrantBroker.hasObserversFor(ProjectFileLifecycleEvent.After.class));
+
+        // Concurrent interleaving of attachEventBroker and close must never leave an active subscription.
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int iteration = 0; iteration < 64; iteration++) {
+                final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+                final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+                final CyclicBarrier barrier = new CyclicBarrier(2);
+                final Future<?> attachTask = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    coordinator.attachEventBroker(broker);
+                    return null;
+                });
+                final Future<?> closeTask = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    coordinator.close();
+                    return null;
+                });
+                attachTask.get(5, TimeUnit.SECONDS);
+                closeTask.get(5, TimeUnit.SECONDS);
+                assertFalse(
+                        broker.hasObserversFor(ProjectFileLifecycleEvent.After.class),
+                        "Leaked ProjectFileLifecycleEvent.After subscription on iteration " + iteration);
+            }
+        } finally {
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void appendAutoMappedRulesSkipsNotificationsWhenClosedRemovedOrConcurrentlyReplaced() throws Exception {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner observer = broker.admit("dev.example.mirror-automap-race");
+            final List<MirrorParametersAutoMappedEvent> busEvents = new CopyOnWriteArrayList<>();
+            broker.subscribe(observer.key(), MirrorParametersAutoMappedEvent.class, busEvents::add);
+            observer.activate();
+
+            final MirrorRelationDefinition def = new MirrorRelationDefinition(
+                    "rel-race",
+                    "model-race",
+                    "Eye L <-> Eye R",
+                    MirrorObjectKind.ART_MESH,
+                    "guid-a",
+                    "guid-b",
+                    "ArtMesh_L",
+                    "ArtMesh_R",
+                    Optional.empty(),
+                    MirrorAxisSpec.canvasVertical(),
+                    List.of(0, 1),
+                    List.of(),
+                    MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                    false,
+                    MirrorSyncChannels.all(),
+                    true);
+            final MirrorParameterRule rule =
+                    MirrorParameterRule.existingCounterpart("ParamEyeLOpen", "ParamEyeROpen", false, false);
+
+            // 1. Removed relation must neither notify listener nor publish event.
+            final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+            coordinator.attachEventBroker(broker);
+            final AtomicInteger removedListenerCalls = new AtomicInteger();
+            final MirrorRelationListener removedListener = new MirrorRelationListener() {
+                @Override
+                public void onParametersAutoMapped(
+                        final String relationId, final List<MirrorParameterRule> updatedRules) {
+                    removedListenerCalls.incrementAndGet();
+                }
+            };
+            final Registration reg = coordinator.activateRelation("dev.example.plugin-a", def, removedListener);
+            reg.close();
+            coordinator.appendAutoMappedRules("model-race", "rel-race", List.of(rule));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(0, removedListenerCalls.get());
+            assertTrue(busEvents.isEmpty());
+
+            // 2. Concurrent removal/replacement during appendAutoMappedRules must never emit phantom events.
+            for (int iteration = 0; iteration < 32; iteration++) {
+                busEvents.clear();
+                final AtomicInteger firstCalls = new AtomicInteger();
+                final AtomicInteger secondCalls = new AtomicInteger();
+                final MirrorRelationListener firstListener = new MirrorRelationListener() {
+                    @Override
+                    public void onParametersAutoMapped(
+                            final String relationId, final List<MirrorParameterRule> updatedRules) {
+                        firstCalls.incrementAndGet();
+                    }
+                };
+                final MirrorRelationListener secondListener = new MirrorRelationListener() {
+                    @Override
+                    public void onParametersAutoMapped(
+                            final String relationId, final List<MirrorParameterRule> updatedRules) {
+                        secondCalls.incrementAndGet();
+                    }
+                };
+                coordinator.activateRelation("dev.example.plugin-a", def, firstListener);
+                final boolean replaceMode = (iteration & 1) == 1;
+                final CyclicBarrier barrier = new CyclicBarrier(2);
+                final Future<?> mutator = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    if (replaceMode) {
+                        coordinator.activateRelation("dev.example.plugin-a", def, secondListener);
+                    } else {
+                        coordinator.clearPlugin("dev.example.plugin-a");
+                    }
+                    return null;
+                });
+                final Future<?> appender = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    coordinator.appendAutoMappedRules("model-race", "rel-race", List.of(rule));
+                    return null;
+                });
+                mutator.get(5, TimeUnit.SECONDS);
+                appender.get(5, TimeUnit.SECONDS);
+                broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+
+                final int totalListenerCalls = firstCalls.get() + secondCalls.get();
+                assertEquals(totalListenerCalls, busEvents.size(), "iteration " + iteration);
+                if (replaceMode) {
+                    assertEquals(1, totalListenerCalls, "iteration " + iteration);
+                    if (secondCalls.get() == 1) {
+                        assertEquals(
+                                List.of(rule),
+                                coordinator.listRelations("model-race").get(0).parameterRules());
+                    }
+                } else {
+                    assertTrue(totalListenerCalls <= 1, "iteration " + iteration);
+                    assertTrue(coordinator.listRelations("model-race").isEmpty());
+                }
+                coordinator.clearPlugin("dev.example.plugin-a");
+            }
+
+            // 3. Closed coordinator must neither notify listener nor publish event.
+            busEvents.clear();
+            final AtomicInteger closedListenerCalls = new AtomicInteger();
+            coordinator.activateRelation("dev.example.plugin-a", def, new MirrorRelationListener() {
+                @Override
+                public void onParametersAutoMapped(
+                        final String relationId, final List<MirrorParameterRule> updatedRules) {
+                    closedListenerCalls.incrementAndGet();
+                }
+            });
+            coordinator.close();
+            coordinator.appendAutoMappedRules("model-race", "rel-race", List.of(rule));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(0, closedListenerCalls.get());
+            assertTrue(busEvents.isEmpty());
+        } finally {
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void clearPluginClearsConflictDebounceWithoutAffectingOtherPlugins() {
+        final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+        final MirrorRelationDefinition pluginADef = new MirrorRelationDefinition(
+                "rel-1",
+                "model-1",
+                "Eye L <-> Eye R",
+                MirrorObjectKind.ART_MESH,
+                "guid-a",
+                "guid-b",
+                "ArtMesh_L",
+                "ArtMesh_R",
+                Optional.empty(),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(0, 1),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+        final MirrorRelationDefinition pluginBDef = new MirrorRelationDefinition(
+                "rel-2",
+                "model-1",
+                "Brow L <-> Brow R",
+                MirrorObjectKind.ART_MESH,
+                "guid-c",
+                "guid-d",
+                "Brow_L",
+                "Brow_R",
+                Optional.empty(),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(0, 1),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+
+        final List<MirrorConflictEvent> pluginAConflicts = new ArrayList<>();
+        final List<MirrorConflictEvent> pluginBConflicts = new ArrayList<>();
+        final MirrorRelationListener pluginAListener = new MirrorRelationListener() {
+            @Override
+            public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                pluginAConflicts.add(event);
+            }
+        };
+        final MirrorRelationListener pluginBListener = new MirrorRelationListener() {
+            @Override
+            public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                pluginBConflicts.add(event);
+            }
+        };
+
+        coordinator.activateRelation("dev.example.plugin-a", pluginADef, pluginAListener);
+        coordinator.activateRelation("dev.example.plugin-b", pluginBDef, pluginBListener);
+
+        final MirrorConflictEvent conflictA =
+                new MirrorConflictEvent("rel-1", "model-1", "ArtMesh_L", "ArtMesh_R", "both selected");
+        final MirrorConflictEvent conflictB =
+                new MirrorConflictEvent("rel-2", "model-1", "Brow_L", "Brow_R", "both selected");
+
+        coordinator.notifySimultaneousEditBlocked(conflictA);
+        coordinator.notifySimultaneousEditBlocked(conflictA);
+        assertEquals(1, pluginAConflicts.size());
+
+        coordinator.notifySimultaneousEditBlocked(conflictB);
+        assertEquals(1, pluginBConflicts.size());
+
+        coordinator.clearPlugin("dev.example.plugin-a");
+
+        // Re-registering the same relationId immediately (within 800ms) must receive conflict notifications again.
+        coordinator.activateRelation("dev.example.plugin-a", pluginADef, pluginAListener);
+        coordinator.notifySimultaneousEditBlocked(conflictA);
+        assertEquals(2, pluginAConflicts.size());
+
+        // Unrelated plugin's conflict debounce entry must remain intact.
+        coordinator.notifySimultaneousEditBlocked(conflictB);
+        assertEquals(1, pluginBConflicts.size());
+
+        coordinator.close();
     }
 
     private static final class StubParameterSet {

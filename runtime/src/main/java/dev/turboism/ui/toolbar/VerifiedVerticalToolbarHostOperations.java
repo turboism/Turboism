@@ -12,6 +12,7 @@ import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.HeadlessException;
@@ -19,6 +20,8 @@ import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
+import java.awt.event.ContainerEvent;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -37,12 +40,20 @@ import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.CellRendererPane;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JLayeredPane;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JTable;
+import javax.swing.JToolTip;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.plaf.basic.ComboPopup;
 
 /**
  * Exact-version vertical tool-strip operations restricted to verified aliases.
@@ -120,7 +131,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     public Registration onRebuild(final Runnable reconcile) {
         Objects.requireNonNull(reconcile, "reconcile");
         return onEdt(() -> {
-            final JComponent[] lastCanvas = {currentCanvasContainerOrNull()};
+            final JComponent[] lastMainRoot = {currentMainRootOrNull()};
+            final JComponent[] lastCanvas = {lastMainRoot[0] == null ? null : canvasContainer(lastMainRoot[0])};
             final boolean[] lastDark = {isDarkUi()};
             final boolean[] closed = {false};
             final boolean[] checkQueued = {false};
@@ -129,7 +141,9 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                 if (closed[0]) {
                     return;
                 }
-                final JComponent current = currentCanvasContainerOrNull();
+                final JComponent mainRoot = currentMainRootOrNull();
+                final JComponent current = mainRoot == null ? null : canvasContainer(mainRoot);
+                lastMainRoot[0] = mainRoot;
                 final boolean darkNow = isDarkUi();
                 final boolean hostChanged = current != null && current != lastCanvas[0];
                 final boolean hostDetached =
@@ -146,10 +160,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                 }
             };
             final AWTEventListener structureListener = event -> {
-                if (!closed[0] && !checkQueued[0]) {
-                    checkQueued[0] = true;
-                    SwingUtilities.invokeLater(checkCanvas);
+                if (closed[0] || checkQueued[0]) {
+                    return;
                 }
+                if (!isRelevantStructureEvent(event, lastMainRoot[0], lastCanvas[0])) {
+                    return;
+                }
+                checkQueued[0] = true;
+                SwingUtilities.invokeLater(checkCanvas);
             };
             final Consumer<dev.turboism.sdk.cubism.ProjectFileOperationResult> closeListener = result -> {
                 if (result.succeeded()
@@ -227,12 +245,119 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         }
     }
 
-    private JComponent currentCanvasContainerOrNull() {
+    private JComponent currentMainRootOrNull() {
         try {
-            return canvasContainer(jComponent(mainContainer()));
+            return jComponent(mainContainer());
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    static boolean isRelevantStructureEvent(
+            final AWTEvent event, final JComponent knownMainRoot, final JComponent knownCanvas) {
+        if (event instanceof WindowEvent windowEvent) {
+            final int id = windowEvent.getID();
+            if (id != WindowEvent.WINDOW_OPENED && id != WindowEvent.WINDOW_CLOSED) {
+                return false;
+            }
+            final Window window = windowEvent.getWindow();
+            if (!(window instanceof Frame)) {
+                return false;
+            }
+            final Window mainWindow = knownMainRoot == null ? null : SwingUtilities.getWindowAncestor(knownMainRoot);
+            return mainWindow == null || window == mainWindow;
+        }
+        if (!(event instanceof ContainerEvent containerEvent)) {
+            return false;
+        }
+        final int id = containerEvent.getID();
+        if (id != ContainerEvent.COMPONENT_ADDED && id != ContainerEvent.COMPONENT_REMOVED) {
+            return false;
+        }
+        final Container container = containerEvent.getContainer();
+        if (container == null) {
+            return false;
+        }
+        final Component child = containerEvent.getChild();
+        if (child != null && isTransientUiComponent(child)) {
+            return false;
+        }
+        if (container instanceof JLayeredPane layeredPane
+                && child != null
+                && layeredPane.getLayer(child) >= JLayeredPane.POPUP_LAYER) {
+            return false;
+        }
+        Window ancestorWindow = null;
+        for (Component current = container; current != null; current = current.getParent()) {
+            if (isTransientUiAncestor(current)) {
+                return false;
+            }
+            if (current instanceof Window window) {
+                ancestorWindow = window;
+                break;
+            }
+        }
+        if (ancestorWindow != null && !(ancestorWindow instanceof Frame)) {
+            return false;
+        }
+        final Window mainWindow = knownMainRoot == null ? null : SwingUtilities.getWindowAncestor(knownMainRoot);
+        if (mainWindow != null && ancestorWindow != null && ancestorWindow != mainWindow) {
+            return false;
+        }
+        if (knownCanvas != null && knownCanvas.isShowing()) {
+            if (container == knownCanvas || SwingUtilities.isDescendingFrom(knownCanvas, container)) {
+                return true;
+            }
+            if (knownMainRoot != null
+                    && (container == knownMainRoot || SwingUtilities.isDescendingFrom(knownMainRoot, container))) {
+                return true;
+            }
+            return child != null
+                    && (child == knownCanvas
+                            || SwingUtilities.isDescendingFrom(knownCanvas, child)
+                            || (id == ContainerEvent.COMPONENT_ADDED && containsGlCanvasSubtree(child)));
+        }
+        if (id == ContainerEvent.COMPONENT_ADDED && child != null && containsGlCanvasSubtree(child)) {
+            return true;
+        }
+        if (knownMainRoot != null
+                && (container == knownMainRoot
+                        || SwingUtilities.isDescendingFrom(knownMainRoot, container)
+                        || (knownCanvas != null
+                                && (container == knownCanvas
+                                        || SwingUtilities.isDescendingFrom(knownCanvas, container))))) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isTransientUiComponent(final Component component) {
+        return component instanceof JToolTip
+                || component instanceof JPopupMenu
+                || component instanceof CellRendererPane
+                || component instanceof ComboPopup
+                || component instanceof JMenuItem;
+    }
+
+    private static boolean isTransientUiAncestor(final Component component) {
+        return isTransientUiComponent(component) || component instanceof JComboBox<?> || component instanceof JTable;
+    }
+
+    private static boolean containsGlCanvasSubtree(final Component component) {
+        if (component == null) {
+            return false;
+        }
+        if (component.getClass().getName().equals(GL_CANVAS_TYPE)) {
+            return true;
+        }
+        if (component instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                if (containsGlCanvasSubtree(child)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private Registration install(final VerticalToolbarContributionDescriptor descriptor, final Consumer<String> click) {

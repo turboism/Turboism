@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationFormObjectSnapshot;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPatch;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
@@ -120,5 +121,20 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
             final String objectGuid, final AnimationFormScope scope, final int frame) {
         facade.requireModelRead("model.animationForm.interpolatedFormState");
         return delegate.interpolatedFormState(objectGuid, scope, frame);
+    }
+
+    @Override
+    public List<AnimationFormObjectSnapshot> readObjectSnapshots(
+            final Optional<AnimationFormScope> scope,
+            final Optional<String> objectGuid,
+            final Optional<Integer> sampleFrame) {
+        facade.requireModelRead("model.animationForm.readObjectSnapshots");
+        return delegate.readObjectSnapshots(scope, objectGuid, sampleFrame).stream()
+                .map(snapshot -> new AnimationFormObjectSnapshot(
+                        snapshot.track(),
+                        snapshot.timeRemappingAttribute()
+                                .map(attribute -> new PermissionCheckedAnimationAttribute(facade, attribute)),
+                        snapshot.interpolatedFormState()))
+                .toList();
     }
 }

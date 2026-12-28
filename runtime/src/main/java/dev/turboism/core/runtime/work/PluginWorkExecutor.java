@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -56,6 +57,7 @@ public final class PluginWorkExecutor {
     private final TimeLimiter timeLimiter;
     private final CircuitBreaker circuitBreaker;
     private final ScheduledExecutorService timeoutScheduler;
+    private final CopyOnWriteArrayList<CompletionLaneListener> completionLaneListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     public PluginWorkExecutor(
@@ -186,6 +188,35 @@ public final class PluginWorkExecutor {
     }
 
     /**
+     * Registers callbacks notified whenever a task on the completion lane frees a queue slot or
+     * when this executor closes.
+     *
+     * <p>If this executor is already closed, {@code onLaneClosed} is invoked immediately and a
+     * no-op unsubscribe callback is returned.
+     *
+     * @param onSlotReleased callback invoked when a completion-lane queue slot becomes available
+     * @param onLaneClosed callback invoked when this executor shuts down or is discarded
+     * @return an idempotent unsubscribe callback that removes the listener
+     * @throws NullPointerException if either argument is {@code null}
+     */
+    public Runnable onCompletionLaneActivity(Runnable onSlotReleased, Runnable onLaneClosed) {
+        Objects.requireNonNull(onSlotReleased, "onSlotReleased");
+        Objects.requireNonNull(onLaneClosed, "onLaneClosed");
+        if (closed.get()) {
+            notifyCompletionListener(onLaneClosed);
+            return () -> {};
+        }
+        CompletionLaneListener listener = new CompletionLaneListener(onSlotReleased, onLaneClosed);
+        completionLaneListeners.add(listener);
+        if (closed.get()) {
+            completionLaneListeners.remove(listener);
+            notifyCompletionListener(onLaneClosed);
+            return () -> {};
+        }
+        return () -> completionLaneListeners.remove(listener);
+    }
+
+    /**
      * Submits EDT-bound work outside the work budget and the circuit breaker.
      *
      * <p>This work spends most of its wall time queued for the host EDT, which the plugin does not
@@ -232,7 +263,17 @@ public final class PluginWorkExecutor {
         final Supplier<CompletionStage<Void>> decorated;
         if (!timeLimited) {
             final ThreadPoolExecutor pool = completionLane ? completionPool : workerPool;
-            decorated = () -> CompletableFuture.runAsync(workItem, pool);
+            final Runnable runnable = completionLane
+                    ? () -> {
+                        notifyCompletionLaneActivity();
+                        try {
+                            workItem.run();
+                        } finally {
+                            notifyCompletionLaneActivity();
+                        }
+                    }
+                    : workItem;
+            decorated = () -> CompletableFuture.runAsync(runnable, pool);
         } else if (circuitProtected) {
             decorated = decorate(workItem);
         } else {
@@ -284,6 +325,8 @@ public final class PluginWorkExecutor {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        notifyCompletionLaneClosed();
+        completionLaneListeners.clear();
         shutdownPool(workerPool);
         shutdownPool(completionPool);
         shutdownPool(timeoutScheduler);
@@ -304,9 +347,33 @@ public final class PluginWorkExecutor {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        notifyCompletionLaneClosed();
+        completionLaneListeners.clear();
         workerPool.shutdownNow();
         completionPool.shutdownNow();
         timeoutScheduler.shutdownNow();
+    }
+
+    private void notifyCompletionLaneActivity() {
+        for (CompletionLaneListener listener : completionLaneListeners) {
+            notifyCompletionListener(listener.onSlotReleased());
+        }
+    }
+
+    private void notifyCompletionLaneClosed() {
+        for (CompletionLaneListener listener : completionLaneListeners) {
+            notifyCompletionListener(listener.onLaneClosed());
+        }
+    }
+
+    private record CompletionLaneListener(Runnable onSlotReleased, Runnable onLaneClosed) {}
+
+    private static void notifyCompletionListener(final Runnable listener) {
+        try {
+            listener.run();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
     }
 
     private void shutdownPool(final java.util.concurrent.ExecutorService pool) {

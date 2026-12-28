@@ -6,6 +6,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -380,6 +382,34 @@ public final class RuntimeThreads {
      */
     public static ScheduledThreadPoolExecutor serialTimer(final ThreadFactory threadFactory) {
         return scheduledLane(SINGLE_WORKER, threadFactory, true);
+    }
+
+    /**
+     * Schedules a single-shot deadline callback on a lazily initialized shared daemon timer whose
+     * cancelled tasks are evicted immediately.
+     *
+     * <p>Intended for bounded one-shot timeouts in standalone runtime services that do not own a
+     * dedicated {@code RuntimeScheduler}, avoiding per-operation sleep threads. Callers must cancel
+     * the returned handle promptly when the guarded operation finishes or is cancelled.
+     *
+     * @param delay how long to wait before invoking {@code onDeadline}; must not be negative
+     * @param onDeadline callback executed once if the deadline expires before cancellation
+     * @return a cancellable handle for the scheduled one-shot deadline
+     * @throws NullPointerException if either argument is {@code null}
+     * @throws IllegalArgumentException if {@code delay} is negative
+     */
+    public static ScheduledFuture<?> scheduleSharedDeadline(final Duration delay, final Runnable onDeadline) {
+        Objects.requireNonNull(delay, "delay");
+        Objects.requireNonNull(onDeadline, "onDeadline");
+        if (delay.isNegative()) {
+            throw new IllegalArgumentException("delay must not be negative: " + delay);
+        }
+        return SharedDeadlineTimerHolder.INSTANCE.schedule(onDeadline, delay.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    private static final class SharedDeadlineTimerHolder {
+        private static final ScheduledExecutorService INSTANCE =
+                serialTimer(daemonThreadsWithFixedName("turboism-shared-deadline"));
     }
 
     /**

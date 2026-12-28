@@ -1,5 +1,5 @@
 {
-  "description": "Explicitly audited production Java files permitted to retain narrow timer, debounce, animation, timeout-boundary, or OS/host-boundary sleep calls. Every entry records an exact max_matches count; adding or removing a forbidden token without updating this allowlist fails closed in checkCodeQuality.",
+  "description": "Explicitly audited production Java and Python runtime/plugin files permitted to retain narrow timer, debounce, animation, timeout-boundary, or OS/host-boundary sleep calls. Every entry records an exact max_matches count; adding or removing a forbidden token without updating this allowlist fails closed in checkCodeQuality.",
   "entries": {
     "bootstrap/src/main/java/dev/turboism/bootstrap/KernelAgentProbeMain.java": {
       "category": "host-boundary",
@@ -30,16 +30,6 @@
       "category": "ui-debounce",
       "max_matches": 2,
       "rationale": "Single-shot 3s copy-feedback reset timer (copyFeedbackTimer with setRepeats(false)) in McpConnectionWindow.showCopyFeedback."
-    },
-    "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/PsdThumbnails.java": {
-      "category": "ui-debounce",
-      "max_matches": 4,
-      "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
-    },
-    "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
-      "category": "plugin-legacy",
-      "max_matches": 2,
-      "rationale": "Backup plugin single-shot upload/reconciliation executor references; auto-backup discovery is event- and WatchService-driven."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/webdav/WebDavSyncTarget.java": {
       "category": "host-boundary",
@@ -106,11 +96,6 @@
       "max_matches": 1,
       "rationale": "Deadline-bounded wait in close() for active export-settings contribution callbacks to drain."
     },
-    "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Bounded retry/backoff while waiting for managed Graal runtime process startup."
-    },
     "runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java": {
       "category": "runtime-infrastructure",
       "max_matches": 2,
@@ -138,8 +123,8 @@
     },
     "runtime/src/main/java/dev/turboism/runtime/exec/RuntimeThreads.java": {
       "category": "runtime-infrastructure",
-      "max_matches": 6,
-      "rationale": "Shared runtime thread factory implementing bounded scheduledLane and serialTimer executors."
+      "max_matches": 7,
+      "rationale": "Shared runtime thread factory implementing bounded scheduledLane, serialTimer, and shared one-shot deadline scheduling."
     },
     "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
       "category": "ui-debounce",
@@ -150,16 +135,6 @@
       "category": "runtime-infrastructure",
       "max_matches": 1,
       "rationale": "Runtime implementation of SDK plugin fixed-delay task scheduling."
-    },
-    "runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java": {
-      "category": "runtime-infrastructure",
-      "max_matches": 1,
-      "rationale": "Bounded retry schedule for task completion dispatch backpressure."
-    },
-    "runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java": {
-      "category": "runtime-infrastructure",
-      "max_matches": 2,
-      "rationale": "Runtime implementation of SDK UI deferred-execution scheduler."
     },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java": {
       "category": "host-boundary",

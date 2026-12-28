@@ -5,10 +5,14 @@ import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.json.Json;
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -27,6 +31,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.zip.CRC32;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -57,21 +63,39 @@ final class CollectedAnimationExporter {
     static final String SERIALIZE_READ_XML = "cubism.editor-command.file.serialize.read-xml";
 
     private static final String DEFAULT_ANIMATION_NAME = "animation";
+    private static final String STAGING_DIR_PREFIX = ".turboism-collected-anim-";
+    private static final int ZIP_BUFFER_BYTES = 64 * 1024;
     private static final FileTime DETERMINISTIC_ZIP_TIME = FileTime.fromMillis(0L);
+    private static final Set<String> PRECOMPRESSED_ZIP_EXTENSIONS =
+            Set.of(".can3", ".cmo3", ".png", ".jpg", ".jpeg", ".webp", ".mp3", ".ogg", ".aac", ".m4a", ".zip");
+    private static final FileMover DEFAULT_FILE_MOVER =
+            (source, target) -> Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
 
     private final VerifiedMemberResolver resolver;
     private final ActiveSceneContextResolver sceneContext;
+    private final FileMover fileMover;
+
+    @FunctionalInterface
+    interface FileMover {
+        void move(Path source, Path target) throws IOException;
+    }
 
     CollectedAnimationExporter(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
+        this(resolver, appInstanceAlias, DEFAULT_FILE_MOVER);
+    }
+
+    CollectedAnimationExporter(
+            final VerifiedMemberResolver resolver, final String appInstanceAlias, final FileMover fileMover) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.sceneContext = new ActiveSceneContextResolver(
                 this.resolver, Objects.requireNonNull(appInstanceAlias, "appInstanceAlias"));
+        this.fileMover = Objects.requireNonNull(fileMover, "fileMover");
     }
 
     record CollectedAnimationStaging(
             EditorCommandResult immediateResult,
-            Object clonedAnimation,
-            Object resourceManager,
+            Object serializer,
+            Object xmlSnapshot,
             Path target,
             String can3FileName,
             EditorCollectedAnimationExportOptions options) {
@@ -89,9 +113,14 @@ final class CollectedAnimationExporter {
     }
 
     /**
-     * Captures an isolated in-memory clone of the active animation on the Swing EDT so that
-     * all subsequent file copying, {@code .can3} saving, ZIP archiving, and cleanup can run
-     * off the UI thread.
+     * Captures a detached in-memory XML snapshot of the active animation and target filename
+     * metadata on the Swing EDT so that XML deserialization ({@code UUSerialize.readXml}),
+     * resource collection, {@code .can3} saving, ZIP archiving, and cleanup all run off the UI
+     * thread.
+     *
+     * @param command the resolved collected-animation export command
+     * @return staging state containing either an immediate failure/rejection result or the detached
+     *     XML snapshot and export metadata
      */
     CollectedAnimationStaging prepareOnEdt(final ResolvedEditorFileCommand command) {
         if (!EditorFileUsePointGuard.admit(command).allowed()) {
@@ -123,18 +152,17 @@ final class CollectedAnimationExporter {
 
         final Path target = command.file().toAbsolutePath().normalize();
         try {
-            final Object clonedAnimation = cloneAnimationIsolated(liveAnimation);
-            if (clonedAnimation == null || clonedAnimation == liveAnimation) {
+            final Object serializer = resolver.readStaticField(SERIALIZE_INSTANCE);
+            if (serializer == null) {
                 return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
             }
-
-            final Object resourceManager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, clonedAnimation);
-            if (resourceManager == null) {
+            final Object xmlSnapshot = captureAnimationXmlSnapshot(serializer, liveAnimation);
+            if (xmlSnapshot == null || xmlSnapshot == liveAnimation) {
                 return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
             }
 
             final String can3FileName = deriveCan3FileName(liveAnimation, target, options.archiveAsZip());
-            return new CollectedAnimationStaging(null, clonedAnimation, resourceManager, target, can3FileName, options);
+            return new CollectedAnimationStaging(null, serializer, xmlSnapshot, target, can3FileName, options);
         } catch (RejectedExportException rejected) {
             return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
         } catch (RuntimeException failure) {
@@ -143,8 +171,13 @@ final class CollectedAnimationExporter {
     }
 
     /**
-     * Performs target overwrite pre-checks, temporary staging, resource collection on the isolated
-     * clone, {@code CAnimation#saveAnimation}, directory/ZIP publication, and cleanup off the EDT.
+     * Performs target overwrite pre-checks, off-EDT XML deserialization ({@code UUSerialize.readXml}),
+     * temporary staging, resource collection on the isolated clone, {@code CAnimation#saveAnimation},
+     * directory/ZIP publication, and cleanup off the EDT.
+     *
+     * @param command the resolved collected-animation export command
+     * @param staging the detached XML snapshot and metadata prepared on the EDT
+     * @return the resulting editor command execution status
      */
     EditorCommandResult executeOffEdt(
             final ResolvedEditorFileCommand command, final CollectedAnimationStaging staging) {
@@ -163,9 +196,17 @@ final class CollectedAnimationExporter {
 
         Path stagingDir = null;
         try {
-            stagingDir = Files.createTempDirectory("turboism-collected-anim-")
-                    .toAbsolutePath()
-                    .normalize();
+            final Object clonedAnimation = deserializeAnimation(staging.serializer(), staging.xmlSnapshot());
+            if (clonedAnimation == null) {
+                return result(command, EditorCommandResult.Status.FAILED);
+            }
+            final Object resourceManager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, clonedAnimation);
+            if (resourceManager == null) {
+                return result(command, EditorCommandResult.Status.FAILED);
+            }
+
+            final Path outputDir = options.archiveAsZip() ? null : resolveBundleOutputDir(target);
+            stagingDir = createStagingDirectory(options.archiveAsZip(), outputDir);
             final Path srcDir = stagingDir.resolve("src").normalize();
             Files.createDirectories(srcDir);
 
@@ -175,12 +216,12 @@ final class CollectedAnimationExporter {
                 return result(command, EditorCommandResult.Status.REJECTED);
             }
 
-            if (!collectResourcesOnClone(staging.resourceManager(), srcDir, options)) {
+            if (!collectResourcesOnClone(resourceManager, srcDir, options)) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
 
-            final Object saveResult = resolver.invoke(
-                    ANIMATION_SAVE_ANIMATION, staging.clonedAnimation(), stagedCan3.toFile(), Boolean.FALSE);
+            final Object saveResult =
+                    resolver.invoke(ANIMATION_SAVE_ANIMATION, clonedAnimation, stagedCan3.toFile(), Boolean.FALSE);
             if (!Boolean.TRUE.equals(saveResult) || !Files.isRegularFile(stagedCan3)) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
@@ -188,7 +229,6 @@ final class CollectedAnimationExporter {
             if (options.archiveAsZip()) {
                 publishDeterministicZip(stagingDir, target, command.overwritePolicy());
             } else {
-                final Path outputDir = resolveBundleOutputDir(target);
                 publishDirectoryBundle(stagingDir, outputDir, can3FileName, command.overwritePolicy());
             }
             return result(command, EditorCommandResult.Status.EXECUTED);
@@ -233,16 +273,39 @@ final class CollectedAnimationExporter {
         return sceneContext.activeAnimation();
     }
 
-    private Object cloneAnimationIsolated(final Object liveAnimation) {
-        final Object serializer = resolver.readStaticField(SERIALIZE_INSTANCE);
-        if (serializer == null) {
-            return null;
+    private Object captureAnimationXmlSnapshot(final Object serializer, final Object liveAnimation) {
+        return resolver.invoke(SERIALIZE_WRITE_XML, serializer, liveAnimation, new HashMap<>());
+    }
+
+    private Object deserializeAnimation(final Object serializer, final Object xmlSnapshot) {
+        return resolver.invoke(SERIALIZE_READ_XML, serializer, xmlSnapshot, new HashMap<>());
+    }
+
+    private static Path createStagingDirectory(final boolean archiveAsZip, final Path outputDir) throws IOException {
+        if (!archiveAsZip && outputDir != null) {
+            final Path preferredParent = findExistingAncestorDirectory(outputDir.getParent());
+            if (preferredParent != null) {
+                try {
+                    return Files.createTempDirectory(preferredParent, STAGING_DIR_PREFIX)
+                            .toAbsolutePath()
+                            .normalize();
+                } catch (IOException | SecurityException unwritable) {
+                    // Fall back to system temporary directory when target parent is not writable.
+                }
+            }
         }
-        final Object xmlDoc = resolver.invoke(SERIALIZE_WRITE_XML, serializer, liveAnimation, new HashMap<>());
-        if (xmlDoc == null) {
-            return null;
+        return Files.createTempDirectory(STAGING_DIR_PREFIX).toAbsolutePath().normalize();
+    }
+
+    private static Path findExistingAncestorDirectory(final Path candidate) {
+        Path current = candidate;
+        while (current != null) {
+            if (Files.isDirectory(current)) {
+                return current;
+            }
+            current = current.getParent();
         }
-        return resolver.invoke(SERIALIZE_READ_XML, serializer, xmlDoc, new HashMap<>());
+        return null;
     }
 
     private boolean collectResourcesOnClone(
@@ -472,37 +535,88 @@ final class CollectedAnimationExporter {
             final String can3FileName,
             final EditorOverwritePolicy overwritePolicy)
             throws IOException {
-        Files.createDirectories(outputDir);
-        final Path targetCan3 = resolveWithin(outputDir, can3FileName);
-        if (Files.exists(targetCan3) && overwritePolicy == EditorOverwritePolicy.REJECT_EXISTING) {
-            throw new RejectedExportException("Target .can3 file already exists");
-        }
+        final List<Path> stagedDirs = new ArrayList<>();
+        final List<Path> stagedFiles = new ArrayList<>();
         Files.walkFileTree(stagingDir, new SimpleFileVisitor<>() {
             @Override
-            public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs)
-                    throws IOException {
-                final Path rel = stagingDir.relativize(dir);
-                if (!rel.toString().isEmpty()) {
-                    final Path targetSubDir = resolveWithin(outputDir, rel.toString());
-                    Files.createDirectories(targetSubDir);
+            public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs) {
+                if (!dir.equals(stagingDir)) {
+                    stagedDirs.add(dir);
                 }
                 return FileVisitResult.CONTINUE;
             }
 
             @Override
-            public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
-                final Path rel = stagingDir.relativize(file);
-                final Path targetFile = resolveWithin(outputDir, rel.toString());
-                if (Files.exists(targetFile) && overwritePolicy == EditorOverwritePolicy.REJECT_EXISTING) {
-                    throw new RejectedExportException("Target file already exists: " + rel);
-                }
-                if (targetFile.getParent() != null) {
-                    Files.createDirectories(targetFile.getParent());
-                }
-                Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) {
+                stagedFiles.add(file);
                 return FileVisitResult.CONTINUE;
             }
         });
+
+        final Path targetCan3 = resolveWithin(outputDir, can3FileName);
+        if (overwritePolicy == EditorOverwritePolicy.REJECT_EXISTING) {
+            if (Files.exists(targetCan3)) {
+                throw new RejectedExportException("Target .can3 file already exists");
+            }
+            for (Path file : stagedFiles) {
+                final Path rel = stagingDir.relativize(file);
+                final Path targetFile = resolveWithin(outputDir, rel.toString());
+                if (Files.exists(targetFile)) {
+                    throw new RejectedExportException("Target file already exists: " + rel);
+                }
+            }
+        }
+
+        Files.createDirectories(outputDir);
+        for (Path dir : stagedDirs) {
+            final Path rel = stagingDir.relativize(dir);
+            final Path targetSubDir = resolveWithin(outputDir, rel.toString());
+            Files.createDirectories(targetSubDir);
+        }
+        for (Path file : stagedFiles) {
+            final Path rel = stagingDir.relativize(file);
+            final Path targetFile = resolveWithin(outputDir, rel.toString());
+            if (targetFile.getParent() != null) {
+                Files.createDirectories(targetFile.getParent());
+            }
+            moveOrCopyFile(file, targetFile);
+        }
+    }
+
+    private void moveOrCopyFile(final Path source, final Path target) throws IOException {
+        try {
+            fileMover.move(source, target);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (FileSystemException ex) {
+            if (isCrossDeviceMoveFailure(source, target, ex)) {
+                Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                throw ex;
+            }
+        }
+    }
+
+    private static boolean isCrossDeviceMoveFailure(
+            final Path source, final Path target, final FileSystemException ex) {
+        final String reason = ex.getReason();
+        if (reason != null && !reason.isBlank()) {
+            final String lower = reason.toLowerCase(Locale.ROOT);
+            return lower.contains("cross-device")
+                    || lower.contains("exdev")
+                    || lower.contains("different disk")
+                    || lower.contains("not same device");
+        }
+        final Path sourceParent = source.getParent();
+        final Path targetParent = target.getParent();
+        if (sourceParent != null && targetParent != null && Files.exists(sourceParent) && Files.exists(targetParent)) {
+            try {
+                return !Objects.equals(Files.getFileStore(sourceParent), Files.getFileStore(targetParent));
+            } catch (IOException ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private void publishDeterministicZip(
@@ -529,15 +643,14 @@ final class CollectedAnimationExporter {
         final Path tempZip = Files.createTempFile(parent != null ? parent : stagingDir, ".turboism-collected-", ".zip");
         try {
             try (OutputStream fileOut = Files.newOutputStream(tempZip);
-                    ZipOutputStream zipOut = new ZipOutputStream(fileOut, StandardCharsets.UTF_8)) {
+                    BufferedOutputStream bufferedOut = new BufferedOutputStream(fileOut, ZIP_BUFFER_BYTES);
+                    ZipOutputStream zipOut = new ZipOutputStream(bufferedOut, StandardCharsets.UTF_8)) {
+                zipOut.setLevel(Deflater.BEST_SPEED);
+                final byte[] ioBuffer = new byte[ZIP_BUFFER_BYTES];
                 for (Path file : allFiles) {
                     final String entryName =
                             stagingDir.relativize(file).toString().replace('\\', '/');
-                    final ZipEntry entry = new ZipEntry(entryName);
-                    entry.setLastModifiedTime(DETERMINISTIC_ZIP_TIME);
-                    zipOut.putNextEntry(entry);
-                    Files.copy(file, zipOut);
-                    zipOut.closeEntry();
+                    writeDeterministicZipEntry(zipOut, file, entryName, ioBuffer);
                 }
             }
             Files.move(tempZip, targetZip, StandardCopyOption.REPLACE_EXISTING);
@@ -550,6 +663,61 @@ final class CollectedAnimationExporter {
             throw failure;
         }
     }
+
+    private static void writeDeterministicZipEntry(
+            final ZipOutputStream zipOut, final Path file, final String entryName, final byte[] ioBuffer)
+            throws IOException {
+        final ZipEntry entry = new ZipEntry(entryName);
+        entry.setLastModifiedTime(DETERMINISTIC_ZIP_TIME);
+        if (isPrecompressedExtension(entryName)) {
+            final StoredEntryMetadata metadata = computeStoredMetadata(file, ioBuffer);
+            entry.setMethod(ZipEntry.STORED);
+            entry.setSize(metadata.size());
+            entry.setCompressedSize(metadata.size());
+            entry.setCrc(metadata.crc32());
+        } else {
+            entry.setMethod(ZipEntry.DEFLATED);
+        }
+        zipOut.putNextEntry(entry);
+        copyFileToStream(file, zipOut, ioBuffer);
+        zipOut.closeEntry();
+    }
+
+    private static boolean isPrecompressedExtension(final String entryName) {
+        final int lastDot = entryName.lastIndexOf('.');
+        final int lastSlash = entryName.lastIndexOf('/');
+        if (lastDot <= lastSlash) {
+            return false;
+        }
+        final String ext = entryName.substring(lastDot).toLowerCase(Locale.ROOT);
+        return PRECOMPRESSED_ZIP_EXTENSIONS.contains(ext);
+    }
+
+    private static StoredEntryMetadata computeStoredMetadata(final Path file, final byte[] ioBuffer)
+            throws IOException {
+        final CRC32 crc = new CRC32();
+        long size = 0L;
+        try (InputStream in = Files.newInputStream(file)) {
+            int read;
+            while ((read = in.read(ioBuffer)) != -1) {
+                crc.update(ioBuffer, 0, read);
+                size += read;
+            }
+        }
+        return new StoredEntryMetadata(size, crc.getValue());
+    }
+
+    private static void copyFileToStream(final Path file, final OutputStream out, final byte[] ioBuffer)
+            throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            int read;
+            while ((read = in.read(ioBuffer)) != -1) {
+                out.write(ioBuffer, 0, read);
+            }
+        }
+    }
+
+    private record StoredEntryMetadata(long size, long crc32) {}
 
     private String deriveCan3FileName(final Object liveAnimation, final Path target, final boolean archiveAsZip) {
         if (!archiveAsZip && !Files.isDirectory(target) && target.getFileName() != null) {

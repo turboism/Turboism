@@ -4562,6 +4562,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#readObjectSnapshots(Ljava/util/Optional;Ljava/util/Optional;Ljava/util/Optional;)Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#removeKeyframe(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
