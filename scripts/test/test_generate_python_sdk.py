@@ -4379,6 +4379,308 @@ class PluginCliAndWheelTests(unittest.TestCase):
         finally:
             sys.modules.pop(spec.name, None)
 
+    def test_plugin_cli_python_ast_security_parity_bypass_and_hardening(self) -> None:
+        import ast
+        import contextlib
+        import copy
+        import io
+        import json
+        import time
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_hardening_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+
+            # 1. Path.open("w") and aliased Path instance .open("w") must require turboism.file.write.
+            read_only_perms = frozenset({"turboism.file.read"})
+            read_write_perms = frozenset({"turboism.file.read", "turboism.file.write"})
+
+            for snippet in (
+                'from pathlib import Path\nPath("a").open("w")\n',
+                'from pathlib import Path\np = Path("a")\np.open("w")\n',
+                'import pathlib\np = pathlib.Path("a") / "sub"\np.open(mode="a")\n',
+                'from pathlib import Path\nPath("a").open("r")\nPath("b").open("w")\n',
+            ):
+                findings, depth_err, syntax_err, timeout_err = cli._scan_python_source_ast(
+                    snippet, "main.py", read_only_perms
+                )
+                self.assertIsNone(depth_err)
+                self.assertIsNone(syntax_err)
+                self.assertIsNone(timeout_err)
+                open_findings = [f for f in findings if f["symbol"] == "pathlib.Path.open"]
+                self.assertTrue(open_findings, f"Expected pathlib.Path.open finding for: {snippet}")
+                self.assertIn("turboism.file.write", open_findings[0]["requiredPermissions"])
+                self.assertFalse(open_findings[0]["declaredPermissionMatched"])
+
+            # Unknown mode on Path.open requires both read and write.
+            unknown_findings, _, _, _ = cli._scan_python_source_ast(
+                'from pathlib import Path\ndef f(m):\n    Path("a").open(m)\n',
+                "main.py",
+                read_only_perms,
+            )
+            unknown_open = [f for f in unknown_findings if f["symbol"] == "pathlib.Path.open"]
+            self.assertEqual(len(unknown_open), 1)
+            self.assertEqual(
+                set(unknown_open[0]["requiredPermissions"]),
+                {"turboism.file.read", "turboism.file.write"},
+            )
+            self.assertFalse(unknown_open[0]["declaredPermissionMatched"])
+
+            # Explicit read-only Path.open("r") is satisfied by turboism.file.read alone.
+            ro_findings, _, _, _ = cli._scan_python_source_ast(
+                'from pathlib import Path\np = Path("a")\np.open("r")\n',
+                "main.py",
+                read_only_perms,
+            )
+            ro_open = [f for f in ro_findings if f["symbol"] == "pathlib.Path.open"]
+            self.assertEqual(len(ro_open), 1)
+            self.assertEqual(ro_open[0]["requiredPermissions"], ["turboism.file.read"])
+            self.assertTrue(ro_open[0]["declaredPermissionMatched"])
+
+            # 2. extraSensitiveBuiltins bypasses must be flagged.
+            for bypass in (
+                'globals()["__builtins__"]["eval"]("1")\n',
+                'type("X", (), {})\n',
+                "locals()\n",
+                "vars()\n",
+                "dir()\n",
+                "object.__subclasses__()\n",
+                "import builtins\nbuiltins.globals()\n",
+            ):
+                b_findings, _, _, _ = cli._scan_python_source_ast(bypass, "main.py", frozenset())
+                self.assertTrue(
+                    any(
+                        f["category"] == "dynamic_loading_or_reflection"
+                        and "turboism.host.unsafe" in f["requiredPermissions"]
+                        for f in b_findings
+                    ),
+                    f"Expected dynamic_loading_or_reflection finding for bypass: {bypass!r}, got {b_findings}",
+                )
+
+            # Bare reference to open (callback/alias) requires read+write.
+            bare_open_findings, _, _, _ = cli._scan_python_source_ast(
+                'fn = open\nfn("x", "w")\n', "main.py", read_only_perms
+            )
+            self.assertTrue(
+                any(
+                    f["category"] == "filesystem_io"
+                    and "turboism.file.write" in f["requiredPermissions"]
+                    and not f["declaredPermissionMatched"]
+                    for f in bare_open_findings
+                ),
+                f"Expected file.write finding for bare open alias, got {bare_open_findings}",
+            )
+
+            # 3. os.startfile detection and parity against _runtime.py audit event maps.
+            startfile_findings, _, _, _ = cli._scan_python_source_ast(
+                'import os\nos.startfile("calc.exe")\n', "main.py", frozenset()
+            )
+            self.assertTrue(
+                any(
+                    f["category"] == "process_execution"
+                    and f["symbol"] == "os.startfile"
+                    and f["requiredPermissions"] == ["turboism.process.run"]
+                    for f in startfile_findings
+                ),
+                f"Expected os.startfile finding, got {startfile_findings}",
+            )
+
+            runtime_src = (ROOT / "scripts" / "python_sdk_template" / "_runtime.py").read_text(
+                encoding="utf-8"
+            )
+            runtime_tree = ast.parse(runtime_src, filename="_runtime.py")
+            runtime_sets: dict[str, set[str]] = {}
+            for node in runtime_tree.body:
+                target_name: str | None = None
+                value_node: ast.AST | None = None
+                if (
+                    isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                ):
+                    target_name = node.targets[0].id
+                    value_node = node.value
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    target_name = node.target.id
+                    value_node = node.value
+                if (
+                    target_name in ("_SUBPROCESS_AUDIT_EVENTS", "_NETWORK_AUDIT_EVENTS")
+                    and isinstance(value_node, ast.Call)
+                    and value_node.args
+                ):
+                    runtime_sets[target_name] = set(ast.literal_eval(value_node.args[0]))
+                elif target_name == "_FS_MUTATION_EVENT_SPEC" and isinstance(value_node, ast.Dict):
+                    runtime_sets[target_name] = {
+                        ast.literal_eval(k) for k in value_node.keys if k is not None
+                    }
+
+            self.assertIn("_SUBPROCESS_AUDIT_EVENTS", runtime_sets)
+            self.assertIn("_NETWORK_AUDIT_EVENTS", runtime_sets)
+            self.assertIn("_FS_MUTATION_EVENT_SPEC", runtime_sets)
+
+            rules = cli._PYTHON_AST_RULES["rules"]
+            os_proc_attrs = set(rules["osProcessAttrs"])
+            proc_mods = set(rules["processModules"])
+            net_mods = set(rules["networkModules"])
+            os_write_attrs = set(rules["osWriteAttrs"])
+            shutil_write_attrs = set(rules["shutilWriteAttrs"])
+
+            for evt in runtime_sets["_SUBPROCESS_AUDIT_EVENTS"]:
+                mod, attr = evt.split(".", 1)
+                if mod == "os":
+                    self.assertTrue(
+                        attr in os_proc_attrs or any(a.startswith(attr) for a in os_proc_attrs),
+                        f"Runtime subprocess audit event {evt!r} missing from osProcessAttrs",
+                    )
+                else:
+                    self.assertIn(
+                        mod,
+                        proc_mods,
+                        f"Runtime subprocess audit event {evt!r} missing from processModules",
+                    )
+
+            for evt in runtime_sets["_NETWORK_AUDIT_EVENTS"]:
+                parts = evt.split(".")
+                self.assertTrue(
+                    any(
+                        ".".join(parts[:i]).lower() in {m.lower() for m in net_mods}
+                        for i in range(1, len(parts) + 1)
+                    ),
+                    f"Runtime network audit event {evt!r} missing from networkModules",
+                )
+
+            for evt in runtime_sets["_FS_MUTATION_EVENT_SPEC"]:
+                mod, attr = evt.split(".", 1)
+                if mod == "os":
+                    self.assertIn(
+                        attr,
+                        os_write_attrs,
+                        f"Runtime FS mutation event {evt!r} missing from osWriteAttrs",
+                    )
+                elif mod == "shutil":
+                    self.assertIn(
+                        attr,
+                        shutil_write_attrs,
+                        f"Runtime FS mutation event {evt!r} missing from shutilWriteAttrs",
+                    )
+
+            # 4. Deeply nested lambda (~200 KB) must not escape with MemoryError in validate or package.
+            deep_lambda_src = "x = " + ("lambda: " * 25000) + "0\n"
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "deep-lambda-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.deep-lambda",
+                    name="Deep Lambda Plugin",
+                    description="Deep lambda parser stack overflow test.",
+                    module_path="main.py",
+                    class_name="DeepLambdaPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+                (plugin_dir / "helper.py").write_text(deep_lambda_src, encoding="utf-8")
+
+                val_buf = io.StringIO()
+                with contextlib.redirect_stdout(val_buf):
+                    val_rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(val_rc, 1)
+                val_payload = json.loads(val_buf.getvalue())
+                self.assertFalse(val_payload["valid"])
+                self.assertTrue(
+                    any(i["code"] == "PYTHON_AST_DEPTH_EXCEEDED" for i in val_payload["issues"]),
+                    val_payload["issues"],
+                )
+                with self.assertRaisesRegex(ValueError, "PYTHON_AST_DEPTH_EXCEEDED"):
+                    cli.package_plugin(
+                        plugin_dir,
+                        output=tmp_path / "deep.zip",
+                        skip_vendor=True,
+                    )
+
+                # Also verify entry file itself with deep lambda does not escape with MemoryError.
+                (plugin_dir / "helper.py").unlink()
+                (plugin_dir / "main.py").write_text(deep_lambda_src, encoding="utf-8")
+                entry_issues = cli.validate_directory(plugin_dir)
+                self.assertTrue(
+                    any(i.code == "PYTHON_AST_DEPTH_EXCEEDED" for i in entry_issues),
+                    entry_issues,
+                )
+
+            # 5. AST scan timeout fails closed with PYTHON_AST_TIMEOUT.
+            timeout_issues, timeout_report = cli._audit_python_sources(
+                {"permissions": []},
+                {"main.py": b"x = 1\n"},
+                max_scan_seconds=-1.0,
+            )
+            self.assertTrue(
+                any(
+                    i.code == "PYTHON_AST_TIMEOUT" and i.severity == "error" for i in timeout_issues
+                ),
+                timeout_issues,
+            )
+            self.assertEqual(timeout_report["riskLevel"], "high")
+            self.assertIn("dynamic_loading_or_reflection", timeout_report["undeclaredCapabilities"])
+
+            _, _, _, per_file_timeout = cli._scan_python_source_ast(
+                "x = 1\n", "main.py", read_write_perms, deadline=time.monotonic() - 1.0
+            )
+            self.assertIsNotNone(per_file_timeout)
+
+            # 6. Nested key/type validation rejects missing nested keys and bad types with ValueError (never KeyError).
+            valid_doc = copy.deepcopy(cli._PYTHON_AST_RULES)
+            bad_mutations: list[tuple[str, object]] = []
+
+            doc_missing_cat = copy.deepcopy(valid_doc)
+            del doc_missing_cat["capabilities"]["categories"]["processExecution"]
+            bad_mutations.append(
+                ("missing capabilities.categories.processExecution", doc_missing_cat)
+            )
+
+            doc_missing_perm = copy.deepcopy(valid_doc)
+            del doc_missing_perm["capabilities"]["permissions"]["fileWrite"]
+            bad_mutations.append(("missing capabilities.permissions.fileWrite", doc_missing_perm))
+
+            doc_missing_risk = copy.deepcopy(valid_doc)
+            del doc_missing_risk["capabilities"]["riskLevels"]["high"]
+            bad_mutations.append(("missing capabilities.riskLevels.high", doc_missing_risk))
+
+            doc_bool_quota = copy.deepcopy(valid_doc)
+            doc_bool_quota["quotas"]["maxAstDepth"] = True
+            bad_mutations.append(("bool quotas.maxAstDepth", doc_bool_quota))
+
+            doc_bad_rule_list = copy.deepcopy(valid_doc)
+            doc_bad_rule_list["rules"]["osProcessAttrs"] = "system"
+            bad_mutations.append(("non-list rules.osProcessAttrs", doc_bad_rule_list))
+
+            doc_bad_rec_perms = copy.deepcopy(valid_doc)
+            doc_bad_rec_perms["capabilities"]["recommendedPermissionsByCategory"] = {
+                "process_execution": 123
+            }
+            bad_mutations.append(("invalid recommendedPermissionsByCategory", doc_bad_rec_perms))
+
+            for label, bad_doc in bad_mutations:
+                with self.assertRaises(
+                    ValueError, msg=f"plugin_cli validator failed to reject {label}"
+                ):
+                    cli._validate_python_ast_rules_doc(bad_doc, label)
+                with self.assertRaises(
+                    ValueError, msg=f"generator validator failed to reject {label}"
+                ):
+                    gen._validate_python_ast_rules_document(bad_doc, Path(label))
+        finally:
+            sys.modules.pop(spec.name, None)
+
     def test_plugin_cli_manifest_schema_tiers_dependencies_i18n_and_events(self) -> None:
         import json
 

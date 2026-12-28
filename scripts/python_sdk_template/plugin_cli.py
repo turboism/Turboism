@@ -22,9 +22,12 @@ import json
 import keyword
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import threading
+import time
 import tokenize
 import unicodedata
 import urllib.parse
@@ -105,6 +108,14 @@ _REQUIRED_AST_QUOTA_KEYS = (
     "defaultVendorDir",
     "pythonSourceExtensions",
 )
+_REQUIRED_AST_QUOTA_INT_KEYS = (
+    "maxPythonFileBytes",
+    "maxTotalPythonBytes",
+    "maxPythonFiles",
+    "maxVendoredPythonFiles",
+    "maxTotalVendoredPythonBytes",
+    "maxAstDepth",
+)
 _REQUIRED_AST_CAPABILITY_KEYS = (
     "categories",
     "riskLevels",
@@ -113,6 +124,21 @@ _REQUIRED_AST_CAPABILITY_KEYS = (
     "undeclaredHighRiskCountThreshold",
     "permissions",
     "recommendedPermissionsByCategory",
+)
+_REQUIRED_AST_CATEGORY_KEYS = (
+    "processExecution",
+    "networkIo",
+    "filesystemIo",
+    "nativeOrUnsafe",
+    "dynamicLoadingOrReflection",
+)
+_REQUIRED_AST_RISK_LEVEL_KEYS = ("low", "medium", "high")
+_REQUIRED_AST_PERMISSION_KEYS = (
+    "processRun",
+    "networkFetch",
+    "fileRead",
+    "fileWrite",
+    "hostUnsafe",
 )
 _REQUIRED_AST_RULE_KEYS = (
     "processModules",
@@ -137,6 +163,10 @@ _REQUIRED_AST_RULE_KEYS = (
     "sensitiveWildcardExtraModules",
     "maxAliasPasses",
     "maxAliasHops",
+)
+_REQUIRED_AST_RULE_INT_KEYS = ("maxAliasPasses", "maxAliasHops")
+_REQUIRED_AST_RULE_LIST_KEYS = tuple(
+    key for key in _REQUIRED_AST_RULE_KEYS if key not in _REQUIRED_AST_RULE_INT_KEYS
 )
 
 PYTHON_BASE_FIELDS = frozenset(
@@ -376,6 +406,116 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): "
             f"missing rules keys {', '.join(missing_rules)}"
         )
+
+    def _is_positive_int(val: Any) -> bool:
+        return isinstance(val, int) and not isinstance(val, bool) and val > 0
+
+    def _is_str_list(val: Any, *, non_empty: bool = False) -> bool:
+        return (
+            isinstance(val, list)
+            and (not non_empty or len(val) > 0)
+            and all(isinstance(item, str) and bool(item) for item in val)
+        )
+
+    for key in _REQUIRED_AST_QUOTA_INT_KEYS:
+        if not _is_positive_int(quotas[key]):
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): quotas.{key} must be a positive integer"
+            )
+    if not isinstance(quotas["defaultVendorDir"], str) or not quotas["defaultVendorDir"].strip():
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): quotas.defaultVendorDir must be a non-empty string"
+        )
+    if not _is_str_list(quotas["pythonSourceExtensions"], non_empty=True):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): quotas.pythonSourceExtensions must be a non-empty list of strings"
+        )
+
+    categories = capabilities["categories"]
+    if not isinstance(categories, dict):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.categories must be an object"
+        )
+    missing_cat_keys = [k for k in _REQUIRED_AST_CATEGORY_KEYS if k not in categories]
+    if missing_cat_keys:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"missing capabilities.categories keys {', '.join(missing_cat_keys)}"
+        )
+    for key in _REQUIRED_AST_CATEGORY_KEYS:
+        if not isinstance(categories[key], str) or not categories[key]:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): capabilities.categories.{key} must be a non-empty string"
+            )
+
+    risk_levels = capabilities["riskLevels"]
+    if not isinstance(risk_levels, dict):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.riskLevels must be an object"
+        )
+    missing_risk_keys = [k for k in _REQUIRED_AST_RISK_LEVEL_KEYS if k not in risk_levels]
+    if missing_risk_keys:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"missing capabilities.riskLevels keys {', '.join(missing_risk_keys)}"
+        )
+    for key in _REQUIRED_AST_RISK_LEVEL_KEYS:
+        if not isinstance(risk_levels[key], str) or not risk_levels[key]:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): capabilities.riskLevels.{key} must be a non-empty string"
+            )
+
+    if not _is_str_list(capabilities["highRiskCategories"]):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.highRiskCategories must be a list of strings"
+        )
+    if not _is_str_list(capabilities["undeclaredHighRiskCategories"]):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.undeclaredHighRiskCategories must be a list of strings"
+        )
+    if not _is_positive_int(capabilities["undeclaredHighRiskCountThreshold"]):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.undeclaredHighRiskCountThreshold must be a positive integer"
+        )
+
+    permissions = capabilities["permissions"]
+    if not isinstance(permissions, dict):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.permissions must be an object"
+        )
+    missing_perm_keys = [k for k in _REQUIRED_AST_PERMISSION_KEYS if k not in permissions]
+    if missing_perm_keys:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"missing capabilities.permissions keys {', '.join(missing_perm_keys)}"
+        )
+    for key in _REQUIRED_AST_PERMISSION_KEYS:
+        if not isinstance(permissions[key], str) or not permissions[key]:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): capabilities.permissions.{key} must be a non-empty string"
+            )
+
+    rec_perms = capabilities["recommendedPermissionsByCategory"]
+    if not isinstance(rec_perms, dict):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): capabilities.recommendedPermissionsByCategory must be an object"
+        )
+    for cat_key, perm_list in rec_perms.items():
+        if not isinstance(cat_key, str) or not _is_str_list(perm_list):
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): capabilities.recommendedPermissionsByCategory[{cat_key!r}] must be a list of strings"
+            )
+
+    for key in _REQUIRED_AST_RULE_LIST_KEYS:
+        if not _is_str_list(rules[key]):
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): rules.{key} must be a list of strings"
+            )
+    for key in _REQUIRED_AST_RULE_INT_KEYS:
+        if not _is_positive_int(rules[key]):
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): rules.{key} must be a positive integer"
+            )
     return data
 
 
@@ -525,6 +665,19 @@ _DYNAMIC_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["dynamicBuiltins"])
 _REFLECTION_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["reflectionBuiltins"])
 _SENSITIVE_DUNDER_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sensitiveDunderAttrs"])
 _EXTRA_SENSITIVE_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["extraSensitiveBuiltins"])
+_REFLECTION_EXTRA_BUILTINS: frozenset[str] = _EXTRA_SENSITIVE_BUILTINS - frozenset({"open"})
+_PATHLIB_PATH_CLASSES: frozenset[str] = frozenset(
+    {
+        "pathlib.Path",
+        "Path",
+        "pathlib.PosixPath",
+        "PosixPath",
+        "pathlib.WindowsPath",
+        "WindowsPath",
+    }
+)
+_AST_SCAN_TOTAL_TIMEOUT_SECONDS: float = 30.0
+_AST_SCAN_FILE_TIMEOUT_SECONDS: float = 5.0
 _OS_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osWriteAttrs"])
 _OS_READ_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osReadAttrs"])
 _SHUTIL_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["shutilWriteAttrs"])
@@ -774,11 +927,21 @@ def _split_entry(raw_entry: str) -> tuple[str, str] | None:
     return raw_entry.strip(), ""
 
 
-def _top_level_ast_symbols(source_text: str, filename: str) -> tuple[set[str] | None, str | None]:
+def _top_level_ast_symbols(
+    source_text: str, filename: str
+) -> tuple[set[str] | None, str | None, bool]:
     try:
-        tree = ast.parse(source_text, filename=filename)
+        tree = _parse_ast_with_deadline(
+            source_text,
+            filename,
+            time.monotonic() + _AST_SCAN_FILE_TIMEOUT_SECONDS,
+        )
+    except (RecursionError, MemoryError, OverflowError):
+        return None, None, True
+    except _PythonAstTimeoutError:
+        return None, None, True
     except SyntaxError as exc:
-        return None, f"SyntaxError in {filename} (line {exc.lineno}): {exc.msg}"
+        return None, f"SyntaxError in {filename} (line {exc.lineno}): {exc.msg}", False
 
     symbols: set[str] = set()
     for node in tree.body:
@@ -796,7 +959,7 @@ def _top_level_ast_symbols(source_text: str, filename: str) -> tuple[set[str] | 
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 symbols.add(alias.asname or alias.name.split(".", 1)[0])
-    return symbols, None
+    return symbols, None, False
 
 
 def _validate_manifest_dict(
@@ -961,12 +1124,16 @@ def _validate_manifest_dict(
                         )
                     )
                 else:
-                    symbols, syntax_err = _top_level_ast_symbols(entry_text, rel_entry)
+                    symbols, syntax_err, ast_aborted = _top_level_ast_symbols(entry_text, rel_entry)
                     if syntax_err is not None:
                         issues.append(
                             ValidationIssue("PYTHON_PLUGIN_ENTRY_SYNTAX", "entry", syntax_err)
                         )
-                    elif symbol_part and (symbols is None or symbol_part not in symbols):
+                    elif (
+                        not ast_aborted
+                        and symbol_part
+                        and (symbols is None or symbol_part not in symbols)
+                    ):
                         issues.append(
                             ValidationIssue(
                                 "PYTHON_PLUGIN_MISSING_ENTRY_SYMBOL",
@@ -2146,8 +2313,19 @@ def _is_sensitive_alias_source(canonical: str) -> bool:
         or clean_root in _IO_LIKE_MODULES
         or clean_root in _DYNAMIC_BUILTINS
         or clean_root in _REFLECTION_BUILTINS
+        or clean_root in _EXTRA_SENSITIVE_BUILTINS
         or clean_root in _SENSITIVE_WILDCARD_EXTRA_MODULES
-        or clean_root in ("open", "builtins", "__builtins__", "pathlib", "urllib")
+        or clean_root
+        in (
+            "open",
+            "builtins",
+            "__builtins__",
+            "pathlib",
+            "Path",
+            "PosixPath",
+            "WindowsPath",
+            "urllib",
+        )
     )
 
 
@@ -2170,11 +2348,12 @@ def _resolve_canonical_target(
 ) -> str:
     if hops >= _MAX_ALIAS_HOPS:
         return target
-    chain_idx = target.find("().")
-    if chain_idx != -1:
-        head = target[:chain_idx]
-        tail = target[chain_idx:]
-        return f"{_resolve_canonical_target(head, alias_map, visited, hops + 1)}{tail}"
+    paren_idx = target.find("()")
+    if paren_idx != -1:
+        head = target[:paren_idx]
+        tail = target[paren_idx:]
+        resolved_head = _resolve_canonical_target(head, alias_map, visited, hops + 1)
+        return f"{resolved_head}{tail}"
     bracket_idx = target.find("[")
     if bracket_idx != -1:
         head = target[:bracket_idx]
@@ -2206,6 +2385,10 @@ def _ast_expr_to_target(node: ast.AST) -> str:
     if isinstance(node, ast.Call):
         func_target = _ast_expr_to_target(node.func) or "<expr>"
         return f"{func_target}()"
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left = _ast_expr_to_target(node.left)
+        if left != "<expr>":
+            return left
     return "<expr>"
 
 
@@ -2235,6 +2418,8 @@ def _extract_call_arg_info(call: ast.Call) -> list[dict[str, Any]]:
         arg_infos.append(
             {
                 "keyword": None,
+                "isStarred": isinstance(arg, ast.Starred),
+                "isKwargs": False,
                 "stringValue": arg.value
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
                 else None,
@@ -2247,6 +2432,8 @@ def _extract_call_arg_info(call: ast.Call) -> list[dict[str, Any]]:
         arg_infos.append(
             {
                 "keyword": kw.arg,
+                "isStarred": False,
+                "isKwargs": kw.arg is None,
                 "stringValue": val.value
                 if isinstance(val, ast.Constant) and isinstance(val.value, str)
                 else None,
@@ -2257,21 +2444,35 @@ def _extract_call_arg_info(call: ast.Call) -> list[dict[str, Any]]:
     return arg_infos
 
 
-def _resolve_open_permissions(args: list[dict[str, Any]]) -> tuple[str, ...]:
+def _resolve_open_permissions(
+    args: list[dict[str, Any]], *, mode_arg_index: int = 1
+) -> tuple[str, ...]:
     mode: str | None = None
+    has_unknown_mode = False
     for arg in args:
-        if arg.get("keyword") == "mode" and isinstance(arg.get("stringValue"), str):
-            mode = arg["stringValue"]
+        if arg.get("keyword") == "mode":
+            if isinstance(arg.get("stringValue"), str):
+                mode = arg["stringValue"]
+            else:
+                has_unknown_mode = True
             break
-    if (
-        mode is None
-        and len(args) >= 2
-        and args[1].get("keyword") is None
-        and isinstance(args[1].get("stringValue"), str)
-    ):
-        mode = args[1]["stringValue"]
+        if arg.get("isStarred"):
+            has_unknown_mode = True
+    if mode is None and not has_unknown_mode:
+        if (
+            len(args) > mode_arg_index
+            and args[mode_arg_index].get("keyword") is None
+            and not args[mode_arg_index].get("isKwargs")
+        ):
+            val = args[mode_arg_index].get("stringValue")
+            if isinstance(val, str):
+                mode = val
+            else:
+                has_unknown_mode = True
+        elif any(arg.get("isKwargs") for arg in args):
+            has_unknown_mode = True
     if mode is None:
-        if len(args) >= 2:
+        if has_unknown_mode or (mode_arg_index == 1 and len(args) >= 2):
             return (_PERM_FILE_READ, _PERM_FILE_WRITE)
         return (_PERM_FILE_READ,)
     if _RE_OPEN_WRITE_MODE.search(mode):
@@ -2279,10 +2480,59 @@ def _resolve_open_permissions(args: list[dict[str, Any]]) -> tuple[str, ...]:
     return (_PERM_FILE_READ,)
 
 
-def _max_ast_tree_depth(tree: ast.AST) -> int:
+class _PythonAstTimeoutError(TimeoutError):
+    """Raised when static Python AST scanning exceeds its time budget."""
+
+
+def _check_ast_deadline(deadline: float | None, entry_name: str) -> None:
+    if deadline is not None and time.monotonic() > deadline:
+        raise _PythonAstTimeoutError(f"Python AST scan timed out while scanning {entry_name}")
+
+
+def _parse_ast_with_deadline(source_text: str, entry_name: str, deadline: float | None) -> ast.AST:
+    _check_ast_deadline(deadline, entry_name)
+    use_alarm = (
+        deadline is not None
+        and hasattr(signal, "SIGALRM")
+        and hasattr(signal, "setitimer")
+        and threading.current_thread() is threading.main_thread()
+    )
+    if not use_alarm:
+        tree = ast.parse(source_text, filename=entry_name)
+        _check_ast_deadline(deadline, entry_name)
+        return tree
+
+    assert deadline is not None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise _PythonAstTimeoutError(f"Python AST scan timed out while scanning {entry_name}")
+
+    def _on_alarm(_signum: int, _frame: Any) -> None:
+        raise _PythonAstTimeoutError(f"Python AST scan timed out while scanning {entry_name}")
+
+    prev_handler = signal.getsignal(signal.SIGALRM)
+    prev_timer = signal.getitimer(signal.ITIMER_REAL)
+    try:
+        signal.signal(signal.SIGALRM, _on_alarm)
+        signal.setitimer(signal.ITIMER_REAL, max(0.001, remaining))
+        tree = ast.parse(source_text, filename=entry_name)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, prev_timer[0], prev_timer[1])
+        signal.signal(signal.SIGALRM, prev_handler)
+    _check_ast_deadline(deadline, entry_name)
+    return tree
+
+
+def _max_ast_tree_depth(
+    tree: ast.AST, *, deadline: float | None = None, entry_name: str = "<source>"
+) -> int:
     max_depth = 0
+    steps = 0
     stack: list[tuple[ast.AST, int]] = [(tree, 0)]
     while stack:
+        steps += 1
+        if (steps & 4095) == 0:
+            _check_ast_deadline(deadline, entry_name)
         node, depth = stack.pop()
         if depth > max_depth:
             max_depth = depth
@@ -2295,12 +2545,18 @@ def _max_ast_tree_depth(tree: ast.AST) -> int:
     return max_depth
 
 
-def _scan_tokens_for_depth_and_unicode(source_text: str) -> tuple[int, list[str]]:
+def _scan_tokens_for_depth_and_unicode(
+    source_text: str, *, deadline: float | None = None, entry_name: str = "<source>"
+) -> tuple[int, list[str]]:
     max_delim_depth = 0
     delim_depth = 0
     unicode_sensitive: list[str] = []
+    steps = 0
     try:
         for tok in tokenize.generate_tokens(io.StringIO(source_text).readline):
+            steps += 1
+            if (steps & 4095) == 0:
+                _check_ast_deadline(deadline, entry_name)
             if tok.type == tokenize.OP:
                 if tok.string in ("(", "[", "{"):
                     delim_depth += 1
@@ -2314,18 +2570,31 @@ def _scan_tokens_for_depth_and_unicode(source_text: str) -> tuple[int, list[str]
                     unicode_sensitive.append(normalized)
     except (tokenize.TokenError, IndentationError):
         pass
+    except (RecursionError, MemoryError, OverflowError):
+        return _MAX_AST_DEPTH + 1, unicode_sensitive
     return max_delim_depth, unicode_sensitive
 
 
 class _PythonAstCapabilityVisitor(ast.NodeVisitor):
     """Read-only static AST visitor collecting imports, aliases, calls, and attributes."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, deadline: float | None = None, entry_name: str = "<source>") -> None:
         self.imports: list[ast.Import | ast.ImportFrom] = []
         self.assignments: list[tuple[str, str]] = []
         self.calls: list[tuple[str, list[dict[str, Any]]]] = []
         self.attributes: list[str] = []
         self.bare_dynamic_names: list[str] = []
+        self.bare_open_names: list[str] = []
+        self._call_func_nodes: set[int] = set()
+        self._deadline = deadline
+        self._entry_name = entry_name
+        self._visit_steps = 0
+
+    def visit(self, node: ast.AST) -> Any:
+        self._visit_steps += 1
+        if (self._visit_steps & 4095) == 0:
+            _check_ast_deadline(self._deadline, self._entry_name)
+        return super().visit(node)
 
     def visit_Import(self, node: ast.Import) -> None:
         self.imports.append(node)
@@ -2349,26 +2618,31 @@ class _PythonAstCapabilityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
+        self._call_func_nodes.add(id(node.func))
         target = _ast_expr_to_target(node.func)
         if target != "<expr>":
             self.calls.append((target, _extract_call_arg_info(node)))
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
-        target = _ast_expr_to_target(node)
-        if target != "<expr>":
-            self.attributes.append(target)
+        if id(node) not in self._call_func_nodes:
+            target = _ast_expr_to_target(node)
+            if target != "<expr>":
+                self.attributes.append(target)
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
-        target = _ast_expr_to_target(node)
-        if target != "<expr>":
-            self.attributes.append(target)
+        if id(node) not in self._call_func_nodes:
+            target = _ast_expr_to_target(node)
+            if target != "<expr>":
+                self.attributes.append(target)
         self.generic_visit(node)
 
     def visit_Name(self, node: ast.Name) -> None:
-        if node.id in _DYNAMIC_BUILTINS or node.id == "__builtins__":
+        if node.id in _DYNAMIC_BUILTINS or node.id in _REFLECTION_EXTRA_BUILTINS:
             self.bare_dynamic_names.append(node.id)
+        elif node.id == "open" and id(node) not in self._call_func_nodes:
+            self.bare_open_names.append(node.id)
         self.generic_visit(node)
 
 
@@ -2376,55 +2650,89 @@ def _scan_python_source_ast(
     source_text: str,
     entry_name: str,
     declared_permissions: frozenset[str],
-) -> tuple[list[dict[str, Any]], str | None, str | None]:
+    *,
+    deadline: float | None = None,
+) -> tuple[list[dict[str, Any]], str | None, str | None, str | None]:
     findings: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str]] = set()
+    findings_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
 
     def add_finding(category: str, symbol: str, required_permissions: tuple[str, ...]) -> None:
         key = (category, entry_name, symbol)
-        if key in seen:
+        existing = findings_by_key.get(key)
+        if existing is not None:
+            merged_perms = list(existing["requiredPermissions"])
+            changed = False
+            for perm in required_permissions:
+                if perm not in merged_perms:
+                    merged_perms.append(perm)
+                    changed = True
+            if changed:
+                existing["requiredPermissions"] = merged_perms
+                existing["declaredPermissionMatched"] = bool(merged_perms) and all(
+                    perm in declared_permissions for perm in merged_perms
+                )
             return
-        seen.add(key)
         declared_matched = bool(required_permissions) and all(
             perm in declared_permissions for perm in required_permissions
         )
-        findings.append(
-            {
-                "category": category,
-                "className": entry_name,
-                "symbol": symbol,
-                "declaredPermissionMatched": declared_matched,
-                "requiredPermissions": list(required_permissions),
-            }
-        )
+        entry = {
+            "category": category,
+            "className": entry_name,
+            "symbol": symbol,
+            "declaredPermissionMatched": declared_matched,
+            "requiredPermissions": list(required_permissions),
+        }
+        findings_by_key[key] = entry
+        findings.append(entry)
 
-    delim_depth, unicode_sensitive = _scan_tokens_for_depth_and_unicode(source_text)
+    try:
+        delim_depth, unicode_sensitive = _scan_tokens_for_depth_and_unicode(
+            source_text, deadline=deadline, entry_name=entry_name
+        )
+    except _PythonAstTimeoutError as exc:
+        reason = str(exc)
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-scan-timeout ({reason})", ())
+        return findings, None, None, reason
+
     for ident in unicode_sensitive:
         add_finding(_CAT_DYNAMIC_REFLECTION, f"unicode {ident}", (_PERM_HOST_UNSAFE,))
 
     if delim_depth > _MAX_AST_DEPTH:
         reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
         add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
-        return findings, reason, None
+        return findings, reason, None, None
 
     try:
-        tree = ast.parse(source_text, filename=entry_name)
-    except RecursionError:
+        tree = _parse_ast_with_deadline(source_text, entry_name, deadline)
+    except _PythonAstTimeoutError as exc:
+        reason = str(exc)
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-scan-timeout ({reason})", ())
+        return findings, None, None, reason
+    except (RecursionError, MemoryError, OverflowError):
         reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
         add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
-        return findings, reason, None
+        return findings, reason, None, None
     except SyntaxError as exc:
         reason = f"SyntaxError in {entry_name} (line {exc.lineno}): {exc.msg}"
         add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
-        return findings, None, reason
+        return findings, None, reason, None
 
-    if _max_ast_tree_depth(tree) > _MAX_AST_DEPTH:
+    try:
+        if _max_ast_tree_depth(tree, deadline=deadline, entry_name=entry_name) > _MAX_AST_DEPTH:
+            reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
+            add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
+            return findings, reason, None, None
+
+        visitor = _PythonAstCapabilityVisitor(deadline=deadline, entry_name=entry_name)
+        visitor.visit(tree)
+    except _PythonAstTimeoutError as exc:
+        reason = str(exc)
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-scan-timeout ({reason})", ())
+        return findings, None, None, reason
+    except (RecursionError, MemoryError, OverflowError):
         reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
         add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
-        return findings, reason, None
-
-    visitor = _PythonAstCapabilityVisitor()
-    visitor.visit(tree)
+        return findings, reason, None, None
 
     alias_map: dict[str, str] = {}
     wildcard_imports: set[str] = set()
@@ -2546,6 +2854,14 @@ def _scan_python_source_ast(
             add_finding(_CAT_DYNAMIC_REFLECTION, canonical, (_PERM_HOST_UNSAFE,))
             return
 
+        root_ident = re.split(r"[.([]", canonical, maxsplit=1)[0]
+        if root_ident in _REFLECTION_EXTRA_BUILTINS or (
+            canonical.startswith("builtins.")
+            and re.split(r"[.([]", canonical[9:], maxsplit=1)[0] in _REFLECTION_EXTRA_BUILTINS
+        ):
+            add_finding(_CAT_DYNAMIC_REFLECTION, canonical, (_PERM_HOST_UNSAFE,))
+            return
+
         if canonical in _REFLECTION_BUILTINS or (
             canonical.startswith("builtins.") and canonical[9:] in _REFLECTION_BUILTINS
         ):
@@ -2573,8 +2889,16 @@ def _scan_python_source_ast(
         chain_idx = canonical.find("().")
         if chain_idx != -1:
             receiver = canonical[:chain_idx]
-            method = canonical[chain_idx + 3 :].split(".", 1)[0]
-            if receiver in ("pathlib.Path", "Path"):
+            method = re.split(r"[([]", canonical.rsplit(".", 1)[1], maxsplit=1)[0]
+            if receiver in _PATHLIB_PATH_CLASSES:
+                if method == "open":
+                    perms = (
+                        _resolve_open_permissions(args, mode_arg_index=0)
+                        if args is not None
+                        else (_PERM_FILE_READ, _PERM_FILE_WRITE)
+                    )
+                    add_finding(_CAT_FILESYSTEM_IO, "pathlib.Path.open", perms)
+                    return
                 if method in _PATHLIB_WRITE_METHODS:
                     add_finding(_CAT_FILESYSTEM_IO, f"pathlib.Path.{method}", (_PERM_FILE_WRITE,))
                     return
@@ -2682,6 +3006,9 @@ def _scan_python_source_ast(
     for bare_name in visitor.bare_dynamic_names:
         add_finding(_CAT_DYNAMIC_REFLECTION, f"token {bare_name}", (_PERM_HOST_UNSAFE,))
 
+    for _bare_open in visitor.bare_open_names:
+        add_finding(_CAT_FILESYSTEM_IO, "open", (_PERM_FILE_READ, _PERM_FILE_WRITE))
+
     for call_target, call_args in visitor.calls:
         canonical = _resolve_canonical_target(call_target, alias_map)
         inspect_symbol(canonical, call_args)
@@ -2690,7 +3017,7 @@ def _scan_python_source_ast(
         canonical = _resolve_canonical_target(attr_target, alias_map)
         inspect_symbol(canonical, None)
 
-    return findings, None, None
+    return findings, None, None, None
 
 
 def _compute_risk_level(findings: list[dict[str, Any]], undeclared_capabilities: list[str]) -> str:
@@ -2751,6 +3078,8 @@ def _audit_python_sources(
     *,
     strict_preflight: bool = False,
     skip_entry_paths: set[str] | None = None,
+    max_scan_seconds: float | None = None,
+    max_file_scan_seconds: float | None = None,
 ) -> tuple[list[ValidationIssue], dict[str, Any]]:
     issues: list[ValidationIssue] = []
     declared_permissions = _normalize_declared_permissions(
@@ -2758,6 +3087,16 @@ def _audit_python_sources(
     )
     vendor_dir = _normalize_vendor_dir_for_audit(manifest)
     vendor_prefix = f"{vendor_dir}/"
+
+    total_budget = (
+        _AST_SCAN_TOTAL_TIMEOUT_SECONDS if max_scan_seconds is None else float(max_scan_seconds)
+    )
+    file_budget = (
+        _AST_SCAN_FILE_TIMEOUT_SECONDS
+        if max_file_scan_seconds is None
+        else float(max_file_scan_seconds)
+    )
+    total_deadline = time.monotonic() + total_budget
 
     first_party_files = 0
     first_party_bytes = 0
@@ -2859,11 +3198,43 @@ def _audit_python_sources(
                 )
             continue
 
-        file_findings, depth_error, syntax_error = _scan_python_source_ast(
-            source_text, rel_path, declared_permissions
+        now = time.monotonic()
+        if now > total_deadline:
+            reason = f"Python AST scan exceeded total time budget of {total_budget:.2f}s"
+            all_findings.append(
+                {
+                    "category": _CAT_DYNAMIC_REFLECTION,
+                    "className": rel_path,
+                    "symbol": f"ast-scan-timeout ({reason})",
+                    "declaredPermissionMatched": False,
+                    "requiredPermissions": [],
+                }
+            )
+            issues.append(
+                ValidationIssue(
+                    "PYTHON_AST_TIMEOUT",
+                    rel_path,
+                    f'Python source entry "{rel_path}": {reason}.',
+                )
+            )
+            break
+
+        file_deadline = min(total_deadline, now + file_budget)
+        file_findings, depth_error, syntax_error, timeout_error = _scan_python_source_ast(
+            source_text, rel_path, declared_permissions, deadline=file_deadline
         )
         all_findings.extend(file_findings)
-        if depth_error is not None:
+        if timeout_error is not None:
+            issues.append(
+                ValidationIssue(
+                    "PYTHON_AST_TIMEOUT",
+                    rel_path,
+                    f'Python source entry "{rel_path}": {timeout_error}.',
+                )
+            )
+            if time.monotonic() > total_deadline:
+                break
+        elif depth_error is not None:
             issues.append(
                 ValidationIssue(
                     "PYTHON_AST_DEPTH_EXCEEDED",
