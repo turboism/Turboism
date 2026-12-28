@@ -161,7 +161,17 @@ final class PluginManagementWindows {
     private static final String PLUGINS_DISABLE_BATCH_BUSY_KEY = "plugins.disable.batch.busy";
     private static final String PLUGINS_DISABLE_ALL_KEY = "plugins.disable-all";
     private static final String PLUGINS_DISABLE_ALL_CONFIRM_KEY = "plugins.disable-all.confirm";
-    private static final String PLUGINS_SAFE_MODE_BANNER_KEY = "plugins.safe-mode.banner";
+    private static final String PLUGINS_RESTRICTED_MODE_TOGGLE_NAME = "plugins.restricted-mode.toggle";
+    private static final String PLUGINS_RESTRICTED_MODE_ENABLE_KEY = "plugins.restricted-mode.enable";
+    private static final String PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY = "plugins.restricted-mode.enable.tooltip";
+    private static final String PLUGINS_RESTRICTED_MODE_ENABLE_CONFIRM_KEY = "plugins.restricted-mode.enable.confirm";
+    private static final String PLUGINS_RESTRICTED_MODE_EXIT_SHORT_KEY = "plugins.restricted-mode.exit-short";
+    private static final String PLUGINS_RESTRICTED_MODE_EXIT_TOOLTIP_KEY = "plugins.restricted-mode.exit.tooltip";
+    private static final String PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY = "plugins.restricted-mode.load-enabled";
+    private static final String PLUGINS_RESTRICTED_MODE_BUSY_ENABLE_KEY = "plugins.restricted-mode.busy.enable";
+    private static final String PLUGINS_RESTRICTED_MODE_BUSY_EXIT_KEY = "plugins.restricted-mode.busy.exit";
+    private static final String PLUGINS_STATE_RESTRICTED_PAUSED_KEY = "plugins.state.restricted-paused";
+    private static final String PLUGINS_STATUS_RESTART_TO_ISOLATE_KEY = "plugins.status.restart-to-isolate";
     private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
     private static final String PLUGINS_UNINSTALL_CONFIRM_KEY = "plugins.uninstall.confirm";
     private static final String PLUGINS_UNINSTALL_BATCH_BUSY_KEY = "plugins.uninstall.batch.busy";
@@ -224,6 +234,10 @@ final class PluginManagementWindows {
     private JTable pluginTable;
     private TableRowSorter<PluginTableModel> pluginSorter;
     private TableEmptyState pluginTableEmptyState;
+    private RestrictedModeBanner restrictedModeBanner;
+    private CorePluginManagement.RestrictedModeStatus currentRestrictedModeStatus =
+            CorePluginManagement.RestrictedModeStatus.inactive();
+    private boolean sessionSafeModeReleasedInWindow;
     private PendingChangesBanner pendingChangesBanner;
     private boolean highlightPendingBanner;
     private ActionFeedback pluginFeedback;
@@ -237,6 +251,7 @@ final class PluginManagementWindows {
     private JButton installButton;
     private JButton enableButton;
     private JButton disableButton;
+    private JButton restrictedModeButton;
     private JButton disableAllButton;
     private JButton uninstallButton;
     private JButton settingsButton;
@@ -363,6 +378,10 @@ final class PluginManagementWindows {
         return pendingChangesBanner;
     }
 
+    RestrictedModeBanner restrictedModeBanner() {
+        return restrictedModeBanner;
+    }
+
     /** Opens or focuses the plugin management dialog and refreshes installed plugins off the EDT. */
     void showPlugins() {
         pluginsSlot.openOrFocus(this::createPluginsDialog, this::refreshPlugins);
@@ -460,17 +479,11 @@ final class PluginManagementWindows {
         header.add(headerRight, BorderLayout.EAST);
         final JPanel northPanel = new JPanel(new BorderLayout(0, BORDER_SMALL));
         final JPanel topBanners = new JPanel(new BorderLayout());
-        if (sessionSafeMode) {
-            final JLabel safeModeBanner = new JLabel(text(PLUGINS_SAFE_MODE_BANNER_KEY));
-            safeModeBanner.setName(PLUGINS_SAFE_MODE_BANNER_KEY);
-            safeModeBanner.setOpaque(true);
-            safeModeBanner.setBackground(new java.awt.Color(0x5A, 0x3E, 0x1B));
-            safeModeBanner.setForeground(java.awt.Color.WHITE);
-            safeModeBanner.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(0x8C, 0x62, 0x29)),
-                    BorderFactory.createEmptyBorder(BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM)));
-            topBanners.add(safeModeBanner, BorderLayout.NORTH);
-        }
+        restrictedModeBanner = new RestrictedModeBanner(i18n, () -> executeSetRestrictedMode(false));
+        currentRestrictedModeStatus = initialRestrictedModeStatus();
+        restrictedModeBanner.update(currentRestrictedModeStatus, false);
+        pluginTableModel.setRestrictedModeActive(currentRestrictedModeStatus.active());
+        topBanners.add(restrictedModeBanner, BorderLayout.NORTH);
         pendingChangesBanner = new PendingChangesBanner(i18n, this::requestDiscardPendingChanges);
         topBanners.add(pendingChangesBanner, BorderLayout.CENTER);
         northPanel.add(topBanners, BorderLayout.NORTH);
@@ -586,6 +599,10 @@ final class PluginManagementWindows {
         final JButton disable = new JButton(text(PLUGINS_DISABLE_KEY));
         disableButton = disable;
         disable.addActionListener(ignored -> setSelectedEnabled(false));
+        final JButton restrictedMode = new JButton(text(PLUGINS_RESTRICTED_MODE_ENABLE_KEY));
+        restrictedModeButton = restrictedMode;
+        restrictedMode.setName(PLUGINS_RESTRICTED_MODE_TOGGLE_NAME);
+        restrictedMode.addActionListener(ignored -> toggleRestrictedMode());
         final JButton disableAll = new JButton(text(PLUGINS_DISABLE_ALL_KEY));
         disableAllButton = disableAll;
         disableAll.setName(PLUGINS_DISABLE_ALL_KEY);
@@ -612,6 +629,7 @@ final class PluginManagementWindows {
         headerRight.add(filtering);
         // Split acquisition and per-selection actions onto separate right-aligned rows to prevent label clipping.
         final JPanel acquire = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        acquire.add(restrictedMode);
         acquire.add(disableAll);
         acquire.add(checkUpdates);
         acquire.add(updateAll);
@@ -1620,6 +1638,78 @@ final class PluginManagementWindows {
         }
     }
 
+    private void toggleRestrictedMode() {
+        if (windowHost.isClosed() || busyOperationCount > 0) {
+            return;
+        }
+        if (currentRestrictedModeStatus.active()) {
+            executeSetRestrictedMode(false);
+            return;
+        }
+        if (CoreDialogs.confirm(
+                pluginsSlot.current(),
+                text(PLUGINS_RESTRICTED_MODE_ENABLE_KEY),
+                text(PLUGINS_RESTRICTED_MODE_ENABLE_CONFIRM_KEY))) {
+            executeSetRestrictedMode(true);
+        }
+    }
+
+    void executeSetRestrictedMode(final boolean enabled) {
+        if (windowHost.isClosed() || busyOperationCount > 0) {
+            return;
+        }
+        setOperationBusy(
+                true, text(enabled ? PLUGINS_RESTRICTED_MODE_BUSY_ENABLE_KEY : PLUGINS_RESTRICTED_MODE_BUSY_EXIT_KEY));
+        try {
+            pluginDetailsExecutor.execute(() -> {
+                CorePluginManagement.OperationResult result;
+                try {
+                    result = plugins.setRestrictedMode(enabled);
+                } catch (RuntimeException failure) {
+                    result = CorePluginManagement.OperationResult.rejected(
+                            "PLUGIN_OPERATION_FAILED", text(PLUGINS_OPERATION_FAILED_KEY));
+                }
+                final CorePluginManagement.OperationResult finalResult = result;
+                CoreDialogs.onEdt(() -> {
+                    if (finalResult.accepted()) {
+                        sessionSafeModeReleasedInWindow = !enabled;
+                    }
+                    operationCompleted(finalResult);
+                });
+            });
+        } catch (RejectedExecutionException rejected) {
+            setOperationBusy(false, text(PLUGINS_OPERATION_FAILED_KEY));
+        }
+    }
+
+    private CorePluginManagement.RestrictedModeStatus initialRestrictedModeStatus() {
+        if (sessionSafeMode && !sessionSafeModeReleasedInWindow) {
+            return new CorePluginManagement.RestrictedModeStatus(false, true, true, 0, 0);
+        }
+        return CorePluginManagement.RestrictedModeStatus.inactive();
+    }
+
+    private CorePluginManagement.RestrictedModeStatus safeRestrictedModeStatus() {
+        CorePluginManagement.RestrictedModeStatus observed;
+        try {
+            observed = plugins.restrictedModeStatus();
+        } catch (RuntimeException unavailable) {
+            observed = null;
+        }
+        if (observed == null) {
+            observed = CorePluginManagement.RestrictedModeStatus.inactive();
+        }
+        if (sessionSafeMode
+                && !sessionSafeModeReleasedInWindow
+                && !observed.active()
+                && !observed.persistedSafeMode()
+                && !observed.sessionSafeMode()) {
+            return new CorePluginManagement.RestrictedModeStatus(
+                    false, true, true, observed.pausedCount(), observed.restartRequiredCount());
+        }
+        return observed;
+    }
+
     private void disableAllPlugins() {
         if (windowHost.isClosed() || busyOperationCount > 0 || !hasEnabledThirdPartyPlugin()) {
             return;
@@ -1767,8 +1857,22 @@ final class PluginManagementWindows {
         if (detailsButton != null) detailsButton.setEnabled(!busy && singleSelected != null);
         if (enableButton != null) enableButton.setEnabled(!busy && anyCanEnable);
         if (disableButton != null) disableButton.setEnabled(!busy && anyCanDisable);
+        if (restrictedModeButton != null) {
+            if (currentRestrictedModeStatus.active()) {
+                restrictedModeButton.setText(text(
+                        currentRestrictedModeStatus.persistedSafeMode()
+                                ? PLUGINS_RESTRICTED_MODE_EXIT_SHORT_KEY
+                                : PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY));
+                restrictedModeButton.setToolTipText(text(PLUGINS_RESTRICTED_MODE_EXIT_TOOLTIP_KEY));
+            } else {
+                restrictedModeButton.setText(text(PLUGINS_RESTRICTED_MODE_ENABLE_KEY));
+                restrictedModeButton.setToolTipText(text(PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY));
+            }
+            restrictedModeButton.setEnabled(!busy);
+        }
         if (disableAllButton != null) disableAllButton.setEnabled(!busy && hasEnabledThirdPartyPlugin());
         if (uninstallButton != null) uninstallButton.setEnabled(!busy && hasMutableSelection);
+        if (restrictedModeBanner != null) restrictedModeBanner.setBusy(busy);
         if (pendingChangesBanner != null) pendingChangesBanner.setBusy(busy);
     }
 
@@ -1914,6 +2018,7 @@ final class PluginManagementWindows {
                             "", PendingChangesBanner.CODE_UNAVAILABLE, List.of());
                 }
                 final CorePluginManagement.PendingChanges observedPending = pending;
+                final CorePluginManagement.RestrictedModeStatus observedRestricted = safeRestrictedModeStatus();
                 final Optional<CorePluginManagement.StartupSummary> observedStartupSummary = safeStartupSummary();
                 CoreDialogs.onEdt(() -> {
                     if (windowHost.isClosed()) {
@@ -1924,10 +2029,15 @@ final class PluginManagementWindows {
                         return;
                     }
                     latestStartupSummary = observedStartupSummary;
+                    currentRestrictedModeStatus = observedRestricted;
+                    pluginTableModel.setRestrictedModeActive(observedRestricted.active());
                     pluginTableModel.setPlugins(installed);
                     updatePluginCount();
                     updatePluginTableEmptyState();
                     setOperationBusy(false, preserveFeedback ? null : text(PLUGINS_RESTART_HINT_KEY));
+                    if (restrictedModeBanner != null) {
+                        restrictedModeBanner.update(observedRestricted, busyOperationCount > 0);
+                    }
                     if (pendingChangesBanner != null) {
                         final boolean highlight = highlightPendingBanner;
                         highlightPendingBanner = false;
@@ -2076,16 +2186,46 @@ final class PluginManagementWindows {
     }
 
     static String formatStatus(final PluginLocalization i18n, final CorePluginManagement.PluginInfo plugin) {
-        final String effective = localizeState(i18n, plugin.effectiveState());
+        return formatStatus(i18n, plugin, false);
+    }
+
+    static String formatStatus(
+            final PluginLocalization i18n,
+            final CorePluginManagement.PluginInfo plugin,
+            final boolean restrictedModeActive) {
         final List<String> extras = new ArrayList<>();
-        if (plugin.desiredState() != null
-                && !plugin.desiredState().isBlank()
-                && !plugin.desiredState().equals(plugin.effectiveState())) {
-            final String desired = localizeState(i18n, plugin.desiredState());
-            extras.add(
-                    i18n.contains("plugins.status.after-restart")
-                            ? i18n.format("plugins.status.after-restart", desired)
-                            : desired);
+        final String effective;
+        if (restrictedModeActive && !plugin.core() && !isFailedState(plugin.effectiveState())) {
+            if ("ENABLED".equals(plugin.effectiveState()) || "LOADED".equals(plugin.effectiveState())) {
+                effective = localizeState(i18n, plugin.effectiveState());
+                if (i18n.contains(PLUGINS_STATUS_RESTART_TO_ISOLATE_KEY)) {
+                    extras.add(i18n.text(PLUGINS_STATUS_RESTART_TO_ISOLATE_KEY));
+                }
+            } else if (!"NOT_INSTALLED".equals(plugin.effectiveState())) {
+                effective = i18n.contains(PLUGINS_STATE_RESTRICTED_PAUSED_KEY)
+                        ? i18n.text(PLUGINS_STATE_RESTRICTED_PAUSED_KEY)
+                        : localizeState(i18n, plugin.effectiveState());
+                if (plugin.desiredState() != null && !plugin.desiredState().isBlank()) {
+                    final String desired = localizeState(i18n, plugin.desiredState());
+                    extras.add(
+                            i18n.contains("plugins.status.after-restart")
+                                    ? i18n.format("plugins.status.after-restart", desired)
+                                    : desired);
+                }
+            } else {
+                effective = localizeState(i18n, plugin.effectiveState());
+            }
+        } else {
+            effective = localizeState(i18n, plugin.effectiveState());
+            if (plugin.desiredState() != null
+                    && !plugin.desiredState().isBlank()
+                    && !plugin.desiredState().equals(plugin.effectiveState())) {
+                final String desired = localizeState(i18n, plugin.desiredState());
+                extras.add(
+                        i18n.contains("plugins.status.after-restart")
+                                ? i18n.format("plugins.status.after-restart", desired)
+                                : desired);
+            }
         }
         if (plugin.pendingOperation().isPresent()
                 && !plugin.pendingOperation().get().isBlank()) {
@@ -2117,6 +2257,7 @@ final class PluginManagementWindows {
         private final BooleanSupplier busySupplier;
         private final BiConsumer<CorePluginManagement.PluginInfo, Boolean> enabledToggleHandler;
         private List<CorePluginManagement.PluginInfo> rows = List.of();
+        private boolean restrictedModeActive;
         private final String[] columns;
 
         PluginTableModel(final PluginLocalization i18n) {
@@ -2145,6 +2286,13 @@ final class PluginManagementWindows {
         void setPlugins(final List<CorePluginManagement.PluginInfo> values) {
             rows = List.copyOf(values);
             fireTableDataChanged();
+        }
+
+        void setRestrictedModeActive(final boolean active) {
+            if (this.restrictedModeActive != active) {
+                this.restrictedModeActive = active;
+                fireTableDataChanged();
+            }
         }
 
         long installedPluginCount() {
@@ -2197,7 +2345,7 @@ final class PluginManagementWindows {
                 case COLUMN_ENABLED -> plugin.core() || "ENABLED".equals(plugin.desiredState());
                 case COLUMN_NAME -> plugin.name() + (plugin.core() ? " (" + i18n.text("plugins.core") + ")" : "");
                 case COLUMN_VERSION -> plugin.version();
-                case COLUMN_STATUS -> formatStatus(i18n, plugin);
+                case COLUMN_STATUS -> formatStatus(i18n, plugin, restrictedModeActive);
                 case COLUMN_CATEGORY -> i18n.text(PLUGINS_CATEGORY_PREFIX + plugin.category());
                 case COLUMN_RUNTIME ->
                     plugin.isPython() ? i18n.text("plugins.runtime.python") : i18n.text("plugins.runtime.java");
