@@ -107,6 +107,11 @@ public final class HostArchiveExtensionCodec {
             extensions = Map.copyOf(Objects.requireNonNull(extensions, "extensions"));
         }
 
+        /**
+         * Returns a defensive copy of the embedded {@code .moc3} binary payload.
+         *
+         * @return raw {@code .moc3} binary payload copy
+         */
         @Override
         public byte[] moc3Payload() {
             return moc3Payload.clone();
