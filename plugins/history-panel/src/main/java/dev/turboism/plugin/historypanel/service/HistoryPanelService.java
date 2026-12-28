@@ -815,7 +815,7 @@ public final class HistoryPanelService {
         return switch (context.kind()) {
             case OBJECT, DOCUMENT, UNKNOWN -> Optional.empty();
             case DEFAULT_FORM -> Optional.of(localization.text("history.entry.action.context.default-form"));
-            case KEYFORM -> {
+            case KEYFORM, MORPH_KEYFORM -> {
                 if (context.coordinates().isEmpty()) {
                     yield Optional.empty();
                 }
@@ -1162,7 +1162,7 @@ public final class HistoryPanelService {
         return switch (context.kind()) {
             case OBJECT, DOCUMENT -> Optional.of("");
             case DEFAULT_FORM -> Optional.of(localization.text("history.entry.context.default-form"));
-            case KEYFORM -> {
+            case KEYFORM, MORPH_KEYFORM -> {
                 if (context.coordinates().isEmpty()) {
                     yield Optional.empty();
                 }

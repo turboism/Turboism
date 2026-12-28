@@ -578,6 +578,20 @@ class CubismHistoryContractTest {
                                                 Optional.of("ParamBlendSmile"),
                                                 Optional.of("Blend Smile")),
                                         "0.5"))));
+
+        final HistoryTarget meshTarget = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Mesh 1"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fullDetail(
+                        meshTarget,
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("1.0"),
+                                Optional.of("0.5"),
+                                new HistoryEditContext(
+                                        HistoryEditContext.Kind.MORPH_KEYFORM, Optional.of("morph-form-1"), List.of()))));
     }
 
     private static HistoryEntryDetail fullDetail(final HistoryTarget target, final HistoryChange change) {

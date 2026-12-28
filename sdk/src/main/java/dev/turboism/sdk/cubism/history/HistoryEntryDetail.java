@@ -215,9 +215,11 @@ public record HistoryEntryDetail(
         if (change.context().kind() == HistoryEditContext.Kind.UNKNOWN) {
             throw new IllegalArgumentException("FULL changes require a known edit context");
         }
-        if (change.context().kind() == HistoryEditContext.Kind.KEYFORM
+        if ((change.context().kind() == HistoryEditContext.Kind.KEYFORM
+                        || change.context().kind() == HistoryEditContext.Kind.MORPH_KEYFORM)
                 && change.context().coordinates().isEmpty()) {
-            throw new IllegalArgumentException("FULL KEYFORM changes require parameter coordinates");
+            throw new IllegalArgumentException(
+                    "FULL " + change.context().kind() + " changes require parameter coordinates");
         }
         if (change.relation().isPresent()) {
             validateFullRelation(
