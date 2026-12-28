@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
@@ -8,10 +9,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -98,9 +97,6 @@ public final class BytecodeContractTable {
     /** Allowed pattern for catalog aliases and target-table value keys. */
     private static final Pattern REF_TOKEN_PATTERN = Pattern.compile("[A-Za-z0-9_.$][A-Za-z0-9_.$-]*");
 
-    /** Canonical 64-character lowercase SHA-256 hex digest pattern for {@code expectedShapeSha256}. */
-    private static final Pattern SHAPE_SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
-
     /**
      * Returns whether {@code value} is a valid 64-character lowercase SHA-256 hex string.
      *
@@ -108,7 +104,7 @@ public final class BytecodeContractTable {
      * @return {@code true} when {@code value} matches {@code [0-9a-f]{64}}
      */
     public static boolean isValidShapeSha256(final String value) {
-        return value != null && SHAPE_SHA256_PATTERN.matcher(value).matches();
+        return Sha256.isHex(value);
     }
 
     /**
@@ -122,12 +118,7 @@ public final class BytecodeContractTable {
      */
     public static String digestShape(final List<String> tokens) {
         Objects.requireNonNull(tokens, "tokens");
-        final MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (final NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("SHA-256 digest unavailable", failure);
-        }
+        final MessageDigest digest = Sha256.digest();
         final byte[] intBuf = new byte[4];
         updateIntBigEndian(digest, intBuf, tokens.size());
         for (final String token : tokens) {
@@ -136,7 +127,7 @@ public final class BytecodeContractTable {
             updateIntBigEndian(digest, intBuf, utf8.length);
             digest.update(utf8);
         }
-        return HexFormat.of().formatHex(digest.digest());
+        return Sha256.hex(digest);
     }
 
     private static void updateIntBigEndian(final MessageDigest digest, final byte[] buf, final int value) {
