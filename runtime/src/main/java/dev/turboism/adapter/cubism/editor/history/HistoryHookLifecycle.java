@@ -171,6 +171,9 @@ final class HistoryHookLifecycle<R> {
             instrumentation.addTransformer(transformer, true);
             registeredTransformers.add(transformer);
         }
+        synchronized (transformedClasses) {
+            transformedClasses.clear();
+        }
         final List<Class<?>> loadedClasses = new ArrayList<>(targets.size());
         final List<StagedTarget> staged = new ArrayList<>(targets.size());
         for (final Target target : targets) {
@@ -179,6 +182,9 @@ final class HistoryHookLifecycle<R> {
                 final Class<?> loaded = Class.forName(binaryName, false, hostClassLoader);
                 if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
                     throw new IllegalStateException(messages.targetNotModifiablePrefix() + binaryName);
+                }
+                synchronized (transformedClasses) {
+                    transformedClasses.add(loaded);
                 }
                 loadedClasses.add(loaded);
                 staged.add(new StagedTarget(
@@ -190,10 +196,6 @@ final class HistoryHookLifecycle<R> {
             } catch (final Exception failure) {
                 throw new IllegalStateException(messages.retransformationFailedPrefix() + binaryName, failure);
             }
-        }
-        synchronized (transformedClasses) {
-            transformedClasses.clear();
-            transformedClasses.addAll(loadedClasses);
         }
         stagedTargets = List.copyOf(staged);
         return List.copyOf(loadedClasses);

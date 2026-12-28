@@ -193,6 +193,41 @@ final class HistoryHookLifecycleTest {
     }
 
     @Test
+    void partialPrepareFailureRollsBackAlreadyLoadedTarget() {
+        final TestLoader loader = new TestLoader();
+        final Class<?> primary = loader.defineEmpty(PRIMARY_INTERNAL);
+        // SECONDARY_INTERNAL is intentionally missing so target 2 fails during prepareAndRegister
+        final CountingTransformer t1 = new CountingTransformer();
+        final CountingTransformer t2 = new CountingTransformer();
+        final RecordingInstrumentation inst = new RecordingInstrumentation(loader, List.of(t1, t2));
+
+        final HistoryHookLifecycle<Object> lifecycle = new HistoryHookLifecycle<>(
+                inst.proxy(),
+                loader,
+                CALLBACK_KEY,
+                List.of(t1, t2),
+                List.of(
+                        new HistoryHookLifecycle.Target(PRIMARY_INTERNAL, true, t1::count),
+                        new HistoryHookLifecycle.Target(SECONDARY_INTERNAL, true, t2::count)),
+                HistoryHookLifecycle.RestoreMode.UNFILTERED_FALLBACK,
+                HistoryHookLifecycle.InlineFailureFormat.FIRST_TARGET,
+                MESSAGES);
+
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> lifecycle.install(new Object()));
+        assertTrue(error.getMessage().contains(SECONDARY_INTERNAL.replace('/', '.')));
+        assertFalse(lifecycle.isInstalled());
+        assertEquals(List.of(), lifecycle.retransformedClassNames());
+        assertNull(System.getProperties().get(CALLBACK_KEY));
+        assertEquals(2, inst.removeCalls.get(), "both transformers must be removed during rollback");
+        assertTrue(inst.active.isEmpty(), "no transformers may remain active after rollback");
+        assertEquals(
+                List.of(List.of(primary)),
+                inst.retransformBatches,
+                "rollback must retransform and restore target 1 that loaded before target 2 failed");
+    }
+
+    @Test
     void deferredBatchWeaveAndRollbackResetStateCleanly() throws Exception {
         final TestLoader loader = new TestLoader();
         final Class<?> primary = loader.defineEmpty(PRIMARY_INTERNAL);
