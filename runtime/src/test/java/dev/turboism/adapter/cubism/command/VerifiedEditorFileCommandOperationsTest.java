@@ -61,6 +61,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1247,9 +1248,10 @@ class VerifiedEditorFileCommandOperationsTest {
         final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
         try {
             assertNull(staging.immediateResult());
-            assertEquals(30.0, staging.fps());
+            assertEquals(30.0, staging.sceneFps());
+            assertEquals(30.0, staging.outputFps());
             assertEquals(10, staging.startFrame());
-            assertEquals(50, staging.totalFrames());
+            assertEquals(50, staging.sceneTotalFrames());
             assertEquals(1, staging.audioTracks().size());
             final VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot snapshot =
                     staging.audioTracks().get(0);
@@ -1290,9 +1292,10 @@ class VerifiedEditorFileCommandOperationsTest {
             final List<String> cmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
                     staging.tempDir(),
                     command.file(),
-                    staging.fps(),
+                    staging.outputFps(),
+                    staging.sceneFps(),
                     staging.startFrame(),
-                    staging.totalFrames(),
+                    staging.sceneTotalFrames(),
                     staging.options(),
                     staging.audioTracks());
             assertFalse(cmd.contains("-filter_complex"));
@@ -1372,10 +1375,11 @@ class VerifiedEditorFileCommandOperationsTest {
     void pngSequenceExportReturnsFailedAndDisposesRenderContextWhenWriteFails() throws Exception {
         final VideoExportFakeHost host = new VideoExportFakeHost(30.0, 10, List.of());
         VideoExportFakeHost.resetMediaRecorders();
-        VideoExportFakeHost.FakeWritableImage.failNextWrite = true;
 
         final VerifiedTypedEditorCommandOperations ops = host.ops("5.1.03", false);
         final Path outDir = Files.createDirectories(tempDir.resolve("png-fail"));
+        // Pre-create the first output frame path as a directory to trigger an ImageIO write failure.
+        Files.createDirectories(outDir.resolve("frame_0000.png"));
         final EditorPngSequenceExportOptions options =
                 new EditorPngSequenceExportOptions(64, 64, 30.0, 0, 2, false, 90, 4);
         final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
@@ -1391,6 +1395,275 @@ class VerifiedEditorFileCommandOperationsTest {
         assertNotNull(ctx);
         assertFalse(ctx.usedSixArgConstructor);
         assertTrue(ctx.disposed, "Render context must be disposed in finally on write failure");
+    }
+
+    @Test
+    void videoExportResamplesFramesAt15And30And60FpsAndSeparatesOutputAndSceneFpsInFfmpeg() throws Exception {
+        final Path voiceWav = createSyntheticWav(tempDir.resolve("voice-fps.wav"), 1.0, 440.0);
+        for (final double targetFps : new double[] {15.0, 30.0, 60.0}) {
+            final VideoExportFakeHost host = new VideoExportFakeHost(
+                    30.0,
+                    30,
+                    List.of(new VideoExportFakeHost.FakeSoundTrack(
+                            true, false, true, true, 15, 0, 0, 15, false, 0.0f, -3.0, voiceWav.toFile())));
+            VideoExportFakeHost.resetMediaRecorders();
+            final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+            final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                    64, 64, targetFps, 0, 29, false, 85, true, EditorVideoExportOptions.VideoFormat.MP4);
+            final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_VIDEO,
+                    tempDir.resolve("out-" + (int) targetFps + ".mp4"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(options));
+
+            final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+            try {
+                assertNull(staging.immediateResult());
+                assertEquals(30.0, staging.sceneFps());
+                assertEquals(targetFps, staging.outputFps());
+                assertEquals(30, staging.sceneTotalFrames());
+
+                final int expectedOutputFrames = (int) Math.round(targetFps);
+                final long writtenFrames;
+                try (var stream = Files.list(staging.tempDir())) {
+                    writtenFrames = stream.filter(
+                                    p -> p.getFileName().toString().startsWith("frame_"))
+                            .count();
+                }
+                assertEquals(expectedOutputFrames, writtenFrames, "output frame count for targetFps=" + targetFps);
+
+                final VideoExportFakeHost.FakeRenderCtx ctx = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+                assertNotNull(ctx);
+                final int expectedUniqueRenders = targetFps == 15.0 ? 15 : 30;
+                assertEquals(
+                        expectedUniqueRenders,
+                        ctx.renderedFrames.size(),
+                        "unique scene renders for targetFps=" + targetFps);
+
+                final List<String> cmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                        staging.tempDir(),
+                        command.file(),
+                        staging.outputFps(),
+                        staging.sceneFps(),
+                        staging.startFrame(),
+                        staging.sceneTotalFrames(),
+                        staging.options(),
+                        staging.audioTracks());
+                assertEquals(String.format(Locale.ROOT, "%.3f", targetFps), cmd.get(cmd.indexOf("-framerate") + 1));
+                final String filterGraph = cmd.get(cmd.indexOf("-filter_complex") + 1);
+                assertTrue(
+                        filterGraph.contains("atrim=start=0.000000:duration=0.500000"),
+                        "audio clip duration must use sceneFps (30.0): " + filterGraph);
+                assertTrue(
+                        filterGraph.contains("adelay=500:all=1"),
+                        "audio delay must use sceneFps (15/30 = 500ms): " + filterGraph);
+                assertTrue(
+                        filterGraph.contains("apad=whole_dur=1.000000,atrim=duration=1.000000"),
+                        "audio total duration must use sceneFps (30/30 = 1.0s): " + filterGraph);
+            } finally {
+                deleteRecursively(staging.tempDir());
+            }
+        }
+    }
+
+    @Test
+    void pngSequenceExportResamplesCustomFpsReusesFramesAndAppliesQualityCompression() throws Exception {
+        // 30fps scene with 10 frames (0..9) exported at 60fps -> 20 output files, only 10 unique renders.
+        final VideoExportFakeHost host60 = new VideoExportFakeHost(30.0, 10, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+        final Path outDir60 = Files.createDirectories(tempDir.resolve("png-60fps"));
+        final EditorCommandResult res60 = host60.ops("5.3.05", false)
+                .execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                        outDir60.resolve("seq.png"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(new EditorPngSequenceExportOptions(64, 64, 60.0, 0, 9, true, 10, 4))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, res60.status());
+        final VideoExportFakeHost.FakeRenderCtx ctx60 = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+        assertNotNull(ctx60);
+        assertEquals(10, ctx60.renderedFrames.size(), "60fps upsampling must reuse adjacent identical scene frames");
+        assertEquals(10, VideoExportFakeHost.FakeImageUnpremultiply.INSTANCE.unpremultipliedCount);
+        for (int i = 0; i < 20; i++) {
+            assertTrue(
+                    Files.isRegularFile(outDir60.resolve(String.format(Locale.ROOT, "seq_%04d.png", i))),
+                    "Missing resampled frame " + i);
+        }
+        assertFalse(Files.exists(outDir60.resolve("seq_0020.png")));
+
+        // 30fps scene with 10 frames (0..9) exported at 15fps -> 5 output files, 5 unique renders.
+        final VideoExportFakeHost host15 = new VideoExportFakeHost(30.0, 10, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+        final Path outDir15 = Files.createDirectories(tempDir.resolve("png-15fps"));
+        final EditorCommandResult res15 = host15.ops("5.3.05", false)
+                .execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                        outDir15.resolve("seq.png"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(new EditorPngSequenceExportOptions(64, 64, 15.0, 0, 9, true, 100, 4))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, res15.status());
+        final VideoExportFakeHost.FakeRenderCtx ctx15 = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+        assertNotNull(ctx15);
+        assertEquals(List.of(0, 2, 4, 6, 8), ctx15.renderedFrames);
+        for (int i = 0; i < 5; i++) {
+            assertTrue(Files.isRegularFile(outDir15.resolve(String.format(Locale.ROOT, "seq_%04d.png", i))));
+        }
+        assertFalse(Files.exists(outDir15.resolve("seq_0005.png")));
+
+        // Verify quality=10 vs quality=100 both produce readable alpha PNGs and distinct compression sizes.
+        final BufferedImage lowQualityImg =
+                ImageIO.read(outDir60.resolve("seq_0000.png").toFile());
+        final BufferedImage highQualityImg =
+                ImageIO.read(outDir15.resolve("seq_0000.png").toFile());
+        assertNotNull(lowQualityImg);
+        assertNotNull(highQualityImg);
+        assertTrue(lowQualityImg.getColorModel().hasAlpha(), "Alpha channel must be preserved");
+        assertTrue(highQualityImg.getColorModel().hasAlpha(), "Alpha channel must be preserved");
+        final long sizeQuality10 = Files.size(outDir60.resolve("seq_0000.png"));
+        final long sizeQuality100 = Files.size(outDir15.resolve("seq_0000.png"));
+        assertTrue(
+                sizeQuality10 < sizeQuality100,
+                "quality=10 (higher deflate compression) should be smaller than quality=100 (" + sizeQuality10 + " vs "
+                        + sizeQuality100 + ")");
+    }
+
+    @Test
+    void videoExportCollectsNestedSceneSoundTracksRespectsParentMuteAndUsesEffectiveStartFrame() throws Exception {
+        final Path topWav = createSyntheticWav(tempDir.resolve("top.wav"), 1.0, 440.0);
+        final Path nestedActiveWav = createSyntheticWav(tempDir.resolve("nested-active.wav"), 1.0, 550.0);
+        final Path nestedMutedParentWav = createSyntheticWav(tempDir.resolve("nested-muted.wav"), 1.0, 660.0);
+        final Path nestedHiddenParentWav = createSyntheticWav(tempDir.resolve("nested-hidden.wav"), 1.0, 770.0);
+
+        final var topTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 5, 0, 0, 30, false, 0.0f, -2.0, topWav.toFile());
+        final var nestedActiveTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 10, 0, 3, 25, false, -1.0f, -3.0, nestedActiveWav.toFile());
+        final var nestedMutedParentTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 0, 0, 0, 30, false, 0.0f, 0.0, nestedMutedParentWav.toFile());
+        final var nestedHiddenParentTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 0, 0, 0, 30, false, 0.0f, 0.0, nestedHiddenParentWav.toFile());
+
+        final var activeParentScene = new VideoExportFakeHost.FakeSceneTrack(false, true, true);
+        final var mutedParentScene = new VideoExportFakeHost.FakeSceneTrack(true, true, true);
+        final var hiddenParentScene = new VideoExportFakeHost.FakeSceneTrack(false, false, true);
+
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                90,
+                List.of(
+                        new VideoExportFakeHost.FakeSoundTrackEntry(topTrack, null, 5),
+                        // Effective outer start frame 42 already accounts for parent scene start + workArea offset.
+                        new VideoExportFakeHost.FakeSoundTrackEntry(nestedActiveTrack, activeParentScene, 42),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(nestedMutedParentTrack, mutedParentScene, 10),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(nestedHiddenParentTrack, hiddenParentScene, 10)));
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 89, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("nested.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(2, staging.audioTracks().size());
+            assertEquals(
+                    topWav.toAbsolutePath().normalize(),
+                    staging.audioTracks().get(0).sourceFile());
+            assertEquals(5, staging.audioTracks().get(0).startFrame());
+
+            final var nestedSnapshot = staging.audioTracks().get(1);
+            assertEquals(nestedActiveWav.toAbsolutePath().normalize(), nestedSnapshot.sourceFile());
+            assertEquals(42, nestedSnapshot.startFrame());
+            assertEquals(3, nestedSnapshot.internalOffsetFrames());
+            assertEquals(25, nestedSnapshot.durationFrames());
+            assertEquals(-4.0, nestedSnapshot.volumeDb(), 1e-6);
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
+    }
+
+    @Test
+    void videoExportBuildsDynamicVolumeEnvelopeAndSpillsLongFilterGraphToScriptFile() throws Exception {
+        final Path fadeWav = createSyntheticWav(tempDir.resolve("fade.wav"), 2.0, 440.0);
+        final Path flatWav = createSyntheticWav(tempDir.resolve("flat.wav"), 2.0, 550.0);
+
+        // Linear fade from -24 dB (frame 0) to 0 dB (frame 30), then constant 0 dB (frames 30..59).
+        final var fadeAttr = new VideoExportFakeHost.FakeVolumeAttr(
+                new int[] {0, 30, 59}, frame -> frame <= 30 ? (-24.0 + (24.0 * frame / 30.0)) : 0.0);
+        // Keyframes exist, but values are constant (-6 dB) -> must emit constant volume=-6.000dB.
+        final var flatAttr = new VideoExportFakeHost.FakeVolumeAttr(new int[] {0, 59}, frame -> -6.0);
+
+        final var fadeTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 0, 0, 0, 60, false, 0.0f, fadeAttr, fadeWav.toFile());
+        final var flatTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 0, 0, 0, 60, false, 0.0f, flatAttr, flatWav.toFile());
+
+        final VideoExportFakeHost host = new VideoExportFakeHost(30.0, 60, List.of(fadeTrack, flatTrack));
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 59, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("envelope.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(2, staging.audioTracks().size());
+            final var fadeSnapshot = staging.audioTracks().get(0);
+            final var flatSnapshot = staging.audioTracks().get(1);
+
+            // Collinear points on the ramp and plateau must compress to 3 breakpoints: 0s, 1.0s, 59/30s.
+            assertEquals(3, fadeSnapshot.volumeEnvelope().size(), "envelope=" + fadeSnapshot.volumeEnvelope());
+            assertEquals(0.0, fadeSnapshot.volumeEnvelope().get(0).timeSec(), 1e-6);
+            assertEquals(-24.0, fadeSnapshot.volumeEnvelope().get(0).volumeDb(), 1e-3);
+            assertEquals(1.0, fadeSnapshot.volumeEnvelope().get(1).timeSec(), 1e-6);
+            assertEquals(0.0, fadeSnapshot.volumeEnvelope().get(1).volumeDb(), 1e-3);
+            assertEquals(59.0 / 30.0, fadeSnapshot.volumeEnvelope().get(2).timeSec(), 1e-6);
+            assertEquals(0.0, fadeSnapshot.volumeEnvelope().get(2).volumeDb(), 1e-3);
+
+            assertTrue(flatSnapshot.volumeEnvelope().isEmpty());
+            assertEquals(-6.0, flatSnapshot.volumeDb(), 1e-6);
+
+            final String filterGraph = VerifiedEditorFileCommandOperations.buildAudioFilterComplex(
+                    staging.audioTracks(), staging.sceneFps(), staging.startFrame(), staging.sceneTotalFrames());
+            assertTrue(
+                    filterGraph.contains(",volume=eval=frame:volume='pow(10,("),
+                    "Dynamic volume track must emit eval=frame expression: " + filterGraph);
+            assertTrue(
+                    filterGraph.contains(",volume=-6.000dB"),
+                    "Constant volume track must keep concise single-value filter: " + filterGraph);
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
+
+        // Verify long filter graph spills to -filter_complex_script in tempDir.
+        final List<VerifiedEditorFileCommandOperations.VolumeEnvelopePoint> manyPoints = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            manyPoints.add(
+                    new VerifiedEditorFileCommandOperations.VolumeEnvelopePoint(i / 30.0, (i % 2 == 0) ? -12.0 : -2.0));
+        }
+        final var longTrack = new VideoExportFakeHost.VideoAudioTrackSnapshotForTest(fadeWav, manyPoints).toSnapshot();
+        final Path scriptStagingDir = tempDir.resolve("long-filter-staging");
+        final List<String> cmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                scriptStagingDir, tempDir.resolve("long.mp4"), 30.0, 30.0, 0, 200, options, List.of(longTrack));
+        assertFalse(cmd.contains("-filter_complex"), "Long filter graph should use -filter_complex_script");
+        assertTrue(cmd.contains("-filter_complex_script"));
+        final Path scriptPath = Path.of(cmd.get(cmd.indexOf("-filter_complex_script") + 1));
+        assertTrue(Files.isRegularFile(scriptPath));
+        final String scriptContent = Files.readString(scriptPath);
+        assertTrue(scriptContent.length() > VerifiedEditorFileCommandOperations.FILTER_COMPLEX_SCRIPT_THRESHOLD);
+        assertTrue(scriptContent.contains("volume=eval=frame:volume='pow(10,("));
     }
 
     @Test
@@ -1843,9 +2116,29 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeVideoSceneSource.class,
                         "allTracks",
                         "()Ljava/util/List;"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.SCENE_ALL_SOUND_TRACKS,
+                        FakeVideoSceneSource.class,
+                        "allSoundTracks",
+                        "()Ljava/util/List;"));
                 s.add(StaticSelector.classSelector(
                         VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK,
                         EditorTestFixtures.internal(FakeSoundTrack.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_ENTRY_TRACK,
+                        FakeSoundTrackEntry.class,
+                        "a",
+                        "()" + EditorTestFixtures.type(FakeSoundTrack.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK,
+                        FakeSoundTrackEntry.class,
+                        "b",
+                        "()" + EditorTestFixtures.type(FakeSceneTrack.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME,
+                        FakeSoundTrackEntry.class,
+                        "d",
+                        "()I"));
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_DEFAULT_VOLUME,
                         FakeSoundTrack.class,
@@ -1862,15 +2155,15 @@ class VerifiedEditorFileCommandOperationsTest {
                         "isSoundTrack",
                         "()Z"));
                 s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_MUTE, FakeSoundTrack.class, "getMute", "()Z"));
+                        VerifiedEditorFileCommandOperations.MEDIA_TRACK_MUTE, FakeTrackBase.class, "getMute", "()Z"));
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.MEDIA_TRACK_VISIBLE_IN_HIERARCHY,
-                        FakeSoundTrack.class,
+                        FakeTrackBase.class,
                         "getVisibleInHierarchy",
                         "()Z"));
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.MEDIA_TRACK_SOLO_OR_VISIBLE,
-                        FakeSoundTrack.class,
+                        FakeTrackBase.class,
                         "getSoloOrVisible",
                         "()Z"));
                 s.add(EditorTestFixtures.method(
@@ -1918,6 +2211,11 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeVolumeAttr.class,
                         "getDoubleValue",
                         "(I)D"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_ATTR_VOLUME_KEY_FRAMES,
+                        FakeVolumeAttr.class,
+                        "getKeyFrames",
+                        "()[I"));
             }
 
             final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
@@ -2017,13 +2315,28 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeVideoSceneSource {
             final List<Object> tracks;
+            final List<FakeSoundTrackEntry> soundTrackEntries;
 
             FakeVideoSceneSource(final List<Object> tracks) {
                 this.tracks = List.copyOf(tracks);
+                final List<FakeSoundTrackEntry> entries = new ArrayList<>();
+                for (final Object item : tracks) {
+                    if (item instanceof FakeSoundTrackEntry entry) {
+                        entries.add(entry);
+                    } else if (item instanceof FakeSoundTrack soundTrack) {
+                        final int effectiveStart = soundTrack.start != 0 ? soundTrack.start : soundTrack.startFrame;
+                        entries.add(new FakeSoundTrackEntry(soundTrack, null, effectiveStart));
+                    }
+                }
+                this.soundTrackEntries = List.copyOf(entries);
             }
 
             public List<Object> allTracks() {
                 return tracks;
+            }
+
+            public List<FakeSoundTrackEntry> allSoundTracks() {
+                return soundTrackEntries;
             }
         }
 
@@ -2085,7 +2398,17 @@ class VerifiedEditorFileCommandOperationsTest {
             public FakeWritableImage renderFrame(final FakeFrameTime frameTime) {
                 Objects.requireNonNull(frameTime, "frameTime");
                 renderedFrames.add(frameTime.frame);
-                return new FakeWritableImage(new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB));
+                final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        final int a = ((x * 4 + y * 2) & 0xFF);
+                        final int r = ((x * 5 + frameTime.frame * 7) & 0xFF);
+                        final int g = ((y * 5) & 0xFF);
+                        final int b = ((x ^ y) & 0xFF);
+                        img.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b);
+                    }
+                }
+                return new FakeWritableImage(img);
             }
 
             public void dispose() {
@@ -2264,11 +2587,71 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
-        public static final class FakeSoundTrack {
-            final boolean soundTrack;
+        public abstract static class FakeTrackBase {
             final boolean mute;
             final boolean visibleInHierarchy;
             final boolean soloOrVisible;
+
+            FakeTrackBase(final boolean mute, final boolean visibleInHierarchy, final boolean soloOrVisible) {
+                this.mute = mute;
+                this.visibleInHierarchy = visibleInHierarchy;
+                this.soloOrVisible = soloOrVisible;
+            }
+
+            public boolean getMute() {
+                return mute;
+            }
+
+            public boolean getVisibleInHierarchy() {
+                return visibleInHierarchy;
+            }
+
+            public boolean getSoloOrVisible() {
+                return soloOrVisible;
+            }
+        }
+
+        public static final class FakeSceneTrack extends FakeTrackBase {
+            FakeSceneTrack(final boolean mute, final boolean visibleInHierarchy, final boolean soloOrVisible) {
+                super(mute, visibleInHierarchy, soloOrVisible);
+            }
+        }
+
+        public static final class FakeSoundTrackEntry {
+            final FakeSoundTrack track;
+            final FakeSceneTrack parentSceneTrack;
+            final int effectiveStartFrame;
+
+            FakeSoundTrackEntry(
+                    final FakeSoundTrack track, final FakeSceneTrack parentSceneTrack, final int effectiveStartFrame) {
+                this.track = track;
+                this.parentSceneTrack = parentSceneTrack;
+                this.effectiveStartFrame = effectiveStartFrame;
+            }
+
+            public FakeSoundTrack a() {
+                return track;
+            }
+
+            public FakeSceneTrack b() {
+                return parentSceneTrack;
+            }
+
+            public int d() {
+                return effectiveStartFrame;
+            }
+        }
+
+        record VideoAudioTrackSnapshotForTest(
+                Path sourceFile, List<VerifiedEditorFileCommandOperations.VolumeEnvelopePoint> points) {
+            VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot toSnapshot() {
+                return new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(
+                        sourceFile, 0, 0, 200, false, 0.0, points);
+            }
+        }
+
+        public static final class FakeSoundTrack extends FakeTrackBase {
+            final boolean soundTrack;
             final int start;
             final int startFrame;
             final int internalOffset;
@@ -2291,34 +2674,48 @@ class VerifiedEditorFileCommandOperationsTest {
                     final float defaultVolume,
                     final double attrVolumeDb,
                     final File srcFile) {
+                this(
+                        soundTrack,
+                        mute,
+                        visibleInHierarchy,
+                        soloOrVisible,
+                        start,
+                        startFrame,
+                        internalOffset,
+                        duration,
+                        repeat,
+                        defaultVolume,
+                        new FakeVolumeAttr(attrVolumeDb),
+                        srcFile);
+            }
+
+            FakeSoundTrack(
+                    final boolean soundTrack,
+                    final boolean mute,
+                    final boolean visibleInHierarchy,
+                    final boolean soloOrVisible,
+                    final int start,
+                    final int startFrame,
+                    final int internalOffset,
+                    final int duration,
+                    final boolean repeat,
+                    final float defaultVolume,
+                    final FakeVolumeAttr volumeAttr,
+                    final File srcFile) {
+                super(mute, visibleInHierarchy, soloOrVisible);
                 this.soundTrack = soundTrack;
-                this.mute = mute;
-                this.visibleInHierarchy = visibleInHierarchy;
-                this.soloOrVisible = soloOrVisible;
                 this.start = start;
                 this.startFrame = startFrame;
                 this.internalOffset = internalOffset;
                 this.duration = duration;
                 this.repeat = repeat;
                 this.defaultVolume = defaultVolume;
-                this.soundEffect = new FakeSoundEffect(new FakeVolumeAttr(attrVolumeDb));
+                this.soundEffect = new FakeSoundEffect(volumeAttr);
                 this.resourceRef = new FakeSoundResourceRef(srcFile);
             }
 
             public boolean isSoundTrack() {
                 return soundTrack;
-            }
-
-            public boolean getMute() {
-                return mute;
-            }
-
-            public boolean getVisibleInHierarchy() {
-                return visibleInHierarchy;
-            }
-
-            public boolean getSoloOrVisible() {
-                return soloOrVisible;
             }
 
             public int getStart() {
@@ -2367,14 +2764,24 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeVolumeAttr {
-            final double volumeDb;
+            final int[] keyFrames;
+            final java.util.function.IntToDoubleFunction evaluator;
 
             FakeVolumeAttr(final double volumeDb) {
-                this.volumeDb = volumeDb;
+                this(new int[0], frame -> volumeDb);
+            }
+
+            FakeVolumeAttr(final int[] keyFrames, final java.util.function.IntToDoubleFunction evaluator) {
+                this.keyFrames = keyFrames;
+                this.evaluator = evaluator;
+            }
+
+            public int[] getKeyFrames() {
+                return keyFrames;
             }
 
             public double getDoubleValue(final int frame) {
-                return volumeDb;
+                return evaluator.applyAsDouble(frame);
             }
         }
 

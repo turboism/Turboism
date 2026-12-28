@@ -54,7 +54,13 @@ final class MediaExportBytecodeSemanticVerificationTest {
             "cubism.editor-command.file.media.image-unpremultiply.apply",
             "cubism.editor-command.file.media.writable-image.write-image",
             "cubism.editor-command.file.media.progress-monitor.default",
-            "cubism.editor-command.file.media.export-gif");
+            "cubism.editor-command.file.media.export-gif",
+            "cubism.editor-command.file.scene.all-sound-tracks",
+            "cubism.editor-command.file.media.sound-track-entry.track",
+            "cubism.editor-command.file.media.sound-track-entry.parent-scene-track",
+            "cubism.editor-command.file.media.sound-track-entry.effective-start-frame",
+            "cubism.editor-command.file.media.attr-volume.double-value",
+            "cubism.editor-command.file.media.attr-volume.key-frames");
 
     private record InsnEvent(int opcode, int intArg, String owner, String name, String desc, Object cst) {
         static InsnEvent plain(final int opcode) {
