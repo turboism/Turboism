@@ -125,6 +125,7 @@ class CorePluginContextAvailableServicesTest {
                 PluginService.ART_MESH_MIRROR,
                 PluginService.VIEW_CONTEXT_MENU,
                 PluginService.MODELING_GUIDES,
+                PluginService.DOCUMENT_ARCHIVE_EXTENSIONS,
                 PluginService.EDITOR_COMMANDS,
                 PluginService.BACKUP,
                 PluginService.MAIN_TOOLBAR,

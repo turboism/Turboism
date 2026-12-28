@@ -5,6 +5,7 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
@@ -295,6 +296,9 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (covers(subscriptionType, ProjectDocumentLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+        }
+        if (covers(subscriptionType, DocumentArchiveSettingsChangedEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ);
         }
         if (covers(subscriptionType, HistoryLifecycleEvent.class)
                 || covers(subscriptionType, EditorClipboardLifecycleEvent.class)

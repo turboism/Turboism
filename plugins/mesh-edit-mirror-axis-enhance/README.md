@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -36,7 +36,7 @@ Inspects mesh and deformer state and adds a bounded mirror-axis angle control to
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -78,6 +78,12 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | `turboism.action.register` | `application` | Register the mesh inspect action. |
 | `turboism.cubism.model.write` | `application` | Changes the current mesh mirror-axis tool angle. |
 | `turboism.ui.panel.contribute` | `application` | Contributes the mirror-axis angle control to Cubism's mesh editor. |
+| `turboism.event.subscribe` | `application` | Subscribes to project-document lifecycle and archive-settings change events. |
+| `turboism.cubism.project.read` | `application` | Identifies the active project document when restoring or migrating per-model mirror-axis angles. |
+| `turboism.file.read` | `application` | Loads persisted per-model mirror-axis angles from plugin storage. |
+| `turboism.file.write` | `application` | Persists per-model mirror-axis angles atomically in plugin storage. |
+| `turboism.cubism.archive.read` | `application` | Reads embedded `turboism/mirror-axis.json` entries from project archives when present. |
+| `turboism.cubism.archive.write` | `application` | Writes or removes `turboism/mirror-axis.json` entries in project archives according to Turboism settings. |
 
 ## Privacy and data
 
@@ -87,7 +93,7 @@ Makes no network connections.
 
 ### Local data
 
-Does not persist plugin data. Inspection reads model/context snapshots; the angle control writes only the active mesh-edit tool angle.
+Stores per-model mirror-axis angle settings locally in the plugin's sandboxed data directory, and optionally embeds or removes `turboism/mirror-axis.json` inside project archives when enabled in Turboism Settings. Inspection reads model/context snapshots.
 
 ### Telemetry
 

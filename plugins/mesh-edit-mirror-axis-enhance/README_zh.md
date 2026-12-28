@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -36,7 +36,7 @@ interface: embedded
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.0,)`。
+- **SDK API 范围：** `[0.70.4,)`。
 - **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `embedded`。
 - **插件依赖项：** 未声明。

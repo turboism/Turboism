@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -403,6 +404,10 @@ final class GatewayCubismDomainPolicy {
         }
         if (serviceType == AutoMeshAlgorithmRegistry.class) {
             return granted.contains(PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
+        }
+        if (serviceType == DocumentArchiveExtensionService.class) {
+            return GatewayPermissionPrimitives.hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ, PermissionIds.TURBOISM_CUBISM_ARCHIVE_WRITE);
         }
         return null;
     }

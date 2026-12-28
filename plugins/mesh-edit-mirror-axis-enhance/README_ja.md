@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -36,7 +36,7 @@ interface: embedded
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.0,)`。
+- **SDK API 範囲:** `[0.70.4,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `embedded`。
 - **プラグイン依存関係:** 宣言されていません。

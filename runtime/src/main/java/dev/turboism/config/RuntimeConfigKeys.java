@@ -35,6 +35,12 @@ public final class RuntimeConfigKeys {
     public static final String LOCALE = "locale";
     /** Use text icon. */
     public static final String USE_TEXT_ICON = "useTextIcon";
+    /** Root boolean enabling plugin configuration persistence inside document archives. */
+    public static final String WRITE_CONFIG_TO_PROJECT_FILE = "writeConfigToProjectFile";
+
+    /** Root boolean enabling Turboism standalone document formats ({@code .tcmo3}/{@code .tcan3}/{@code .tmoc3}). */
+    public static final String USE_STANDALONE_FORMAT = "useStandaloneFormat";
+
     /** Safe mode. */
     public static final String SAFE_MODE = "safeMode";
     /** Diagnostics. */

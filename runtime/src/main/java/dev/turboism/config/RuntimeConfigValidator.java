@@ -46,6 +46,8 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
             OPTIMIZATION_DEFAULTS_VERSION_FIELD,
             RuntimeConfigKeys.LOCALE,
             RuntimeConfigKeys.USE_TEXT_ICON,
+            RuntimeConfigKeys.WRITE_CONFIG_TO_PROJECT_FILE,
+            RuntimeConfigKeys.USE_STANDALONE_FORMAT,
             RuntimeConfigKeys.SAFE_MODE,
             RuntimeConfigKeys.DIAGNOSTICS,
             RuntimeConfigKeys.HOOKS,
@@ -264,6 +266,8 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
 
         validateOptionalBoolean(node, RuntimeConfigKeys.SAFE_MODE, errors, source);
         validateOptionalBoolean(node, RuntimeConfigKeys.USE_TEXT_ICON, errors, source);
+        validateOptionalBoolean(node, RuntimeConfigKeys.WRITE_CONFIG_TO_PROJECT_FILE, errors, source);
+        validateOptionalBoolean(node, RuntimeConfigKeys.USE_STANDALONE_FORMAT, errors, source);
         validateOptionalBoolean(node, RuntimeConfigKeys.REDUCE_AUTO_BACKUP, errors, source);
         for (final String rootField : OptimizationCatalog.rootFieldNames()) {
             validateOptionalBoolean(node, rootField, errors, source);

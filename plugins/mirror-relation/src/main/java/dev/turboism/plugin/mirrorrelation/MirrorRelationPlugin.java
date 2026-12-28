@@ -3,6 +3,7 @@ package dev.turboism.plugin.mirrorrelation;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -34,8 +35,6 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.storage.StorageReadResult;
-import dev.turboism.sdk.storage.StorageWriteResult;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
@@ -54,15 +53,13 @@ import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.JOptionPane;
@@ -91,7 +88,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int MENU_PRIORITY_LINK = 211;
     private static final int MENU_PRIORITY_EDIT = 212;
     private static final int MENU_PRIORITY_UNBIND = 213;
-    private static final long SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2L;
     private static final char MODEL_SCOPE_SEPARATOR = '@';
 
     private static final Set<ObjectKind> SUPPORTED_MENU_KINDS =
@@ -110,15 +106,9 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final Map<String, Long> loadGenerationByModel = new ConcurrentHashMap<>();
     private final Set<String> loadedModelGuids = ConcurrentHashMap.newKeySet();
     private volatile String lastKnownActiveModelGuid;
-    private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.midpointVertical();
-    private volatile boolean axisPreferencePersisted;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final ExecutorService storageIo = Executors.newSingleThreadExecutor(runnable -> {
-        final Thread t = new Thread(runnable, "mirror-relation-storage");
-        t.setDaemon(true);
-        return t;
-    });
+    private final MirrorRelationPersistenceCoordinator persistence = new MirrorRelationPersistenceCoordinator(closed);
 
     private static final class ActiveRelation {
         volatile MirrorRelationDefinition definition;
@@ -140,18 +130,47 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         this.context = context;
         this.logger = context.logger();
         this.i18n = context.localization();
+        this.persistence.init(context);
     }
 
     @Override
     public void enable() {
         this.mirrorService = context.services().require(ObjectMirrorRelationService.class);
         this.partsTreeRegistry = context.services().require(PartsTreeCustomObjectRegistry.class);
+        this.persistence.bindArchiveService(this::openModelGuidsSnapshot, this::snapshotDefinitions);
 
         registerPartsTreeType();
         registerActionsAndContextMenus();
-        loadAxisPreferenceAsync();
+        persistence.loadAxisPreferenceAsync();
         restoreActiveModelRelationsIfNeeded();
         logger.info("MirrorRelationPlugin enabled");
+    }
+
+    /**
+     * Immediately reacts to Turboism archive setting changes without requiring a restart.
+     *
+     * @param event archive settings changed event
+     */
+    @SubscribeEvent
+    public void onDocumentArchiveSettingsChanged(final DocumentArchiveSettingsChangedEvent event) {
+        if (closed.get() || event == null) {
+            return;
+        }
+        persistence.applyArchiveSettings(event.current(), this::openModelGuidsSnapshot, this::snapshotDefinitions);
+    }
+
+    private Set<String> openModelGuidsSnapshot() {
+        final Set<String> guids = new LinkedHashSet<>(loadedModelGuids);
+        guids.addAll(activeByModel.keySet());
+        final String lastActive = lastKnownActiveModelGuid;
+        if (lastActive != null && !lastActive.isBlank()) {
+            guids.add(lastActive);
+        }
+        final CubismModel active = activeModelOrNull();
+        if (active != null && active.id() != null && !active.id().value().isBlank()) {
+            guids.add(active.id().value());
+        }
+        return guids;
     }
 
     /**
@@ -332,15 +351,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     public void shutdown() {
         closed.set(true);
         clearAllActiveRelations();
-        storageIo.shutdown();
-        try {
-            if (!storageIo.awaitTermination(SHUTDOWN_FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                storageIo.shutdownNow();
-            }
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            storageIo.shutdownNow();
-        }
+        persistence.shutdown();
     }
 
     private void handleModelClosed(final String contentId) {
@@ -554,11 +565,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 allParams,
                 partOptions,
                 defaultPartId,
-                lastPreferredAxis,
+                persistence.lastPreferredAxis(),
                 null,
                 null);
         dialog.showModal().ifPresent(result -> {
-            rememberAxisPreference(result.axis());
+            persistence.rememberAxisPreference(result.axis());
             final DuplicateMirroredResult dup = mirrorService.duplicateMirrored(new DuplicateMirroredRequest(
                     modelGuid,
                     kind,
@@ -573,7 +584,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 return;
             }
             final MirrorAxisSpec relationAxis = normalizeLinkAxis(result.axis());
-            rememberAxisPreference(relationAxis);
+            persistence.rememberAxisPreference(relationAxis);
             final MirrorRelationDefinition def = new MirrorRelationDefinition(
                     UUID.randomUUID().toString(),
                     modelGuid,
@@ -646,7 +657,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 null,
                 axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
         dialog.showModal().ifPresent(result -> {
-            rememberAxisPreference(result.axis());
+            persistence.rememberAxisPreference(result.axis());
             MirrorRelationDefinition def = new MirrorRelationDefinition(
                     UUID.randomUUID().toString(),
                     modelGuid,
@@ -707,7 +718,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 existing,
                 axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
         dialog.showModal().ifPresent(result -> {
-            rememberAxisPreference(result.axis());
+            persistence.rememberAxisPreference(result.axis());
             final MirrorRelationDefinition updated = new MirrorRelationDefinition(
                     existing.relationId(),
                     existing.modelGuid(),
@@ -976,7 +987,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         def.defaultParamPolicy(),
                         def.channels(),
                         def.enabled()));
-        rememberAxisPreference(nextAxis);
+        persistence.rememberAxisPreference(nextAxis);
     }
 
     private void commitDefinitionUpdate(final ActiveRelation active, final MirrorRelationDefinition updated) {
@@ -1260,7 +1271,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     /** Validates topology before opening the link dialog, prioritizing last axis then midpoint axes. */
     TopologyPrecheck precheckLinkTopology(
             final String modelGuid, final MirrorRelationTarget left, final MirrorRelationTarget right) {
-        final MirrorAxisSpec preferred = normalizeLinkAxis(lastPreferredAxis);
+        final MirrorAxisSpec preferred = normalizeLinkAxis(persistence.lastPreferredAxis());
         final boolean mirrorPos = preferred.mirrorPosition();
         final List<MirrorAxisSpec> candidates = new ArrayList<>();
         addUniqueAxis(candidates, preferred);
@@ -1398,142 +1409,28 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         .build());
     }
 
-    private void loadAxisPreferenceAsync() {
-        if (closed.get()) {
-            return;
-        }
-        storageIo.submit(() -> {
-            if (closed.get()) {
-                return;
-            }
-            try {
-                final StorageReadResult<String> prefRead = context.storage()
-                        .readUtf8(
-                                MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
-                        .toCompletableFuture()
-                        .join();
-                prefRead.value()
-                        .flatMap(MirrorRelationStore::parseAxisPreference)
-                        .ifPresent(axis -> {
-                            lastPreferredAxis = axis;
-                            axisPreferencePersisted = true;
-                        });
-                final StorageReadResult<String> read = context.storage()
-                        .readUtf8(
-                                MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
-                        .toCompletableFuture()
-                        .join();
-                read.value().flatMap(MirrorRelationStore::parseAxisPreference).ifPresent(axis -> {
-                    lastPreferredAxis = axis;
-                    axisPreferencePersisted = true;
-                });
-            } catch (final RuntimeException ignored) {
-                // Keep default canvas-vertical axis when preferences cannot be read.
-            }
-        });
-    }
-
-    private void rememberAxisPreference(final MirrorAxisSpec axis) {
-        if (axis == null) {
-            return;
-        }
-        lastPreferredAxis = axis;
-        axisPreferencePersisted = true;
-        if (closed.get()) {
-            return;
-        }
-        final String json = MirrorRelationStore.serializeAxisPreference(axis);
-        storageIo.submit(() -> {
-            try {
-                context.storage()
-                        .writeUtf8Atomic(MirrorRelationStore.preferencesStoragePath(), json)
-                        .toCompletableFuture()
-                        .join();
-            } catch (final RuntimeException ignored) {
-                // Preference persistence is best-effort.
-            }
-        });
-    }
-
     private void loadModelRelationsAsync(final String modelGuid) {
         if (closed.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
         }
         final long expectedGen = loadGenerationByModel.getOrDefault(modelGuid, 0L);
-        storageIo.submit(() -> {
-            if (closed.get() || loadGenerationByModel.getOrDefault(modelGuid, 0L) != expectedGen) {
-                return;
-            }
-            try {
-                final StorageReadResult<String> prefRead = context.storage()
-                        .readUtf8(
-                                MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
-                        .toCompletableFuture()
-                        .join();
-                prefRead.value()
-                        .flatMap(MirrorRelationStore::parseAxisPreference)
-                        .ifPresent(axis -> {
-                            lastPreferredAxis = axis;
-                            axisPreferencePersisted = true;
-                        });
-                final StorageReadResult<String> read = context.storage()
-                        .readUtf8(
-                                MirrorRelationStore.storagePathForModel(modelGuid), MirrorRelationStore.MAX_STORE_BYTES)
-                        .toCompletableFuture()
-                        .join();
-                if (read.value().isEmpty()) {
-                    read.error().ifPresent(err -> {
-                        if (err.code() != dev.turboism.sdk.storage.StorageErrorCode.NOT_FOUND) {
-                            logger.warn("MirrorRelationPlugin read failed for model " + modelGuid + ": " + err.code()
-                                    + " " + err.message());
-                        }
-                    });
-                    return;
-                }
-                final List<MirrorRelationDefinition> loaded =
-                        MirrorRelationStore.parse(read.value().get());
-                if (loaded.isEmpty()) {
-                    return;
-                }
-                dispatchToUi(() -> {
-                    if (!closed.get() && loadGenerationByModel.getOrDefault(modelGuid, 0L) == expectedGen) {
-                        for (final MirrorRelationDefinition def : loaded) {
-                            activateInMemory(def);
-                        }
-                        if (!axisPreferencePersisted) {
-                            lastPreferredAxis = loaded.get(loaded.size() - 1).axis();
-                        }
-                        logger.info("MirrorRelationPlugin restored " + loaded.size() + " relation(s) for model "
-                                + modelGuid);
+        persistence.loadModelRelationsAsync(
+                modelGuid,
+                expectedGen,
+                () -> loadGenerationByModel.getOrDefault(modelGuid, 0L),
+                this::dispatchToUi,
+                loaded -> {
+                    for (final MirrorRelationDefinition def : loaded) {
+                        activateInMemory(def);
                     }
                 });
-            } catch (final RuntimeException failure) {
-                logger.warn("MirrorRelationPlugin could not load persisted relations for model " + modelGuid + ": "
-                        + failure.getMessage());
-            }
-        });
     }
 
     private void persistModelRelationsAsync(final String modelGuid) {
         if (closed.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
         }
-        final List<MirrorRelationDefinition> snapshot = snapshotDefinitions(modelGuid);
-        final String json = MirrorRelationStore.serialize(snapshot);
-        storageIo.submit(() -> {
-            try {
-                final StorageWriteResult res = context.storage()
-                        .writeUtf8Atomic(MirrorRelationStore.storagePathForModel(modelGuid), json)
-                        .toCompletableFuture()
-                        .join();
-                if (!res.written()) {
-                    logger.warn("MirrorRelationPlugin failed to persist relations for model " + modelGuid + ": "
-                            + res.error().map(e -> e.code() + " " + e.message()).orElse("unknown"));
-                }
-            } catch (final RuntimeException failure) {
-                logger.warn("MirrorRelationPlugin storage write failed: " + failure.getMessage());
-            }
-        });
+        persistence.persistModelRelationsAsync(modelGuid, snapshotDefinitions(modelGuid));
     }
 
     private void dispatchToUi(final Runnable task) {
@@ -1551,11 +1448,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
     /** Awaits all queued storage I/O tasks; package-private for deterministic lifecycle tests. */
     void awaitStorageIdleForTest() {
-        try {
-            storageIo.submit(() -> {}).get(SHUTDOWN_FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (final Exception failure) {
-            throw new IllegalStateException("Storage I/O did not become idle.", failure);
-        }
+        persistence.awaitIdleForTest();
     }
 
     private List<MirrorRelationDefinition> snapshotDefinitions(final String modelGuid) {

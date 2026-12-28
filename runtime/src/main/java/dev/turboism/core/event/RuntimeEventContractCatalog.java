@@ -5,6 +5,7 @@ import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
@@ -215,7 +216,8 @@ public final class RuntimeEventContractCatalog {
             MirrorRelationHealthEvent.class,
             PreviewFocusEvent.class,
             HostPanelSurfaceEvent.class,
-            HostTableEvent.class);
+            HostTableEvent.class,
+            DocumentArchiveSettingsChangedEvent.class);
 
     /**
      * Authoritative set of the 13 mutable object-state {@code Before} transform event types

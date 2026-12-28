@@ -186,6 +186,9 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   sanitized, bounded failure summary without host filesystem paths; requires
   `turboism.cubism.backup.observe` (`BeforeVeto` requires
   `turboism.cubism.backup.intercept`).
+- `sdk.cubism.archive.DocumentArchiveSettingsChangedEvent` — immediate
+  notification when document archive extension settings (`writeConfigToProjectFile`,
+  `useStandaloneFormat`) change; requires `turboism.cubism.archive.read`.
 - `sdk.cubism.export.ExportLifecycleEvent` — unified export lifecycle across
   native Export Settings confirmation, protected export orchestration, and
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
@@ -210,7 +213,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
 `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (70 synchronous types and
-105 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+108 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
@@ -277,7 +280,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 105 types)**:
+- **Asynchronous observations (`ASYNC`, 108 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas

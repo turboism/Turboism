@@ -2,6 +2,7 @@ package dev.turboism.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import java.nio.file.Path;
@@ -15,6 +16,7 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
     private final Runnable emptyDockCleaner;
     private final Consumer<String> logLevelChanged;
     private final IntConsumer logStorageLimitChanged;
+    private final Consumer<DocumentArchiveSettings> documentArchiveSettingsChanged;
     private final Object stateLock = new Object();
     /** Immutable fallback baseline; initialized once by the first successful read/save. */
     private RuntimeSettings baseline;
@@ -78,7 +80,33 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
                 new RuntimeConfigRepository(turboismHome, configDiagnostic),
                 emptyDockCleaner,
                 logLevelChanged,
-                logStorageLimitChanged);
+                logStorageLimitChanged,
+                ignored -> {});
+    }
+
+    /**
+     * Creates a runtime settings service with an immediate post-commit callback for document archive settings.
+     *
+     * @param turboismHome Turboism home directory
+     * @param emptyDockCleaner callback cleaning empty docks on save
+     * @param logLevelChanged callback notified when log level changes
+     * @param logStorageLimitChanged callback notified when log storage limit changes
+     * @param configDiagnostic sink for config diagnostics
+     * @param documentArchiveSettingsChanged callback notified immediately when archive settings are saved
+     */
+    public RuntimeSettingsFileService(
+            final Path turboismHome,
+            final Runnable emptyDockCleaner,
+            final Consumer<String> logLevelChanged,
+            final IntConsumer logStorageLimitChanged,
+            final Consumer<String> configDiagnostic,
+            final Consumer<DocumentArchiveSettings> documentArchiveSettingsChanged) {
+        this(
+                new RuntimeConfigRepository(turboismHome, configDiagnostic),
+                emptyDockCleaner,
+                logLevelChanged,
+                logStorageLimitChanged,
+                documentArchiveSettingsChanged);
     }
 
     /**
@@ -88,14 +116,14 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
      * @param emptyDockCleaner the empty dock cleaner
      */
     public RuntimeSettingsFileService(final RuntimeConfigRepository config, final Runnable emptyDockCleaner) {
-        this(config, emptyDockCleaner, ignored -> {}, ignored -> {});
+        this(config, emptyDockCleaner, ignored -> {}, ignored -> {}, ignored -> {});
     }
 
     RuntimeSettingsFileService(
             final RuntimeConfigRepository config,
             final Runnable emptyDockCleaner,
             final Consumer<String> logLevelChanged) {
-        this(config, emptyDockCleaner, logLevelChanged, ignored -> {});
+        this(config, emptyDockCleaner, logLevelChanged, ignored -> {}, ignored -> {});
     }
 
     RuntimeSettingsFileService(
@@ -103,10 +131,21 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
             final Runnable emptyDockCleaner,
             final Consumer<String> logLevelChanged,
             final IntConsumer logStorageLimitChanged) {
+        this(config, emptyDockCleaner, logLevelChanged, logStorageLimitChanged, ignored -> {});
+    }
+
+    RuntimeSettingsFileService(
+            final RuntimeConfigRepository config,
+            final Runnable emptyDockCleaner,
+            final Consumer<String> logLevelChanged,
+            final IntConsumer logStorageLimitChanged,
+            final Consumer<DocumentArchiveSettings> documentArchiveSettingsChanged) {
         this.config = Objects.requireNonNull(config, "config");
         this.emptyDockCleaner = Objects.requireNonNull(emptyDockCleaner, "emptyDockCleaner");
         this.logLevelChanged = Objects.requireNonNull(logLevelChanged, "logLevelChanged");
         this.logStorageLimitChanged = Objects.requireNonNull(logStorageLimitChanged, "logStorageLimitChanged");
+        this.documentArchiveSettingsChanged =
+                Objects.requireNonNull(documentArchiveSettingsChanged, "documentArchiveSettingsChanged");
     }
 
     @Override
@@ -139,7 +178,11 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
                 startup.path("skipInformation").asBoolean(true),
                 startup.path("separateExportSaveDirectory").asBoolean(false),
                 root.path("locale").asText(RuntimeSettings.DEFAULT_LOCALE),
-                root.path("useTextIcon").asBoolean(false));
+                root.path("useTextIcon").asBoolean(false),
+                root.path(RuntimeConfigKeys.WRITE_CONFIG_TO_PROJECT_FILE)
+                        .asBoolean(RuntimeSettings.DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE),
+                root.path(RuntimeConfigKeys.USE_STANDALONE_FORMAT)
+                        .asBoolean(RuntimeSettings.DEFAULT_USE_STANDALONE_FORMAT));
     }
 
     @Override
@@ -153,6 +196,8 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
                 root.put("maxLogStorageMiB", requested.maxLogStorageMiB());
                 root.put("locale", requested.locale());
                 root.put("useTextIcon", requested.useTextIcon());
+                root.put(RuntimeConfigKeys.WRITE_CONFIG_TO_PROJECT_FILE, requested.writeConfigToProjectFile());
+                root.put(RuntimeConfigKeys.USE_STANDALONE_FORMAT, requested.useStandaloneFormat());
                 final ObjectNode startup = root.withObject("hooks").withObject("startup");
                 startup.put("skipUpdateCheck", requested.skipStartupUpdateCheck());
                 startup.put("skipSplash", requested.skipStartupSplash());
@@ -169,23 +214,32 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
 
     /** Callbacks observe committed state; failures are reported without rollback fiction. */
     private void notifyAfterCommit(final RuntimeSettings settings) {
-        RuntimeException firstFailure = null;
+        PostCommitCallbackFailure failure = null;
         try {
             logLevelChanged.accept(settings.logLevel());
-        } catch (RuntimeException failure) {
-            firstFailure = failure;
+        } catch (RuntimeException levelFailure) {
+            failure = new PostCommitCallbackFailure(levelFailure);
         }
         try {
             logStorageLimitChanged.accept(settings.maxLogStorageMiB());
-        } catch (RuntimeException failure) {
-            if (firstFailure != null) {
-                final PostCommitCallbackFailure postCommitFailure = new PostCommitCallbackFailure(firstFailure);
-                postCommitFailure.addSuppressed(failure);
-                throw postCommitFailure;
+        } catch (RuntimeException storageFailure) {
+            if (failure == null) {
+                failure = new PostCommitCallbackFailure(storageFailure);
+            } else {
+                failure.addSuppressed(storageFailure);
             }
-            firstFailure = failure;
         }
-        if (firstFailure != null) throw new PostCommitCallbackFailure(firstFailure);
+        try {
+            documentArchiveSettingsChanged.accept(
+                    new DocumentArchiveSettings(settings.writeConfigToProjectFile(), settings.useStandaloneFormat()));
+        } catch (RuntimeException archiveFailure) {
+            if (failure == null) {
+                failure = new PostCommitCallbackFailure(archiveFailure);
+            } else {
+                failure.addSuppressed(archiveFailure);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     /** The first successful read/save initializes the immutable fallback baseline once. */

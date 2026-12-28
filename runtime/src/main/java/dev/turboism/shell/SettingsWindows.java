@@ -59,6 +59,8 @@ final class SettingsWindows {
     private static final int ROW_SAFE_MODE = 3;
     private static final int ROW_USE_TEXT_ICON = 4;
     private static final int ROW_SEPARATE_EXPORT_DIR = 5;
+    private static final int ROW_WRITE_CONFIG_TO_PROJECT_FILE = 6;
+    private static final int ROW_USE_STANDALONE_FORMAT = 7;
 
     private static final String RUNTIME_TAB_ID = "runtime";
     private static final String PERFORMANCE_TAB_ID = "performance";
@@ -85,6 +87,8 @@ final class SettingsWindows {
     private static final String SETTINGS_LOCALE_RESTART_KEY = "settings.locale.restart-required";
     private static final String SETTINGS_SEPARATE_EXPORT_KEY = "settings.separate-export-save-directory";
     private static final String SETTINGS_USE_TEXT_ICON_KEY = "settings.use-text-icon";
+    private static final String SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY = "settings.write-config-to-project-file";
+    private static final String SETTINGS_USE_STANDALONE_FORMAT_KEY = "settings.use-standalone-format";
     private static final String SETTINGS_TAB_RUNTIME_KEY = "settings.tab.runtime";
     private static final String SETTINGS_TAB_PERFORMANCE_KEY = "settings.tab.performance";
     private static final String SETTINGS_TAB_STARTUP_KEY = "settings.tab.startup";
@@ -388,6 +392,10 @@ final class SettingsWindows {
         final JCheckBox separateExportSaveDirectory =
                 new JCheckBox(text(SETTINGS_SEPARATE_EXPORT_KEY), value.separateExportSaveDirectory());
         final JCheckBox useTextIcon = createUseTextIconCheckBox(value);
+        final JCheckBox writeConfigToProjectFile =
+                new JCheckBox(text(SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY), value.writeConfigToProjectFile());
+        final JCheckBox useStandaloneFormat =
+                new JCheckBox(text(SETTINGS_USE_STANDALONE_FORMAT_KEY), value.useStandaloneFormat());
 
         safeMode.addItemListener(ignored -> notifyDirty.run());
         logLevel.addActionListener(ignored -> notifyDirty.run());
@@ -398,6 +406,8 @@ final class SettingsWindows {
         skipInformation.addItemListener(ignored -> notifyDirty.run());
         separateExportSaveDirectory.addItemListener(ignored -> notifyDirty.run());
         useTextIcon.addItemListener(ignored -> notifyDirty.run());
+        writeConfigToProjectFile.addItemListener(ignored -> notifyDirty.run());
+        useStandaloneFormat.addItemListener(ignored -> notifyDirty.run());
 
         final JLabel logLevelLabel = new JLabel(text(SETTINGS_LOG_LEVEL_KEY));
         final JLabel maxLogStorageLabel = new JLabel(text(SETTINGS_MAX_LOG_STORAGE_KEY));
@@ -410,6 +420,9 @@ final class SettingsWindows {
         controlRenderer.setControlTooltip(SETTINGS_SAFE_MODE_KEY + TOOLTIP_SUFFIX, safeMode);
         controlRenderer.setControlTooltip(SETTINGS_USE_TEXT_ICON_KEY + TOOLTIP_SUFFIX, useTextIcon);
         controlRenderer.setControlTooltip(SETTINGS_SEPARATE_EXPORT_KEY + TOOLTIP_SUFFIX, separateExportSaveDirectory);
+        controlRenderer.setControlTooltip(
+                SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY + TOOLTIP_SUFFIX, writeConfigToProjectFile);
+        controlRenderer.setControlTooltip(SETTINGS_USE_STANDALONE_FORMAT_KEY + TOOLTIP_SUFFIX, useStandaloneFormat);
 
         final Map<String, BuiltinTab> builtins = new LinkedHashMap<>();
         final JPanel runtime = ShellWindowHost.createFormPanel();
@@ -419,6 +432,8 @@ final class SettingsWindows {
         ShellWindowHost.addFormRow(runtime, ROW_SAFE_MODE, safeMode, new JLabel());
         ShellWindowHost.addFormRow(runtime, ROW_USE_TEXT_ICON, useTextIcon, new JLabel());
         ShellWindowHost.addFormRow(runtime, ROW_SEPARATE_EXPORT_DIR, separateExportSaveDirectory, new JLabel());
+        ShellWindowHost.addFormRow(runtime, ROW_WRITE_CONFIG_TO_PROJECT_FILE, writeConfigToProjectFile, new JLabel());
+        ShellWindowHost.addFormRow(runtime, ROW_USE_STANDALONE_FORMAT, useStandaloneFormat, new JLabel());
         builtins.put(RUNTIME_TAB_ID, new BuiltinTab(text(SETTINGS_TAB_RUNTIME_KEY), RUNTIME_TAB_INDEX, runtime));
 
         builtins.put(
@@ -477,7 +492,9 @@ final class SettingsWindows {
                 skipInformation.isSelected(),
                 separateExportSaveDirectory.isSelected(),
                 (String) locale.getSelectedItem(),
-                useTextIcon.isSelected());
+                useTextIcon.isSelected(),
+                writeConfigToProjectFile.isSelected(),
+                useStandaloneFormat.isSelected());
         final BooleanSupplier isDirty = () ->
                 !currentRuntime.get().equals(lastSaved[0]) || rendered.isDirty().getAsBoolean();
         final Supplier<SaveOutcome> saveOutcome = () -> {
@@ -517,6 +534,32 @@ final class SettingsWindows {
             final boolean separateExportSaveDirectory,
             final String locale,
             final boolean useTextIcon) {
+        return settingsFromControls(
+                safeMode,
+                logLevel,
+                maxLogStorageMiB,
+                skipStartupUpdateCheck,
+                skipStartupSplash,
+                skipStartupInformation,
+                separateExportSaveDirectory,
+                locale,
+                useTextIcon,
+                RuntimeSettings.DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE,
+                RuntimeSettings.DEFAULT_USE_STANDALONE_FORMAT);
+    }
+
+    static RuntimeSettings settingsFromControls(
+            final boolean safeMode,
+            final String logLevel,
+            final int maxLogStorageMiB,
+            final boolean skipStartupUpdateCheck,
+            final boolean skipStartupSplash,
+            final boolean skipStartupInformation,
+            final boolean separateExportSaveDirectory,
+            final String locale,
+            final boolean useTextIcon,
+            final boolean writeConfigToProjectFile,
+            final boolean useStandaloneFormat) {
         return new RuntimeSettings(
                 safeMode,
                 logLevel,
@@ -526,7 +569,9 @@ final class SettingsWindows {
                 skipStartupInformation,
                 separateExportSaveDirectory,
                 locale,
-                useTextIcon);
+                useTextIcon,
+                writeConfigToProjectFile,
+                useStandaloneFormat);
     }
 
     /** Returns the localized Automatic label or native language name for a stored locale option. */

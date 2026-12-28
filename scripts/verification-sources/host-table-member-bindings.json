@@ -12538,6 +12538,60 @@
       }
     },
     "clip-mask-probe.json": { },
+    "document-archive-extension.json": {
+      "archiveReaderCloseMethod": {
+        "owner": "@serialize.archiver.ArchiveReader",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "archiveReaderGetFileByFilePathMethod": {
+        "owner": "@serialize.archiver.ArchiveReader",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)[B"
+      },
+      "archiveReaderPathToFileInfoMapField": {
+        "owner": "@serialize.archiver.ArchiveReader",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/HashMap;"
+      },
+      "archiveWriterAddFileEntryMethod": {
+        "owner": "@serialize.archiver.ArchiveWriter",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+      },
+      "formatCheckAnimationMethod": {
+        "owner": "@cubism.partPackageConstants",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "formatCheckModelMethod": {
+        "owner": "@cubism.partPackageConstants",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "formatCheckOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Ljava/io/File;Z)Z"
+        }, {
+          "memberKind": "method",
+          "name": "b",
+          "descriptor": "(Ljava/io/File;Z)Z"
+        }, {
+          "memberKind": "method",
+          "name": "c",
+          "descriptor": "(Ljava/io/File;Z)Z"
+        } ]
+      },
+      "formatCheckProjectMethod": {
+        "owner": "@cubism.partPackageConstants",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      }
+    },
     "deformer-color.json": {
       "bezierCtrlMethod": {
         "owner": "@value:warpOwner",

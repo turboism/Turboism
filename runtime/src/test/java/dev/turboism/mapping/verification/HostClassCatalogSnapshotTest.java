@@ -52,7 +52,7 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                76, tableNames.size(), "Expected 76 target-classes tables (75 on main + deformer-tree-custom-object)");
+                77, tableNames.size(), "Expected 77 target-classes tables (76 on main + document-archive-extension)");
         assertTrue(tableNames.contains("deformer-tree-custom-object"), "Expected deformer-tree-custom-object table");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
@@ -66,6 +66,7 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("deformer-color"), "Expected deformer-color table");
         assertTrue(tableNames.contains("mirror-sync"), "Expected mirror-sync table");
         assertTrue(tableNames.contains("external-app-callback"), "Expected external-app-callback table");
+        assertTrue(tableNames.contains("document-archive-extension"), "Expected document-archive-extension table");
         assertTrue(
                 tableNames.contains("optimization-animation-host-names"),
                 "Expected optimization-animation-host-names table");
@@ -101,7 +102,8 @@ class HostClassCatalogSnapshotTest {
                     && !"mirror-sync".equals(name)
                     && !"external-app-callback".equals(name)
                     && !"temporary-motion-sync".equals(name)
-                    && !"deformer-tree-custom-object".equals(name)) {
+                    && !"deformer-tree-custom-object".equals(name)
+                    && !"document-archive-extension".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

@@ -187,6 +187,10 @@ public final class PermissionIds {
     public static final String TURBOISM_MCP_CONNECTION_READ = "turboism.mcp.connection.read";
     /** Constant for turboism MCP connection publish. */
     public static final String TURBOISM_MCP_CONNECTION_PUBLISH = "turboism.mcp.connection.publish";
+    /** Constant for turboism cubism archive extension read. */
+    public static final String TURBOISM_CUBISM_ARCHIVE_READ = "turboism.cubism.archive.read";
+    /** Constant for turboism cubism archive extension write. */
+    public static final String TURBOISM_CUBISM_ARCHIVE_WRITE = "turboism.cubism.archive.write";
 
     /**
      * Every permission id the runtime recognises, read from {@link Vocabulary}.

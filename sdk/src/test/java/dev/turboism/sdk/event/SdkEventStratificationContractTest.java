@@ -87,6 +87,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.runtime.PluginLifecycleEvent");
 
     private static final Set<String> TIER_2_SINGLE_POINT_BUS_EVENTS = Set.of(
+            "dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent",
             "dev.turboism.sdk.cubism.backup.BackupCompletedEvent",
             "dev.turboism.sdk.cubism.event.CubismActivityChangedEvent",
             "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
@@ -232,7 +233,7 @@ class SdkEventStratificationContractTest {
         assertEquals(
                 28,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(107, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(108, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test
