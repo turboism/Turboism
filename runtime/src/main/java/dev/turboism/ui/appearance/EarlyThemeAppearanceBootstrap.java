@@ -6,6 +6,7 @@ import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.StrictUtf8;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.persistence.config.StoredDocument;
 import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import java.awt.Color;
@@ -422,7 +423,7 @@ public final class EarlyThemeAppearanceBootstrap {
                 }
                 registerCustomDefaultsSource();
                 final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
-                flatLaf.getMethod("updateUI").invoke(null);
+                ReflectAccess.publicMethod(flatLaf, "updateUI").invoke(null);
             } catch (Exception exception) {
                 throw new IllegalStateException("Early theme injection failed", exception);
             }
@@ -438,7 +439,7 @@ public final class EarlyThemeAppearanceBootstrap {
         // can delete it (restoreNative) and FlatLaf skips it on the next
         // updateUI, restoring the native look exactly like the legacy agent.
         final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
-        flatLaf.getMethod("registerCustomDefaultsSource", java.io.File.class)
+        ReflectAccess.publicMethod(flatLaf, "registerCustomDefaultsSource", java.io.File.class)
                 .invoke(null, ThemeRuntimeProperties.path().toFile());
     }
 }

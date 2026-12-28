@@ -279,6 +279,12 @@ public enum CubismOperation {
     SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting"),
     /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
     MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources"),
+    /** Changes a parameter's decimal precision. */
+    SET_PARAMETER_DECIMAL_PLACES("cubism.model.parameter.set-decimal-places"),
+    /** Changes a parameter's description text. */
+    SET_PARAMETER_DESCRIPTION("cubism.model.parameter.set-description"),
+    /** Changes a parameter group's description text. */
+    SET_PARAMETER_GROUP_DESCRIPTION("cubism.model.parameter-group.set-description"),
     /** Opens, closes, saves, imports, creates, updates, deletes, or previews Cubism Viewer (OW) expressions or poses. */
     MANAGE_OW_EXPRESSION_POSE("cubism.ow.expression-pose.manage"),
     /** Creates, renames, deletes, saves, resets, or imports MotionSync presets or OW audio playback state. */

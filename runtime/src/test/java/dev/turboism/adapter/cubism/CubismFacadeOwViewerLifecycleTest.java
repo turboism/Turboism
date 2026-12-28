@@ -221,7 +221,8 @@ final class CubismFacadeOwViewerLifecycleTest {
                         "Before:SAVE_MOTION_SYNC_PRESETS",
                         "After:SAVE_MOTION_SYNC_PRESETS:false"),
                 harness.owPhases);
-        assertEquals(List.of("OpBefore:MANAGE_MOTION_SYNC_PRESETS"), harness.opPhases);
+        assertEquals(
+                List.of("OpBefore:MANAGE_MOTION_SYNC_PRESETS", "OpAfter:MANAGE_MOTION_SYNC_PRESETS"), harness.opPhases);
     }
 
     @Test
