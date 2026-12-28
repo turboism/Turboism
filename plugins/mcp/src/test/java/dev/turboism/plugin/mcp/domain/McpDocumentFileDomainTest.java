@@ -633,6 +633,91 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void importSceneFromAnimationSchemaAndOptionsForwardCleanlyToSdk() {
+        var def = McpDocumentFileSchemas.definition(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION);
+        String description = String.valueOf(def.get("description"));
+        assertFalse(description.contains("no Undo"), "description must not claim 'no Undo'");
+        assertTrue(description.contains("Undo"), "description must document Undo");
+        @SuppressWarnings("unchecked")
+        var props = (Map<String, Object>) ((Map<String, Object>) def.get("inputSchema")).get("properties");
+        assertTrue(props.containsKey("sceneNames"));
+        assertTrue(props.containsKey("sceneGuids"));
+        assertTrue(props.containsKey("tagSuffix"));
+        assertTrue(props.containsKey("openImportedScenes"));
+
+        // Default call without optional params passes Optional.empty()
+        var f = new Fixture();
+        f.command = EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION;
+        f.commandId = EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION.id();
+        var defaultOut = f.call(
+                McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
+                Map.of(
+                        "operationId",
+                        "import-scene-default",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("can3")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("EXECUTED", defaultOut.get("outcome"), defaultOut.toString());
+        assertEquals(Optional.empty(), f.lastRequest.options());
+
+        // Explicit options call forwards EditorSceneImportOptions
+        var optionsOut = f.call(
+                McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
+                Map.of(
+                        "operationId",
+                        "import-scene-options",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("can3")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "sceneNames",
+                        List.of("Intro", "Outro"),
+                        "sceneGuids",
+                        List.of("guid-1"),
+                        "tagSuffix",
+                        "v2",
+                        "openImportedScenes",
+                        true));
+        assertEquals("EXECUTED", optionsOut.get("outcome"), optionsOut.toString());
+        var parsed = (EditorSceneImportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(List.of("Intro", "Outro"), parsed.sceneNames());
+        assertEquals(List.of("guid-1"), parsed.sceneGuids());
+        assertEquals(Optional.of("v2"), parsed.tagSuffix());
+        assertTrue(parsed.openImportedScenes());
+
+        // Invalid filter inputs (blank / duplicate) are rejected before dispatch
+        int savesBefore = f.saves;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
+                        Map.of(
+                                "operationId",
+                                "import-scene-blank",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("can3")),
+                                "documentSnapshotId",
+                                f.snapshotId(),
+                                "sceneNames",
+                                List.of("   "))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
+                        Map.of(
+                                "operationId",
+                                "import-scene-dup",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("can3")),
+                                "documentSnapshotId",
+                                f.snapshotId(),
+                                "sceneGuids",
+                                List.of("guid-1", "guid-1"))));
+        assertEquals(savesBefore, f.saves);
+    }
+
+    @Test
     void replaceModelToolSchemasDocumentUndoResourceSyncAndWritePermission() {
         for (String tool : List.of(McpDocumentFileDomain.REPLACE_MODEL, McpDocumentFileDomain.REPLACE_MODEL_RESOURCE)) {
             String description =

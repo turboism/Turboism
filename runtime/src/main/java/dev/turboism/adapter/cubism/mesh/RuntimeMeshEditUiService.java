@@ -2,8 +2,9 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
@@ -185,8 +186,9 @@ public final class RuntimeMeshEditUiService {
             final MirrorAxisAngleControl active, final RuntimeMeshMirrorAxisService axis, final Object panel)
             throws ReflectiveOperationException {
         final ClassLoader loader = panel.getClass().getClassLoader();
-        final Class<?> function1 = Class.forName("kotlin.jvm.functions.Function1", false, loader);
-        final Object unitInstance = ReflectAccess.publicField(Class.forName("kotlin.Unit", false, loader), "INSTANCE")
+        final Class<?> function1 = HostClassCache.load(loader, "kotlin.jvm.functions.Function1", false);
+        final Object unitInstance = HostHandleBinder.publicField(
+                        HostClassCache.load(loader, "kotlin.Unit", false), "INSTANCE")
                 .get(null);
 
         final Object label = instantiate(loader, "com.live2d.ui.control.CLabel", active.label());
@@ -259,8 +261,8 @@ public final class RuntimeMeshEditUiService {
             for (Method method : MethodHandleCache.declaredOverloads(
                     panel.getClass(), MIRROR_EDIT_COMP_METHOD, MIRROR_EDIT_COMP_ARITY)) {
                 if (Modifier.isStatic(method.getModifiers())) {
-                    ReflectAccess.open(method);
-                    return method.invoke(null, label, row);
+                    HostHandleBinder.open(method);
+                    return HostHandleBinder.invokeMethod(method, null, label, row);
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -372,17 +374,17 @@ public final class RuntimeMeshEditUiService {
     private static boolean finalizeFoldingBody(final Object foldingPane, final Object mount)
             throws ReflectiveOperationException {
         final Class<?> foldingType = foldingPane.getClass();
-        final Class<?> widgetType = Class.forName("com.live2d.ui.CWidget", false, foldingType.getClassLoader());
+        final Class<?> widgetType = HostClassCache.load(foldingType.getClassLoader(), "com.live2d.ui.CWidget", false);
         if (!widgetType.isInstance(mount)) return false;
         final Object companion =
-                ReflectAccess.publicField(foldingType, "Companion").get(null);
-        final Method finalize = ReflectAccess.declaredMethod(
+                HostHandleBinder.publicField(foldingType, "Companion").get(null);
+        final Method finalize = HostHandleBinder.declaredMethodMember(
                 companion.getClass(), HOST_FINALIZE_FOLDING_BODY_FINALIZE, foldingType, widgetType);
         if (!Modifier.isStatic(finalize.getModifiers()) || finalize.getReturnType() != void.class) {
             return false;
         }
-        ReflectAccess.open(finalize);
-        finalize.invoke(null, foldingPane, mount);
+        HostHandleBinder.open(finalize);
+        HostHandleBinder.invokeMethod(finalize, null, foldingPane, mount);
         return true;
     }
 
@@ -457,18 +459,18 @@ public final class RuntimeMeshEditUiService {
 
     /** Fail-closed field read: an absent or unopenable field stays a reflective failure. */
     private static Object field(final Object target, final String name) throws ReflectiveOperationException {
-        final Field field = ReflectAccess.findField(target == null ? null : target.getClass(), name);
+        final Field field = HostHandleBinder.findField(target == null ? null : target.getClass(), name);
         if (field == null) throw new NoSuchFieldException(name);
         return field.get(target);
     }
 
     private static Object instantiate(final ClassLoader loader, final String className, final Object... arguments)
             throws ReflectiveOperationException {
-        final Class<?> type = Class.forName(className, false, loader);
+        final Class<?> type = HostClassCache.load(loader, className, false);
         for (Constructor<?> constructor : type.getConstructors()) {
             if (constructor.getParameterCount() != arguments.length) continue;
             try {
-                return constructor.newInstance(arguments);
+                return HostHandleBinder.newInstance(constructor, arguments);
             } catch (IllegalArgumentException | InvocationTargetException ignored) {
                 // Try the next public constructor (boxed/null arguments).
             }
@@ -505,7 +507,7 @@ public final class RuntimeMeshEditUiService {
         if (target == null) throw new NoSuchMethodException(name);
         for (Method method : MethodHandleCache.overloads(target.getClass(), name, arguments.length)) {
             try {
-                return method.invoke(target, arguments);
+                return HostHandleBinder.invokeMethod(method, target, arguments);
             } catch (IllegalArgumentException ignored) {
                 // Try the next overload.
             }

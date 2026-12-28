@@ -46,7 +46,8 @@ final class HistoryEnumValueEncoder {
         LABEL_COLOR_TYPE,
         TEXTURE_STATE,
         ORIGINAL_SHAPE_METHOD,
-        YURE_ROOT_DIRECTION
+        YURE_ROOT_DIRECTION,
+        PARAMETER_TYPE
     }
 
     record EnumSpec(Domain domain, String hostClass, String minCubismVersion, Map<String, String> constantToToken) {

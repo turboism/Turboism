@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
@@ -642,10 +642,10 @@ public final class EdgeExtendFastOp {
         try {
             Method invoke = progressInvoke;
             if (invoke == null) {
-                invoke = ReflectAccess.publicMethod(progress.getClass(), "invoke", Object.class, Object.class);
+                invoke = HostHandleBinder.publicMethod(progress.getClass(), "invoke", Object.class, Object.class);
                 progressInvoke = invoke;
             }
-            invoke.invoke(progress, Integer.valueOf(percent), stage);
+            HostHandleBinder.invokeMethod(invoke, progress, Integer.valueOf(percent), stage);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // Best-effort progress reporting only.

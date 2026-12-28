@@ -2,8 +2,9 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -217,7 +218,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgObject(final Class<?> owner, final String name) {
         try {
-            final Method method = ReflectAccess.findMethod(owner, name);
+            final Method method = HostHandleBinder.findMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return LOOKUP.unreflect(method).asType(OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -256,7 +257,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgFloat(final Class<?> owner, final String name) {
         try {
-            final Method method = ReflectAccess.findMethod(owner, name);
+            final Method method = HostHandleBinder.findMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return adaptToFloat(LOOKUP.unreflect(method));
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -266,7 +267,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgInt(final Class<?> owner, final String name) {
         try {
-            final Method method = ReflectAccess.findMethod(owner, name);
+            final Method method = HostHandleBinder.findMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return adaptToInt(LOOKUP.unreflect(method));
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -276,7 +277,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgBoolean(final Class<?> owner, final String name) {
         try {
-            final Method method = ReflectAccess.findMethod(owner, name);
+            final Method method = HostHandleBinder.findMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return adaptToBoolean(LOOKUP.unreflect(method));
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -290,7 +291,7 @@ final class NativeMeshMirrorReflectionOps {
             if (Modifier.isStatic(method.getModifiers())) continue;
             if (method.getParameterTypes()[0].isPrimitive()) continue;
             try {
-                ReflectAccess.open(method);
+                HostHandleBinder.open(method);
                 resolved.add(LOOKUP.unreflect(method).asType(OBJ_OBJ_TO_OBJ));
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Skip unopenable overload.
@@ -305,7 +306,7 @@ final class NativeMeshMirrorReflectionOps {
         Constructor<?> ctor = null;
         MethodHandle newFloatFloat = null;
         try {
-            ctor = ReflectAccess.optionalDeclaredConstructor(type, float.class, float.class);
+            ctor = HostHandleBinder.optionalDeclaredConstructorMember(type, float.class, float.class);
             if (ctor != null) {
                 newFloatFloat = LOOKUP.unreflectConstructor(ctor).asType(FLOAT_FLOAT_TO_OBJ);
             }
@@ -332,7 +333,7 @@ final class NativeMeshMirrorReflectionOps {
                 continue;
             }
             try {
-                if (!method.canAccess(null)) ReflectAccess.open(method);
+                if (!method.canAccess(null)) HostHandleBinder.open(method);
                 overloads.add(LOOKUP.unreflect(method).asType(LEGACY_DRAW_TYPE));
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Try the next overload.
@@ -372,7 +373,7 @@ final class NativeMeshMirrorReflectionOps {
             if (Modifier.isStatic(method.getModifiers())) continue;
             final Class<?> param = method.getParameterTypes()[0];
             try {
-                ReflectAccess.open(method);
+                HostHandleBinder.open(method);
                 final MethodHandle unreflected = LOOKUP.unreflect(method);
                 if (param == int.class || param == Integer.class) {
                     if (sortOrderInt == null) sortOrderInt = unreflected.asType(OBJ_INT_TO_VOID);
@@ -398,7 +399,7 @@ final class NativeMeshMirrorReflectionOps {
                 continue;
             }
             try {
-                ReflectAccess.open(method);
+                HostHandleBinder.open(method);
                 drawLines.add(LOOKUP.unreflect(method).asType(DRAW_LINE_TYPE));
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Skip unopenable overload.
@@ -459,7 +460,7 @@ final class NativeMeshMirrorReflectionOps {
         final MethodHandle cubismGetter = unreflectZeroArgObject(type, getterName + "$cubism");
         MethodHandle fieldGetter = null;
         try {
-            final Field field = ReflectAccess.findField(type, name);
+            final Field field = HostHandleBinder.findField(type, name);
             if (field != null) {
                 fieldGetter = LOOKUP.unreflectGetter(field).asType(OBJ_TO_OBJ);
             }
@@ -472,24 +473,24 @@ final class NativeMeshMirrorReflectionOps {
     private static HostValueOps resolveHostValueOps(final ClassLoader loader) {
         MethodHandle newGVector2 = null;
         try {
-            final Class<?> vectorClass = Class.forName("com.live2d.graphics3d.type.GVector2", false, loader);
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(vectorClass, float.class, float.class);
+            final Class<?> vectorClass = HostClassCache.load(loader, "com.live2d.graphics3d.type.GVector2", false);
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(vectorClass, float.class, float.class);
             newGVector2 = LOOKUP.unreflectConstructor(ctor).asType(FLOAT_FLOAT_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             newGVector2 = null;
         }
         MethodHandle newCPoint = null;
         try {
-            final Class<?> pointClass = Class.forName("com.live2d.type.CPoint", false, loader);
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(pointClass, int.class, int.class);
+            final Class<?> pointClass = HostClassCache.load(loader, "com.live2d.type.CPoint", false);
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(pointClass, int.class, int.class);
             newCPoint = LOOKUP.unreflectConstructor(ctor).asType(INT_INT_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             newCPoint = null;
         }
         Object sortingLayer2 = null;
         try {
-            final Field field =
-                    ReflectAccess.declaredField(Class.forName(HOST_SORTING_LAYER, false, loader), HOST_SORTING_LAYER2);
+            final Field field = HostHandleBinder.declaredField(
+                    HostClassCache.load(loader, HOST_SORTING_LAYER, false), HOST_SORTING_LAYER2);
             sortingLayer2 = field.get(null);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             sortingLayer2 = null;
@@ -879,7 +880,7 @@ final class NativeMeshMirrorReflectionOps {
             throws ReflectiveOperationException {
         if (target == null) return null;
         final Method method = declaredMethod(target.getClass(), name, parameters);
-        return method == null ? null : method.invoke(target, arguments);
+        return method == null ? null : HostHandleBinder.invokeMethod(method, target, arguments);
     }
 
     // ------------------------------------------------------------------
@@ -915,7 +916,7 @@ final class NativeMeshMirrorReflectionOps {
         if (target == null) throw new NoSuchMethodException(name);
         for (Method method : MethodHandleCache.overloads(target.getClass(), name, arguments.length)) {
             try {
-                return method.invoke(target, arguments);
+                return HostHandleBinder.invokeMethod(method, target, arguments);
             } catch (IllegalArgumentException ignored) {
                 // Try the next overload.
             }
@@ -944,9 +945,9 @@ final class NativeMeshMirrorReflectionOps {
         final Field field = STATIC_FIELDS
                 .computeIfAbsent(new FieldKey(loader, className, fieldName), key -> {
                     try {
-                        final Field resolved = ReflectAccess.declaredField(
-                                Class.forName(key.className(), false, key.loader()), key.fieldName());
-                        ReflectAccess.open(resolved);
+                        final Field resolved = HostHandleBinder.declaredField(
+                                HostClassCache.load(key.loader(), key.className(), false), key.fieldName());
+                        HostHandleBinder.open(resolved);
                         return Optional.of(resolved);
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
@@ -1003,7 +1004,7 @@ final class NativeMeshMirrorReflectionOps {
             final Class<?>[] parameters = method.getParameterTypes();
             if (!parameters[0].isAssignableFrom(vectorType) || parameters[1] != float.class) continue;
             try {
-                ReflectAccess.open(method);
+                HostHandleBinder.open(method);
                 return method;
             } catch (RuntimeException ignored) {
                 return null;

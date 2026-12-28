@@ -21,7 +21,8 @@ public sealed interface EditorFileCommandOptions
                 EditorPngSequenceExportOptions,
                 EditorCollectedAnimationExportOptions,
                 EditorModelPartPackageExportOptions,
-                EditorModelPartPackageImportOptions {
+                EditorModelPartPackageImportOptions,
+                EditorSceneImportOptions {
 
     /**
      * Reports whether this option payload is valid for {@code command}.

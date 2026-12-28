@@ -1,6 +1,5 @@
 package dev.turboism.mapping.verification;
 
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -283,7 +282,8 @@ public final class VerifiedFieldHandle implements AutoCloseable {
     }
 
     private static Field freshDeclaredFieldCopy(final Field resolved) {
-        for (final Field candidate : ReflectAccess.declaredFields(resolved.getDeclaringClass())) {
+        for (final Field candidate :
+                dev.turboism.core.reflect.HostHandleBinder.declaredFields(resolved.getDeclaringClass())) {
             if (candidate.getName().equals(resolved.getName())
                     && candidate.getType().equals(resolved.getType())) {
                 return candidate;

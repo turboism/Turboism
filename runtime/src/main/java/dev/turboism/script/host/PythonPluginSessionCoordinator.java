@@ -2,6 +2,7 @@ package dev.turboism.script.host;
 
 import dev.turboism.core.event.EventSubscriberDescriptor;
 import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.home.AnchoredDirectoryTree;
 import dev.turboism.script.gateway.ObjectHandleRegistry;
@@ -393,7 +394,8 @@ final class PythonPluginSessionCoordinator {
                                 event -> invokeStandaloneSubscriber(session, sub, event)));
                     }
                 } else {
-                    final Class<?> rawType = Class.forName(sub.eventType(), false, EventBus.class.getClassLoader());
+                    final Class<?> rawType =
+                            HostClassCache.load(EventBus.class.getClassLoader(), sub.eventType(), false);
                     if (!EventBus.TurboismEvent.class.isAssignableFrom(rawType)) {
                         throw new IllegalArgumentException(
                                 "Python @subscribe_event target must implement TurboismEvent: " + sub.eventType());

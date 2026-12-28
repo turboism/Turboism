@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -526,7 +526,7 @@ public final class TriangulationSpatialIndex {
     private static MethodHandle resolveMethod(
             final Class<?> type, final String name, final Class<?> returnType, final String suffix) {
         try {
-            final Method method = ReflectAccess.publicMethod(type, name);
+            final Method method = HostHandleBinder.publicMethod(type, name);
             MethodHandle handle;
             try {
                 handle = MethodHandles.publicLookup().unreflect(method);

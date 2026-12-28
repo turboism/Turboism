@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
@@ -281,7 +282,7 @@ final class HostClassSourceAttestor {
         }
         final Class<?> runtimeOwner;
         try {
-            runtimeOwner = Class.forName(ownerInternalName.replace('/', '.'), false, hostClassLoader);
+            runtimeOwner = HostClassCache.load(hostClassLoader, ownerInternalName.replace('/', '.'), false);
         } catch (ClassNotFoundException | LinkageError exception) {
             throw new IllegalArgumentException("runtime selector owner is unavailable " + ownerInternalName);
         }

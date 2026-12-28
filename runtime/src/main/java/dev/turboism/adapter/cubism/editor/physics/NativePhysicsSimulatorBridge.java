@@ -2,8 +2,9 @@ package dev.turboism.adapter.cubism.editor.physics;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
@@ -751,7 +752,7 @@ public final class NativePhysicsSimulatorBridge {
 
     static Class<?> type(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException failure) {
             throw new UnsupportedOperationException("Cubism physics class unavailable: " + name, failure);
         }
@@ -759,7 +760,7 @@ public final class NativePhysicsSimulatorBridge {
 
     static Object getStaticField(final Class<?> owner, final String name) {
         try {
-            return ReflectAccess.findField(owner, name).get(null);
+            return HostHandleBinder.findField(owner, name).get(null);
         } catch (IllegalAccessException | NullPointerException failure) {
             throw new UnsupportedOperationException(
                     "Cubism physics field unavailable: " + owner.getSimpleName() + "." + name, failure);
@@ -770,7 +771,7 @@ public final class NativePhysicsSimulatorBridge {
         if (target == null) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
-        final java.lang.reflect.Field field = ReflectAccess.findField(target.getClass(), name);
+        final java.lang.reflect.Field field = HostHandleBinder.findField(target.getClass(), name);
         if (field == null) {
             throw new UnsupportedOperationException(
                     "Cubism physics field unavailable: " + target.getClass().getSimpleName() + "." + name);
@@ -786,7 +787,7 @@ public final class NativePhysicsSimulatorBridge {
         if (target == null) {
             return false;
         }
-        final java.lang.reflect.Field field = ReflectAccess.findField(target.getClass(), name);
+        final java.lang.reflect.Field field = HostHandleBinder.findField(target.getClass(), name);
         if (field == null) {
             return false;
         }
@@ -806,9 +807,9 @@ public final class NativePhysicsSimulatorBridge {
      */
     static Object newInstance(final Class<?> owner, final Class<?>[] parameterTypes, final Object... arguments) {
         try {
-            final Constructor<?> constructor = ReflectAccess.declaredConstructor(owner, parameterTypes);
-            ReflectAccess.open(constructor);
-            return constructor.newInstance(arguments);
+            final Constructor<?> constructor = HostHandleBinder.declaredConstructorMember(owner, parameterTypes);
+            HostHandleBinder.open(constructor);
+            return HostHandleBinder.newInstance(constructor, arguments);
         } catch (NoSuchMethodException missing) {
             return newInstanceByArity(owner, missing, arguments);
         } catch (ReflectiveOperationException failure) {
@@ -825,8 +826,8 @@ public final class NativePhysicsSimulatorBridge {
                 continue;
             }
             try {
-                ReflectAccess.open(candidate);
-                return candidate.newInstance(arguments);
+                HostHandleBinder.open(candidate);
+                return HostHandleBinder.newInstance(candidate, arguments);
             } catch (ReflectiveOperationException failure) {
                 throw new UnsupportedOperationException(
                         "Failed to instantiate Cubism physics object: " + owner.getName(), failure);
@@ -854,7 +855,8 @@ public final class NativePhysicsSimulatorBridge {
                 for (int index = 0; index < args.length; index++) {
                     types[index] = args[index].getClass();
                 }
-                return MethodHandleCache.method(owner, methodName, types).invoke(receiver, args);
+                return HostHandleBinder.invokeMethod(
+                        MethodHandleCache.method(owner, methodName, types), receiver, args);
             } catch (NoSuchMethodException | IllegalAccessException failure) {
                 exactMiss = failure;
             } catch (InvocationTargetException failure) {
@@ -891,9 +893,9 @@ public final class NativePhysicsSimulatorBridge {
         try {
             final Method method = MethodHandleCache.method(owner, methodName, float.class);
             if (!method.canAccess(receiver)) {
-                ReflectAccess.open(method);
+                HostHandleBinder.open(method);
             }
-            return method.invoke(receiver, Float.valueOf(value));
+            return HostHandleBinder.invokeMethod(method, receiver, Float.valueOf(value));
         } catch (NoSuchMethodException | IllegalAccessException failure) {
             exactMiss = failure;
         } catch (InvocationTargetException failure) {
@@ -927,8 +929,8 @@ public final class NativePhysicsSimulatorBridge {
                 if (!isAssignable(candidate.getParameterTypes(), args)) {
                     continue;
                 }
-                ReflectAccess.open(candidate);
-                return candidate.invoke(receiver, args);
+                HostHandleBinder.open(candidate);
+                return HostHandleBinder.invokeMethod(candidate, receiver, args);
             }
             return MISSING;
         } catch (IllegalAccessException failure) {

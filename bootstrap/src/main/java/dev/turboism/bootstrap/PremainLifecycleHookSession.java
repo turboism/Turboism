@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -190,7 +191,7 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
 
     private void requireBridgeLinkage() {
         try {
-            if (Class.forName(labels.bridgeClass().getName(), false, hostClassLoader) != labels.bridgeClass()) {
+            if (HostClassCache.load(hostClassLoader, labels.bridgeClass().getName(), false) != labels.bridgeClass()) {
                 throw new IllegalStateException(labels.hookLabel() + " bridge class identity mismatch.");
             }
         } catch (ClassNotFoundException | LinkageError failure) {

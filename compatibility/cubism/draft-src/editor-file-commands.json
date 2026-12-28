@@ -200,6 +200,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.group-undo.add-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.guid.value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.import-scene.instance": [
       {
         "versions": "5.0.03-5.3.05",
@@ -1016,6 +1028,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.scene-doc.edit-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.scene-document": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1028,9 +1046,51 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.scene-edit-mode.begin-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-edit-mode.end-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-edit-mode.is-editing": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.scene-source.deep-copy": [
       {
         "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-source.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-source.scene-name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-source.set-tag": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-source.tag": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
@@ -1101,6 +1161,18 @@
       }
     ],
     "cubism.editor-command.file.track.resource-ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.undo-factory.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.undo-factory.instance": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

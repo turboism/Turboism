@@ -4,7 +4,8 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
 import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
 import java.io.File;
@@ -28,10 +29,11 @@ final class PsdModelImporter {
     private static final String PSD_IMPORT_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import";
     private static final String GROUP_UNDO_CLASS = "com.live2d.undo.GroupUndo";
     private static final String PROGRESS_CLASS = hostSymbol("progressClass");
-    private static final String GET_TEXTURE_MANAGER_METHOD = "getTextureManager";
-    private static final String SET_PREVIEW_REDUCTION_RATIO_METHOD = "setPreviewReductionRatio";
-    private static final String OPEN_MODEL_DOCUMENT_METHOD = "openModelDocument";
-    private static final String GET_UPDATE_MANAGER_METHOD = "getUpdateManager";
+    private static final String GET_TEXTURE_MANAGER_METHOD = hostSymbol("modelSource.getTextureManager");
+    private static final String SET_PREVIEW_REDUCTION_RATIO_METHOD =
+            hostSymbol("cTextureManager.setPreviewReductionRatio");
+    private static final String OPEN_MODEL_DOCUMENT_METHOD = hostSymbol("cEAppCtrl.openModelDocument");
+    private static final String GET_UPDATE_MANAGER_METHOD = hostSymbol("cEAppCtrl.getUpdateManager");
     private static final String UPDATE_PROJECT_METHOD = "updateProject";
     private static final String UPDATE_PART_METHOD = "updatePart";
     private static final String UPDATE_DEFORMER_METHOD = "updateDeformer";
@@ -146,8 +148,8 @@ final class PsdModelImporter {
 
         final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
         final Constructor<?> layeredCtor =
-                ReflectAccess.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
-        final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
+                HostHandleBinder.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
+        final Object layeredImage = HostHandleBinder.newInstance(layeredCtor, psdDoc, psdFile, psdFile.getName());
 
         final String modelName = stripExtension(psdFile.getName());
         final Object modelSource = newModelSource(modelSourceClass, modelName);
@@ -155,16 +157,18 @@ final class PsdModelImporter {
         final int ratio = previewReductionRatio.isPresent()
                 ? previewReductionRatio.getAsInt()
                 : recommendedPreviewRatio(layeredImage);
-        final Object textureManager = ReflectAccess.publicMethod(modelSourceClass, GET_TEXTURE_MANAGER_METHOD)
-                .invoke(modelSource);
-        ReflectAccess.publicMethod(textureManager.getClass(), SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class)
-                .invoke(textureManager, ratio);
+        final Object textureManager = HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(modelSourceClass, GET_TEXTURE_MANAGER_METHOD), modelSource);
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(textureManager.getClass(), SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class),
+                textureManager,
+                ratio);
 
-        final Object importer = ReflectAccess.publicField(
+        final Object importer = HostHandleBinder.publicField(
                         psdImportClass, resolvePsdImportSingletonFieldName(cubismVersion))
                 .get(null);
         final Object groupUndo =
-                ReflectAccess.declaredConstructor(groupUndoClass).newInstance();
+                HostHandleBinder.newInstance(HostHandleBinder.declaredConstructorMember(groupUndoClass));
         invokePsdImport(
                 psdImportClass,
                 importer,
@@ -179,7 +183,7 @@ final class PsdModelImporter {
                 cubismVersion,
                 blendModePolicy);
 
-        final Method openModelDocument = ReflectAccess.publicMethod(
+        final Method openModelDocument = HostHandleBinder.publicMethod(
                 appCtrl.getClass(),
                 OPEN_MODEL_DOCUMENT_METHOD,
                 String.class,
@@ -187,7 +191,7 @@ final class PsdModelImporter {
                 File.class,
                 boolean.class,
                 progressClass);
-        openModelDocument.invoke(appCtrl, psdFile.getName(), modelSource, null, true, null);
+        HostHandleBinder.invokeMethod(openModelDocument, appCtrl, psdFile.getName(), modelSource, null, true, null);
 
         refreshEditorPalettes(appCtrl);
         return true;
@@ -251,8 +255,8 @@ final class PsdModelImporter {
 
         final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
         final Constructor<?> layeredCtor =
-                ReflectAccess.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
-        final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
+                HostHandleBinder.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
+        final Object layeredImage = HostHandleBinder.newInstance(layeredCtor, psdDoc, psdFile, psdFile.getName());
         return new ParsedPsd(
                 loader, modelSourceClass, layeredImageClass, psdImportClass, groupUndoClass, psdFile, layeredImage);
     }
@@ -291,7 +295,7 @@ final class PsdModelImporter {
         Objects.requireNonNull(groupUndo, "groupUndo");
         Objects.requireNonNull(parsed, "parsed");
         Objects.requireNonNull(blendModePolicy, "blendModePolicy");
-        final Object importer = ReflectAccess.publicField(
+        final Object importer = HostHandleBinder.publicField(
                         parsed.psdImportClass(), resolvePsdImportSingletonFieldName(cubismVersion))
                 .get(null);
         invokePsdImport(
@@ -320,21 +324,21 @@ final class PsdModelImporter {
             Object layeredImage) {}
 
     private static Object loadPsdDocument(final Class<?> psdDocClass, final File psdFile) throws Exception {
-        final Field companionField = ReflectAccess.publicField(psdDocClass, OBFUSCATED_STATIC_INSTANCE_FIELD);
+        final Field companionField = HostHandleBinder.publicField(psdDocClass, OBFUSCATED_STATIC_INSTANCE_FIELD);
         final Object companion = companionField.get(null);
-        final Method loader = ReflectAccess.publicMethod(
+        final Method loader = HostHandleBinder.publicMethod(
                 companion.getClass(), OBFUSCATED_INVOKE_METHOD, File.class, boolean.class, boolean.class);
-        return loader.invoke(companion, psdFile, false, false);
+        return HostHandleBinder.invokeMethod(loader, companion, psdFile, false, false);
     }
 
     private static Object newModelSource(final Class<?> modelSourceClass, final String name) throws Exception {
         for (Constructor<?> ctor : modelSourceClass.getConstructors()) {
             final Class<?>[] params = ctor.getParameterTypes();
             if (params.length == 2 && params[0] == String.class && params[1] == boolean.class) {
-                return ctor.newInstance(name, false);
+                return HostHandleBinder.newInstance(ctor, name, false);
             }
         }
-        return ReflectAccess.publicConstructor(modelSourceClass, String.class).newInstance(name);
+        return HostHandleBinder.newInstance(HostHandleBinder.publicConstructor(modelSourceClass, String.class), name);
     }
 
     private static void invokePsdImport(
@@ -360,7 +364,7 @@ final class PsdModelImporter {
         final String modeFieldName = resolveOptionalHostSymbol(cubismVersion, modeFieldKey);
         if (modeClass != null && fiveArgMethodName != null && modeFieldName != null) {
             try {
-                final Method fiveArg = ReflectAccess.publicMethod(
+                final Method fiveArg = HostHandleBinder.publicMethod(
                         psdImportClass,
                         fiveArgMethodName,
                         modelSourceClass,
@@ -369,8 +373,9 @@ final class PsdModelImporter {
                         modeClass,
                         groupUndoClass);
                 final Object modeValue =
-                        ReflectAccess.publicField(modeClass, modeFieldName).get(null);
-                fiveArg.invoke(importer, modelSource, psdFile, layeredImage, modeValue, groupUndo);
+                        HostHandleBinder.publicField(modeClass, modeFieldName).get(null);
+                HostHandleBinder.invokeMethod(
+                        fiveArg, importer, modelSource, psdFile, layeredImage, modeValue, groupUndo);
                 return;
             } catch (NoSuchMethodException ignored) {
                 if (blendModePolicy == PsdBlendModePolicy.FORCE_5_2_EARLIER) {
@@ -384,9 +389,9 @@ final class PsdModelImporter {
                     "Host version " + cubismVersion + " does not support PSD blend-mode policy " + blendModePolicy);
         }
         final String fourArgMethodName = resolvePsdImportFourArgMethodName(cubismVersion);
-        final Method fourArg = ReflectAccess.publicMethod(
+        final Method fourArg = HostHandleBinder.publicMethod(
                 psdImportClass, fourArgMethodName, modelSourceClass, File.class, layeredImageClass, groupUndoClass);
-        fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
+        HostHandleBinder.invokeMethod(fourArg, importer, modelSource, psdFile, layeredImage, groupUndo);
     }
 
     static String resolvePsdImportModeClassName(final String cubismVersion) {
@@ -422,8 +427,8 @@ final class PsdModelImporter {
 
     static void refreshEditorPalettes(final Object appCtrl) {
         try {
-            final Object updateManager = ReflectAccess.publicMethod(appCtrl.getClass(), GET_UPDATE_MANAGER_METHOD)
-                    .invoke(appCtrl);
+            final Object updateManager = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(appCtrl.getClass(), GET_UPDATE_MANAGER_METHOD), appCtrl);
             if (updateManager == null) return;
             invokeIfPresent(updateManager, UPDATE_PROJECT_METHOD);
             invokeBooleanIfPresent(updateManager, UPDATE_PART_METHOD, false);
@@ -435,7 +440,7 @@ final class PsdModelImporter {
 
     private static void invokeIfPresent(final Object target, final String methodName) {
         try {
-            ReflectAccess.publicMethod(target.getClass(), methodName).invoke(target);
+            HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), methodName), target);
         } catch (Exception ignored) {
             // Optional palette refresh method may be absent on older Cubism builds.
         }
@@ -443,8 +448,8 @@ final class PsdModelImporter {
 
     private static void invokeBooleanIfPresent(final Object target, final String methodName, final boolean arg) {
         try {
-            ReflectAccess.publicMethod(target.getClass(), methodName, boolean.class)
-                    .invoke(target, arg);
+            HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(target.getClass(), methodName, boolean.class), target, arg);
         } catch (Exception ignored) {
             // Optional palette refresh method may be absent on older Cubism builds.
         }
@@ -453,10 +458,10 @@ final class PsdModelImporter {
     private static int recommendedPreviewRatio(final Object layeredImage) {
         int maxEdge = 0;
         try {
-            final Object width = ReflectAccess.publicMethod(layeredImage.getClass(), GET_WIDTH_METHOD)
-                    .invoke(layeredImage);
-            final Object height = ReflectAccess.publicMethod(layeredImage.getClass(), GET_HEIGHT_METHOD)
-                    .invoke(layeredImage);
+            final Object width = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(layeredImage.getClass(), GET_WIDTH_METHOD), layeredImage);
+            final Object height = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(layeredImage.getClass(), GET_HEIGHT_METHOD), layeredImage);
             if (width instanceof Number w && height instanceof Number h) {
                 maxEdge = Math.max(w.intValue(), h.intValue());
             }
@@ -476,7 +481,7 @@ final class PsdModelImporter {
 
     private static Class<?> loadOrNull(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException ignored) {
             return null;
         }
