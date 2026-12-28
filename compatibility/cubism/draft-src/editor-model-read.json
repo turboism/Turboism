@@ -1531,6 +1531,30 @@
         "template": 6
       }
     ],
+    "cubism.editor-history.semantic.art-mesh-topology.culling": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-topology.uvs": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.affecter.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.deformer.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.basic-data.art-mesh.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -2791,6 +2815,12 @@
         "template": 18
       }
     ],
+    "cubism.editor-model.bezier-point.force-fix-smooth-handle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-model.bezier-point.next": [
       {
         "versions": "5.0.00-5.3.05",
@@ -2798,6 +2828,12 @@
       }
     ],
     "cubism.editor-model.bezier-point.prev": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.bezier-point.set-force-fix-smooth-handle": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 19
@@ -8067,6 +8103,12 @@
         "template": 19
       }
     ],
+    "cubism.editor-model.track-source.set-guide": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-model.track-source.set-mute": [
       {
         "versions": "5.0.00-5.3.05",
@@ -12224,6 +12266,12 @@
       }
     ],
     "cubism.editor-history.semantic.track-form-animation.original": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.track-form-animation.form-edit-effect": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 6

@@ -10,7 +10,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -692,14 +692,14 @@ public final class NativeSceneBlendingBridge {
             return;
         }
         try {
-            target.invoke(sceneBlendingPanel);
+            HostHandleBinder.invokeMethod(target, sceneBlendingPanel);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // A non-showing or partially initialized panel must not fail an already committed write.
         }
     }
 
     private static Method findVoidNoArgMethod(final Class<?> owner, final String methodName) {
-        final Method candidate = ReflectAccess.findMethod(owner, methodName);
+        final Method candidate = HostHandleBinder.findMethod(owner, methodName);
         if (candidate != null && candidate.getReturnType() == void.class) {
             return candidate;
         }
@@ -710,11 +710,11 @@ public final class NativeSceneBlendingBridge {
         if (window == null || window.viewer() == null) {
             return null;
         }
-        final Object viewerPanel = ReflectAccess.tryInvokeZeroArg(window.viewer(), VIEWER_PANEL_GETTER);
+        final Object viewerPanel = HostHandleBinder.tryInvokeZeroArg(window.viewer(), VIEWER_PANEL_GETTER);
         if (viewerPanel == null) {
             return null;
         }
-        return ReflectAccess.tryInvokeZeroArg(viewerPanel, SCENE_BLENDING_PANEL_GETTER);
+        return HostHandleBinder.tryInvokeZeroArg(viewerPanel, SCENE_BLENDING_PANEL_GETTER);
     }
 
     private static LinkedAnimation resolveLinkedAnimation(final NativePhysicsWindowController.ViewerWindow window) {
@@ -750,7 +750,7 @@ public final class NativeSceneBlendingBridge {
             if (id.isEmpty()) {
                 continue;
             }
-            final Object rawName = ReflectAccess.tryInvokeZeroArg(scene, SCENE_NAME_GETTER);
+            final Object rawName = HostHandleBinder.tryInvokeZeroArg(scene, SCENE_NAME_GETTER);
             final String name = rawName instanceof String text ? text : "";
             final float duration = durationSecondsOf(scene);
             scenes.put(id, new SceneInfo(id, name, duration));
@@ -759,12 +759,12 @@ public final class NativeSceneBlendingBridge {
     }
 
     private static float durationSecondsOf(final Object scene) {
-        final Object movieInfo = ReflectAccess.tryInvokeZeroArg(scene, MOVIE_INFO_GETTER);
+        final Object movieInfo = HostHandleBinder.tryInvokeZeroArg(scene, MOVIE_INFO_GETTER);
         if (movieInfo == null) {
             return 0.0F;
         }
-        final Object rawDuration = ReflectAccess.tryInvokeZeroArg(movieInfo, MOVIE_DURATION_GETTER);
-        final Object rawFps = ReflectAccess.tryInvokeZeroArg(movieInfo, MOVIE_FPS_GETTER);
+        final Object rawDuration = HostHandleBinder.tryInvokeZeroArg(movieInfo, MOVIE_DURATION_GETTER);
+        final Object rawFps = HostHandleBinder.tryInvokeZeroArg(movieInfo, MOVIE_FPS_GETTER);
         final double frames = rawDuration instanceof Number number ? number.doubleValue() : 0.0;
         final double fps = rawFps instanceof Number number ? number.doubleValue() : 0.0;
         if (fps <= 0.0 || frames <= 0.0) {
@@ -833,7 +833,8 @@ public final class NativeSceneBlendingBridge {
 
     private static void listAdd(final List<?> list, final Object element) {
         try {
-            ReflectAccess.publicMethod(List.class, "add", Object.class).invoke(list, element);
+            HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(List.class, "add", Object.class), list, element);
         } catch (ReflectiveOperationException failure) {
             final Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -845,8 +846,11 @@ public final class NativeSceneBlendingBridge {
 
     private static void listAdd(final List<?> list, final int index, final Object element) {
         try {
-            ReflectAccess.publicMethod(List.class, "add", int.class, Object.class)
-                    .invoke(list, Integer.valueOf(index), element);
+            HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(List.class, "add", int.class, Object.class),
+                    list,
+                    Integer.valueOf(index),
+                    element);
         } catch (ReflectiveOperationException failure) {
             final Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -865,7 +869,7 @@ public final class NativeSceneBlendingBridge {
         if (rawGuid == null) {
             return "";
         }
-        final Object value = ReflectAccess.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
+        final Object value = HostHandleBinder.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
         if (value instanceof String text) {
             return text;
         }

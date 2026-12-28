@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/ACEditMode", "com/live2d/undo/CUndoManager" ],
+  "default": [ "@cubism.doc.model.CModelSource", "@cubism.doc.ACEditMode", "@undo.CUndoManager" ],
   "values": {
     "default": {
       "modelSourceOwner": "com/live2d/cubism/doc/model/CModelSource",

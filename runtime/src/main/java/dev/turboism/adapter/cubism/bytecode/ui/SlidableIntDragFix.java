@@ -3,7 +3,8 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import java.awt.event.MouseMotionListener;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -51,12 +52,12 @@ public final class SlidableIntDragFix implements AutoCloseable {
             throws ReflectiveOperationException, UnmodifiableClassException {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(loader, "loader");
-        final Class<?> slidableIntInner = Class.forName(SLIDABLE_INT_INNER_CLASS, false, loader);
+        final Class<?> slidableIntInner = HostClassCache.load(loader, SLIDABLE_INT_INNER_CLASS, false);
         final Class<?> intFieldBase = slidableIntInner.getSuperclass();
         if (intFieldBase == null || Object.class.equals(intFieldBase)) {
             throw new NoSuchFieldException("CSlidableInt$b has no slidable integer base class");
         }
-        final Class<?> baseFieldClass = Class.forName(BASE_FIELD_BINARY_NAME, false, loader);
+        final Class<?> baseFieldClass = HostClassCache.load(loader, BASE_FIELD_BINARY_NAME, false);
         if (!baseFieldClass.isAssignableFrom(intFieldBase)) {
             throw new IllegalStateException("Unexpected CSlidableInt$b hierarchy: " + intFieldBase.getName());
         }
@@ -132,7 +133,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
         for (final String candidateName : LISTENER_CANDIDATES) {
             final Class<?> candidate;
             try {
-                candidate = Class.forName(candidateName, false, loader);
+                candidate = HostClassCache.load(loader, candidateName, false);
             } catch (final ClassNotFoundException ignored) {
                 continue;
             }
@@ -141,7 +142,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
             }
             try {
                 final Field ownerField =
-                        ReflectAccess.declaredField(candidate, SlidableIntDragTransformer.LISTENER_FIELD_NAME);
+                        HostHandleBinder.declaredField(candidate, SlidableIntDragTransformer.LISTENER_FIELD_NAME);
                 if (ownerField.getType().equals(baseFieldClass)) {
                     return candidate;
                 }

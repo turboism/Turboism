@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 
 /**
@@ -29,7 +30,7 @@ public interface EditSocketWriter {
      * appearing in this layer's signatures.</p>
      */
     static EditSocketWriter reflective() {
-        return (socket, text) -> MethodHandleCache.method(socket.getClass(), "send", String.class)
-                .invoke(socket, text);
+        return (socket, text) -> HostHandleBinder.invokeMethod(
+                MethodHandleCache.method(socket.getClass(), "send", String.class), socket, text);
     }
 }

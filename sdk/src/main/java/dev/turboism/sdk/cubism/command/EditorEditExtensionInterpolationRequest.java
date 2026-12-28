@@ -9,13 +9,15 @@ import java.util.Objects;
  *
  * @param parameterId non-blank target parameter identifier
  * @param interpolationType extended interpolation mode to apply
- * @param divisionCount positive number of interpolation divisions
- * @param radius finite non-negative elliptical/circular radius factor
+ * @param divisionCount number of interpolation divisions in {@code 0..64}
+ * @param radius finite positive elliptical/circular radius factor
  */
 @CubismEditor
 public record EditorEditExtensionInterpolationRequest(
         String parameterId, InterpolationType interpolationType, int divisionCount, float radius)
         implements EditorParameterizedRequest {
+
+    private static final int MAX_DIVISION_COUNT = 64;
 
     /** Supported extended interpolation modes observed in Cubism Editor. */
     @CubismEditor
@@ -23,7 +25,9 @@ public record EditorEditExtensionInterpolationRequest(
         /** Standard linear interpolation (disables extended interpolation). */
         LINEAR,
         /** Elliptical interpolation along the parameter keyforms. */
-        ELLIPTICAL
+        ELLIPTICAL,
+        /** Sns-curve interpolation along the parameter keyforms. */
+        SNS_CURVE
     }
 
     /**
@@ -31,8 +35,8 @@ public record EditorEditExtensionInterpolationRequest(
      *
      * @param parameterId non-blank target parameter identifier
      * @param interpolationType extended interpolation mode to apply
-     * @param divisionCount positive number of interpolation divisions
-     * @param radius finite non-negative elliptical/circular radius factor
+     * @param divisionCount number of interpolation divisions in {@code 0..64}
+     * @param radius finite positive elliptical/circular radius factor
      */
     public EditorEditExtensionInterpolationRequest {
         Objects.requireNonNull(parameterId, "parameterId");
@@ -41,11 +45,11 @@ public record EditorEditExtensionInterpolationRequest(
             throw new IllegalArgumentException("parameterId must not be blank");
         }
         interpolationType = Objects.requireNonNull(interpolationType, "interpolationType");
-        if (divisionCount <= 0) {
-            throw new IllegalArgumentException("divisionCount must be > 0");
+        if (divisionCount < 0 || divisionCount > MAX_DIVISION_COUNT) {
+            throw new IllegalArgumentException("divisionCount must be in 0.." + MAX_DIVISION_COUNT);
         }
-        if (!Float.isFinite(radius) || radius < 0.0f) {
-            throw new IllegalArgumentException("radius must be finite and >= 0");
+        if (!Float.isFinite(radius) || radius <= 0.0f) {
+            throw new IllegalArgumentException("radius must be finite and > 0");
         }
     }
 

@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
@@ -485,6 +487,11 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     private record GridCoordinateEntry(float v1, float v2, Object formGuid) {}
 
     private EditorCommandResult editExtensionInterpolation(final EditorEditExtensionInterpolationRequest request) {
+        if (!modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR)
+                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE)
+                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
                 Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
@@ -492,7 +499,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
                 Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
                 Aliases.MODELING_EXTENDED_INTERP_APPLY,
-                Aliases.MODELING_EXTENDED_INTERP_TYPES,
+                Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
+                Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE,
+                Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
                 Aliases.MODELING_PARAMETER_GUID,
                 Aliases.MODELING_PARAMETER_ID,
                 Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
@@ -527,15 +536,16 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (paramGuid == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object[] types = (Object[]) modelingCommandResolver.invokeStatic(Aliases.MODELING_EXTENDED_INTERP_TYPES);
-        if (types == null || types.length == 0) {
+        final String hostTypeAlias =
+                switch (request.interpolationType()) {
+                    case LINEAR -> Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR;
+                    case ELLIPTICAL -> Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE;
+                    case SNS_CURVE -> Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE;
+                };
+        final Object hostType = modelingCommandResolver.readStaticField(hostTypeAlias);
+        if (hostType == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        final int typeIndex =
-                request.interpolationType() == EditorEditExtensionInterpolationRequest.InterpolationType.LINEAR
-                        ? 0
-                        : Math.min(1, types.length - 1);
-        final Object hostType = types[typeIndex];
         return support.executeModelingEditTransaction(
                 modelingCommandResolver,
                 context,
@@ -561,63 +571,83 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private EditorCommandResult inversionOfMovement(final EditorInversionOfMovementRequest request) {
+        if (request.reflectRotDeformerPosition().isPresent()
+                && !modelingCommandResolver.hasAlias(
+                        Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
+        }
         return support.executeSelectedModelingEdit(
                 modelingCommandResolver,
                 request.commandId(),
                 "Inversion Of Movement",
                 (context, selected, groupUndo) -> {
-                    final Object parameter = VerifiedCommandSupport.findParameter(
-                            modelingCommandResolver,
-                            context.modelSource(),
-                            request.parameterId(),
-                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                            Aliases.MODELING_PARAMETER_ID,
-                            Aliases.MODELING_ID_STRING);
-                    if (parameter == null) {
-                        return false;
-                    }
-                    final List<Object> targetGuids = new ArrayList<>(selected.size());
-                    for (Object obj : selected) {
-                        final Object guid = modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_GUID, obj);
-                        if (guid != null) {
-                            targetGuids.add(guid);
+                    final List<String> parameterIds = request.parameterIds();
+                    final List<Object> parameters = new ArrayList<>(parameterIds.size());
+                    for (String parameterId : parameterIds) {
+                        final Object parameter = VerifiedCommandSupport.findParameter(
+                                modelingCommandResolver,
+                                context.modelSource(),
+                                parameterId,
+                                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                                Aliases.MODELING_PARAMETER_ID,
+                                Aliases.MODELING_ID_STRING);
+                        if (parameter == null) {
+                            return false;
                         }
+                        parameters.add(parameter);
                     }
-                    if (targetGuids.isEmpty()) {
-                        return false;
+                    try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
+                        final VerifiedMethodCallSite controllableGuid = bundle.bind(Aliases.MODELING_CONTROLLABLE_GUID);
+                        final List<Object> targetGuids = new ArrayList<>(selected.size());
+                        for (Object obj : selected) {
+                            final Object guid = controllableGuid.invoke(obj);
+                            if (guid != null) {
+                                targetGuids.add(guid);
+                            }
+                        }
+                        if (targetGuids.isEmpty()) {
+                            return false;
+                        }
+                        final Object reflectData = bundle.bindConstructor(Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR)
+                                .construct(context.model());
+                        final Object setting = bundle.bindConstructor(Aliases.MODELING_REFLECTION_SETTING_CTOR)
+                                .construct(context.editMode());
+                        final Object mainSetting = bundle.bind(Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING)
+                                .invoke(setting);
+                        bundle.bind(Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H)
+                                .invoke(mainSetting, request.invertHorizontal());
+                        bundle.bind(Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V)
+                                .invoke(mainSetting, request.invertVertical());
+                        final Object paramSelector = bundle.bind(Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS)
+                                .invoke(mainSetting);
+                        final Object rawSelectedParams = bundle.bind(
+                                        Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED)
+                                .invoke(paramSelector);
+                        if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
+                            return false;
+                        }
+                        for (Object parameter : parameters) {
+                            addToCollection(selectedParams, parameter);
+                        }
+                        final Object optionSetting = bundle.bind(Aliases.MODELING_REFLECTION_SETTING_OPTION_SETTING)
+                                .invoke(setting);
+                        if (optionSetting == null) {
+                            return false;
+                        }
+                        bundle.bind(Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING)
+                                .invoke(optionSetting, request.skipSetupCulling());
+                        if (request.reflectRotDeformerPosition().isPresent()) {
+                            bundle.bind(Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION)
+                                    .invoke(
+                                            optionSetting,
+                                            request.reflectRotDeformerPosition().get());
+                        }
+                        final Object reflection = bundle.bindStaticField(Aliases.MODELING_REFLECTION_INSTANCE)
+                                .readStatic();
+                        bundle.bind(Aliases.MODELING_REFLECTION_APPLY)
+                                .invoke(reflection, reflectData, setting, targetGuids, groupUndo);
+                        return true;
                     }
-                    final Object reflectData = modelingCommandResolver.construct(
-                            Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR, context.model());
-                    final Object setting = modelingCommandResolver.construct(
-                            Aliases.MODELING_REFLECTION_SETTING_CTOR, context.editMode());
-                    final Object mainSetting =
-                            modelingCommandResolver.invoke(Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING, setting);
-                    modelingCommandResolver.invoke(
-                            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
-                            mainSetting,
-                            request.invertHorizontal());
-                    modelingCommandResolver.invoke(
-                            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
-                            mainSetting,
-                            request.invertVertical());
-                    final Object paramSelector = modelingCommandResolver.invoke(
-                            Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS, mainSetting);
-                    final Object rawSelectedParams = modelingCommandResolver.invoke(
-                            Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED, paramSelector);
-                    if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
-                        return false;
-                    }
-                    addToCollection(selectedParams, parameter);
-                    final Object reflection =
-                            modelingCommandResolver.readStaticField(Aliases.MODELING_REFLECTION_INSTANCE);
-                    modelingCommandResolver.invoke(
-                            Aliases.MODELING_REFLECTION_APPLY,
-                            reflection,
-                            reflectData,
-                            setting,
-                            targetGuids,
-                            groupUndo);
-                    return true;
                 },
                 Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
                 Aliases.MODELING_PARAMETER_ID,
@@ -627,6 +657,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR,
                 Aliases.MODELING_REFLECTION_SETTING_CTOR,
                 Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING,
+                Aliases.MODELING_REFLECTION_SETTING_OPTION_SETTING,
+                Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING,
                 Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
                 Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
                 Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS,
@@ -891,7 +923,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private static Method resolveCollectionAddMethod() {
         try {
-            return ReflectAccess.publicMethod(Collection.class, "add", Object.class);
+            return HostHandleBinder.publicMethod(Collection.class, "add", Object.class);
         } catch (NoSuchMethodException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -899,7 +931,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private static void addToCollection(final Collection<?> collection, final Object element) {
         try {
-            COLLECTION_ADD.invoke(collection, element);
+            HostHandleBinder.invokeMethod(COLLECTION_ADD, collection, element);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Failed to add reflection target parameter to selectedParams", e);
         } catch (InvocationTargetException e) {

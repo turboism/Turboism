@@ -1,10 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel" ],
+  "default": [ "@cubism.doc.modeling.ui.viewer.physics.ViewerPhysics_GroupList.GroupListPanel" ],
   "values": {
     "default": {
-      "panelOwner": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel",
+      "panelOwner": "@cubism.doc.modeling.ui.viewer.physics.ViewerPhysics_GroupList.GroupListPanel",
       "tableGetter": "getTableArea",
       "outerField": "this$0",
       "sourceSetGetter": "l",
@@ -15,8 +15,8 @@
       "checkpointMethod": "b",
       "commitMethod": "n",
       "rollbackMethod": "d",
-      "previewOwner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$DirectModelDrawingPanel",
-      "parameterPanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c"
+      "previewOwner": "@cubism.doc.modeling.ui.viewer.ViewerUI_Panel.DirectModelDrawingPanel",
+      "parameterPanelOwner": "@cubism.view.palette.timeline.insidePanel.attribute.a.c"
     }
   }
 }

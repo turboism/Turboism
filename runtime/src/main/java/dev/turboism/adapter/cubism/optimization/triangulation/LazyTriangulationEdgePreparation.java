@@ -3,7 +3,8 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -70,15 +71,16 @@ final class LazyTriangulationEdgePreparation {
                 "owned lifecycle unavailable");
         require(loader != null, "bootstrap host rejected");
         require(
-                Class.forName(LazyTriangulationEdgeBridge.class.getName(), false, loader)
+                HostClassCache.load(loader, LazyTriangulationEdgeBridge.class.getName(), false)
                         == LazyTriangulationEdgeBridge.class,
                 "bridge identity rejected");
         require(
-                Class.forName(TriangulationBuilderEdges.class.getName(), false, loader)
+                HostClassCache.load(loader, TriangulationBuilderEdges.class.getName(), false)
                         == TriangulationBuilderEdges.class,
                 "builder helper identity rejected");
         require(
-                Class.forName(TriangulationAngleGuard.class.getName(), false, loader) == TriangulationAngleGuard.class,
+                HostClassCache.load(loader, TriangulationAngleGuard.class.getName(), false)
+                        == TriangulationAngleGuard.class,
                 "angle helper identity rejected");
         URI hostOrigin = origin(domain);
         require(hostOrigin != null && hostOrigin.getScheme().equalsIgnoreCase("file"), "host origin rejected");
@@ -210,7 +212,7 @@ final class LazyTriangulationEdgePreparation {
         for (String name : dependencyNames(mathName)) {
             Class<?> type;
             try {
-                type = name.equals(H) ? owner : Class.forName(name, false, loader);
+                type = name.equals(H) ? owner : HostClassCache.load(loader, name, false);
             } catch (ClassNotFoundException absent) {
                 throw new IllegalArgumentException("missing dependency: " + name, absent);
             }
@@ -251,28 +253,30 @@ final class LazyTriangulationEdgePreparation {
         require(
                 Modifier.isFinal(face.getModifiers()) && Modifier.isFinal(geometry.getModifiers()),
                 "dependency finality");
-        final var unusedConstructor = ReflectAccess.declaredConstructor(edge, point, point);
+        final var unusedConstructor = HostHandleBinder.declaredConstructorMember(edge, point, point);
         for (String name :
                 new String[] {OptimizationMeshHostNames.CAPTURE_MEMBER_A, OptimizationMeshHostNames.CAPTURE_MEMBER_B})
-            require(ReflectAccess.declaredMethod(edge, name).getReturnType() == point, "edge endpoint link");
+            require(HostHandleBinder.declaredMethodMember(edge, name).getReturnType() == point, "edge endpoint link");
         for (String name : new String[] {
             OptimizationMeshHostNames.CAPTURE_MEMBER_A2,
             OptimizationMeshHostNames.CAPTURE_MEMBER_B2,
             OptimizationMeshHostNames.CAPTURE_MEMBER_C
-        }) require(ReflectAccess.declaredMethod(face, name).getReturnType() == point, "face endpoint link");
-        require(ReflectAccess.declaredMethod(point, "getIndex").getReturnType() == int.class, "point index link");
+        }) require(HostHandleBinder.declaredMethodMember(face, name).getReturnType() == point, "face endpoint link");
         require(
-                ReflectAccess.declaredField(geometry, OptimizationMeshHostNames.GEOMETRY_FIELD_A)
+                HostHandleBinder.declaredMethodMember(point, "getIndex").getReturnType() == int.class,
+                "point index link");
+        require(
+                HostHandleBinder.declaredField(geometry, OptimizationMeshHostNames.GEOMETRY_FIELD_A)
                                 .getType()
                         == geometry,
                 "geometry singleton link");
         require(
-                ReflectAccess.declaredMethod(geometry, OptimizationMeshHostNames.GEOMETRY_METHOD_A, edge, edge)
+                HostHandleBinder.declaredMethodMember(geometry, OptimizationMeshHostNames.GEOMETRY_METHOD_A, edge, edge)
                                 .getReturnType()
                         == vector,
                 "edge intersection link");
         require(
-                ReflectAccess.declaredMethod(
+                HostHandleBinder.declaredMethodMember(
                                         geometry,
                                         OptimizationMeshHostNames.GEOMETRY_METHOD_A2,
                                         vector,
@@ -282,10 +286,10 @@ final class LazyTriangulationEdgePreparation {
                                 .getReturnType()
                         == vector,
                 "endpoint intersection link");
-        var angle = ReflectAccess.declaredMethod(geometry, OptimizationMeshHostNames.ANGLE, vector, vector);
+        var angle = HostHandleBinder.declaredMethodMember(geometry, OptimizationMeshHostNames.ANGLE, vector, vector);
         require(angle.getReturnType() == float.class && Modifier.isFinal(angle.getModifiers()), "native angle link");
         for (String name : new String[] {"getX", "getY"}) {
-            var getter = ReflectAccess.declaredMethod(vector, name);
+            var getter = HostHandleBinder.declaredMethodMember(vector, name);
             require(
                     getter.getReturnType() == float.class && Modifier.isFinal(getter.getModifiers()),
                     "angle scalar getter link");
@@ -293,30 +297,30 @@ final class LazyTriangulationEdgePreparation {
         require(
                 Modifier.isFinal(math.getModifiers()) && math.getSuperclass() == Object.class,
                 "angle threshold hierarchy");
-        var threshold = ReflectAccess.declaredMethod(math, OptimizationMeshHostNames.THRESHOLD);
+        var threshold = HostHandleBinder.declaredMethodMember(math, OptimizationMeshHostNames.THRESHOLD);
         require(
                 threshold.getReturnType() == float.class && Modifier.isFinal(threshold.getModifiers()),
                 "angle threshold method link");
-        var epsilon = ReflectAccess.declaredField(math, OptimizationMeshHostNames.EPSILON);
+        var epsilon = HostHandleBinder.declaredField(math, OptimizationMeshHostNames.EPSILON);
         require(
                 epsilon.getType() == float.class
                         && Modifier.isPrivate(epsilon.getModifiers())
                         && Modifier.isStatic(epsilon.getModifiers())
                         && Modifier.isFinal(epsilon.getModifiers()),
                 "immutable angle threshold field");
-        var mathSingleton = ReflectAccess.declaredField(math, OptimizationMeshHostNames.MATH_SINGLETON);
+        var mathSingleton = HostHandleBinder.declaredField(math, OptimizationMeshHostNames.MATH_SINGLETON);
         require(
                 mathSingleton.getType() == math
                         && Modifier.isStatic(mathSingleton.getModifiers())
                         && Modifier.isFinal(mathSingleton.getModifiers()),
                 "angle threshold singleton link");
         require(
-                ReflectAccess.declaredMethod(host, OptimizationCommonHostNames.HOST_METHOD_D)
+                HostHandleBinder.declaredMethodMember(host, OptimizationCommonHostNames.HOST_METHOD_D)
                                 .getReturnType()
                         == void.class,
                 "native angle operation link");
         require(
-                ReflectAccess.declaredMethod(host, OptimizationMeshHostNames.HOST_METHOD_C)
+                HostHandleBinder.declaredMethodMember(host, OptimizationMeshHostNames.HOST_METHOD_C)
                                 .getReturnType()
                         == void.class,
                 "host operation link");
@@ -325,31 +329,32 @@ final class LazyTriangulationEdgePreparation {
                 Modifier.isFinal(collection.getModifiers()) && Modifier.isFinal(list.getModifiers()),
                 "builder finality");
         require(
-                ReflectAccess.declaredMethod(list, OptimizationMeshHostNames.LIST_METHOD_B)
+                HostHandleBinder.declaredMethodMember(list, OptimizationMeshHostNames.LIST_METHOD_B)
                                 .getReturnType()
                         == collection,
                 "builder return link");
         require(
-                ReflectAccess.declaredMethod(
+                HostHandleBinder.declaredMethodMember(
                                         collection, OptimizationMeshHostNames.COLLECTION_METHOD_A, edge, boolean.class)
                                 .getReturnType()
                         == boolean.class,
                 "builder membership link");
         require(
-                ReflectAccess.declaredMethod(collection, OptimizationMeshHostNames.COLLECTION_METHOD_A2, edge)
+                HostHandleBinder.declaredMethodMember(collection, OptimizationMeshHostNames.COLLECTION_METHOD_A2, edge)
                                 .getReturnType()
                         == boolean.class,
                 "builder append link");
         require(
-                ReflectAccess.declaredMethod(host, OptimizationMeshHostNames.HOST_METHOD_A, face, face, edge)
+                HostHandleBinder.declaredMethodMember(host, OptimizationMeshHostNames.HOST_METHOD_A, face, face, edge)
                                 .getReturnType()
                         == java.util.List.class,
                 "host membership link");
         require(
-                ReflectAccess.declaredField(types.get(ASSERTIONS), "ENABLED").getType() == boolean.class,
+                HostHandleBinder.declaredField(types.get(ASSERTIONS), "ENABLED").getType() == boolean.class,
                 "assertion link");
         require(
-                ReflectAccess.declaredMethod(types.get(INTRINSICS), "checkNotNullParameter", Object.class, String.class)
+                HostHandleBinder.declaredMethodMember(
+                                        types.get(INTRINSICS), "checkNotNullParameter", Object.class, String.class)
                                 .getReturnType()
                         == void.class,
                 "intrinsics link");

@@ -180,7 +180,12 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_EXTENDED_INTERP_INSTANCE =
                 "cubism.editor-command.modeling.extended-interp.instance";
         static final String MODELING_EXTENDED_INTERP_APPLY = "cubism.editor-command.modeling.extended-interp.apply";
-        static final String MODELING_EXTENDED_INTERP_TYPES = "cubism.editor-command.modeling.extended-interp.types";
+        static final String MODELING_EXTENDED_INTERP_TYPE_LINEAR =
+                "cubism.editor-command.modeling.extended-interp.type.linear";
+        static final String MODELING_EXTENDED_INTERP_TYPE_ELLIPSE =
+                "cubism.editor-command.modeling.extended-interp.type.ellipse";
+        static final String MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE =
+                "cubism.editor-command.modeling.extended-interp.type.sns-curve";
         static final String MODELING_PARAM_UTILS_INSTANCE = "cubism.editor-command.modeling.param-utils.instance";
         static final String MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER =
                 "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer";
@@ -227,6 +232,12 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_REFLECTION_SETTING_CTOR = "cubism.editor-command.modeling.reflection.setting.ctor";
         static final String MODELING_REFLECTION_SETTING_MAIN_SETTING =
                 "cubism.editor-command.modeling.reflection.setting.main-setting";
+        static final String MODELING_REFLECTION_SETTING_OPTION_SETTING =
+                "cubism.editor-command.modeling.reflection.setting.option-setting";
+        static final String MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING =
+                "cubism.editor-command.modeling.reflection.option-setting.set-skip-setup-culling";
+        static final String MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION =
+                "cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position";
         static final String MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H =
                 "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h";
         static final String MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V =

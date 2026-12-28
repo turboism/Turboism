@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
 import java.awt.Shape;
@@ -15,9 +17,9 @@ import java.util.Optional;
 /** Reserves every visible model pixel, including pixels outside the mesh. */
 final class TextureAtlasModelImageOutline {
     static final String EDIT_LAYER_IMAGE = "cubism.texture-atlas.scale-lock.edit-layer-image";
-    private static final String FILTERED_IMAGE = "getFilteredImage";
+    private static final String FILTERED_IMAGE = hostSymbol("modelImage.getFilteredImage");
     private static final String IMAGE = "getImage";
-    private static final String BUFFERED_IMAGE = "getJBufferedImage";
+    private static final String BUFFERED_IMAGE = hostSymbol("writableImage.getJBufferedImage");
     private static final int MAX_CELLS_PER_AXIS = 64;
     private static final int ALPHA_SHIFT = 24;
     private static final int EAST = 0;
@@ -290,21 +292,21 @@ final class TextureAtlasModelImageOutline {
     }
 
     static Optional<Method> cachedFilteredImageMethod(Class<?> type) {
-        return Optional.ofNullable(ReflectAccess.optionalPublicMethod(type, FILTERED_IMAGE));
+        return Optional.ofNullable(HostHandleBinder.optionalPublicMethod(type, FILTERED_IMAGE));
     }
 
     static Optional<Method> cachedImageMethod(Class<?> type) {
-        return Optional.ofNullable(ReflectAccess.optionalPublicMethod(type, IMAGE));
+        return Optional.ofNullable(HostHandleBinder.optionalPublicMethod(type, IMAGE));
     }
 
     static Optional<Method> cachedBufferedImageMethod(Class<?> type) {
-        return Optional.ofNullable(ReflectAccess.optionalPublicMethod(type, BUFFERED_IMAGE));
+        return Optional.ofNullable(HostHandleBinder.optionalPublicMethod(type, BUFFERED_IMAGE));
     }
 
     private static Object invokeCached(String methodName, Object target) throws ReflectiveOperationException {
         if (target == null) return null;
-        Method method = ReflectAccess.optionalPublicMethod(target.getClass(), methodName);
+        Method method = HostHandleBinder.optionalPublicMethod(target.getClass(), methodName);
         if (method == null) return null;
-        return method.invoke(target);
+        return HostHandleBinder.invokeMethod(method, target);
     }
 }

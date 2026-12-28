@@ -3,44 +3,44 @@
   "schemaVersion": 1,
   "classes": {
     "controller": {
-      "default": "com/live2d/cubism/view/palette/parameter/s",
+      "default": "@cubism.view.palette.parameter.s",
       "overrides": {
-        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k",
-        "5.0.03..5.1.03": "com/live2d/cubism/view/palette/parameter/m"
+        "5.0.00..5.0.02": "@cubism.view.palette.parameter.k",
+        "5.0.03..5.1.03": "@cubism.view.palette.parameter.m"
       }
     },
     "highlightInner": {
-      "default": "com/live2d/cubism/view/palette/parameter/s$b",
+      "default": "@cubism.view.palette.parameter.s.b",
       "overrides": {
-        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k$b",
-        "5.0.03..5.1.03": "com/live2d/cubism/view/palette/parameter/m$b"
+        "5.0.00..5.0.02": "@cubism.view.palette.parameter.k.b",
+        "5.0.03..5.1.03": "@cubism.view.palette.parameter.m.b"
       }
     },
-    "rowLayout": "com/live2d/cubism/view/palette/parameter/ui/RowLayoutVBox",
-    "parameterRow": "com/live2d/cubism/view/palette/parameter/ui/B",
-    "singleRow": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
-    "doubleRow": "com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
-    "groupRow": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
-    "widget": "com/live2d/ui/CWidget",
-    "foldingPane": "com/live2d/ui/container/CFoldingPane",
-    "blocker": "com/live2d/ui/control/CBlocker",
-    "color": "com/live2d/type/CColor",
-    "parameterGroup": "com/live2d/cubism/doc/model/param/group/CParameterGroup",
-    "model": "com/live2d/cubism/doc/model/CModel",
-    "parameterSet": "com/live2d/cubism/doc/model/param/CParameterSet",
-    "parameter": "com/live2d/cubism/doc/model/param/CParameter",
-    "parameterSource": "com/live2d/cubism/doc/model/param/CParameterSource",
-    "controllable": "com/live2d/cubism/doc/model/ACParameterControllable",
-    "controllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
-    "grid": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource",
-    "binding": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource",
-    "morphSet": "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTargetSet",
-    "morphTarget": "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTarget",
-    "modelingDocument": "com/live2d/cubism/doc/modeling/CModelingDocument",
-    "editModeBase": "com/live2d/cubism/doc/modeling/CModelingEditMode_Base",
-    "editMode": "com/live2d/cubism/doc/ACEditMode",
-    "undoManager": "com/live2d/undo/CUndoManager",
-    "groupUndo": "com/live2d/undo/GroupUndo"
+    "rowLayout": "@cubism.view.palette.parameter.ui.RowLayoutVBox",
+    "parameterRow": "@cubism.view.palette.parameter.ui.B",
+    "singleRow": "@cubism.view.palette.parameter.ui.SingleParameterRowWidget",
+    "doubleRow": "@cubism.view.palette.parameter.ui.DoubleParameterRowWidget",
+    "groupRow": "@cubism.view.palette.parameter.ui.ParameterGroupRowWidget",
+    "widget": "@ui.CWidget",
+    "foldingPane": "@ui.container.CFoldingPane",
+    "blocker": "@ui.control.CBlocker",
+    "color": "@type.CColor",
+    "parameterGroup": "@cubism.doc.model.param.group.CParameterGroup",
+    "model": "@cubism.doc.model.CModel",
+    "parameterSet": "@cubism.doc.model.param.CParameterSet",
+    "parameter": "@cubism.doc.model.param.CParameter",
+    "parameterSource": "@cubism.doc.model.param.CParameterSource",
+    "controllable": "@cubism.doc.model.ACParameterControllable",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "grid": "@cubism.doc.model.interpolator.KeyformGridSource",
+    "binding": "@cubism.doc.model.interpolator.KeyformBindingSource",
+    "morphSet": "@cubism.doc.model.morphTarget.IKeyFormMorphTargetSet",
+    "morphTarget": "@cubism.doc.model.morphTarget.IKeyFormMorphTarget",
+    "modelingDocument": "@cubism.doc.modeling.CModelingDocument",
+    "editModeBase": "@cubism.doc.modeling.CModelingEditMode_Base",
+    "editMode": "@cubism.doc.ACEditMode",
+    "undoManager": "@undo.CUndoManager",
+    "groupUndo": "@undo.GroupUndo"
   },
   "bindings": {
     "childrenBoxGetter": {

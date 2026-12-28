@@ -374,7 +374,19 @@
         "template": 0
       }
     ],
-    "cubism.editor-command.modeling.extended-interp.types": [
+    "cubism.editor-command.modeling.extended-interp.type.ellipse": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.extended-interp.type.linear": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.extended-interp.type.sns-curve": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -620,6 +632,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.option-setting.set-skip-setup-culling": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.reflection.param-selector.selected": [
       {
         "versions": "5.0.00-5.3.05",
@@ -639,6 +663,12 @@
       }
     ],
     "cubism.editor-command.modeling.reflection.setting.main-setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.setting.option-setting": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

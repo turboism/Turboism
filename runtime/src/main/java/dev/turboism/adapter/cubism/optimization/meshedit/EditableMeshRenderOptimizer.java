@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -1050,8 +1051,8 @@ public final class EditableMeshRenderOptimizer {
         static EdgeAccess resolve(final Class<?> type) {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = Class.forName(
-                        "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false, type.getClassLoader());
+                final Class<?> edgeTypeClass = HostClassCache.load(
+                        type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
                 return new EdgeAccess(
                         lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class))
                                 .asType(MethodType.methodType(int.class, Object.class)),
@@ -1131,7 +1132,7 @@ public final class EditableMeshRenderOptimizer {
                 return null;
             }
             try {
-                return Class.forName(CCOLOR_CLASS, false, loader);
+                return HostClassCache.load(loader, CCOLOR_CLASS, false);
             } catch (final ClassNotFoundException ignored) {
                 return null;
             }
@@ -1302,7 +1303,7 @@ public final class EditableMeshRenderOptimizer {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                 final Class<?> psClass =
-                        Class.forName("com.live2d.doc.selection.PointSelector", false, type.getClassLoader());
+                        HostClassCache.load(type.getClassLoader(), "com.live2d.doc.selection.PointSelector", false);
                 return new SelectionAccess(
                         lookup.findVirtual(type, "getPointSelector", MethodType.methodType(psClass))
                                 .asType(MethodType.methodType(Object.class, Object.class)),
@@ -1318,10 +1319,8 @@ public final class EditableMeshRenderOptimizer {
         Object resolveRef(final Object weightEntry) throws Throwable {
             MethodHandle mh = entryGetRef;
             if (mh == null) {
-                final Class<?> ipr = Class.forName(
-                        "com.live2d.doc.selection.IPointRef",
-                        false,
-                        weightEntry.getClass().getClassLoader());
+                final Class<?> ipr = HostClassCache.load(
+                        weightEntry.getClass().getClassLoader(), "com.live2d.doc.selection.IPointRef", false);
                 mh = MethodHandles.publicLookup()
                         .findVirtual(
                                 weightEntry.getClass(),
@@ -1393,7 +1392,7 @@ public final class EditableMeshRenderOptimizer {
         static PackAccess resolve(final Class<?> type) {
             try {
                 final Class<?> editModeInterface =
-                        Class.forName("com.live2d.doc.IEditMode", false, type.getClassLoader());
+                        HostClassCache.load(type.getClassLoader(), "com.live2d.doc.IEditMode", false);
                 for (final Method method : type.getMethods()) {
                     if (method.getParameterCount() == 0 && method.getReturnType() == editModeInterface) {
                         return new PackAccess(MethodHandles.publicLookup()

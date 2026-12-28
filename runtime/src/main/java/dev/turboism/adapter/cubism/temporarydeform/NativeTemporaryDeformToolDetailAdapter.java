@@ -4,8 +4,8 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption;
@@ -48,14 +48,14 @@ final class NativeTemporaryDeformToolDetailAdapter {
     private static final String WARP_SPLIT_BOX_FIELD = hostSymbol("warpSplitBoxField");
 
     private static final String TABLE = "temporary-deform";
-    private static final String ENUM_COMBO_FIELD = "comboBox";
+    private static final String ENUM_COMBO_FIELD = hostSymbol("cInspector_Enum.comboBoxField");
     private static final String BASELINE_COMBO_BOX_CLASS =
             TargetClassTable.baselineValue(TABLE, "comboBoxInternalName").replace('/', '.');
     private static final String BASELINE_ON_SELECTED_FIELD =
             TargetClassTable.baselineValue(TABLE, "comboBoxOnSelectedField");
     private static final String BASELINE_SET_ON_SELECTED_METHOD =
             TargetClassTable.baselineValue(TABLE, "comboBoxSetOnSelectedMethod");
-    private static final String SUPPRESS_SELECTION_FIELD = "suppressFiringSelectionEvent";
+    private static final String SUPPRESS_SELECTION_FIELD = hostSymbol("cComboBox2.suppressFiringSelectionEventField");
     private static final String FUNCTION1_CLASS = "kotlin.jvm.functions.Function1";
     private static final String KOTLIN_UNIT_CLASS = "kotlin.Unit";
     private static final String KOTLIN_UNIT_INSTANCE = "INSTANCE";
@@ -141,7 +141,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
             }
             final Class<?> fn1Class = classes.load(FUNCTION1_CLASS);
             final Object unitInstance = readStaticField(KOTLIN_UNIT_CLASS, KOTLIN_UNIT_INSTANCE, classes);
-            final Method invokeMethod = ReflectAccess.publicMethod(fn1Class, "invoke", Object.class);
+            final Method invokeMethod = HostHandleBinder.publicMethod(fn1Class, "invoke", Object.class);
 
             final Object effectiveOriginal = currentFunc != null && currentFunc != state.wrapperProxy
                     ? currentFunc
@@ -372,7 +372,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
                     ? bindings.resolveFieldFor(comboBox, "comboBox", "comboBoxSuppressEventField")
                     : null;
             fallbackSuppress = boundSuppress == null
-                    ? ReflectAccess.findField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD)
+                    ? HostHandleBinder.findField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD)
                     : null;
             // Mute CComboBox2 action firing while model elements are updated or removed.
             if (boundSuppress != null) {
@@ -711,11 +711,11 @@ final class NativeTemporaryDeformToolDetailAdapter {
             return null;
         }
         for (final Object pair : iterable) {
-            for (final Field field : ReflectAccess.declaredFieldsUp(pair.getClass())) {
+            for (final Field field : HostHandleBinder.declaredFieldsUp(pair.getClass())) {
                 if (field.getDeclaringClass() != pair.getClass()) {
                     continue;
                 }
-                ReflectAccess.open(field);
+                HostHandleBinder.open(field);
                 final Object candidate = field.get(pair);
                 if (candidate == null) {
                     continue;
@@ -746,7 +746,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
                 }
             }
         }
-        final Field enumCombo = ReflectAccess.findField(candidate.getClass(), ENUM_COMBO_FIELD);
+        final Field enumCombo = HostHandleBinder.findField(candidate.getClass(), ENUM_COMBO_FIELD);
         return enumCombo != null ? enumCombo.get(candidate) : null;
     }
 

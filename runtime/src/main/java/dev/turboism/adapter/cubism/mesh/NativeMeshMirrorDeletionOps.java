@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.mesh;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
 import dev.turboism.sdk.cubism.mesh.MeshEditContribution;
 import dev.turboism.sdk.cubism.mesh.MeshPointRef;
@@ -65,7 +66,7 @@ final class NativeMeshMirrorDeletionOps {
             NativeMeshMirrorBridge.diagnostic("PARTICIPATION_REJECTED kind=POINTS reason=NO_DELETE_EXE");
             return new PointDeletionResult(0, edges);
         }
-        delete.invoke(editMode, List.of(live), groupUndo);
+        HostHandleBinder.invokeMethod(delete, editMode, List.of(live), groupUndo);
         return new PointDeletionResult(live.size(), edges);
     }
 
@@ -140,11 +141,11 @@ final class NativeMeshMirrorDeletionOps {
         if (handler == null) return 0;
         final Method remove = declaredMethod(handler.getClass(), HOST_REMOVE_LIVE_EDGES_INTO_REMOVE, List.class);
         if (remove == null || !hasUndoAttachmentMethod(groupUndo)) return 0;
-        final Object undo = remove.invoke(handler, live);
+        final Object undo = HostHandleBinder.invokeMethod(remove, handler, live);
         if (undo == null) return 0;
         final Method plusAssign = declaredMethod(groupUndo.getClass(), "plusAssign", undo.getClass());
         if (plusAssign == null) throw new NoSuchMethodException("mesh edge undo attachment");
-        plusAssign.invoke(groupUndo, undo);
+        HostHandleBinder.invokeMethod(plusAssign, groupUndo, undo);
         return live.size();
     }
 
@@ -183,11 +184,11 @@ final class NativeMeshMirrorDeletionOps {
             if (handler == null) continue;
             final Method remove = declaredMethod(handler.getClass(), HOST_REMOVE_LIVE_EDGES_INTO_REMOVE, List.class);
             if (remove == null || !hasUndoAttachmentMethod(groupUndo)) continue;
-            final Object undo = remove.invoke(handler, live);
+            final Object undo = HostHandleBinder.invokeMethod(remove, handler, live);
             if (undo == null) continue;
             final Method plusAssign = declaredMethod(groupUndo.getClass(), "plusAssign", undo.getClass());
             if (plusAssign == null) throw new NoSuchMethodException("mesh edge undo attachment");
-            plusAssign.invoke(groupUndo, undo);
+            HostHandleBinder.invokeMethod(plusAssign, groupUndo, undo);
             removed += live.size();
         }
         return removed;

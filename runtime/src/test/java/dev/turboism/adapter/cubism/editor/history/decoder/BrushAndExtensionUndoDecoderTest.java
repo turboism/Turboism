@@ -88,9 +88,101 @@ class BrushAndExtensionUndoDecoderTest {
         assertEquals(HistoryAction.DetailLevel.PARTIAL, nullExt.detailLevel());
         assertEquals("EXTENSION", nullExt.targets().get(0).type());
         assertTrue(nullExt.targets().get(0).id().isEmpty());
+        assertEquals(Optional.of("history.detail.native-target-unavailable"), nullExt.degradationCode());
         assertEquals(
                 CubismOperation.UPDATE_MODEL_SETTINGS,
                 NativeHistoryOperations.resolve(nullExt).operation());
+    }
+
+    @Test
+    void decodeExtensionRefinesExtendedInterpolationArtPathBindingAndWarpBezierAddRemove() {
+        final VerifiedMemberResolver resolver = extensionResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final ControllableDouble owner = new ControllableDouble(new HostId("Deformer1"), "HeadWarp");
+
+        // 1. EXTENDED_INTERPOLATION ADD / REMOVE -> SET_PARAMETER_INTERPOLATION
+        final HistoryEntryDetail addExtendedInterp = decode(
+                registry,
+                resolver,
+                new EditorExtensionAddRemoveDouble(true, new ExtendedInterpolationExtensionDouble(owner)));
+        assertEquals(HistoryAction.DetailLevel.FULL, addExtendedInterp.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, addExtendedInterp.changes().get(0).operation());
+        assertEquals(
+                "EXTENDED_INTERPOLATION", addExtendedInterp.targets().get(0).type());
+        assertEquals(
+                Optional.of("Deformer1"), addExtendedInterp.targets().get(0).id());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_PARAMETER_INTERPOLATION, Optional.of("Deformer1")),
+                NativeHistoryOperations.resolve(addExtendedInterp));
+
+        final HistoryEntryDetail removeExtendedInterp = decode(
+                registry,
+                resolver,
+                new EditorExtensionAddRemoveDouble(false, new ExtendedInterpolationExtensionDouble(owner)));
+        assertEquals(HistoryAction.DetailLevel.FULL, removeExtendedInterp.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                removeExtendedInterp.changes().get(0).operation());
+        assertEquals(
+                "EXTENDED_INTERPOLATION", removeExtendedInterp.targets().get(0).type());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_PARAMETER_INTERPOLATION, Optional.of("Deformer1")),
+                NativeHistoryOperations.resolve(removeExtendedInterp));
+
+        // 2. ART_PATH_BINDING ADD / REMOVE -> UPDATE_DRAWABLE_PROPERTIES
+        final HistoryEntryDetail addArtPathBinding = decode(
+                registry, resolver, new EditorExtensionAddRemoveDouble(true, new ArtPathBindingExtensionDouble(owner)));
+        assertEquals(HistoryAction.DetailLevel.FULL, addArtPathBinding.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, addArtPathBinding.changes().get(0).operation());
+        assertEquals("ART_PATH_BINDING", addArtPathBinding.targets().get(0).type());
+        assertEquals(
+                Optional.of("Deformer1"), addArtPathBinding.targets().get(0).id());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Deformer1")),
+                NativeHistoryOperations.resolve(addArtPathBinding));
+
+        final HistoryEntryDetail removeArtPathBinding = decode(
+                registry,
+                resolver,
+                new EditorExtensionAddRemoveDouble(false, new ArtPathBindingExtensionDouble(owner)));
+        assertEquals(HistoryAction.DetailLevel.FULL, removeArtPathBinding.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                removeArtPathBinding.changes().get(0).operation());
+        assertEquals("ART_PATH_BINDING", removeArtPathBinding.targets().get(0).type());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Deformer1")),
+                NativeHistoryOperations.resolve(removeArtPathBinding));
+
+        // 3. WARP_BEZIER_EXTENSION ADD / REMOVE -> UPDATE_DEFORMER_PROPERTIES
+        final HistoryEntryDetail addWarpBezier = decode(
+                registry, resolver, new EditorExtensionAddRemoveDouble(true, new WarpBezierExtensionDouble(owner)));
+        assertEquals(HistoryAction.DetailLevel.FULL, addWarpBezier.detailLevel());
+        assertEquals(HistoryChange.Operation.ADD, addWarpBezier.changes().get(0).operation());
+        assertEquals("WARP_BEZIER_EXTENSION", addWarpBezier.targets().get(0).type());
+        assertEquals(Optional.of("Deformer1"), addWarpBezier.targets().get(0).id());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("Deformer1")),
+                NativeHistoryOperations.resolve(addWarpBezier));
+
+        final HistoryEntryDetail removeWarpBezier = decode(
+                registry, resolver, new EditorExtensionAddRemoveDouble(false, new WarpBezierExtensionDouble(owner)));
+        assertEquals(HistoryAction.DetailLevel.FULL, removeWarpBezier.detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                removeWarpBezier.changes().get(0).operation());
+        assertEquals("WARP_BEZIER_EXTENSION", removeWarpBezier.targets().get(0).type());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("Deformer1")),
+                NativeHistoryOperations.resolve(removeWarpBezier));
     }
 
     private static HistoryEntryDetail decode(
@@ -128,6 +220,49 @@ class BrushAndExtensionUndoDecoderTest {
                         internal(AutoYureExtensionDouble.class)),
                 StaticSelector.classSelector(
                         "cubism.editor-model.rotate-3d-extension.class", internal(Rotate3DExtensionDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.extended-interpolation.class",
+                        internal(ExtendedInterpolationExtensionDouble.class)),
+                method(
+                        "cubism.editor-model.extended-interpolation.enabled",
+                        ExtendedInterpolationExtensionDouble.class,
+                        "enabled",
+                        "()Z"),
+                method(
+                        "cubism.editor-model.extended-interpolation.forms",
+                        ExtendedInterpolationExtensionDouble.class,
+                        "forms",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-model.extended-interpolation.morph-forms",
+                        ExtendedInterpolationExtensionDouble.class,
+                        "morphForms",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.art-path-point-to-art-mesh-extension.class",
+                        internal(ArtPathBindingExtensionDouble.class)),
+                method(
+                        "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings",
+                        ArtPathBindingExtensionDouble.class,
+                        "bindings",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.warp-bezier-extension.class", internal(WarpBezierExtensionDouble.class)),
+                method(
+                        "cubism.editor-model.warp-bezier-extension.edit-level",
+                        WarpBezierExtensionDouble.class,
+                        "editLevel",
+                        "()I"),
+                method(
+                        "cubism.editor-model.warp-bezier-extension.bezier-col",
+                        WarpBezierExtensionDouble.class,
+                        "bezierCol",
+                        "()I"),
+                method(
+                        "cubism.editor-model.warp-bezier-extension.bezier-row",
+                        WarpBezierExtensionDouble.class,
+                        "bezierRow",
+                        "()I"),
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.editor-extension-add-remove.class",
                         internal(EditorExtensionAddRemoveDouble.class)),
@@ -223,6 +358,52 @@ class BrushAndExtensionUndoDecoderTest {
     public static final class Rotate3DExtensionDouble extends DomainExtensionDouble {
         Rotate3DExtensionDouble(final Object owner) {
             super(owner);
+        }
+    }
+
+    public static final class ExtendedInterpolationExtensionDouble extends DomainExtensionDouble {
+        ExtendedInterpolationExtensionDouble(final Object owner) {
+            super(owner);
+        }
+
+        public boolean enabled() {
+            return true;
+        }
+
+        public List<Object> forms() {
+            return List.of();
+        }
+
+        public List<Object> morphForms() {
+            return List.of();
+        }
+    }
+
+    public static final class ArtPathBindingExtensionDouble extends DomainExtensionDouble {
+        ArtPathBindingExtensionDouble(final Object owner) {
+            super(owner);
+        }
+
+        public List<Object> bindings() {
+            return List.of();
+        }
+    }
+
+    public static final class WarpBezierExtensionDouble extends DomainExtensionDouble {
+        WarpBezierExtensionDouble(final Object owner) {
+            super(owner);
+        }
+
+        public int editLevel() {
+            return 2;
+        }
+
+        public int bezierCol() {
+            return 3;
+        }
+
+        public int bezierRow() {
+            return 3;
         }
     }
 

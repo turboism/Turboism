@@ -813,7 +813,8 @@
         "dev.turboism.plugin.mcp.geometry",
         "dev.turboism.plugin.mcp.support",
         "dev.turboism.plugin.mcp.transport",
-        "dev.turboism.plugin.mcp.ui"
+        "dev.turboism.plugin.mcp.ui",
+        "dev.turboism.plugin.mcp.vts"
       ]
     },
     ":plugins:mesh-edit-mirror-axis-enhance": {
@@ -1350,6 +1351,10 @@
       ],
       [
         "dev.turboism.pluginmanagement",
+        "dev.turboism.permissions"
+      ],
+      [
+        "dev.turboism.pluginmanagement",
         "dev.turboism.runtime"
       ],
       [
@@ -1363,6 +1368,10 @@
       [
         "dev.turboism.pluginmanagement",
         "dev.turboism.update"
+      ],
+      [
+        "dev.turboism.pluginmanagement",
+        "dev.turboism.userfile"
       ],
       [
         "dev.turboism.psd",

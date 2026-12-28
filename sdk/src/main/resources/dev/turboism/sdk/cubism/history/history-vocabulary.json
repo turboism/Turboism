@@ -109,7 +109,7 @@
   }, {
     "type": "AUTO_YURE",
     "category": "CORE",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.auto-yure"
   }, {
     "type": "DOCUMENT",
@@ -149,7 +149,7 @@
   }, {
     "type": "ROTATE_3D",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.rotate3d"
   }, {
     "type": "ANIMATION_DOCUMENT",
@@ -204,7 +204,7 @@
   }, {
     "type": "EXTENDED_INTERPOLATION",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.extended-interpolation"
   }, {
     "type": "CANVAS",
@@ -219,7 +219,7 @@
   }, {
     "type": "ART_PATH_BINDING",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.art-path-binding"
   }, {
     "type": "MODEL_VIEWER_SETTINGS",
@@ -249,7 +249,7 @@
   }, {
     "type": "WARP_BEZIER_EXTENSION",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.warp-bezier-extension"
   }, {
     "type": "MESH_GENERATE_SETTING",
@@ -667,6 +667,21 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.mesh-topology"
+  }, {
+    "name": "uvs",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.uvs"
+  }, {
+    "name": "formEditEffect",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.form-edit-effect"
+  }, {
+    "name": "paramType",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.param-type"
   }, {
     "name": "keyforms",
     "category": "CORE",
@@ -3009,6 +3024,18 @@
     "name": "ENUM_YURE_ROOT_DIR_LEFT",
     "arity": 0,
     "i18nKey": "history.value.enum.yure-root-dir.left"
+  }, {
+    "name": "ENUM_PARAM_TYPE_NORMAL",
+    "arity": 0,
+    "i18nKey": "history.value.enum.param-type.normal"
+  }, {
+    "name": "ENUM_PARAM_TYPE_MORPH_TARGET",
+    "arity": 0,
+    "i18nKey": "history.value.enum.param-type.morph-target"
+  }, {
+    "name": "FORM_EDIT_EFFECT_SUMMARY",
+    "arity": 3,
+    "i18nKey": "history.value.form-edit-effect.summary"
   }, {
     "name": "SUMMARY_LIST",
     "arity": -1,

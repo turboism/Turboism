@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -305,7 +306,7 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
             try {
                 final List<String> missing = new ArrayList<>(List.of(targetClassNames));
                 for (String target : targetClassNames) {
-                    final Class<?> defined = Class.forName(target, false, loader);
+                    final Class<?> defined = HostClassCache.load(loader, target, false);
                     if (defined.getClassLoader() != loader) {
                         throw new IllegalStateException("mesh mirror lazy target loader mismatch: " + target);
                     }

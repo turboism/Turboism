@@ -824,6 +824,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final boolean repeat = core.flag(
                 core.handles().invoke("cubism.editor-model.track-source.repeat", trackSource),
                 "Editor animation track repeat");
+        final boolean guide =
+                core.flag(core.handles().trackSourceGuide().invoke(trackSource), "Editor animation track guide");
         final List<Integer> keyframeFrames = core.intArray(
                 core.handles().invoke("cubism.editor-model.track-source.key-frames", trackSource),
                 "Editor animation track keyframes");
@@ -872,6 +874,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 editable,
                 muted,
                 repeat,
+                guide,
                 children,
                 attributes,
                 linkedModelGuid,
@@ -1282,6 +1285,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final Optional<AnimationCurveType> curveType;
         final Optional<AnimationBezierHandle> inHandle;
         final Optional<AnimationBezierHandle> outHandle;
+        final Optional<Boolean> forceFixSmoothHandle;
         if (mutableSequence) {
             curveType = Optional.of(core.curveType(
                     core.handles().invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)));
@@ -1289,6 +1293,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             if (point == null) {
                 inHandle = Optional.empty();
                 outHandle = Optional.empty();
+                forceFixSmoothHandle = Optional.empty();
             } else {
                 core.requireInstance(
                         "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
@@ -1296,11 +1301,15 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                         core, core.handles().invoke("cubism.editor-model.bezier-point.prev", point));
                 outHandle = EditorTimelineProjections.bezierHandle(
                         core, core.handles().invoke("cubism.editor-model.bezier-point.next", point));
+                forceFixSmoothHandle = Optional.of(core.flag(
+                        core.handles().bezierPointForceFixSmoothHandle().invoke(point),
+                        "Editor animation bezier force-fix smooth handle"));
             }
         } else {
             curveType = Optional.empty();
             inHandle = Optional.empty();
             outHandle = Optional.empty();
+            forceFixSmoothHandle = Optional.empty();
         }
         return new AnimationKeyframe() {
             @Override
@@ -1331,6 +1340,11 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             @Override
             public Optional<AnimationBezierHandle> outHandle() {
                 return outHandle;
+            }
+
+            @Override
+            public Optional<Boolean> forceFixSmoothHandle() {
+                return forceFixSmoothHandle;
             }
         };
     }

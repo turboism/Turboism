@@ -8,7 +8,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
@@ -68,12 +69,13 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String GET_ID = "getId";
     private static final String ID_STRING = "getIdString";
     private static final String GET_GUID = "getGuid";
-    private static final String SET_NAME = "setName";
-    private static final String SAVE_MODEL = "saveModel";
+    private static final String SET_NAME = hostSymbol("sceneBlending.nameSetter");
+    private static final String SAVE_MODEL = hostSymbol("cModelSource.saveModel");
     private static final String GET_TEXTURE_MANAGER = "getTextureManager";
-    private static final String CHANGE_TO_MODEL_IMAGE = "changeModelTextureInput_toModelImage";
+    private static final String CHANGE_TO_MODEL_IMAGE =
+            hostSymbol("textureManager.changeModelTextureInputToModelImage");
     private static final String RENDERED_IMAGE_DEFAULT = "getRenderedImage$default";
-    private static final String WRITE_PNG = "writeImageAsPng";
+    private static final String WRITE_PNG = hostSymbol("cWritableImage.writeImageAsPng");
     private static final String IS_EDITING = "isEditing";
 
     private static final String LOCAL_PREFIX = "local:";
@@ -1026,7 +1028,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         final Object mergeWrapper =
                 invoke(ctx.api().mergeWrapperFactory(), ctx.api().mergeWrapperCompanion(), ctx.source(), selectedGuids);
         final Object completePack = call(ctx.app(), COMPLETE_PACK);
-        final Object session = ctx.api().sessionCtor().newInstance(mergeWrapper, completePack, ctx.document());
+        final Object session =
+                HostHandleBinder.newInstance(ctx.api().sessionCtor(), mergeWrapper, completePack, ctx.document());
         final Object templateModel =
                 invoke(ctx.api().templateModelFactory(), ctx.api().templateModelCompanion(), templateCmo3File);
         final Object templateSource = invoke(ctx.api().templateModelSourceGetter(), templateModel);
@@ -1096,7 +1099,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static void ensureModelImageTextureMode(final Object source) throws ReflectiveOperationException {
         final Object textureManager = call(source, GET_TEXTURE_MANAGER);
         if (textureManager != null) {
-            final Method method = ReflectAccess.findMethod(textureManager.getClass(), CHANGE_TO_MODEL_IMAGE);
+            final Method method = HostHandleBinder.findMethod(textureManager.getClass(), CHANGE_TO_MODEL_IMAGE);
             if (method != null) {
                 invoke(method, textureManager);
             }
@@ -1269,14 +1272,14 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        return Class.forName(name, false, loader);
+        return HostClassCache.load(loader, name, false);
     }
 
     private static Object call(final Object receiver, final String name) throws ReflectiveOperationException {
         if (receiver == null) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
-        final Method method = ReflectAccess.findMethod(receiver.getClass(), name);
+        final Method method = HostHandleBinder.findMethod(receiver.getClass(), name);
         if (method == null) {
             throw new NoSuchMethodException(name);
         }
@@ -1286,7 +1289,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static Object invoke(final Method method, final Object receiver, final Object... arguments)
             throws ReflectiveOperationException {
         try {
-            return method.invoke(receiver, arguments);
+            return HostHandleBinder.invokeMethod(method, receiver, arguments);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof RuntimeException runtime) {
                 throw runtime;
@@ -1351,7 +1354,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 return resolved;
             }
             final Class<?> appType = type(loader, APP);
-            final Field companionField = ReflectAccess.publicField(appType, COMPANION);
+            final Field companionField = HostHandleBinder.publicField(appType, COMPANION);
             final Class<?> modelViewType = type(loader, MODEL_VIEW);
             final Class<?> mainModeType = type(loader, MAIN_MODE);
             resolved = new HostTypes(companionField, modelViewType, mainModeType);
@@ -1364,7 +1367,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(sourceType, SAVE_MODEL, File.class, boolean.class);
+            final Method resolved = HostHandleBinder.publicMethod(sourceType, SAVE_MODEL, File.class, boolean.class);
             final Method existing = saveModelMethods.putIfAbsent(sourceType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1374,7 +1377,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(sourceType, SET_NAME, String.class);
+            final Method resolved = HostHandleBinder.publicMethod(sourceType, SET_NAME, String.class);
             final Method existing = setNameMethods.putIfAbsent(sourceType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1401,7 +1404,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = ReflectAccess.publicMethod(imageType, WRITE_PNG, OutputStream.class);
+            final Method resolved = HostHandleBinder.publicMethod(imageType, WRITE_PNG, OutputStream.class);
             final Method existing = writePngMethods.putIfAbsent(imageType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1413,7 +1416,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 return cached;
             }
             final Object unit =
-                    ReflectAccess.publicField(api.unitType(), "INSTANCE").get(null);
+                    HostHandleBinder.publicField(api.unitType(), "INSTANCE").get(null);
             final Object created = Proxy.newProxyInstance(
                     api.function0Type().getClassLoader(),
                     new Class<?>[] {api.function0Type()},

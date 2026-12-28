@@ -1,29 +1,29 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/CECubismEditorApp" ],
+  "default": [ "@cubism.CEAppCtrl", "@cubism.CECubismEditorApp" ],
   "overrides": {
-    "5.2.03": [ "com/live2d/cubism/CECubismEditorApp", "com/live2d/cubism/CEAppCtrl" ],
-    "5.3.02..5.3.03": [ "com/live2d/cubism/CECubismEditorApp", "com/live2d/cubism/CEAppCtrl" ]
+    "5.2.03": [ "@cubism.CECubismEditorApp", "@cubism.CEAppCtrl" ],
+    "5.3.02..5.3.03": [ "@cubism.CECubismEditorApp", "@cubism.CEAppCtrl" ]
   },
   "values": {
     "default": {
       "splashMethod": "e",
-      "splashDescriptor": "()Lcom/live2d/ui/window/V;",
+      "splashDescriptor": "()L@{ui.window.V};",
       "informationCall": "true"
     },
     "overrides": {
       "5.0.00..5.0.02": {
         "splashMethod": "c",
-        "splashDescriptor": "()Lcom/live2d/ui/window/Y;",
+        "splashDescriptor": "()L@{ui.window.Y};",
         "informationCall": "false"
       },
       "5.0.03..5.0.06": {
-        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "splashDescriptor": "()L@{ui.window.X};",
         "informationCall": "false"
       },
       "5.1.00..5.2.03": {
-        "splashDescriptor": "()Lcom/live2d/ui/window/X;"
+        "splashDescriptor": "()L@{ui.window.X};"
       }
     }
   }

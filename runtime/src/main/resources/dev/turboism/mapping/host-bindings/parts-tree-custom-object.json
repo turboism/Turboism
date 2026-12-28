@@ -4,74 +4,74 @@
   "supportedSince": "5.0.00",
   "classes": {
     "appCtrl": {
-      "default": "com/live2d/cubism/CEAppCtrl"
+      "default": "@cubism.CEAppCtrl"
     },
     "partsPanel": {
-      "default": "com/live2d/cubism/view/palette/parts/b"
+      "default": "@cubism.view.palette.parts.b"
     },
     "modelSource": {
-      "default": "com/live2d/cubism/doc/model/CModelSource"
+      "default": "@cubism.doc.model.CModelSource"
     },
     "model": {
-      "default": "com/live2d/cubism/doc/model/CModel"
+      "default": "@cubism.doc.model.CModel"
     },
     "partSource": {
-      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+      "default": "@cubism.doc.model.parts.CPartSource"
     },
     "controllableSource": {
-      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+      "default": "@cubism.doc.model.ACParameterControllableSource"
     },
     "partGuid": {
-      "default": "com/live2d/type/CPartGuid"
+      "default": "@type.CPartGuid"
     },
     "visualMeta": {
-      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
+      "default": "@cubism.view.palette.parts.CPartsTreeTable.c",
       "optional": true
     },
     "completePack": {
-      "default": "com/live2d/cubism/pack/CECompletePack"
+      "default": "@cubism.pack.CECompletePack"
     },
     "treeTable": {
-      "default": "com/live2d/ui/treeTable/CTreeTable"
+      "default": "@ui.treeTable.CTreeTable"
     },
     "treeNodeBase": {
-      "default": "com/live2d/ui/treeTable/c"
+      "default": "@ui.treeTable.c"
     },
     "textField": {
-      "default": "com/live2d/ui/control/CTextField"
+      "default": "@ui.control.CTextField"
     },
     "guid": {
-      "default": "com/live2d/type/Guid"
+      "default": "@type.Guid"
     },
     "partId": {
-      "default": "com/live2d/cubism/doc/model/id/CPartId"
+      "default": "@cubism.doc.model.id.CPartId"
     },
     "mainFrameCtrl": {
-      "default": "com/live2d/cubism/view/CEMainFrameCtrl",
+      "default": "@cubism.view.CEMainFrameCtrl",
       "optional": true
     },
     "inspectorPalette": {
-      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector",
+      "default": "@cubism.view.palette.inspector.CEPaletteCtrl_Inspector",
       "optional": true
     },
     "inspectorViewCtrl": {
-      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector",
+      "default": "@cubism.view.palette.inspector.CEPaletteCtrl_Inspector.ViewCtrlInspector",
       "optional": true
     },
     "inspectorCtrl": {
-      "default": "com/live2d/cubism/view/palette/inspector/d",
+      "default": "@cubism.view.palette.inspector.d",
       "optional": true
     },
     "inspectorContainer": {
-      "default": "com/live2d/inspector/b",
+      "default": "@inspector.b",
       "optional": true
     },
     "scrollPane": {
-      "default": "com/live2d/ui/container/CScrollPane",
+      "default": "@ui.container.CScrollPane",
       "optional": true
     },
     "widget": {
-      "default": "com/live2d/ui/CWidget",
+      "default": "@ui.CWidget",
       "optional": true
     }
   },

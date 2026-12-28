@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "compositionLayers": [ "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+  "corePackages": [ "core", "adapter", "mapping", "ui" ],
+  "featureImpls": [ "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd" ],
+  "infraPackages": [ "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n" ],
+  "leafPackages": [ "internal", "runtime" ],
+  "classifiedRuntimeSubPackages": [ "env", "exec", "json", "log" ],
+  "leafSubPackages": [ "env", "exec", "json", "log" ],
+  "admittedBytecodePackages": [ "adapter", "mapping" ],
+  "packageRules": [ {
+    "sourceTopPackages": [ "core" ],
+    "forbiddenTopPackages": [ "adapter", "hook", "ui", "shell", "kernel", "distribution", "pluginmanagement", "ingress", "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd" ],
+    "message": "framework core must not reach into adapter/host/feature/composition layers"
+  }, {
+    "sourceTopPackages": [ "config" ],
+    "forbiddenTopPackages": [ "adapter", "ui", "automesh", "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+    "message": "configuration storage must stay below adapter, automesh, UI, and composition layers"
+  }, {
+    "sourceTopPackages": [ "automesh" ],
+    "forbiddenTopPackages": [ "adapter", "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+    "message": "automesh must stay below adapter and composition layers"
+  }, {
+    "sourceTopPackages": [ "ui" ],
+    "forbiddenTopPackages": [ "adapter", "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+    "message": "UI surfaces must stay below adapter and composition layers"
+  }, {
+    "sourceTopPackages": [ "adapter" ],
+    "forbiddenTopPackages": [ "shell", "kernel", "distribution", "pluginmanagement", "ingress", "bootstrap", "exportsettings" ],
+    "message": "editor adapters must not reach into composition/bootstrap/exportsettings seams"
+  }, {
+    "sourceTopPackages": [ "mapping" ],
+    "forbiddenTopPackages": [ "adapter", "ui", "hook", "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+    "message": "host-artifact verification must stay below runtime surfaces"
+  }, {
+    "sourceTopPackages": [ "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd" ],
+    "forbiddenTopPackages": [ "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+    "message": "service implementations must not reach into composition layers"
+  }, {
+    "sourceTopPackages": [ "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n", "internal", "runtime" ],
+    "forbiddenTopPackages": [ "adapter", "ui", "hook", "mapping", "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
+    "message": "shared infrastructure must not reach into runtime surfaces"
+  }, {
+    "sourceTopPackages": [ "internal", "runtime" ],
+    "forbiddenTopPackages": [ "adapter", "ui", "hook", "mapping", "core", "shell", "kernel", "distribution", "pluginmanagement", "ingress", "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd", "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n" ],
+    "message": "leaf runtime/internal packages must not reach into core, feature, or surface layers"
+  }, {
+    "sourceTopPackages": [ "pluginmanagement" ],
+    "forbiddenTopPackages": [ "shell", "exportsettings" ],
+    "message": "pluginmanagement must not reach into shell or exportsettings"
+  }, {
+    "sourceTopPackages": [ "shell" ],
+    "forbiddenTopPackages": [ "exportsettings" ],
+    "message": "shell must not reach into exportsettings"
+  } ],
+  "packageWaivers": { },
+  "classifiedOptimizationSubPackages": [ "animation", "atlas", "baking", "camera", "clipmask", "clipmaskpicker", "composite", "cursor", "deferred", "drag", "export", "extendedinterpolation", "extinterpsibling", "geometry", "glerror", "hittest", "image", "inputpath", "inspector", "interpolation", "lineupload", "memory", "meshedit", "meshsetup", "modelinstances", "modelopen", "modelupdate", "pair", "paramrow", "physics", "physicsopen", "physicsviewer", "psd", "readback", "renderpass", "save", "scenehandler", "serialization", "shader", "sorting", "startup", "stateelision", "triangulation", "uniform", "uploadelision", "warpdeform", "warpdraw", "warpgrid" ],
+  "cubismSubPackageAllowedTargets": {
+    "backup": [ ],
+    "bytecode/automesh": [ "optimization" ],
+    "bytecode/export": [ "optimization", "profile" ],
+    "bytecode/externalapp": [ "externalapp" ],
+    "bytecode/ow": [ "editor/ow", "optimization" ],
+    "bytecode/ui": [ "optimization" ],
+    "command": [ "editor", "editor/texture", "editor/timeline", "editor/transaction", "lifecycle", "optimization/interpolation" ],
+    "core": [ ],
+    "deformer": [ "optimization" ],
+    "edit": [ "editor/history", "editor/transaction" ],
+    "editor": [ "core", "edit", "editor/artmesh", "editor/artpath", "editor/bridge", "editor/deformer", "editor/history", "editor/host", "editor/model", "editor/object", "editor/ow", "editor/parameter", "editor/part", "editor/physics", "editor/texture", "editor/timeline", "editor/transaction", "editor/warp", "lifecycle", "mesh", "model", "optimization", "textureatlas", "warp" ],
+    "editor/artmesh": [ "editor/host", "editor/object", "editor/transaction" ],
+    "editor/artpath": [ "editor/host", "editor/object", "editor/transaction", "model" ],
+    "editor/bridge": [ "editor/host", "editor/physics", "editor/transaction", "optimization/baking", "warpalt" ],
+    "editor/deformer": [ "editor/transaction" ],
+    "editor/history": [ "editor/history/decoder", "editor/transaction", "lifecycle", "optimization" ],
+    "editor/history/decoder": [ ],
+    "editor/host": [ ],
+    "editor/model": [ "editor/transaction" ],
+    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/transaction", "mesh", "model", "optimization" ],
+    "editor/ow": [ "editor/host", "editor/physics", "editor/transaction", "optimization/baking" ],
+    "editor/parameter": [ "editor/host", "editor/object", "editor/transaction" ],
+    "editor/part": [ "editor/host", "editor/object", "editor/transaction", "model" ],
+    "editor/physics": [ "editor/host", "editor/transaction", "optimization/baking" ],
+    "editor/texture": [ "editor/history", "editor/host", "editor/object", "editor/transaction", "optimization/modelopen", "textureatlas" ],
+    "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/transaction", "optimization/baking", "permission" ],
+    "editor/transaction": [ "editor/host" ],
+    "editor/warp": [ "editor/bridge", "editor/host", "editor/object", "editor/transaction", "model", "optimization/modelinstances", "warp" ],
+    "externalapp": [ ],
+    "filechooser": [ "optimization" ],
+    "guide": [ "optimization" ],
+    "integration": [ "optimization" ],
+    "lifecycle": [ "editor/history" ],
+    "mesh": [ "optimization" ],
+    "mirror": [ "editor/transaction", "mesh", "optimization" ],
+    "model": [ ],
+    "modeling": [ "mesh", "optimization" ],
+    "partstree": [ "optimization" ],
+    "performance": [ "optimization" ],
+    "permission": [ "lifecycle" ],
+    "physics": [ "editor", "optimization", "preview" ],
+    "preview": [ ],
+    "profile": [ "optimization" ],
+    "service/clipmask": [ ],
+    "service/log": [ ],
+    "service/query": [ "workspace" ],
+    "service/read": [ "workspace" ],
+    "shapecopypaste": [ ],
+    "temporarydeform": [ "optimization" ],
+    "textureatlas": [ "editor/transaction", "lifecycle", "optimization" ],
+    "warp": [ ],
+    "warpalt": [ "mesh", "optimization" ],
+    "workspace": [ "lifecycle", "optimization/paramrow" ]
+  },
+  "subPackageRules": [ {
+    "sourcePrefix": "core/schema/",
+    "forbiddenPrefixes": [ "core/descriptor/" ],
+    "message": "schema vocabulary must not reach into the manifest reader that reports its findings"
+  }, {
+    "sourcePrefix": "kernel/report/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel report must render neutral evidence without importing dev.turboism.kernel.*",
+    "allowedTargetPrefixes": [ "kernel/report/" ]
+  }, {
+    "sourcePrefix": "adapter/",
+    "forbiddenPrefixes": [ "adapter/host/" ],
+    "message": "adapter SPI must stay below adapter.host implementations",
+    "excludedSourcePrefixes": [ "adapter/host/" ]
+  }, {
+    "sourcePrefix": "core/runtime/contract/",
+    "forbiddenPrefixes": [ "core/runtime/" ],
+    "message": "scheduler/executor contract types must not import core.runtime or executors",
+    "allowedTargetPrefixes": [ "core/runtime/contract/" ]
+  }, {
+    "sourcePrefix": "core/runtime/work/",
+    "forbiddenPrefixes": [ "core/runtime/" ],
+    "message": "executors must depend on core.runtime.contract rather than core.runtime",
+    "allowedTargetPrefixes": [ "core/runtime/contract/", "core/runtime/work/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/editor/host/",
+    "forbiddenPrefixes": [ "adapter/cubism/editor/", "adapter/cubism/edit/" ],
+    "message": "editor host-thread primitives must stay below editor, edit, history, and transaction layers",
+    "allowedTargetPrefixes": [ "adapter/cubism/editor/host/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/editor/transaction/",
+    "forbiddenPrefixes": [ "adapter/cubism/editor/", "adapter/cubism/edit/" ],
+    "message": "editor transactions must not import editor, edit, or editor.history",
+    "allowedTargetPrefixes": [ "adapter/cubism/editor/host/", "adapter/cubism/editor/transaction/" ]
+  }, {
+    "sourcePrefix": "mapping/selector/",
+    "forbiddenPrefixes": [ "mapping/verification/" ],
+    "message": "selector contracts must stay a pure leaf below mapping.verification"
+  }, {
+    "sourcePrefix": "ui/filter/",
+    "forbiddenPrefixes": [ "ui/palette/" ],
+    "message": "ui.filter must not import ui.palette"
+  }, {
+    "sourcePrefix": "ui/toolbar/",
+    "forbiddenPrefixes": [ "ui/palette/" ],
+    "message": "ui.toolbar must not import ui.palette"
+  }, {
+    "sourcePrefix": "adapter/",
+    "forbiddenPrefixes": [ "ui/mesh/" ],
+    "message": "adapter packages must not import ui.mesh"
+  }, {
+    "sourcePrefix": "adapter/bytecode/",
+    "forbiddenPrefixes": [ "adapter/cubism/", "adapter/jdk/" ],
+    "message": "adapter.bytecode must stay a leaf package without importing adapter.cubism or adapter.jdk"
+  }, {
+    "sourcePrefix": "script/shm/",
+    "forbiddenPrefixes": [ "script/" ],
+    "message": "script.shm must stay a pure leaf without importing other script packages",
+    "allowedTargetPrefixes": [ "script/shm/" ]
+  }, {
+    "sourcePrefix": "script/msgpack/",
+    "forbiddenPrefixes": [ "script/" ],
+    "message": "script.msgpack must stay a pure leaf without importing other script packages",
+    "allowedTargetPrefixes": [ "script/msgpack/" ]
+  }, {
+    "sourcePrefix": "script/gateway/",
+    "forbiddenPrefixes": [ "script/" ],
+    "message": "script.gateway may only depend on script.shm within dev.turboism.script",
+    "allowedTargetPrefixes": [ "script/shm/", "script/gateway/" ]
+  }, {
+    "sourcePrefix": "script/host/",
+    "forbiddenPrefixes": [ "script/" ],
+    "message": "script.host may only depend on script.shm, script.msgpack, and script.gateway within dev.turboism.script",
+    "allowedTargetPrefixes": [ "script/shm/", "script/msgpack/", "script/gateway/", "script/host/" ]
+  } ],
+  "subPackageWaivers": { },
+  "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup" ],
+  "kernelModules": [ {
+    "projectPath": ":persistence-core",
+    "ownerLabel": "Persistence-core",
+    "sourceDir": "core/persistence/src/main/java",
+    "importRejectionDescription": "the pure kernel",
+    "allowedImportPrefixes": [ "dev.turboism.persistence.", "dev.turboism.sdk.", "java.io.IOException", "java.nio.ByteBuffer", "java.nio.charset.", "java.util." ],
+    "forbiddenBinaryPrefixes": [ "com/live2d/", "java/awt/", "java/lang/reflect/", "java/net/", "java/nio/channels/", "java/nio/file/", "java/util/concurrent/", "javax/imageio/", "javax/swing/" ],
+    "allowedDevTurboismRoots": [ "persistence", "sdk" ],
+    "allowedBinaryPrefixMembers": {
+      "java/io/": [ "IOException" ]
+    }
+  }, {
+    "projectPath": ":compatibility-policy",
+    "ownerLabel": "Compatibility-policy",
+    "sourceDir": "core/compatibility-policy/src/main/java",
+    "importRejectionDescription": "the pure admission policy",
+    "allowedImportPrefixes": [ "dev.turboism.compatibility.", "dev.turboism.sdk.", "java.math.BigInteger", "java.util." ],
+    "forbiddenBinaryPrefixes": [ "com/live2d/", "java/awt/", "java/io/", "java/lang/ClassLoader", "java/lang/reflect/", "java/net/", "java/nio/", "java/security/", "java/util/concurrent/", "javax/", "org/objectweb/asm/" ],
+    "allowedDevTurboismRoots": [ "compatibility", "sdk" ],
+    "allowedBinaryPrefixMembers": { }
+  } ]
+}

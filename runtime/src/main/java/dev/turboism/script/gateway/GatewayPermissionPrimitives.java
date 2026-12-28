@@ -2,6 +2,7 @@ package dev.turboism.script.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -209,7 +210,7 @@ final class GatewayPermissionPrimitives {
 
     static Object invokeDelegateMethod(final Object delegate, final Method method, final Object[] args)
             throws IllegalAccessException, InvocationTargetException {
-        return method.invoke(delegate, args);
+        return HostHandleBinder.invokeMethod(method, delegate, args);
     }
 
     static List<Class<?>> computePublicSdkTypes(final Class<?> concreteClass) {

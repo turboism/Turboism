@@ -64,7 +64,17 @@ class HistoryDecoderCallSitesTest {
                 method("cubism.editor-model.float-color.red", owner, "num", "()F"),
                 method("cubism.editor-model.float-color.green", owner, "num", "()F"),
                 method("cubism.editor-model.float-color.blue", owner, "num", "()F"),
-                method("cubism.editor-model.float-color.alpha", owner, "num", "()F"));
+                method("cubism.editor-model.float-color.alpha", owner, "num", "()F"),
+                StaticSelector.classSelector("cubism.editor-model.track-model.class", owner),
+                method("cubism.editor-model.track-model.form-edit", owner, "obj", "()Ljava/lang/Object;"),
+                method("cubism.editor-model.effect-form-edit.apply-edit-result", owner, "obj", "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.effect-form-edit.local-form-animation",
+                        owner,
+                        "obj",
+                        "()Ljava/lang/Object;"),
+                method("cubism.editor-model.effect-form-edit.flatten-view", owner, "obj", "()Ljava/lang/Object;"),
+                method("cubism.editor-model.parameter-source.param-type", owner, "obj", "()Ljava/lang/Object;"));
         final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
                 "adapter.history.decoder.test",
                 Set.of("history.decoder"),
@@ -101,12 +111,24 @@ class HistoryDecoderCallSitesTest {
         assertNotNull(handles.floatColorGreen);
         assertNotNull(handles.floatColorBlue);
         assertNotNull(handles.floatColorAlpha);
+        assertNotNull(handles.liveTrackModelClass);
+        assertNotNull(handles.liveTrackFormEdit);
+        assertNotNull(handles.formEditApply);
+        assertNotNull(handles.formEditLocal);
+        assertNotNull(handles.formEditFlatten);
+        assertNotNull(handles.parameterSourceParamType);
 
         handles.close();
         assertTrue(handles.isClosed());
         assertTrue(handles.listUndo.isClosed());
         assertTrue(handles.keyformOnGridClass.isClosed());
         assertTrue(handles.floatColorAlpha.isClosed());
+        assertTrue(handles.liveTrackModelClass.isClosed());
+        assertTrue(handles.liveTrackFormEdit.isClosed());
+        assertTrue(handles.formEditApply.isClosed());
+        assertTrue(handles.formEditLocal.isClosed());
+        assertTrue(handles.formEditFlatten.isClosed());
+        assertTrue(handles.parameterSourceParamType.isClosed());
     }
 
     @Test

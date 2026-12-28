@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 226 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 233 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -221,7 +221,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | 操作効果、バージョン対応、トランザクション適格性、SDK カバレッジを読み取ります。 |
 | `turboism.editor_commands.execute` | 検出可能な直接 Editor コマンドおよび検証済み型付き非ファイル Editor コマンド（`canvas_settings`、`external_app_settings`、`grid_settings`、`resize_model`、`modeling_reflection`、`new_animation`、および検証済み Wave 1/2 モデリング/アニメーションコマンド；`turboism://host/editor-commands` に動的一覧表示）を実行します。 |
 | `turboism.physics.presets` | 物理演算プリセットの一覧取得・編集・適用・リセット、およびプリセット XML のインポート/エクスポートを行います。 |
-| `turboism.physics.simulate` | 物理演算スイープのシミュレーション、出力スケールのキャリブレーション、および `.physics3.json` の入出力を行います。 |
+| `turboism.physics.simulate` | 物理演算スイープのシミュレーション、60Hz 過渡・リリース応答監査（`audit_transient`、`audit_release_response`）、出力スケールのキャリブレーション、および `.physics3.json` の入出力を行います。 |
 | `turboism.physics.window` | 物理演算シミュレーターウィンドウ、カーソル追従、プレイリスト、シーングループを制御します。 |
 | `turboism.animation.read` | Cubism 5.0.00–5.3.05 全般でアクティブな `.can3` アニメーションシーン、トラック、属性、キーフレーム、マーカー、UserData イベントを読み取ります。 |
 | `turboism.animation.scene.write` | `addTrack`、`addChildTrack`、`setTrackUserDataEvent`、`removeTrackUserDataEvent` を含むアニメーションシーンおよびトラックを変更します。 |
@@ -263,6 +263,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.templates.apply` | 独立したネイティブ Undo グループで Cubism モデルテンプレートをアクティブ文書へ適用します（Cubism `5.1.00+`）。 |
 | `turboism.external_app.read` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの状態、アクティブセッション、認可済みクライアント情報（トークンはマスク済み）、またはトークン別認可状態を読み取ります。 |
 | `turboism.external_app.write` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの起動・停止・再起動およびクライアント認可エントリ（`set_auth`、`revoke_auth`、`save_auth`、`clear_old_auth`、`reset_auth`）を管理します。 |
+| `turboism.plugins.list` | インストール済みプラグインの実行状態、アクティブ世代、`hotReloadSafe` フラグ、パス秘匿済み診断一覧を取得します。 |
+| `turboism.plugins.details` | 指定 `pluginId` の詳細メタデータ、権限、機能、依存関係、パス秘匿済み診断を取得します。 |
+| `turboism.plugins.dev_contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）を返します。 |
+| `turboism.plugins.inspect_package` | `turboism.files.grant` の `READ` `grantId` を用いて JAR/ZIP パッケージをゼロ実行・非展開でオフライン事前検査します。 |
+| `turboism.plugins.hot_reload` | ユーザー認可済み `.jar`/`.zip` パッケージの制御付きホットリロードを実行します（`EXTERNAL_SIDE_EFFECT`、Bearer 必須・読み取り専用モード拒否、コア/自身/非対応プラグイン拒否）。 |
+| `turboism.plugins.set_enabled` | コアおよび自身以外のプラグインの有効状態をランタイムで切り替えます（`EXTERNAL_SIDE_EFFECT`、Bearer 必須・読み取り専用モード拒否）。 |
 | `turboism.ow.hit_areas` | OWViewer のネイティブ HitArea エントリを一覧・検査・作成・名前変更・再バインド・削除します。 |
 | `turboism.ow.motions` | OWViewer で `.motion3.json` モーションおよび UserData イベントの一覧・インポート（グラント経由）・グループ化・フェード/ループ/音声設定・削除・プレビューを行います。 |
 | `turboism.ow.user_data` | OWViewer で読み込み済み `.userdata3.json` の一覧表示、承認済みインポート、アンロードを行います。 |
@@ -344,6 +350,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | 選択や状態を変更せずに、明示的なキャンバス座標で表示中の ArtMesh とデフォーマをヒットテストします。 |
 | `turboism.validation.check` | 事前スナップショットトークンなしで最大 64 個のアクティブモデルオブジェクトに対し、直接ワープ Jacobian 折り返し検査、ArtMesh トポロジー/重複検査、キーフォーム傾き連続性検査を実行します。 |
 | `turboism.validation.interval_scan` | パラメータ経路またはアニメーションタイムラインに沿って、中間ポーズの ArtMesh 反転・縮退・辺ストレッチおよび追跡頂点軌道偏差をラスタライズなしで適応二分スキャンする読み取り専用ツールです。 |
+| `turboism.validation.vts_audit` | `.vtube.json` を用いた決定論的 60Hz VTube Studio クローズドループ顔トラッキング監査（うなずき口漏れ、16 種極端ポーズでの片目白目漏れ、視線極性、高速瞬き・発話応答、ピッチ/眉ゲインの G-VTS1〜G-VTS5）を実行する読み取り専用ツールです。 |
 | `turboism.shape.copy` | ダイアログを開かず、システムクリップボードも変更せずに、指定したモデルオブジェクト ID の現在の補間済みシェイプをヘッドレスセッションのスナップショットへコピーします。 |
 | `turboism.shape.blend_paste` | コピー済みシェイプセッションから単一または複数ターゲットへのブレンドペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します。 |
 | `turboism.shape.mapped_paste` | 明示的なソース・ターゲット対応付けによる複数オブジェクトのシェイプペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します（Cubism `5.2.00+`、`5.3.00+` では `CPart` と `CAlias` に対応）。 |
@@ -412,6 +419,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/runtime-diagnostics` | 最近の、範囲が限定されサニタイズ済みの MCP ランタイム結果。 |
 | `turboism://host/editor-commands` | 現在利用できる対応 Editor コマンドと型付きリクエストスキーマ。 |
 | `turboism://external-app/status` | Cubism 5.1.00+ 外部アプリケーション WebSocket サーバーのライブ状態、アクティブセッション、認可済みクライアント概要（トークンはマスク済み）。 |
+| `turboism://plugins/catalog` | インストール済みプラグインカタログのライブスナップショット（パス秘匿、`PluginLifecycleEvent` により自動通知）。 |
+| `turboism://plugins/dev-contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）。 |
 | `turboism://guides/modeling-reference` | 同梱の Live2D Cubism リギング階層、命名規約、顔/頭/体ワークフロー、物理演算ルール、および MCP 実行ガイド（`text/markdown`）。 |
 | `turboism://guides/advanced-rigging-reference` | デフォーマ設計、反転マスク、頭部調整、胸・衣装の物理演算、Glue ヘルパー、顔の微細モーション、検証を扱う同梱の上級 Live2D リギングガイド（`text/markdown`）。 |
 | `turboism://guides/face-head-refinement-reference` | アートワークレイヤー、顎ライン反転マスク、姿勢連動影の引き継ぎ、鼻筋合わせ、四隅補正、閉じ目 QA、高密度口グリッド、目の対称性を扱う同梱の顔・頭部仕上げガイド（`text/markdown`）。 |
@@ -449,7 +458,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 226 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 233 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -482,6 +491,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.process.run` | `application` | 型付きの外部アプリケーション設定コマンドを許可します。 |
 | `turboism.mcp.connection.publish` | `application` | 権限が承認された自動化プラグインに、ループバックエンドポイントをプロセス内ランタイム交換経由で公開します。 |
 | `turboism.action.register` | `application` | ローカルの MCP 接続ウィンドウを開くアクションを登録します。 |
+| `turboism.plugin.lifecycle.observe` | `application` | `PluginLifecycleEvent` を購読し、ポーリングなしで `turboism://plugins/catalog` の `notifications/resources/updated` 通知をプッシュします。 |
+| `turboism.plugin.catalog.read` | `application` | ホストパスを公開せずにインストール済みプラグインカタログ、詳細メタデータ、および機械可読なホスト開発契約を読み取ります。 |
+| `turboism.plugin.package.inspect` | `application` | ユーザー認可済みファイルグラント経由で JAR/ZIP プラグインパッケージのゼロ実行オフライン事前検査を実行します。 |
+| `turboism.plugin.dev.reload` | `application` | ユーザー認可済みファイルグラント経由でコアおよび自身以外の開発プラグインに対する制御付きホットリロードと有効化切り替えを実行します。 |
 | `turboism.config.plugin.read` | `application` | MCP サーバー設定を読み取ります。 |
 | `turboism.config.plugin.write` | `application` | MCP サーバー設定の変更を保存します。 |
 | `turboism.ui.settings.contribute` | `application` | プラグイン設定に MCP サーバーコントロールを追加します。 |
@@ -640,4 +653,4 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 - **クリッピングマスクとソース属性:** `turboism.authoring.masks.read` / `turboism.authoring.masks.write` および `turboism.authoring.properties.read` / `turboism.authoring.properties.write` は、アクティブモデルの ArtMesh・デフォーマ・Cubism 5.3 Part に対する検証済みの読み書きと単一 SDK トランザクションを提供します。
 - **セッションファイル許可とドキュメント操作:** `turboism.files.request_grant`（`READ`/`WRITE`、複数ファイル出力向け `bundleScoped: true`）、`turboism.files.grant_status`、`turboism.files.revoke_grant` により、生のファイルパスを公開せずに 1 回限りのユーザー承認済みハンドルを発行します。`turboism.documents.open`、`turboism.documents.save`、`turboism.documents.save_as`、`turboism.documents.file_result`、および各種インポート/エクスポートツールは、このセッショングラントモデルを使用してネイティブファイル操作を実行します。
 - **テクスチャアトラスと MOC3 エクスポート:** `turboism.atlas.read` / `turboism.atlas.plan` / `turboism.atlas.apply` / `turboism.atlas.result` / `turboism.atlas.cancel` / `turboism.atlas.window` は有界スナップショットとネイティブ Undo 対応の完全アトラス配置（`transactionEligible: true`）を提供し、`turboism.export.moc.plan` / `turboism.export.moc.execute` / `turboism.export.moc.result` / `turboism.export.moc.cancel` は公式 MOC/Core 検証と承認済みアトミック書き込みによるパッケージ出力を提供します。
-- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 226 ツールを取得してください。
+- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 233 ツールを取得してください。
