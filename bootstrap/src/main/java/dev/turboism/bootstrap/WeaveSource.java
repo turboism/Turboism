@@ -2,6 +2,8 @@ package dev.turboism.bootstrap;
 
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.jar.JarFile;
 
 /**
@@ -14,6 +16,7 @@ public final class WeaveSource {
     private final String feature;
     private final InstallContext context;
     private final JarFile jar;
+    private final List<Class<?>> loaded = new ArrayList<>();
 
     /**
      * Creates a new {@code WeaveSource} instance.
@@ -58,7 +61,13 @@ public final class WeaveSource {
                 Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
         VerifiedHookInstallerSupport.attestClassSource(
                 type, context.hostLoader(), context.artifact(), feature + " host loader or artifact mismatch");
+        loaded.add(type);
         return type;
+    }
+
+    /** @return all host classes loaded through {@link #load(String)} during this preparation */
+    List<Class<?>> loadedClasses() {
+        return List.copyOf(loaded);
     }
 
     /**

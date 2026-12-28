@@ -82,7 +82,7 @@ public final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHo
             ADMISSION,
             FEATURE_NAME,
             VerifiedAtlasInteractiveRenderInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedAtlasInteractiveRenderInstaller::targets,
                     VerifiedAtlasInteractiveRenderInstaller::sitesProven),
             (target, launch) -> {

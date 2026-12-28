@@ -72,7 +72,7 @@ public final class VerifiedWarpGridInterpolationInstaller implements VerifiedHoo
             ADMISSION,
             FEATURE_NAME,
             VerifiedWarpGridInterpolationInstaller::resolve,
-            new WeavePlan<>(VerifiedWarpGridInterpolationInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedWarpGridInterpolationInstaller::targets, WeavePlan.PostCheck.NONE),
             (target, context) -> {
                 final WarpGridInterpolationBridge bridge = WarpGridInterpolationBridge.open(context.hostLoader());
                 return BridgeLayer.of(bridge::install, bridge);

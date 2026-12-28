@@ -41,7 +41,7 @@ public final class VerifiedReinitPairElisionInstaller implements VerifiedHookIns
             ADMISSION,
             "reinit Pair elision",
             VerifiedReinitPairElisionInstaller::resolve,
-            new WeavePlan<>(VerifiedReinitPairElisionInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedReinitPairElisionInstaller::targets, WeavePlan.PostCheck.NONE),
             BridgeFactory.none(),
             WeaveEffects.none());
 

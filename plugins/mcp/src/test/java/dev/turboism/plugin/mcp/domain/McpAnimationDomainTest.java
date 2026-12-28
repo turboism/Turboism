@@ -695,8 +695,7 @@ class McpAnimationDomainTest {
         assertEquals(false, trackFormEdit.get("localFormAnimation"));
         assertEquals(false, trackFormEdit.get("flattenView"));
 
-        // 2. formRead returns formEditEffect, diagnostics, originalPoints, timeRemapping, and sampleFrame
-        // interpolatedForm
+        // 2. formRead defaults to compact mode (no duplicated top-level points/originalPoints/interpolatedForm)
         final var formRead = fixture.call(
                 McpAnimationDomain.FORM_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5));
         assertEquals(true, formRead.get("ok"));
@@ -710,10 +709,27 @@ class McpAnimationDomainTest {
         final var kfs = (List<?>) ft.get("keyframes");
         assertEquals(1, kfs.size());
         final var kf0 = (Map<?, ?>) kfs.get(0);
-        assertEquals(1, ((List<?>) kf0.get("originalPoints")).size());
+        assertFalse(kf0.containsKey("points"), "compact mode must omit legacy top-level points");
+        assertFalse(kf0.containsKey("originalPoints"), "compact mode must omit legacy top-level originalPoints");
+        final var origState = (Map<?, ?>) kf0.get("originalState");
+        assertEquals(1, ((List<?>) origState.get("points")).size());
         final var timeRemap = (Map<?, ?>) ft.get("timeRemapping");
         assertEquals("attr-timeremap-1", timeRemap.get("guid"));
-        final var interp = (List<?>) ft.get("interpolatedForm");
+        assertFalse(ft.containsKey("interpolatedForm"), "compact mode must omit legacy interpolatedForm");
+        final var interpState = (Map<?, ?>) ft.get("interpolatedFormState");
+        final var interpPts = (List<?>) interpState.get("points");
+        assertEquals(1, interpPts.size());
+        assertEquals(2.5, ((Number) ((Map<?, ?>) interpPts.get(0)).get("x")).doubleValue(), 1e-4);
+
+        // 2b. includeLegacyPoints=true restores top-level originalPoints and interpolatedForm reusing projected lists
+        final var legacyFormRead = fixture.call(
+                McpAnimationDomain.FORM_READ,
+                Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5, "includeLegacyPoints", true));
+        assertEquals(true, legacyFormRead.get("ok"));
+        final var legacyFt = (Map<?, ?>) ((List<?>) legacyFormRead.get("tracks")).get(0);
+        final var legacyKf0 = (Map<?, ?>) ((List<?>) legacyFt.get("keyframes")).get(0);
+        assertEquals(1, ((List<?>) legacyKf0.get("originalPoints")).size());
+        final var interp = (List<?>) legacyFt.get("interpolatedForm");
         assertEquals(1, interp.size());
         assertEquals(2.5, ((Number) ((Map<?, ?>) interp.get(0)).get("x")).doubleValue(), 1e-4);
 
@@ -913,6 +929,153 @@ class McpAnimationDomainTest {
         assertNotNull(interpState);
         assertEquals(575, interpState.get("drawOrder"));
         assertEquals(0.875, ((Number) interpState.get("opacity")).doubleValue(), 1e-4);
+        assertFalse(kf0.containsKey("points"));
+        assertFalse(kf0.containsKey("originalPoints"));
+        assertFalse(track0.containsKey("interpolatedForm"));
+
+        // 4. Legacy mode round-trip validates against both inputSchema and outputSchema and reuses point list refs
+        final var legacyReadArgs = Map.<String, Object>of(
+                "sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5, "includeLegacyPoints", true);
+        assertTrue(dev.turboism.plugin.mcp.support.McpJsonSchema.validates(legacyReadArgs, readInputSchema));
+        final var legacyResponse = fixture.call(McpAnimationDomain.FORM_READ, legacyReadArgs);
+        assertEquals(true, legacyResponse.get("ok"));
+        assertTrue(
+                dev.turboism.plugin.mcp.support.McpJsonSchema.validates(legacyResponse, readOutputSchema),
+                () -> "FORM_READ outputSchema rejected legacy response: "
+                        + dev.turboism.plugin.mcp.support.McpJsonSchema.explain(legacyResponse, readOutputSchema));
+        final var legacyTrack0 = ((List<Map<String, Object>>) legacyResponse.get("tracks")).get(0);
+        final var legacyKf0 = ((List<Map<String, Object>>) legacyTrack0.get("keyframes")).get(0);
+        final var legacyTargetState = (Map<String, Object>) legacyKf0.get("targetState");
+        final var legacyOrigState = (Map<String, Object>) legacyKf0.get("originalState");
+        final var legacyInterpState = (Map<String, Object>) legacyTrack0.get("interpolatedFormState");
+        org.junit.jupiter.api.Assertions.assertSame(legacyTargetState.get("points"), legacyKf0.get("points"));
+        org.junit.jupiter.api.Assertions.assertSame(legacyOrigState.get("points"), legacyKf0.get("originalPoints"));
+        org.junit.jupiter.api.Assertions.assertSame(
+                legacyInterpState.get("points"), legacyTrack0.get("interpolatedForm"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void formReadUsesBatchSnapshotOnceWithoutRedundantInterpolationAndHalvesMultiMeshPayload() throws Exception {
+        final int meshCount = 20;
+        final int keyframeCount = 20;
+        final int vertexCount = 300;
+        final List<dev.turboism.sdk.cubism.model.AnimationFormPoint> targetPoints =
+                new java.util.ArrayList<>(vertexCount);
+        final List<dev.turboism.sdk.cubism.model.AnimationFormPoint> origPoints =
+                new java.util.ArrayList<>(vertexCount);
+        for (int v = 0; v < vertexCount; v++) {
+            targetPoints.add(new dev.turboism.sdk.cubism.model.AnimationFormPoint(v * 0.5 + 1.25, v * -0.25 + 3.75));
+            origPoints.add(new dev.turboism.sdk.cubism.model.AnimationFormPoint(v * 0.5, v * -0.25));
+        }
+        final var targetState = dev.turboism.sdk.cubism.model.AnimationFormState.ofPoints(targetPoints);
+        final var origState = dev.turboism.sdk.cubism.model.AnimationFormState.ofPoints(origPoints);
+        final List<dev.turboism.sdk.cubism.model.AnimationFormObjectTrack> meshTracks =
+                new java.util.ArrayList<>(meshCount);
+        for (int m = 0; m < meshCount; m++) {
+            final List<dev.turboism.sdk.cubism.model.AnimationFormKeyframe> kfs =
+                    new java.util.ArrayList<>(keyframeCount);
+            for (int k = 0; k < keyframeCount; k++) {
+                kfs.add(new dev.turboism.sdk.cubism.model.AnimationFormKeyframe(
+                        k * 5, targetPoints, origPoints, Optional.of(targetState), Optional.of(origState)));
+            }
+            meshTracks.add(new dev.turboism.sdk.cubism.model.AnimationFormObjectTrack(
+                    "mesh-" + m,
+                    "ArtMesh_" + m,
+                    dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                    kfs,
+                    Optional.empty(),
+                    Optional.of(true)));
+        }
+
+        final var snapshotCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final var legacyTracksCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final var legacyTimeRemapCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final var legacyInterpCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final var legacyInterpStateCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        final dev.turboism.sdk.cubism.model.AnimationFormAnimation batchOnlyForm =
+                new dev.turboism.sdk.cubism.model.AnimationFormAnimation() {
+                    @Override
+                    public List<dev.turboism.sdk.cubism.model.AnimationFormObjectTrack> tracks() {
+                        legacyTracksCalls.incrementAndGet();
+                        return meshTracks;
+                    }
+
+                    @Override
+                    public Optional<AnimationAttribute> timeRemappingAttribute(
+                            final String objectGuid, final dev.turboism.sdk.cubism.model.AnimationFormScope scope) {
+                        legacyTimeRemapCalls.incrementAndGet();
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Optional<List<dev.turboism.sdk.cubism.model.AnimationFormPoint>> interpolatedForm(
+                            final String objectGuid,
+                            final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                            final int frame) {
+                        legacyInterpCalls.incrementAndGet();
+                        throw new AssertionError("FORM_READ must not call interpolatedForm");
+                    }
+
+                    @Override
+                    public Optional<dev.turboism.sdk.cubism.model.AnimationFormState> interpolatedFormState(
+                            final String objectGuid,
+                            final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                            final int frame) {
+                        legacyInterpStateCalls.incrementAndGet();
+                        return Optional.of(targetState);
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.model.AnimationFormObjectSnapshot> readObjectSnapshots(
+                            final Optional<dev.turboism.sdk.cubism.model.AnimationFormScope> scope,
+                            final Optional<String> objectGuid,
+                            final Optional<Integer> sampleFrame) {
+                        snapshotCalls.incrementAndGet();
+                        return meshTracks.stream()
+                                .map(t -> new dev.turboism.sdk.cubism.model.AnimationFormObjectSnapshot(
+                                        t,
+                                        Optional.empty(),
+                                        sampleFrame.isPresent() ? Optional.of(targetState) : Optional.empty()))
+                                .toList();
+                    }
+                };
+
+        final var fixture = new Fixture();
+        fixture.overrideFormAnimation = batchOnlyForm;
+
+        final var compactResp = fixture.call(
+                McpAnimationDomain.FORM_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5));
+        assertEquals(true, compactResp.get("ok"));
+        assertEquals(1, snapshotCalls.get(), "FORM_READ must issue exactly one readObjectSnapshots batch call");
+        assertEquals(0, legacyTracksCalls.get());
+        assertEquals(0, legacyTimeRemapCalls.get());
+        assertEquals(0, legacyInterpCalls.get());
+        assertEquals(0, legacyInterpStateCalls.get());
+
+        final var legacyResp = fixture.call(
+                McpAnimationDomain.FORM_READ,
+                Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5, "includeLegacyPoints", true));
+        assertEquals(true, legacyResp.get("ok"));
+        assertEquals(2, snapshotCalls.get());
+        assertEquals(0, legacyInterpCalls.get());
+
+        final int compactBytes = dev.turboism.sdk.json.Json.stringify(compactResp)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                .length;
+        final int legacyBytes = dev.turboism.sdk.json.Json.stringify(legacyResp)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                .length;
+        final double reduction = 1.0 - ((double) compactBytes / (double) legacyBytes);
+        assertTrue(
+                reduction >= 0.45 && reduction <= 0.55,
+                () -> "Expected ~49% JSON payload reduction for 20x300x20 ArtMeshes, got compact="
+                        + compactBytes
+                        + " legacy="
+                        + legacyBytes
+                        + " reduction="
+                        + String.format("%.2f%%", reduction * 100.0));
     }
 
     @Test
@@ -1763,6 +1926,7 @@ class McpAnimationDomainTest {
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
         dev.turboism.sdk.cubism.model.AnimationFormPatch lastFormPatch;
+        dev.turboism.sdk.cubism.model.AnimationFormAnimation overrideFormAnimation;
         dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService bookmarkService;
         final McpAnimationDomain domain;
         final McpToolCatalog catalog;
@@ -2222,6 +2386,9 @@ class McpAnimationDomainTest {
 
                 @Override
                 public Optional<dev.turboism.sdk.cubism.model.AnimationFormAnimation> formAnimation() {
+                    if (overrideFormAnimation != null) {
+                        return Optional.of(overrideFormAnimation);
+                    }
                     final AnimationAttribute timeRemapAttr = new AnimationAttribute() {
                         @Override
                         public String id() {

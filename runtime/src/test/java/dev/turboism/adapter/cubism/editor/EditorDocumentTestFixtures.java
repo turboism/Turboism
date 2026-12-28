@@ -1469,9 +1469,15 @@ public final class EditorDocumentTestFixtures {
         int updateTrackInstanceCalls;
         int prepareUndoCalls;
         int resetKeyFrameCalls;
+        int formMapCalls;
+        int formMapOnEdtCalls;
         boolean sameTopology = true;
 
         public java.util.Map<Object, FormKeyForms> formMap(final boolean isLocal) {
+            formMapCalls++;
+            if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+                formMapOnEdtCalls++;
+            }
             return isLocal ? localFormMap : globalFormMap;
         }
 
@@ -1607,6 +1613,7 @@ public final class EditorDocumentTestFixtures {
         final java.util.List<FormFrame> keyframes;
         Id parentDeformerGuid = new Id("parent-deformer-1");
         final AttrF timeRemapping;
+        int interpolatedFormCalls;
 
         FormKeyForms(final String guid, final String name, final java.util.List<FormFrame> keyframes) {
             this.guid = new Id(guid);
@@ -1642,6 +1649,7 @@ public final class EditorDocumentTestFixtures {
         }
 
         public FormObject interpolatedForm(final int frame, final FormObject dst) {
+            interpolatedFormCalls++;
             if (keyframes.isEmpty()) {
                 return null;
             }

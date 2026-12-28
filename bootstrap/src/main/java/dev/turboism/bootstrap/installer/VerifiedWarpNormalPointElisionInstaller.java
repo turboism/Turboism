@@ -64,7 +64,7 @@ public final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHo
             ADMISSION,
             "warp normal-point elision",
             VerifiedWarpNormalPointElisionInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedWarpNormalPointElisionInstaller::targets,
                     VerifiedWarpNormalPointElisionInstaller::sitesProven),
             BridgeFactory.none(),

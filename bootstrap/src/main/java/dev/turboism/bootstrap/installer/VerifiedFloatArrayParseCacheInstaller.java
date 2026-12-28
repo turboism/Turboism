@@ -46,7 +46,7 @@ public final class VerifiedFloatArrayParseCacheInstaller implements VerifiedHook
             ADMISSION,
             "float array parse cache",
             VerifiedFloatArrayParseCacheInstaller::resolve,
-            new WeavePlan<>(VerifiedFloatArrayParseCacheInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedFloatArrayParseCacheInstaller::targets, WeavePlan.PostCheck.NONE),
             (contract, context) -> {
                 final FloatArrayParseBridge bridge = new FloatArrayParseBridge();
                 return BridgeLayer.of(bridge::install, bridge);

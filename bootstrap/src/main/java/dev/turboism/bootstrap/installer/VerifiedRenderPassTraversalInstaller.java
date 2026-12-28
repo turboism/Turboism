@@ -105,7 +105,7 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
             ADMISSION,
             FEATURE_NAME,
             VerifiedRenderPassTraversalInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedRenderPassTraversalInstaller::targets, VerifiedRenderPassTraversalInstaller::sitesProven),
             (target, launch) -> {
                 final RenderPassTraversalBridge bridge = new RenderPassTraversalBridge(launch.hostLoader());

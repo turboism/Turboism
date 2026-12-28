@@ -56,16 +56,6 @@
     "count": 1,
     "rationale": "user-enabled performance probe frame-rate sampling"
   }, {
-    "file": "runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java",
-    "rule": "no-fixed-delay-polling",
-    "count": 1,
-    "rationale": "bounded retry schedule for task completion backpressure"
-  }, {
-    "file": "runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java",
-    "rule": "no-sleep-polling-loop",
-    "count": 1,
-    "rationale": "slow-EDT watchdog diagnostic wait"
-  }, {
     "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,

@@ -69,7 +69,8 @@ public final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstal
             ADMISSION,
             FEATURE_NAME,
             VerifiedClipMaskPickerInstaller::resolve,
-            new WeavePlan<>(VerifiedClipMaskPickerInstaller::targets, VerifiedClipMaskPickerInstaller::sitesProven),
+            WeavePlan.parallelPrepare(
+                    VerifiedClipMaskPickerInstaller::targets, VerifiedClipMaskPickerInstaller::sitesProven),
             (target, launch) -> {
                 final ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(launch.hostLoader(), target);
                 return BridgeLayer.of(bridge::install, bridge);

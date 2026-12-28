@@ -70,7 +70,7 @@ public final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller
             ADMISSION,
             FEATURE_NAME,
             VerifiedMeshHitTestInstaller::resolve,
-            new WeavePlan<>(VerifiedMeshHitTestInstaller::targets, VerifiedMeshHitTestInstaller::sitesProven),
+            WeavePlan.parallelPrepare(VerifiedMeshHitTestInstaller::targets, VerifiedMeshHitTestInstaller::sitesProven),
             BridgeFactory.none(),
             WeaveEffects.none());
 

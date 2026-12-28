@@ -21,11 +21,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Headless-safe coverage of the target rebuild path: the init/enable race
- * (refreshTarget before the async registerSchema completes) must retry with
- * backoff and eventually build the target, and disable() must cancel the
- * pending retries. The retry-exhaustion sequence (five backoffs, ~15.5s) is
- * covered by the interactive session, not here.
+ * Headless-safe test fixtures for {@link BackupPlugin} covering event-driven
+ * target initialization, config reads/writes, and lifecycle teardown.
  */
 final class BackupPluginTestFixtures {
 

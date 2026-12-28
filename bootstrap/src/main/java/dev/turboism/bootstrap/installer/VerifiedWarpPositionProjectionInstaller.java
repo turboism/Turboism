@@ -64,7 +64,7 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
             ADMISSION,
             "warp position projection",
             VerifiedWarpPositionProjectionInstaller::resolve,
-            new WeavePlan<>(VerifiedWarpPositionProjectionInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedWarpPositionProjectionInstaller::targets, WeavePlan.PostCheck.NONE),
             (contract, context) -> {
                 final WarpPositionProjectionBridge bridge = new WarpPositionProjectionBridge(
                         load(context, WarpPositionProjectionTarget.FORM_OWNER),

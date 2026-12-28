@@ -83,7 +83,7 @@ public final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
             ADMISSION,
             "sorting-info cache",
             VerifiedSortingInfoCacheInstaller::resolve,
-            new WeavePlan<>(VerifiedSortingInfoCacheInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedSortingInfoCacheInstaller::targets, WeavePlan.PostCheck.NONE),
             BridgeFactory.none(),
             WeaveEffects.none());
 

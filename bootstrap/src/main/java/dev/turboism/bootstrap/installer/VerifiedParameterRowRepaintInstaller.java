@@ -78,7 +78,7 @@ public final class VerifiedParameterRowRepaintInstaller implements VerifiedHookI
             ADMISSION,
             FEATURE_NAME,
             VerifiedParameterRowRepaintInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedParameterRowRepaintInstaller::targets, VerifiedParameterRowRepaintInstaller::sitesProven),
             (target, launch) -> {
                 final ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(launch.hostLoader(), target);

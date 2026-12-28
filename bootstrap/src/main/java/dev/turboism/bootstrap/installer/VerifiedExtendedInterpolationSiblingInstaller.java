@@ -67,7 +67,7 @@ public final class VerifiedExtendedInterpolationSiblingInstaller implements Veri
             ADMISSION,
             FEATURE_NAME,
             VerifiedExtendedInterpolationSiblingInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedExtendedInterpolationSiblingInstaller::targets,
                     VerifiedExtendedInterpolationSiblingInstaller::sitesProven),
             BridgeFactory.none(),

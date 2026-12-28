@@ -2755,6 +2755,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
+    "method": "readObjectSnapshots",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
     "method": "timeRemappingAttribute",
     "readOnly": true
   }, {

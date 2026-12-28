@@ -1,41 +1,16 @@
-package dev.turboism.bootstrap;
+package dev.turboism.bootstrap.installer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.bootstrap.installer.VerifiedAnimationAccelerationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedAnimationBakingInstaller;
-import dev.turboism.bootstrap.installer.VerifiedAsyncReadbackInstaller;
-import dev.turboism.bootstrap.installer.VerifiedAtlasInteractiveRenderInstaller;
-import dev.turboism.bootstrap.installer.VerifiedCameraMatrixCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedClipMaskDeduplicationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedCursorValidationElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedDeferredGlErrorCheckInstaller;
-import dev.turboism.bootstrap.installer.VerifiedEditDragResponsivenessInstaller;
-import dev.turboism.bootstrap.installer.VerifiedExtendedInterpolationSetupInstaller;
-import dev.turboism.bootstrap.installer.VerifiedExtendedInterpolationSiblingInstaller;
-import dev.turboism.bootstrap.installer.VerifiedFloatArrayParseCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedImageArchiveReuseInstaller;
-import dev.turboism.bootstrap.installer.VerifiedIncrementalUpdateInstaller;
-import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedInspectorPropertyBypassInstaller;
-import dev.turboism.bootstrap.installer.VerifiedLineRendererUploadSplitInstaller;
-import dev.turboism.bootstrap.installer.VerifiedMatrixScratchInstaller;
-import dev.turboism.bootstrap.installer.VerifiedMeshHitTestInstaller;
-import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
-import dev.turboism.bootstrap.installer.VerifiedParameterRowRepaintInstaller;
-import dev.turboism.bootstrap.installer.VerifiedPhysicsAccelerationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedRedundantStateElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedRenderPassTraversalInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSceneHandlerCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSkippedFrameMeshSetupElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSkippedFrameUploadElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSortingInfoCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpGridInterpolationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpNormalPointElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpPositionProjectionInstaller;
+import dev.turboism.bootstrap.Admission;
+import dev.turboism.bootstrap.JvmCheck;
+import dev.turboism.bootstrap.PolicyCheck;
+import dev.turboism.bootstrap.WeavePlan;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.bootstrap.WeaveTarget;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -277,6 +252,48 @@ class WeaveSpecTest {
         assertRow(VerifiedAnimationAccelerationInstaller.ADMISSION, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
         assertRow(VerifiedAnimationBakingInstaller.ADMISSION, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
         assertRow(VerifiedPhysicsAccelerationInstaller.ADMISSION, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
+    }
+
+    @Test
+    void onlyAuditedReadOnlySpecsOptIntoParallelPrepare() {
+        // Default 2-arg WeavePlan stays serial so un-audited hooks never silently race.
+        final WeavePlan<Object> defaultPlan =
+                new WeavePlan<>((contract, source) -> List.of(), WeavePlan.PostCheck.NONE);
+        assertFalse(defaultPlan.parallelPrepare(), "default WeavePlan must stay on the serial prepare path");
+
+        // Deferred GL error check reads earlier hooks' side effects and must remain serial.
+        assertFalse(
+                VerifiedDeferredGlErrorCheckInstaller.SPEC.plan().parallelPrepare(),
+                VerifiedDeferredGlErrorCheckInstaller.HOOK_ID);
+        assertFalse(
+                VerifiedDeferredGlErrorCheckInstaller.STANDALONE_SPEC.plan().parallelPrepare(),
+                VerifiedDeferredGlErrorCheckInstaller.HOOK_ID + " (standalone)");
+
+        // Audited static-SPEC installers proven to have read-only target factories explicitly opt in.
+        final List<WeaveSpec<?>> auditedParallelSpecs = List.of(
+                VerifiedAsyncReadbackInstaller.SPEC,
+                VerifiedTextureUploadPreparationInstaller.SPEC,
+                VerifiedFloatArrayParseCacheInstaller.SPEC,
+                VerifiedSortingInfoCacheInstaller.SPEC,
+                VerifiedParameterRowRepaintInstaller.SPEC,
+                VerifiedGlGetErrorElisionInstaller.SPEC,
+                VerifiedRenderPassTraversalInstaller.SPEC,
+                VerifiedWarpGridInterpolationInstaller.SPEC,
+                VerifiedExtendedInterpolationSiblingInstaller.SPEC,
+                VerifiedMeshHitTestInstaller.SPEC,
+                VerifiedPsdPassThroughBlendInstaller.SPEC,
+                VerifiedClipMaskPickerInstaller.SPEC,
+                VerifiedWarpNormalPointElisionInstaller.SPEC,
+                VerifiedWarpPositionProjectionInstaller.SPEC,
+                VerifiedAtlasInteractiveRenderInstaller.SPEC,
+                VerifiedReinitPairElisionInstaller.SPEC,
+                VerifiedImageArchiveReuseInstaller.SPEC);
+        for (final WeaveSpec<?> spec : auditedParallelSpecs) {
+            assertTrue(
+                    spec.plan().parallelPrepare(),
+                    "audited read-only spec must explicitly opt into parallelPrepare: "
+                            + spec.admission().hookId());
+        }
     }
 
     private static void assertRow(final Admission admission, final PolicyCheck policyCheck, final JvmCheck jvmCheck) {

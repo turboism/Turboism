@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking (Python SDK)**: Unified zero-argument instance accessors on 50 Python SDK interface families (113 interface properties, 32 non-record proxy classes such as `BeforeVeto`/`Before`, and 3 record non-component overrides) to read-only `@property` attributes so interfaces, non-record proxies, and `@dataclass(frozen=True)` `SdkRecord` variants share identical polymorphic attribute access without `# pyright: ignore[reportIncompatibleMethodOverride]` suppressions (for example, `event.kind()` -> `event.kind`). See the [Python SDK Interface Property Migration Guide](../python-sdk-property-migration.md) for the complete symbol list and migration examples.
+
 ## [0.70.19] - 2026-12-25
 
 ### Added

@@ -61,7 +61,7 @@ public final class VerifiedTextureUploadPreparationInstaller implements Verified
             ADMISSION,
             "texture upload preparation",
             VerifiedTextureUploadPreparationInstaller::resolve,
-            new WeavePlan<>(VerifiedTextureUploadPreparationInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedTextureUploadPreparationInstaller::targets, WeavePlan.PostCheck.NONE),
             (contract, launch) -> {
                 final TextureUploadPreparationBridge bridge = new TextureUploadPreparationBridge(Class.forName(
                         VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER),

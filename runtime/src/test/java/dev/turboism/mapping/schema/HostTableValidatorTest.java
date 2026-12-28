@@ -214,4 +214,58 @@ class HostTableValidatorTest {
         final List<SchemaValidationError> validErrors = validator.validate(validTable, "valid.json");
         assertTrue(validErrors.isEmpty(), "Expected no errors for non-obfuscated + @catalog entries: " + validErrors);
     }
+
+    @Test
+    void validateCatalogRejectsNestedCyclicAndMalformedSymbolTargets() throws Exception {
+        final List<String> versions = reviewedVersions();
+        final String oldest = versions.get(0);
+        final HostTableValidator validator = new HostTableValidator(versions, Set.of());
+
+        final JsonNode badCatalog = MAPPER.readTree(String.format("""
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cycle.a": { "default": "@cycle.b" },
+                    "cycle.b": { "default": "@cycle.a" },
+                    "dotted.bad": { "default": "com.live2d.cubism.Foo" },
+                    "override.bad": {
+                      "default": "com/live2d/cubism/ValidHost",
+                      "overrides": {
+                        "%s": "@nested.target"
+                      }
+                    },
+                    "defaultPkg.valid": { "default": "af" },
+                    "nested.valid": { "default": "com/live2d/util/f/g$a" }
+                  }
+                }
+                """, oldest));
+        final List<SchemaValidationError> errors = validator.validateCatalog(badCatalog, "bad-catalog.json");
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_CATALOG_BAD_SYMBOL")
+                                && e.path().equals("symbols.cycle.a.default")),
+                "Expected nested/cyclic symbol error for cycle.a, got: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_CATALOG_BAD_SYMBOL")
+                                && e.path().equals("symbols.cycle.b.default")),
+                "Expected nested/cyclic symbol error for cycle.b, got: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_CATALOG_BAD_SYMBOL")
+                                && e.path().equals("symbols.dotted.bad.default")),
+                "Expected dotted internal-name error for dotted.bad, got: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_CATALOG_BAD_OVERRIDES")
+                                && e.path().equals("symbols.override.bad.overrides." + oldest)),
+                "Expected nested override error for override.bad, got: " + errors);
+        assertFalse(
+                errors.stream().anyMatch(e -> e.path().contains("defaultPkg.valid")),
+                "Valid single-segment default-package class should pass: " + errors);
+        assertFalse(
+                errors.stream().anyMatch(e -> e.path().contains("nested.valid")),
+                "Valid internal class name with inner '$' should pass: " + errors);
+    }
 }
