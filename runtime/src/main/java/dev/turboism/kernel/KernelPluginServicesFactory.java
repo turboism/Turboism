@@ -1,9 +1,9 @@
 package dev.turboism.kernel;
 
-import dev.turboism.adapter.cubism.ProjectWorkspaceReadSources;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.service.log.CubismLogServiceHost;
 import dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceReadSources;
 import dev.turboism.adapter.host.RuntimeHostAdapterAccess;
 import dev.turboism.cleanup.CleanupEvidenceCollector;
 import dev.turboism.config.RuntimeTypedPluginConfigRegistry;
@@ -56,7 +56,7 @@ final class KernelPluginServicesFactory implements AutoCloseable {
     private final RuntimePerformanceProbeService performanceProbe;
     private final RuntimePerformanceEventPublisher performanceEvents;
     private final dev.turboism.adapter.cubism.HostSnapshotSource sessionSnapshotSource;
-    private final dev.turboism.adapter.cubism.SelectionObservationPublisher selectionObserver;
+    private final dev.turboism.adapter.cubism.workspace.SelectionObservationPublisher selectionObserver;
     private final dev.turboism.worktime.RuntimeProjectWorkTimeService projectWorkTime;
     private dev.turboism.cleanup.RetryableCleanup cleanup;
     private final dev.turboism.mcp.McpConnectionRegistry mcpConnections = new dev.turboism.mcp.McpConnectionRegistry();
@@ -218,14 +218,14 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         this.sessionSnapshotSource = dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
                 hostAccess.adapters().projectWorkspace(),
                 hostAccess::currentHostSelection,
-                dev.turboism.adapter.cubism.EditorForegroundState::isForeground);
+                dev.turboism.adapter.cubism.workspace.EditorForegroundState::isForeground);
         // Session-scoped selection observation on the bounded host-read lane.
-        this.selectionObserver = new dev.turboism.adapter.cubism.SelectionObservationPublisher(
+        this.selectionObserver = new dev.turboism.adapter.cubism.workspace.SelectionObservationPublisher(
                 sessionSnapshotSource,
                 hostReadLane,
                 scheduler,
                 eventBroker,
-                eventBroker.observationBaseline(dev.turboism.adapter.cubism.SelectionObservation.class));
+                eventBroker.observationBaseline(dev.turboism.adapter.cubism.workspace.SelectionObservation.class));
         this.selectionObserver.signalDemand();
         this.projectWorkTime = new dev.turboism.worktime.RuntimeProjectWorkTimeService(
                 sessionSnapshotSource,

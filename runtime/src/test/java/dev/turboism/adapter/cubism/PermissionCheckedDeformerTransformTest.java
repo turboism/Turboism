@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.emptySource;
 import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.readPermission;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.permission.PermissionCheckedTestWrappers;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -36,7 +37,8 @@ final class PermissionCheckedDeformerTransformTest {
                                 "plugin.demo", List.of(readPermission(true)), ignored -> {}, FIXED_CLOCK))
                 .activeScope(() -> true)
                 .build();
-        final Deformer allowed = new PermissionCheckedDeformer(readAllowedFacade, new Object(), delegate);
+        final Deformer allowed = PermissionCheckedTestWrappers.wrapDeformer(
+                readAllowedFacade.permissionSupport(), new Object(), delegate);
 
         final Point2 canvas = allowed.transformLocalToCanvas(new Point2(5f, 3f));
         assertEquals(new Point2(15f, 6f), canvas);
@@ -47,7 +49,8 @@ final class PermissionCheckedDeformerTransformTest {
                         emptySource(), new CubismPermissionGate("plugin.demo", List.of(), ignored -> {}, FIXED_CLOCK))
                 .activeScope(() -> true)
                 .build();
-        final Deformer denied = new PermissionCheckedDeformer(readDeniedFacade, new Object(), delegate);
+        final Deformer denied = PermissionCheckedTestWrappers.wrapDeformer(
+                readDeniedFacade.permissionSupport(), new Object(), delegate);
         assertThrows(CubismPermissionException.class, () -> denied.transformLocalToCanvas(new Point2(1f, 2f)));
         assertThrows(CubismPermissionException.class, () -> denied.transformCanvasToLocal(new Point2(1f, 2f)));
     }

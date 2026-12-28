@@ -258,7 +258,9 @@ final class McpSdkCoverageGuardTest {
                         Map.entry(McpBindingInitializationDomain.APPLY, Set.of("initialize_ordinary_grid")),
                         Map.entry(McpBlendShapeDomain.APPLY, Set.of("blend_shape_operations")),
                         Map.entry(McpParameterInterpolationDomain.APPLY, Set.of("parameter_interpolation_operations")),
-                        Map.entry(McpArtMeshGeometryDomain.AUTO_MESH, Set.of("auto_mesh_batch")));
+                        Map.entry(McpArtMeshGeometryDomain.AUTO_MESH, Set.of("auto_mesh_batch")),
+                        Map.entry(McpSkinningDomain.TRANSFER_WEIGHTS_APPLY, Set.of("transfer_weights_apply")),
+                        Map.entry(McpSkinningDomain.CLEANUP_WEIGHTS, Set.of("cleanup_weights")));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(

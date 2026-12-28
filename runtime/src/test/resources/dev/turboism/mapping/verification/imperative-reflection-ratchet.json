@@ -3,10 +3,6 @@
   "description": "Fail-closed Track 2 bytecode ratchet for imperative reflection sites across :runtime and :bootstrap. Never increase ceilings; lower or remove entries as classes migrate to declarative HostHandleBinder bindings.",
   "modules": {
     "runtime": {
-      "dev/turboism/adapter/cubism/CanvasHintReader": 1,
-      "dev/turboism/adapter/cubism/ModelTabOperations": 6,
-      "dev/turboism/adapter/cubism/PreviewCaptureHostOperations": 27,
-      "dev/turboism/adapter/cubism/VerifiedProjectWorkspaceHostOperations": 1,
       "dev/turboism/adapter/cubism/editor/bridge/NativeWarpBezierBridge": 5,
       "dev/turboism/adapter/cubism/editor/deformer/NonInteractiveSkinningCore": 1,
       "dev/turboism/adapter/cubism/editor/model/NativeModelTemplateResolver": 4,
@@ -78,6 +74,10 @@
       "dev/turboism/adapter/cubism/warpalt/NativeWarpPointGesture": 1,
       "dev/turboism/adapter/cubism/warpalt/RuntimeViewContextMenuRegistry": 1,
       "dev/turboism/adapter/cubism/warpalt/WarpAltMirrorActionContext": 1,
+      "dev/turboism/adapter/cubism/workspace/CanvasHintReader": 1,
+      "dev/turboism/adapter/cubism/workspace/ModelTabOperations": 6,
+      "dev/turboism/adapter/cubism/workspace/PreviewCaptureHostOperations": 27,
+      "dev/turboism/adapter/cubism/workspace/VerifiedProjectWorkspaceHostOperations": 1,
       "dev/turboism/automesh/AutoMeshLivePlacement": 2,
       "dev/turboism/automesh/AutoMeshSelectorRow": 1,
       "dev/turboism/kernel/context/SdkBoundaryProxy": 1,

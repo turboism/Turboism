@@ -114,7 +114,8 @@ class RuntimeHostAdaptersTrustRootTest {
                 adapters.clipMaskRead().clipMasks().value().orElseThrow().get(0).targetMeshId());
         assertEquals("5.3.99", project.cubismVersion());
         assertEquals(
-                "5.3.99", new dev.turboism.adapter.cubism.VerifiedClipMaskHostOperations(clip, "5.3.99").hostVersion());
+                "5.3.99",
+                new dev.turboism.adapter.cubism.workspace.VerifiedClipMaskHostOperations(clip, "5.3.99").hostVersion());
     }
 
     private static VerifiedMemberResolver compatible(

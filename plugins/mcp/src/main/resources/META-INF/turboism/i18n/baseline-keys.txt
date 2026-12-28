@@ -22,6 +22,7 @@ plugin.name
 prompt.agent
 section.connection
 section.history
+settings.auto-port-fallback
 settings.invalid.port
 settings.invalid.requests-per-minute
 settings.invalid.session-idle-timeout-minutes
@@ -36,6 +37,7 @@ status.agent-prompt-copied
 status.copy-failed
 status.endpoint-copied
 status.last-refreshed
+status.port-fallback
 status.server-unavailable
 status.stdio-config-copied
 window.connection-title

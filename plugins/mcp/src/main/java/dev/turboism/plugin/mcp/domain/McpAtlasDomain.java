@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.domain;
 
 import dev.turboism.plugin.mcp.geometry.McpAtlasLayout;
+import dev.turboism.plugin.mcp.geometry.McpTexelDensityProjection;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
@@ -269,8 +270,14 @@ public final class McpAtlasDomain implements AutoCloseable {
             target.putIfAbsent(MODEL_ID, current.binding().get(MODEL_ID));
             scope(target, current.binding());
             long pixels = ((Number) args.getOrDefault(PIXEL_BUDGET, DEFAULT_PIXEL_BUDGET)).longValue();
+            boolean includeTexelDensity = Boolean.TRUE.equals(args.get("includeTexelDensity"));
+            var densityRef = McpTexelDensityProjection.parseReference(args.get("texelDensityReference"));
             var nativeState = capture(current.binding());
-            var wire = McpAtlasLayout.project(nativeState);
+            var densitySummary = includeTexelDensity
+                    ? McpTexelDensityProjection.analyzeActiveModelForPlanSafe(
+                            cubism, nativeState.currentPlan(), densityRef)
+                    : null;
+            var wire = McpAtlasLayout.project(nativeState, densitySummary);
             verify(current.binding(), nativeState);
             var hash = McpWriteResults.digest(wire);
             String id = UUID.randomUUID().toString();
@@ -416,6 +423,8 @@ public final class McpAtlasDomain implements AutoCloseable {
         try {
             String action = McpDomainSupport.text(args.get("action"), 64);
             boolean includeItems = Boolean.TRUE.equals(args.get("includeItems"));
+            boolean includeTexelDensity = Boolean.TRUE.equals(args.get("includeTexelDensity"));
+            var densityRef = McpTexelDensityProjection.parseReference(args.get("texelDensityReference"));
             Integer filterPageIndex =
                     args.get("pageIndex") == null ? null : McpAtlasLayout.integer(args.get("pageIndex"));
             if (ACTION_OPEN.equals(action)) {
@@ -423,31 +432,43 @@ public final class McpAtlasDomain implements AutoCloseable {
                 if (!editor.isWindowOpen() && !editor.openEditor()) {
                     return error("UNAVAILABLE");
                 }
-                return execution.ui(() -> McpWriteResults.envelope(
-                        windowSnapshot(action, cubism.textureAtlasAlgorithms(), includeItems, filterPageIndex, null)));
+                return execution.ui(() -> McpWriteResults.envelope(windowSnapshot(
+                        action,
+                        cubism.textureAtlasAlgorithms(),
+                        includeItems,
+                        filterPageIndex,
+                        null,
+                        includeTexelDensity,
+                        densityRef)));
             }
             if (ACTION_CONFIRM.equals(action)) {
                 var editor = cubism.textureAtlasEditorSession();
                 if (!editor.isWindowOpen()) return error("UNAVAILABLE");
                 if (!editor.confirmEditor()) return error("WINDOW_CLOSE_FAILED");
-                return execution.ui(() -> McpWriteResults.envelope(
-                        windowSnapshot(action, cubism.textureAtlasAlgorithms(), false, null, null)));
+                return execution.ui(() -> McpWriteResults.envelope(windowSnapshot(
+                        action, cubism.textureAtlasAlgorithms(), false, null, null, includeTexelDensity, densityRef)));
             }
             if (ACTION_CANCEL.equals(action)) {
                 var editor = cubism.textureAtlasEditorSession();
                 if (!editor.isWindowOpen()) return error("UNAVAILABLE");
                 if (!editor.cancelEditor()) return error("WINDOW_CLOSE_FAILED");
-                return execution.ui(() -> McpWriteResults.envelope(
-                        windowSnapshot(action, cubism.textureAtlasAlgorithms(), false, null, null)));
+                return execution.ui(() -> McpWriteResults.envelope(windowSnapshot(
+                        action, cubism.textureAtlasAlgorithms(), false, null, null, includeTexelDensity, densityRef)));
             }
-            return execution.ui(() -> executeWindowOnEdt(action, args, includeItems, filterPageIndex));
+            return execution.ui(() ->
+                    executeWindowOnEdt(action, args, includeItems, filterPageIndex, includeTexelDensity, densityRef));
         } catch (RuntimeException failure) {
             return error(code(failure));
         }
     }
 
     private Map<String, Object> executeWindowOnEdt(
-            String action, Map<String, Object> args, boolean includeItems, Integer filterPageIndex) {
+            String action,
+            Map<String, Object> args,
+            boolean includeItems,
+            Integer filterPageIndex,
+            boolean includeTexelDensity,
+            McpTexelDensityProjection.ReferenceOption densityRef) {
         var registry = cubism.textureAtlasAlgorithms();
         var editor = cubism.textureAtlasEditorSession();
         Integer updatedCount = null;
@@ -517,7 +538,8 @@ public final class McpAtlasDomain implements AutoCloseable {
         } else if (!ACTION_STATUS.equals(action)) {
             return error("INVALID_ARGUMENT");
         }
-        return McpWriteResults.envelope(windowSnapshot(action, registry, includeItems, filterPageIndex, updatedCount));
+        return McpWriteResults.envelope(windowSnapshot(
+                action, registry, includeItems, filterPageIndex, updatedCount, includeTexelDensity, densityRef));
     }
 
     private static String applyAlgorithmSelection(
@@ -574,7 +596,9 @@ public final class McpAtlasDomain implements AutoCloseable {
             TextureAtlasLayoutAlgorithmRegistry registry,
             boolean includeItems,
             Integer filterPageIndex,
-            Integer updatedCount) {
+            Integer updatedCount,
+            boolean includeTexelDensity,
+            McpTexelDensityProjection.ReferenceOption densityRef) {
         var editor = cubism.textureAtlasEditorSession();
         boolean editorAvailable = editor.isAvailable();
         boolean windowOpen = editorAvailable && editor.isWindowOpen();
@@ -586,6 +610,10 @@ public final class McpAtlasDomain implements AutoCloseable {
                 : null;
         List<TextureAtlasEditorPage> livePages = windowOpen ? editor.pages() : List.of();
         int activePageIndex = windowOpen ? editor.selectedPageIndex() : -1;
+        var densitySummary = includeTexelDensity
+                ? McpTexelDensityProjection.analyzeActiveModelSafe(cubism, livePages, densityRef)
+                : null;
+        var densityByImage = McpTexelDensityProjection.byModelImage(densitySummary);
         var projectedPages = new ArrayList<Map<String, Object>>(livePages.size());
         long totalTextureArea = 0L;
         int totalImages = 0;
@@ -616,7 +644,7 @@ public final class McpAtlasDomain implements AutoCloseable {
             totalScaledArea += page.scaledModelImageAreaSum();
             if (includeItems && (filterPageIndex == null || filterPageIndex == page.pageIndex())) {
                 for (var item : page.items()) {
-                    projectedItems.add(projectEditorItem(item));
+                    projectedItems.add(projectEditorItem(item, densityByImage.get(item.textureId())));
                 }
             }
         }
@@ -680,10 +708,14 @@ public final class McpAtlasDomain implements AutoCloseable {
         out.put("algorithmRegistryAvailable", registryAvailable);
         out.put("selection", Collections.unmodifiableMap(selectionMap));
         out.put("algorithms", List.copyOf(algorithms));
+        if (includeTexelDensity) {
+            out.put("texelDensitySummary", McpTexelDensityProjection.summaryToMap(densitySummary));
+        }
         return Collections.unmodifiableMap(out);
     }
 
-    private static Map<String, Object> projectEditorItem(TextureAtlasEditorItem item) {
+    private static Map<String, Object> projectEditorItem(
+            TextureAtlasEditorItem item, McpTexelDensityProjection.ModelImageDensity density) {
         var row = new LinkedHashMap<String, Object>();
         row.put("textureId", item.textureId());
         row.put("name", item.name());
@@ -703,6 +735,11 @@ public final class McpAtlasDomain implements AutoCloseable {
                         "minY", item.boundsMinY(),
                         "width", item.boundsWidth(),
                         "height", item.boundsHeight()));
+        if (density != null) {
+            row.put("texelsPerCanvasUnit", density.texelsPerCanvasUnit());
+            row.put("heat", density.heat());
+            row.put("densityStatus", density.densityStatus().name());
+        }
         return Collections.unmodifiableMap(row);
     }
 

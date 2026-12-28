@@ -28,6 +28,7 @@ public final class McpPluginSettings {
     static final String KEY_SESSION_IDLE_TIMEOUT_MINUTES = "sessionIdleTimeoutMinutes";
     static final String KEY_REQUIRE_AUTH_FOR_READ = "requireAuthForRead";
     static final String KEY_PORT = "port";
+    static final String KEY_AUTO_PORT_FALLBACK = "autoPortFallback";
 
     private static final String SETTINGS_TAB_ID = "mcp";
     private static final String CONTROL_NOTE_ID = "mcp.note";
@@ -35,12 +36,14 @@ public final class McpPluginSettings {
     private static final String CONTROL_SESSION_IDLE_TIMEOUT_ID = "mcp.sessionIdleTimeoutMinutes";
     private static final String CONTROL_REQUIRE_AUTH_FOR_READ_ID = "mcp.requireAuthForRead";
     private static final String CONTROL_PORT_ID = "mcp.port";
+    private static final String CONTROL_AUTO_PORT_FALLBACK_ID = "mcp.autoPortFallback";
 
     private static final int ORDER_NOTE = 10;
     private static final int ORDER_REQUESTS_PER_MINUTE = 20;
     private static final int ORDER_SESSION_IDLE_TIMEOUT = 30;
     private static final int ORDER_REQUIRE_AUTH_FOR_READ = 40;
     private static final int ORDER_PORT = 50;
+    private static final int ORDER_AUTO_PORT_FALLBACK = 60;
     private static final int NUMERIC_FIELD_COLUMNS = 8;
 
     private static final String I18N_TITLE = "settings.title";
@@ -49,6 +52,7 @@ public final class McpPluginSettings {
     private static final String I18N_SESSION_IDLE_TIMEOUT = "settings.session-idle-timeout-minutes";
     private static final String I18N_REQUIRE_AUTH_FOR_READ = "settings.require-auth-for-read";
     private static final String I18N_PORT = "settings.port";
+    private static final String I18N_AUTO_PORT_FALLBACK = "settings.auto-port-fallback";
     private static final String I18N_INVALID_TITLE = "settings.invalid.title";
     private static final String I18N_INVALID_REQUESTS_PER_MINUTE = "settings.invalid.requests-per-minute";
     private static final String I18N_INVALID_SESSION_IDLE_TIMEOUT = "settings.invalid.session-idle-timeout-minutes";
@@ -118,21 +122,7 @@ public final class McpPluginSettings {
      * @return the result
      */
     public boolean requireAuthForRead() {
-        if (!configReady) {
-            return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
-        }
-        try {
-            final PluginConfigRegistry config = context.config();
-            if (config == null) {
-                return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
-            }
-            return config.readString(CONFIG_FILE, KEY_REQUIRE_AUTH_FOR_READ)
-                    .map(String::strip)
-                    .map(McpPluginSettings::parseBoolean)
-                    .orElse(McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ);
-        } catch (RuntimeException failure) {
-            return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
-        }
+        return readBoolean(KEY_REQUIRE_AUTH_FOR_READ, McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ);
     }
 
     /**
@@ -143,6 +133,15 @@ public final class McpPluginSettings {
     public int port() {
         return readBoundedInt(
                 KEY_PORT, McpServerDefaults.DEFAULT_PORT, McpServerDefaults.MIN_PORT, McpServerDefaults.MAX_PORT);
+    }
+
+    /**
+     * Reports whether port binding automatically falls back to consecutive loopback ports when occupied.
+     *
+     * @return {@code true} if automatic port fallback is enabled
+     */
+    public boolean autoPortFallback() {
+        return readBoolean(KEY_AUTO_PORT_FALLBACK, McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK);
     }
 
     /** Builds the Plugin Settings contributions for this plugin. */
@@ -197,7 +196,14 @@ public final class McpPluginSettings {
                         invalidTitle,
                         localization.text(I18N_INVALID_PORT, "Enter an integer between 0 and 65535."),
                         this::port,
-                        value -> saveInt(KEY_PORT, value, false)));
+                        value -> saveInt(KEY_PORT, value, false)),
+                support.toggle(
+                        ORDER_AUTO_PORT_FALLBACK,
+                        CONTROL_AUTO_PORT_FALLBACK_ID,
+                        localization.text(
+                                I18N_AUTO_PORT_FALLBACK,
+                                "Automatically fall back to the next available port when occupied (restart required)"),
+                        SettingsBinding.of(this::autoPortFallback, this::saveAutoPortFallback)));
     }
 
     private void openConfigScopes() {
@@ -246,6 +252,11 @@ public final class McpPluginSettings {
         onRuntimeSettingsChanged.run();
     }
 
+    private void saveAutoPortFallback(final Boolean value) {
+        final boolean enabled = value != null ? value : McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK;
+        writeString(KEY_AUTO_PORT_FALLBACK, Boolean.toString(enabled));
+    }
+
     private void writeString(final String key, final String value) {
         if (!configReady) {
             return;
@@ -278,18 +289,36 @@ public final class McpPluginSettings {
         }
     }
 
+    private boolean readBoolean(final String key, final boolean defaultValue) {
+        if (!configReady) {
+            return defaultValue;
+        }
+        try {
+            final PluginConfigRegistry config = context.config();
+            if (config == null) {
+                return defaultValue;
+            }
+            return config.readString(CONFIG_FILE, key)
+                    .map(String::strip)
+                    .map(raw -> parseBoolean(raw, defaultValue))
+                    .orElse(defaultValue);
+        } catch (RuntimeException failure) {
+            return defaultValue;
+        }
+    }
+
     static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
         return SettingsContributionSupport.parseBoundedIntOrNull(raw, min, max);
     }
 
-    private static boolean parseBoolean(final String raw) {
+    private static boolean parseBoolean(final String raw, final boolean defaultValue) {
         if ("true".equalsIgnoreCase(raw)) {
             return true;
         }
         if ("false".equalsIgnoreCase(raw)) {
             return false;
         }
-        return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
+        return defaultValue;
     }
 
     private static void register(final List<Registration> bucket, final Registration registration) {
