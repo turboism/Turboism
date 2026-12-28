@@ -23,10 +23,13 @@ final class SettingsFooterPanel extends JPanel {
     private static final String BUTTON_TYPE_PROPERTY = "JButton.buttonType";
     private static final String BUTTON_TYPE_DEFAULT = "default";
 
+    private final PluginLocalization i18n;
     private final ActionFeedback feedback;
+    private final String idleHintText;
     private final JButton applyButton;
     private final JButton okButton;
     private final JButton cancelButton;
+    private boolean dirty;
 
     SettingsFooterPanel(
             final JDialog target,
@@ -35,15 +38,30 @@ final class SettingsFooterPanel extends JPanel {
             final BooleanSupplier onApply,
             final BooleanSupplier onOk,
             final Runnable onDismiss) {
+        this(target, i18n, feedback, onApply, onOk, onDismiss, onDismiss);
+    }
+
+    SettingsFooterPanel(
+            final JDialog target,
+            final PluginLocalization i18n,
+            final ActionFeedback feedback,
+            final BooleanSupplier onApply,
+            final BooleanSupplier onOk,
+            final Runnable onDismiss,
+            final Runnable onCancel) {
         super(new BorderLayout(0, FEEDBACK_GAP));
         Objects.requireNonNull(target, "target");
-        Objects.requireNonNull(i18n, "i18n");
+        this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.feedback = Objects.requireNonNull(feedback, "feedback");
         Objects.requireNonNull(onApply, "onApply");
         Objects.requireNonNull(onOk, "onOk");
         Objects.requireNonNull(onDismiss, "onDismiss");
+        Objects.requireNonNull(onCancel, "onCancel");
 
+        final String initialStatus = feedback.statusText();
+        this.idleHintText = initialStatus != null && !initialStatus.isBlank() ? initialStatus : "";
         this.applyButton = new JButton(i18n.text("common.apply"));
+        this.applyButton.setEnabled(false);
         this.okButton = new JButton(i18n.text("common.ok"));
         this.cancelButton = new JButton(i18n.text("common.cancel"));
         stylePrimaryConfirmButton(target, okButton);
@@ -56,7 +74,7 @@ final class SettingsFooterPanel extends JPanel {
                 onDismiss.run();
             }
         });
-        cancelButton.addActionListener(ignored -> onDismiss.run());
+        cancelButton.addActionListener(ignored -> onCancel.run());
 
         final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(applyButton);
@@ -65,6 +83,26 @@ final class SettingsFooterPanel extends JPanel {
 
         add(this.feedback, BorderLayout.NORTH);
         add(buttonPanel, BorderLayout.SOUTH);
+    }
+
+    /** Updates Apply button enablement and inline unsaved-changes hint based on form dirty state. */
+    void setDirty(final boolean dirty) {
+        final boolean wasDirty = this.dirty;
+        this.dirty = dirty;
+        applyButton.setEnabled(dirty);
+        final String unsavedHint = i18n.text(SettingsCloseGuard.UNSAVED_HINT_KEY);
+        if (dirty) {
+            if (!feedback.isErrorTone()) {
+                feedback.showIdle(unsavedHint);
+            }
+        } else if ((wasDirty && feedback.isErrorTone())
+                || (feedback.isIdleTone() && Objects.equals(feedback.statusText(), unsavedHint))) {
+            feedback.showIdle(idleHintText);
+        }
+    }
+
+    boolean isDirty() {
+        return dirty;
     }
 
     ActionFeedback feedback() {
