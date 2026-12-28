@@ -45,6 +45,19 @@ public final class PluginExecutorSet {
     }
 
     /**
+     * Registers callbacks notified when this generation's completion lane releases a queue slot or
+     * closes.
+     *
+     * @param onSlotReleased callback invoked when a completion-lane queue slot becomes available
+     * @param onLaneClosed callback invoked when this executor shuts down or is discarded
+     * @return an idempotent unsubscribe callback
+     * @throws NullPointerException if either argument is {@code null}
+     */
+    public Runnable onCompletionLaneActivity(Runnable onSlotReleased, Runnable onLaneClosed) {
+        return taskExecutor.onCompletionLaneActivity(onSlotReleased, onLaneClosed);
+    }
+
+    /**
      * Returns this generation's serial event-delivery lane, created on first use. A lane
      * obtained after {@link #shutdown} is already closed and refuses submissions.
      */

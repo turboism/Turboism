@@ -172,7 +172,7 @@ source_api_mutations() {
     printf 'package dev.turboism.bt4mutation.%s; @org.objectweb.asm.Leak public class ProductionLeak {}\n' "$module" \
       > "$sandbox/$module/src/main/java/dev/turboism/bt4mutation/$module/ProductionLeak.java"
   done
-  if ! TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q :sdk:classes :runtime:classes --offline -p "$sandbox" >"$log" 2>&1; then
+  if ! TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q :sdk:classes :runtime:classes --offline --no-build-cache -p "$sandbox" >"$log" 2>&1; then
     cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "clean sandbox source mutation did not compile"
   fi
   for module in sdk runtime; do
@@ -193,7 +193,7 @@ exempt_package_mutations() {
   mkdir -p "$sandbox/runtime/src/main/java/dev/turboism/adapter/cubism/optimization/neighbor"
   printf 'package dev.turboism.adapter.cubism.optimization.neighbor; public class NeighborLeak { public org.objectweb.asm.Type field; }\n' \
     > "$sandbox/runtime/src/main/java/dev/turboism/adapter/cubism/optimization/neighbor/NeighborLeak.java"
-  if ! TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q :runtime:classes --offline -p "$sandbox" >"$log" 2>&1; then
+  if ! TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q :runtime:classes --offline --no-build-cache -p "$sandbox" >"$log" 2>&1; then
     cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "exempt-package neighbor mutation did not compile"
   fi
   classes="$sandbox/build/worktree/$wt/runtime/classes/java/main"
@@ -230,7 +230,7 @@ resolved_graph_mutations() {
     printf '\nrepositories { maven { url = uri("%s") } }\ndependencies { implementation("%s:%s:%s") }\n' \
       "$repo_dir" "$group" "$module" "$version" >> "$target_build"
   done
-  if TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q checkResolvedBytecodeDependencyGraph --offline \
+  if TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q checkResolvedBytecodeDependencyGraph --offline --no-build-cache \
       --dependency-verification lenient -p "$sandbox" >"$log" 2>&1; then
     rm -rf "$sandbox" "$log"; fail "resolved graph mutations unexpectedly passed"
   fi
