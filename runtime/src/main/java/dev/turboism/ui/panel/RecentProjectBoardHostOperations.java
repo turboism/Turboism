@@ -54,6 +54,14 @@ public final class RecentProjectBoardHostOperations {
         this(resolver, actionRouter, locale, null);
     }
 
+    /**
+     * Creates recent-project board host operations wired to optional project-file lifecycle callbacks.
+     *
+     * @param resolver verified member resolver for host UI entry points
+     * @param actionRouter router used to dispatch host UI actions
+     * @param locale supplier of the active UI locale
+     * @param projectFileLifecycle optional project-file completion source driving viewport board visibility sync
+     */
     public RecentProjectBoardHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiActionRouter actionRouter,
