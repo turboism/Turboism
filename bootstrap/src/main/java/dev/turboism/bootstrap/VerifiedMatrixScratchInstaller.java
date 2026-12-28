@@ -405,7 +405,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         if (existing != null) {
             return existing;
         }
-        final byte[] bytes = VerifiedHookInstallerSupport.readReferenceBytes(jar, type);
+        final byte[] bytes = VerifiedHookInstallerSupport.readReferenceBytes(
+                jar, type, "matrix reference class missing: " + type.getName());
         referenceBytesByType.put(type, bytes);
         return bytes;
     }
