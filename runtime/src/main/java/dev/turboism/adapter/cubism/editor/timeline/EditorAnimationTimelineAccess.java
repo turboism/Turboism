@@ -301,7 +301,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.animationTargetVersion(
-                    core.handles().animationTargetVersion().invoke(animation));
+                    core.handles().sceneMovie().animationTargetVersion().invoke(animation));
         });
     }
 
@@ -319,17 +319,27 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             final Object hostSceneDoc = core.anySceneDocument(fileContent);
-            final Object previous = core.handles().animationTargetVersion().invoke(animation);
+            final Object previous =
+                    core.handles().sceneMovie().animationTargetVersion().invoke(animation);
             final Object next = core.hostAnimationTargetVersion(targetVersion);
             core.writeWithLambdaUndo(
                     hostSceneDoc,
                     animation,
                     "Turboism: Set Animation Target Version",
-                    () -> core.handles().animationSetTargetVersion().invoke(animation, previous),
-                    () -> core.handles().animationSetTargetVersion().invoke(animation, next),
-                    () -> core.handles().animationSetTargetVersion().invoke(animation, next),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .animationSetTargetVersion()
+                            .invoke(animation, previous),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .animationSetTargetVersion()
+                            .invoke(animation, next),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .animationSetTargetVersion()
+                            .invoke(animation, next),
                     () -> targetVersion.equals(core.animationTargetVersion(
-                            core.handles().animationTargetVersion().invoke(animation))));
+                            core.handles().sceneMovie().animationTargetVersion().invoke(animation))));
             return null;
         });
     }
@@ -345,7 +355,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().animationSmoothCurveLegacyMode().invoke(animation),
+                    core.handles().trackCurve().animationSmoothCurveLegacyMode().invoke(animation),
                     "Editor animation smooth curve legacy mode");
         });
     }
@@ -365,17 +375,27 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             core.requireCurrent();
             final Object hostSceneDoc = core.anySceneDocument(fileContent);
             final boolean previous = core.flag(
-                    core.handles().animationSmoothCurveLegacyMode().invoke(animation),
+                    core.handles().trackCurve().animationSmoothCurveLegacyMode().invoke(animation),
                     "Editor animation smooth curve legacy mode");
             core.writeWithLambdaUndo(
                     hostSceneDoc,
                     animation,
                     "Turboism: Set Smooth Curve Legacy Mode",
-                    () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, previous),
-                    () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, smoothCurveLegacyMode),
-                    () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, smoothCurveLegacyMode),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .animationSetSmoothCurveLegacyMode()
+                            .invoke(animation, previous),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .animationSetSmoothCurveLegacyMode()
+                            .invoke(animation, smoothCurveLegacyMode),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .animationSetSmoothCurveLegacyMode()
+                            .invoke(animation, smoothCurveLegacyMode),
                     () -> core.flag(
                                     core.handles()
+                                            .trackCurve()
                                             .animationSmoothCurveLegacyMode()
                                             .invoke(animation),
                                     "Editor animation smooth curve legacy mode")
@@ -824,8 +844,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final boolean repeat = core.flag(
                 core.handles().invoke("cubism.editor-model.track-source.repeat", trackSource),
                 "Editor animation track repeat");
-        final boolean guide =
-                core.flag(core.handles().trackSourceGuide().invoke(trackSource), "Editor animation track guide");
+        final boolean guide = core.flag(
+                core.handles().trackCurve().trackSourceGuide().invoke(trackSource), "Editor animation track guide");
         final List<Integer> keyframeFrames = core.intArray(
                 core.handles().invoke("cubism.editor-model.track-source.key-frames", trackSource),
                 "Editor animation track keyframes");
@@ -1302,7 +1322,10 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 outHandle = EditorTimelineProjections.bezierHandle(
                         core, core.handles().invoke("cubism.editor-model.bezier-point.next", point));
                 forceFixSmoothHandle = Optional.of(core.flag(
-                        core.handles().bezierPointForceFixSmoothHandle().invoke(point),
+                        core.handles()
+                                .trackCurve()
+                                .bezierPointForceFixSmoothHandle()
+                                .invoke(point),
                         "Editor animation bezier force-fix smooth handle"));
             }
         } else {

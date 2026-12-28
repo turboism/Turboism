@@ -204,7 +204,8 @@ final class ProjectedTrack implements AnimationTrack {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireTextTrack();
-            final Object textLayer = core.handles().trackTextTextLayer().invoke(trackSource);
+            final Object textLayer =
+                    core.handles().trackCurve().trackTextTextLayer().invoke(trackSource);
             if (textLayer == null) {
                 throw new IllegalStateException("Text track has no TextLayer: " + guid);
             }
@@ -215,7 +216,7 @@ final class ProjectedTrack implements AnimationTrack {
                     "Turboism: Set Track Text Style",
                     () -> {
                         applyTextStyleToLayer(core, textLayer, style);
-                        core.handles().trackSourceSetDirty().invoke(trackSource);
+                        core.handles().trackCurve().trackSourceSetDirty().invoke(trackSource);
                     },
                     () -> matchesTextStyle(core, textLayer, style));
             return null;
@@ -225,11 +226,11 @@ final class ProjectedTrack implements AnimationTrack {
     @Override
     public Optional<AnimationFormAnimation> formAnimation() {
         if (kind != AnimationTrackKind.LIVE2D_MODEL
-                || !core.handles().trackModelClass().isInstance(trackSource)) {
+                || !core.handles().trackCurve().trackModelClass().isInstance(trackSource)) {
             return Optional.empty();
         }
         final Object formAnimationSet =
-                core.handles().trackModelFormAnimationSet().invoke(trackSource);
+                core.handles().trackCurve().trackModelFormAnimationSet().invoke(trackSource);
         if (formAnimationSet == null) {
             return Optional.empty();
         }
@@ -261,7 +262,7 @@ final class ProjectedTrack implements AnimationTrack {
                 () -> {
                     final HashMap<Integer, String> updated = copyUserData();
                     updated.put(frame, value);
-                    core.handles().trackSourceSetUserData().invoke(trackSource, updated);
+                    core.handles().trackCurve().trackSourceSetUserData().invoke(trackSource, updated);
                 },
                 () -> value.equals(copyUserData().get(frame)));
     }
@@ -273,7 +274,7 @@ final class ProjectedTrack implements AnimationTrack {
                 () -> {
                     final HashMap<Integer, String> updated = copyUserData();
                     updated.remove(frame);
-                    core.handles().trackSourceSetUserData().invoke(trackSource, updated);
+                    core.handles().trackCurve().trackSourceSetUserData().invoke(trackSource, updated);
                 },
                 () -> !copyUserData().containsKey(frame));
     }
@@ -285,17 +286,18 @@ final class ProjectedTrack implements AnimationTrack {
         }
         editTrack(
                 "Turboism: Rename Track",
-                () -> core.handles().trackSourceSetName().invoke(trackSource, newName),
-                () -> newName.equals(core.handles().trackSourceName().invoke(trackSource)));
+                () -> core.handles().trackCurve().trackSourceSetName().invoke(trackSource, newName),
+                () -> newName.equals(
+                        core.handles().trackCurve().trackSourceName().invoke(trackSource)));
     }
 
     @Override
     public void setStartFrame(final int newStartFrame) {
         editTrack(
                 "Turboism: Set Track Start Frame",
-                () -> core.handles().trackSourceSetStart().invoke(trackSource, newStartFrame),
+                () -> core.handles().trackCurve().trackSourceSetStart().invoke(trackSource, newStartFrame),
                 () -> core.intValue(
-                                core.handles().trackSourceStart().invoke(trackSource),
+                                core.handles().trackCurve().trackSourceStart().invoke(trackSource),
                                 "Editor animation track start frame")
                         == newStartFrame);
     }
@@ -307,9 +309,12 @@ final class ProjectedTrack implements AnimationTrack {
         }
         editTrack(
                 "Turboism: Set Track Duration",
-                () -> core.handles().trackSourceSetDuration().invoke(trackSource, newDurationFrames),
+                () -> core.handles().trackCurve().trackSourceSetDuration().invoke(trackSource, newDurationFrames),
                 () -> core.intValue(
-                                core.handles().trackSourceDuration().invoke(trackSource),
+                                core.handles()
+                                        .trackCurve()
+                                        .trackSourceDuration()
+                                        .invoke(trackSource),
                                 "Editor animation track duration")
                         == newDurationFrames);
     }
@@ -318,9 +323,9 @@ final class ProjectedTrack implements AnimationTrack {
     public void setVisible(final boolean newVisible) {
         editTrack(
                 "Turboism: Set Track Visibility",
-                () -> core.handles().trackSourceSetVisible().invoke(trackSource, newVisible),
+                () -> core.handles().trackCurve().trackSourceSetVisible().invoke(trackSource, newVisible),
                 () -> core.flag(
-                                core.handles().trackSourceVisible().invoke(trackSource),
+                                core.handles().trackCurve().trackSourceVisible().invoke(trackSource),
                                 "Editor animation track visibility")
                         == newVisible);
     }
@@ -329,9 +334,12 @@ final class ProjectedTrack implements AnimationTrack {
     public void setEditable(final boolean newEditable) {
         editTrack(
                 "Turboism: Set Track Editability",
-                () -> core.handles().trackSourceSetEditable().invoke(trackSource, newEditable),
+                () -> core.handles().trackCurve().trackSourceSetEditable().invoke(trackSource, newEditable),
                 () -> core.flag(
-                                core.handles().trackSourceEditable().invoke(trackSource),
+                                core.handles()
+                                        .trackCurve()
+                                        .trackSourceEditable()
+                                        .invoke(trackSource),
                                 "Editor animation track editability")
                         == newEditable);
     }
@@ -340,8 +348,10 @@ final class ProjectedTrack implements AnimationTrack {
     public void setMuted(final boolean newMuted) {
         editTrack(
                 "Turboism: Set Track Mute",
-                () -> core.handles().trackSourceSetMute().invoke(trackSource, newMuted),
-                () -> core.flag(core.handles().trackSourceMute().invoke(trackSource), "Editor animation track mute")
+                () -> core.handles().trackCurve().trackSourceSetMute().invoke(trackSource, newMuted),
+                () -> core.flag(
+                                core.handles().trackCurve().trackSourceMute().invoke(trackSource),
+                                "Editor animation track mute")
                         == newMuted);
     }
 
@@ -349,8 +359,10 @@ final class ProjectedTrack implements AnimationTrack {
     public void setRepeat(final boolean newRepeat) {
         editTrack(
                 "Turboism: Set Track Repeat",
-                () -> core.handles().trackSourceSetRepeat().invoke(trackSource, newRepeat),
-                () -> core.flag(core.handles().trackSourceRepeat().invoke(trackSource), "Editor animation track repeat")
+                () -> core.handles().trackCurve().trackSourceSetRepeat().invoke(trackSource, newRepeat),
+                () -> core.flag(
+                                core.handles().trackCurve().trackSourceRepeat().invoke(trackSource),
+                                "Editor animation track repeat")
                         == newRepeat);
     }
 
@@ -358,8 +370,10 @@ final class ProjectedTrack implements AnimationTrack {
     public void setGuide(final boolean newGuide) {
         editTrack(
                 "Turboism: Set Track Guide",
-                () -> core.handles().trackSourceSetGuide().invoke(trackSource, newGuide),
-                () -> core.flag(core.handles().trackSourceGuide().invoke(trackSource), "Editor animation track guide")
+                () -> core.handles().trackCurve().trackSourceSetGuide().invoke(trackSource, newGuide),
+                () -> core.flag(
+                                core.handles().trackCurve().trackSourceGuide().invoke(trackSource),
+                                "Editor animation track guide")
                         == newGuide);
     }
 
@@ -368,7 +382,8 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.flag(
-                    core.handles().trackSourceSoloSwitch().invoke(trackSource), "Editor animation track solo switch");
+                    core.handles().trackCurve().trackSourceSoloSwitch().invoke(trackSource),
+                    "Editor animation track solo switch");
         });
     }
 
@@ -376,9 +391,12 @@ final class ProjectedTrack implements AnimationTrack {
     public void setSoloSwitch(final boolean soloSwitch) {
         editTrack(
                 "Turboism: Set Track Solo Switch",
-                () -> core.handles().trackSourceSetSoloSwitch().invoke(trackSource, soloSwitch),
+                () -> core.handles().trackCurve().trackSourceSetSoloSwitch().invoke(trackSource, soloSwitch),
                 () -> core.flag(
-                                core.handles().trackSourceSoloSwitch().invoke(trackSource),
+                                core.handles()
+                                        .trackCurve()
+                                        .trackSourceSoloSwitch()
+                                        .invoke(trackSource),
                                 "Editor animation track solo switch")
                         == soloSwitch);
     }
@@ -388,7 +406,7 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.flag(
-                    core.handles().trackSourceSoloOrVisible().invoke(trackSource),
+                    core.handles().trackCurve().trackSourceSoloOrVisible().invoke(trackSource),
                     "Editor animation track solo or visible");
         });
     }
@@ -398,7 +416,7 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.intValue(
-                    core.handles().trackSourceInternalOffset().invoke(trackSource),
+                    core.handles().trackCurve().trackSourceInternalOffset().invoke(trackSource),
                     "Editor animation track internal offset");
         });
     }
@@ -407,9 +425,12 @@ final class ProjectedTrack implements AnimationTrack {
     public void setInternalOffset(final int internalOffset) {
         editTrack(
                 "Turboism: Set Track Internal Offset",
-                () -> core.handles().trackSourceSetInternalOffset().invoke(trackSource, internalOffset),
+                () -> core.handles().trackCurve().trackSourceSetInternalOffset().invoke(trackSource, internalOffset),
                 () -> core.intValue(
-                                core.handles().trackSourceInternalOffset().invoke(trackSource),
+                                core.handles()
+                                        .trackCurve()
+                                        .trackSourceInternalOffset()
+                                        .invoke(trackSource),
                                 "Editor animation track internal offset")
                         == internalOffset);
     }
@@ -419,7 +440,8 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.point2Value(
-                    core.handles().trackSourceOriginPoint().invoke(trackSource), "Editor animation track origin point");
+                    core.handles().trackCurve().trackSourceOriginPoint().invoke(trackSource),
+                    "Editor animation track origin point");
         });
     }
 
@@ -431,16 +453,26 @@ final class ProjectedTrack implements AnimationTrack {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Point2 previous = core.point2Value(
-                    core.handles().trackSourceOriginPoint().invoke(trackSource), "Editor animation track origin point");
+                    core.handles().trackCurve().trackSourceOriginPoint().invoke(trackSource),
+                    "Editor animation track origin point");
             core.writeWithLambdaUndo(
                     sceneDocument,
                     trackSource,
                     "Turboism: Set Track Origin Point",
-                    () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(previous)),
-                    () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(originPoint)),
-                    () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(originPoint)),
+                    () -> core.handles()
+                            .trackCurve()
+                            .trackSourceSetOriginPoint()
+                            .invoke(trackSource, core.vector2(previous)),
+                    () -> core.handles()
+                            .trackCurve()
+                            .trackSourceSetOriginPoint()
+                            .invoke(trackSource, core.vector2(originPoint)),
+                    () -> core.handles()
+                            .trackCurve()
+                            .trackSourceSetOriginPoint()
+                            .invoke(trackSource, core.vector2(originPoint)),
                     () -> originPoint.equals(core.point2Value(
-                            core.handles().trackSourceOriginPoint().invoke(trackSource),
+                            core.handles().trackCurve().trackSourceOriginPoint().invoke(trackSource),
                             "Editor animation track origin point")));
             return null;
         });
@@ -466,7 +498,7 @@ final class ProjectedTrack implements AnimationTrack {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object created = createTrack(core, sceneSource, childKind, childName, false);
             final int insertIndex = core.list(
-                            core.handles().trackGroupChildren().invoke(trackSource),
+                            core.handles().trackCurve().trackGroupChildren().invoke(trackSource),
                             "Editor animation group track children")
                     .size();
             core.write(
@@ -475,7 +507,10 @@ final class ProjectedTrack implements AnimationTrack {
                     childKind == AnimationTrackKind.GROUP
                             ? "Turboism: Add Child Group Track"
                             : "Turboism: Add Child Animation Track",
-                    () -> core.handles().trackGroupAddChild().invoke(trackSource, created, insertIndex, Boolean.TRUE),
+                    () -> core.handles()
+                            .trackCurve()
+                            .trackGroupAddChild()
+                            .invoke(trackSource, created, insertIndex, Boolean.TRUE),
                     () -> containsTrack(core, trackSource, created)
                             && verifyTrackDefaultInvariants(core, created, childKind));
             return projector.track(created, sceneSource, fileContent, 1);
@@ -502,7 +537,7 @@ final class ProjectedTrack implements AnimationTrack {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object created = createTrack(core, sceneSource, childKind, childName, true);
             final int insertIndex = core.list(
-                            core.handles().trackGroupChildren().invoke(trackSource),
+                            core.handles().trackCurve().trackGroupChildren().invoke(trackSource),
                             "Editor animation group track children")
                     .size();
             core.write(
@@ -511,7 +546,10 @@ final class ProjectedTrack implements AnimationTrack {
                     "Turboism: Add Bound Child Animation Track",
                     () -> {
                         applyTrackAssetBinding(core, sceneSource, created, childKind, binding, resolvedFile, true);
-                        core.handles().trackGroupAddChild().invoke(trackSource, created, insertIndex, Boolean.TRUE);
+                        core.handles()
+                                .trackCurve()
+                                .trackGroupAddChild()
+                                .invoke(trackSource, created, insertIndex, Boolean.TRUE);
                     },
                     () -> containsTrack(core, trackSource, created)
                             && verifyTrackAssetBinding(core, created, childKind, binding));
@@ -576,7 +614,7 @@ final class ProjectedTrack implements AnimationTrack {
                     sceneDocument,
                     trackSource,
                     "Turboism: Remove Child Track",
-                    () -> core.handles().trackGroupRemoveChild().invoke(trackSource, child, Boolean.TRUE),
+                    () -> core.handles().trackCurve().trackGroupRemoveChild().invoke(trackSource, child, Boolean.TRUE),
                     () -> !containsTrack(core, trackSource, child));
             return null;
         });
@@ -663,14 +701,20 @@ final class ProjectedTrack implements AnimationTrack {
                     "Turboism: Set Track Parameter Keyframes",
                     () -> {
                         if (durationFrames.isPresent()) {
-                            core.handles().trackSourceSetDuration().invoke(trackSource, durationFrames.getAsInt());
+                            core.handles()
+                                    .trackCurve()
+                                    .trackSourceSetDuration()
+                                    .invoke(trackSource, durationFrames.getAsInt());
                         }
                         for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
                             final Object nativeAttr = AnimationBakingBridge.resolveCurveBuilder(
                                     trackSource, entry.getKey(), entry.getKey()::nativeAttribute);
                             for (final Map.Entry<Integer, Double> kf :
                                     entry.getValue().entrySet()) {
-                                core.handles().attrSetValueAuto().invoke(nativeAttr, kf.getKey(), kf.getValue());
+                                core.handles()
+                                        .trackCurve()
+                                        .attrSetValueAuto()
+                                        .invoke(nativeAttr, kf.getKey(), kf.getValue());
                                 written[0]++;
                             }
                         }
@@ -679,6 +723,7 @@ final class ProjectedTrack implements AnimationTrack {
                         if (durationFrames.isPresent()
                                 && core.intValue(
                                                 core.handles()
+                                                        .trackCurve()
                                                         .trackSourceDuration()
                                                         .invoke(trackSource),
                                                 "Editor animation track duration")
@@ -713,7 +758,7 @@ final class ProjectedTrack implements AnimationTrack {
     }
 
     private HashMap<Integer, String> copyUserData() {
-        final Object raw = core.handles().trackSourceUserData().invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceUserData().invoke(trackSource);
         final HashMap<Integer, String> copy = new HashMap<>();
         if (raw instanceof Map<?, ?> existing) {
             for (Map.Entry<?, ?> entry : existing.entrySet()) {
@@ -727,7 +772,7 @@ final class ProjectedTrack implements AnimationTrack {
 
     private void requireGroupTrack() {
         if (kind != AnimationTrackKind.GROUP
-                || !core.handles().trackGroupClass().isInstance(trackSource)) {
+                || !core.handles().trackCurve().trackGroupClass().isInstance(trackSource)) {
             throw new IllegalStateException("Track is not a group track: " + guid);
         }
     }
