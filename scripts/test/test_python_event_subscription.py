@@ -1831,7 +1831,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         finally:
             conn._shutdown_callback_executors()
 
-    def test_send_frame_writes_header_and_payload_in_single_call_and_matches_wire_bytes(self) -> None:
+    def test_send_frame_writes_header_and_payload_in_single_call_and_matches_wire_bytes(
+        self,
+    ) -> None:
         class CountingWriter:
             def __init__(self) -> None:
                 self.write_calls: list[bytes] = []
@@ -1857,7 +1859,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             "ctx": 1,
         }
         conn.send_frame(frame)
-        self.assertEqual(len(writer.write_calls), 1, "send_frame must perform a single writer.write call")
+        self.assertEqual(
+            len(writer.write_calls), 1, "send_frame must perform a single writer.write call"
+        )
         self.assertEqual(writer.flushes, 1)
 
         wire = writer.write_calls[0]
@@ -1877,7 +1881,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         self.assertEqual(len(writer.write_calls), 2)
         self.assertIsNone(getattr(RT._THREAD_STATE, "send_buf", None))
 
-    def test_request_reuses_thread_local_waiter_and_handles_cancel_eof_and_send_errors(self) -> None:
+    def test_request_reuses_thread_local_waiter_and_handles_cancel_eof_and_send_errors(
+        self,
+    ) -> None:
         conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())  # type: ignore[arg-type]
 
         seen_waiters: list[int] = []
@@ -1898,7 +1904,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             self.assertEqual(conn.request("INV", {"m": 1, "h": 2, "a": []}), 10)
             self.assertEqual(conn.request("INV", {"m": 1, "h": 2, "a": []}), 20)
             self.assertEqual(conn.request("INV", {"m": 1, "h": 2, "a": []}), 30)
-            self.assertEqual(len(set(seen_waiters)), 1, "sequential requests must reuse thread-local Event")
+            self.assertEqual(
+                len(set(seen_waiters)), 1, "sequential requests must reuse thread-local Event"
+            )
 
             # Cancellation via cancel_pending_for_execution
             def trigger_cancel(_frame: dict[str, Any]) -> None:
