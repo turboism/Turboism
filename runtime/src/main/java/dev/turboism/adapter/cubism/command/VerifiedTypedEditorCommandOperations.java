@@ -448,6 +448,14 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_PARAMETER_SET_MAX = "cubism.editor-command.extended.parameter.set-max";
         static final String EXTENDED_PARAMETER_IS_REPEAT = "cubism.editor-command.extended.parameter.is-repeat";
         static final String EXTENDED_PARAMETER_SET_REPEAT = "cubism.editor-command.extended.parameter.set-repeat";
+        static final String EXTENDED_PARAMETER_GET_DECIMAL_PLACES =
+                "cubism.editor-command.extended.parameter.get-decimal-places";
+        static final String EXTENDED_PARAMETER_SET_DECIMAL_PLACES =
+                "cubism.editor-command.extended.parameter.set-decimal-places";
+        static final String EXTENDED_PARAMETER_GET_DESCRIPTION =
+                "cubism.editor-command.extended.parameter.get-description";
+        static final String EXTENDED_PARAMETER_SET_DESCRIPTION =
+                "cubism.editor-command.extended.parameter.set-description";
         static final String EXTENDED_PARAMETER_GET_ID = "cubism.editor-command.extended.parameter.get-id";
         static final String EXTENDED_PARAMETER_GET_GUID = "cubism.editor-command.extended.parameter.get-guid";
         static final String EXTENDED_ID_GET_ID_STRING = "cubism.editor-command.extended.id.get-id-string";

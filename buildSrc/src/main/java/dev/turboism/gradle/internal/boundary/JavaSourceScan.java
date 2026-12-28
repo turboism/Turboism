@@ -40,6 +40,9 @@ public final class JavaSourceScan {
      * <p>The composition layer may reach host classes only through an adapter type, so a host or JOGL
      * class name in a bootstrap source means the layering broke. The runtime rules keep their existing
      * Cubism-only scope: JOGL is an ordinary dependency of the render adapters.</p>
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden host-package literal, in source order
      */
     public static List<String> hostPackageLiterals(SourceFile file) {
         String path = file.relativePath().replace('\\', '/');
@@ -386,10 +389,20 @@ public final class JavaSourceScan {
 
     private JavaSourceScan() {}
 
-    /** A source file already read by the caller; {@code relativePath} is what messages name. */
+    /**
+     * A source file already read by the caller; {@code relativePath} is what messages name.
+     *
+     * @param relativePath project-relative file path reported in diagnostics
+     * @param lines source lines of the file in order
+     */
     public record SourceFile(String relativePath, List<String> lines) {}
 
-    /** A qualified package/type reference extracted from comment- and string-stripped Java source. */
+    /**
+     * A qualified package/type reference extracted from comment- and string-stripped Java source.
+     *
+     * @param lineNumber 1-based line number where the reference starts
+     * @param target normalized whitespace-free dotted package or type reference
+     */
     public record QualifiedReference(int lineNumber, String target) {}
 
     /**
@@ -465,6 +478,9 @@ public final class JavaSourceScan {
     /**
      * A retired package declaration. Applies to every scanned source, whoever owns it: the package
      * is gone from the SDK and must not come back through a copied file.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden package declaration, in source order
      */
     public static List<String> forbiddenPackageDeclarations(SourceFile file) {
         List<String> violations = new ArrayList<>();
@@ -483,6 +499,9 @@ public final class JavaSourceScan {
      *
      * <p>The distribution import is reported separately from the table so its message stays
      * distinct from the "forbidden import" family it is also a member of.
+     *
+     * @param file a source file already read from disk
+     * @return one message per restricted import, in line order
      */
     public static List<String> restrictedImports(SourceFile file) {
         List<String> violations = new ArrayList<>();
@@ -508,6 +527,9 @@ public final class JavaSourceScan {
      *
      * <p>Non-static imports are filtered out, but {@code import static} lines must stay: they can
      * smuggle a forbidden reference past both this scan and the restricted-import regex.
+     *
+     * @param file a source file already read from disk
+     * @return one message per matched internal-reference rule
      */
     public static List<String> qualifiedReferences(SourceFile file) {
         String source = stripCommentsAndStrings(String.join(
@@ -537,6 +559,9 @@ public final class JavaSourceScan {
      *
      * <p>Import lines are reported by line number; every other occurrence, including one inside an
      * {@code import static} line, is reported as a reference.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden internal-contract import or reference
      */
     public static List<String> internalContractReferences(SourceFile file) {
         List<String> violations = new ArrayList<>();
@@ -657,6 +682,9 @@ public final class JavaSourceScan {
      *
      * <p>Comments and string literals are stripped first: the tokens only matter as executed calls,
      * and whitespace-tolerant matching covers {@code SwingUtilities .} call-site variants.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden host-UI traversal token found
      */
     public static List<String> hostUiTraversal(SourceFile file) {
         String source = stripCommentsAndStrings(String.join("\n", file.lines()));
@@ -678,6 +706,9 @@ public final class JavaSourceScan {
      * rest of the file, a newline inside a string literal ends the literal, and a text block is read
      * as a sequence of ordinary string literals. Changing any of that changes which references a
      * plugin can hide.
+     *
+     * @param source raw Java source text
+     * @return source text with comments and string/character literals replaced by spaces while preserving newlines
      */
     public static String stripCommentsAndStrings(String source) {
         StringBuilder output = new StringBuilder(source.length());

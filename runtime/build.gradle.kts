@@ -775,6 +775,13 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
             )
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            includeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest"
+            )
             includeTestsMatching(
                 "dev.turboism.mapping.verification.MediaExportBytecodeSemanticVerificationTest.allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics"
             )
@@ -1024,6 +1031,13 @@ tasks.named<Test>("test") {
         )
         excludeTestsMatching("dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest")
         excludeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+        excludeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
+        excludeTestsMatching(
+            "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
+        )
+        excludeTestsMatching(
+            "dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest"
+        )
     }
 }
 
@@ -1174,6 +1188,17 @@ sourceSets.named("tooling") {
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
     runtimeClasspath += sourceSets.main.get().runtimeClasspath
 }
+
+val checkToolingJavadoc by
+    tasks.registering(Javadoc::class) {
+        group = "verification"
+        description =
+            "Enforces -Xdoclint:all -Xwerror on hand-authored runtime/src/tooling/java sources."
+        classpath = sourceSets["tooling"].compileClasspath + sourceSets["tooling"].output
+        setDestinationDir(layout.buildDirectory.dir("docs/tooling-javadoc").get().asFile)
+        // Scan only hand-authored tooling sources so generated directories stay excluded.
+        source = fileTree("src/tooling/java") { include("**/*.java") }
+    }
 
 // The matching tests stay in src/test/java. The two source sets declare disjoint packages, so
 // the tooling output is added to the test classpath rather than duplicated into a toolingTest

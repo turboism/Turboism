@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.ui.appearance.model.ParameterGroupAppearance;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** One folder in the Editor parameter hierarchy. */
@@ -67,6 +68,18 @@ public interface ParameterGroup {
     }
 
     /**
+     * Returns the folder's description text, or empty when the backend does not expose it.
+     *
+     * <p>An explicit empty string ({@code Optional.of("")}) indicates an exposed but empty
+     * description.</p>
+     *
+     * @return an optional description
+     */
+    default Optional<String> description() {
+        return Optional.empty();
+    }
+
+    /**
      * Renames this folder through the Editor undo path.
      *
      * @throws IllegalArgumentException when the name is blank
@@ -74,6 +87,18 @@ public interface ParameterGroup {
      */
     default void rename(final String name) {
         throw unavailable("ParameterGroup renaming");
+    }
+
+    /**
+     * Updates this folder's description text through the Editor undo path.
+     *
+     * @throws NullPointerException when {@code description} is {@code null}
+     * @throws UnsupportedOperationException when the backend does not support description editing
+     * @param description the description text (empty string clears, never {@code null})
+     */
+    default void setDescription(final String description) {
+        Objects.requireNonNull(description, "description");
+        throw unavailable("ParameterGroup description editing");
     }
 
     private static UnsupportedOperationException unavailable(final String feature) {

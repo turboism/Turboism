@@ -16,6 +16,7 @@ import dev.turboism.plugin.mcp.domain.McpAtlasDomain;
 import dev.turboism.plugin.mcp.domain.McpAutoMeshAlgorithmDomain;
 import dev.turboism.plugin.mcp.domain.McpBlendShapeDomain;
 import dev.turboism.plugin.mcp.domain.McpCapabilitiesDomain;
+import dev.turboism.plugin.mcp.domain.McpCaptureCompareDomain;
 import dev.turboism.plugin.mcp.domain.McpDeformPathDomain;
 import dev.turboism.plugin.mcp.domain.McpDiagnosticsDomain;
 import dev.turboism.plugin.mcp.domain.McpDocumentFileDomain;
@@ -276,11 +277,15 @@ public final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(215, toolDefinitions.size());
+            assertEquals(219, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
+            assertTrue(owToolNames.contains(McpCaptureCompareDomain.COMPARE));
+            assertTrue(owToolNames.contains(McpCaptureCompareDomain.RELEASE_CAPTURE));
             assertTrue(owToolNames.contains("turboism.animation.keyframe.batch_write"));
+            assertTrue(owToolNames.contains("turboism.animation.frame.evaluate"));
+            assertTrue(owToolNames.contains("turboism.animation.frame.trace"));
             assertTrue(owToolNames.contains("turboism.export.preflight"));
             assertTrue(owToolNames.contains(McpOwHitAreaTools.TOOL));
             assertTrue(owToolNames.contains(McpOwMotionTools.TOOL));
@@ -316,7 +321,7 @@ public final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(215, toolDefinitions.size());
+            assertEquals(219, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));

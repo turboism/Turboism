@@ -257,9 +257,12 @@ public final class McpServerLauncher {
                 new McpFileGrantDomain(checked.userFiles(), execution, eventBroker::publishJobCompleted);
         final McpHead3dLibrary head3d = new McpHead3dLibrary(checked.userFiles(), fileGrants, execution);
         final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
-        final McpVisualInspectDomain visualInspect = new McpVisualInspectDomain(checked.cubism(), execution, render);
-        final McpPoseGridDomain poses =
-                new McpPoseGridDomain(checked.cubism(), execution, render, head3d, eventBroker::publishJobCompleted);
+        final McpCaptureStore captureStore = new McpCaptureStore();
+        final McpVisualInspectDomain visualInspect =
+                new McpVisualInspectDomain(checked.cubism(), execution, render, captureStore);
+        final McpPoseGridDomain poses = new McpPoseGridDomain(
+                checked.cubism(), execution, render, head3d, eventBroker::publishJobCompleted, captureStore);
+        final McpCaptureCompareDomain captureCompare = new McpCaptureCompareDomain(execution, captureStore);
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
                 new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
@@ -313,6 +316,8 @@ public final class McpServerLauncher {
                 storedAuthoring::context,
                 eventBroker::publishJobCompleted);
         final McpAnimationDomain animations = new McpAnimationDomain(checked.cubism(), execution, fileGrants);
+        final McpAnimationFrameDomain animationFrames =
+                new McpAnimationFrameDomain(checked.cubism(), execution, render);
         final McpAnimationExportDomain animationExport = new McpAnimationExportDomain(
                 checked.cubism(),
                 checked.userFiles(),
@@ -389,6 +394,7 @@ public final class McpServerLauncher {
                         render.tools(),
                         visualInspect.tools(),
                         poses.tools(),
+                        captureCompare.tools(),
                         storedAuthoring.tools(),
                         spatialSummary.tools(),
                         physics.tools(),
@@ -425,6 +431,7 @@ public final class McpServerLauncher {
                         mocExport.tools(),
                         exportPreflight.tools(),
                         animations.tools(),
+                        animationFrames.tools(),
                         animationExport.tools(),
                         fileGrants.tools(),
                         head3d.tools(),
@@ -457,6 +464,7 @@ public final class McpServerLauncher {
                 animations::dropSession,
                 animationExport::dropSession,
                 poses::dropSession,
+                captureStore::dropSession,
                 authoringSnapshots::dropSession,
                 drafts::dropSession,
                 keyforms::dropSession,

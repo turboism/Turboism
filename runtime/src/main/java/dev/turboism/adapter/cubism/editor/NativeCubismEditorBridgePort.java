@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwProjectBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwUserDataBridge;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.NativeAnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
@@ -134,7 +135,8 @@ public final class NativeCubismEditorBridgePort implements CubismEditorBridgePor
                 target, mipmapEnabled, textureIndex, replacementTexturePath);
     }
 
-    private static final class NativePhysicsSimulatorDelegate implements PhysicsSimulatorService {
+    private static final class NativePhysicsSimulatorDelegate
+            implements PhysicsSimulatorService, PhysicsSettingsWriteCoordinator.VetoGuardedPhysicsSimulator {
 
         @Override
         public PresetCatalog listPresets() {

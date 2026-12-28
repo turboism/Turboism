@@ -59,22 +59,37 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
 
     /** Severity levels supported by the preview logging subsystem. */
     public enum Level {
+        /** Fine-grained trace diagnostics. */
         TRACE,
+        /** Debugging diagnostics. */
         DEBUG,
+        /** Informational lifecycle and status messages. */
         INFO,
+        /** Recoverable warnings. */
         WARN,
+        /** Error conditions. */
         ERROR,
+        /** Fatal errors indicating unrecoverable failure. */
         FATAL
     }
 
     /** Destination sink for structured log records dispatched by the preview logger. */
     @FunctionalInterface
     public interface Sink {
+        /** No-op sink that discards all log records. */
         Sink NONE = (level, component, message, failure) -> {};
+        /** Sink that writes formatted log records to standard error. */
         Sink STDERR = (level, component, message, failure) ->
                 System.err.println("[" + level + "][" + component + "] " + message);
 
-        /** Writes one structured record to an optional secondary sink. */
+        /**
+         * Writes one structured record to an optional secondary sink.
+         *
+         * @param level severity level of the record
+         * @param component logical component name emitting the record
+         * @param message formatted log message
+         * @param failure optional throwable associated with the record, or {@code null}
+         */
         void write(Level level, String component, String message, Throwable failure);
 
         /** Closes this sink and releases any underlying resources. */
@@ -133,6 +148,12 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
     private int segmentSequence = 1;
     private FileMover fileMover = Files::move;
 
+    /**
+     * Creates a kernel log backed by the given base log file using the UTC system clock and {@link Sink#STDERR}.
+     *
+     * @param logFile base log file path inside the target log directory
+     * @throws IOException if the log directory or active log segment cannot be prepared
+     */
     public KernelLog(final Path logFile) throws IOException {
         this(logFile, Clock.systemUTC(), Sink.STDERR);
     }

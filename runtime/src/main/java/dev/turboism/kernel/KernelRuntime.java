@@ -172,6 +172,9 @@ public final class KernelRuntime implements AutoCloseable {
      * @param mainToolbarVerificationRecord verification record for the main-toolbar slice
      * @param embeddedPanelVerificationRecord verification record for the embedded-panel slice
      * @param topMenuVerificationRecord verification record for the top-menu slice
+     * @param editorFileCommandsVerificationRecord optional verification record for typed editor file commands
+     * @param controlAppearanceVerificationRecord optional verification record for native control appearance
+     * @param externalAppIntegrationVerificationRecord optional verification record for external-application integration
      * @param boundingBoxOverlayVerificationRecord verification record for the bounding-box overlay
      * @param hostArtifact the Cubism host artifact the records were verified against; only
      *     Cubism 5.2.03, 5.3.02, and 5.3.03 are admitted
@@ -217,6 +220,27 @@ public final class KernelRuntime implements AutoCloseable {
     /**
      * Starts the preview with an optional exact-version status-bar verification record.
      * The status slice is only connected when the record is present.
+     *
+     * @param requestedHome Turboism home directory; normalized before use
+     * @param verificationRecord exact-version verification record for the host mapping
+     * @param editorModelVerificationRecord verification record for the editor-model slice
+     * @param coreRuntimeVerificationRecord optional verification record for the Core runtime slice
+     * @param mainToolbarVerificationRecord verification record for the main-toolbar slice
+     * @param embeddedPanelVerificationRecord verification record for the embedded-panel slice
+     * @param topMenuVerificationRecord verification record for the top-menu slice
+     * @param editorFileCommandsVerificationRecord optional verification record for typed editor file commands
+     * @param controlAppearanceVerificationRecord optional verification record for native control appearance
+     * @param externalAppIntegrationVerificationRecord optional verification record for external-application integration
+     * @param boundingBoxOverlayVerificationRecord verification record for the bounding-box overlay
+     * @param statusBarVerificationRecord optional verification record for the status-bar slice
+     * @param clipMaskVerificationRecord optional verification record for the clip-mask slice
+     * @param autoBackupVerificationRecord optional verification record for the auto-backup slice
+     * @param protectedExportVerificationRecord optional verification record for the protected-export slice
+     * @param hostArtifact actual Editor host artifact
+     * @param coreArtifact optional Core host artifact
+     * @param hostClassLoader classloader through which host classes are resolved
+     * @return a started runtime with plugins loaded and initial reports written
+     * @throws IOException if the home directory or its log and report files cannot be prepared
      */
     public static KernelRuntime start(
             final Path requestedHome,
@@ -274,6 +298,27 @@ public final class KernelRuntime implements AutoCloseable {
      * Every record argument a compat resolution did not admit is ignored only
      * when it is {@code null}; passing a record for a non-admitted slice throws,
      * so callers cannot smuggle unadmitted adapters into a degraded host.</p>
+     *
+     * @param requestedHome Turboism home directory; normalized before use
+     * @param verificationRecord project/workspace mapping verification record
+     * @param editorModelVerificationRecord editor-model mapping verification record
+     * @param coreRuntimeVerificationRecord optional Core runtime verification record
+     * @param mainToolbarVerificationRecord optional main-toolbar verification record
+     * @param embeddedPanelVerificationRecord optional embedded-panel verification record
+     * @param topMenuVerificationRecord optional top-menu verification record
+     * @param editorFileCommandsVerificationRecord optional typed editor file-command verification record
+     * @param controlAppearanceVerificationRecord optional native control-appearance verification record
+     * @param externalAppIntegrationVerificationRecord optional external-application integration record
+     * @param boundingBoxOverlayVerificationRecord optional bounding-box overlay verification record
+     * @param statusBarVerificationRecord optional status-bar verification record
+     * @param clipMaskVerificationRecord optional clip-mask verification record
+     * @param autoBackupVerificationRecord optional auto-backup verification record
+     * @param hostArtifact actual Editor artifact
+     * @param coreArtifact optional Core artifact
+     * @param hostClassLoader classloader owning the host classes
+     * @param hostResolution precomputed host compatibility resolution, or {@code null} for the legacy exact path
+     * @return a started runtime with plugins loaded and initial reports written
+     * @throws IOException if runtime files cannot be prepared
      */
     public static KernelRuntime start(
             final Path requestedHome,
@@ -342,6 +387,7 @@ public final class KernelRuntime implements AutoCloseable {
      * @param hostClassLoader loader owning the host classes
      * @param hostResolution admission decision, or null for the legacy exact path
      * @param beforePlugins trusted bootstrap work that must finish before plugin code runs
+     * @return a started runtime with plugins loaded and initial reports written
      * @throws IOException if runtime files cannot be prepared
      */
     public static KernelRuntime start(
@@ -390,7 +436,34 @@ public final class KernelRuntime implements AutoCloseable {
                 Optional.empty());
     }
 
-    /** Starts an admitted runtime with optional protected-export and workspace-control records. */
+    /**
+     * Starts an admitted runtime with optional protected-export and workspace-control records.
+     *
+     * @param requestedHome runtime home directory
+     * @param verificationRecord project/workspace mapping verification record
+     * @param editorModelVerificationRecord editor-model mapping verification record
+     * @param coreRuntimeVerificationRecord optional Core runtime verification record
+     * @param mainToolbarVerificationRecord optional main-toolbar verification record
+     * @param embeddedPanelVerificationRecord optional embedded-panel verification record
+     * @param topMenuVerificationRecord optional top-menu verification record
+     * @param editorFileCommandsVerificationRecord optional typed editor file-command verification record
+     * @param controlAppearanceVerificationRecord optional native control-appearance verification record
+     * @param externalAppIntegrationVerificationRecord optional external-application integration record
+     * @param boundingBoxOverlayVerificationRecord optional bounding-box overlay verification record
+     * @param statusBarVerificationRecord optional status-bar verification record
+     * @param clipMaskVerificationRecord optional clip-mask verification record
+     * @param autoBackupVerificationRecord optional auto-backup verification record
+     * @param protectedExportVerificationRecord optional protected-export verification record
+     * @param hostArtifact actual Editor artifact
+     * @param coreArtifact optional Core artifact
+     * @param hostClassLoader classloader owning the host classes
+     * @param hostResolution admission decision, or {@code null} for the legacy exact path
+     * @param beforePlugins trusted bootstrap callback invoked before plugin initialization
+     * @param afterPlugins trusted callback invoked after plugin initialization completes
+     * @param workspaceControlVerificationRecord optional workspace-control verification record
+     * @return a started runtime with plugins loaded and initial reports written
+     * @throws IOException if runtime files cannot be prepared
+     */
     public static KernelRuntime start(
             final Path requestedHome,
             final Path verificationRecord,
@@ -731,7 +804,11 @@ public final class KernelRuntime implements AutoCloseable {
         return pluginRuntime != null ? pluginRuntime.eventBroker() : null;
     }
 
-    /** Runtime file-chooser history service (lazily bound; persistence via plugin provider). */
+    /**
+     * Runtime file-chooser history service (lazily bound; persistence via plugin provider).
+     *
+     * @return the shared file-chooser history service for this runtime
+     */
     public dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistoryService() {
         dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService service = fileChooserHistoryService;
         if (service == null) {
