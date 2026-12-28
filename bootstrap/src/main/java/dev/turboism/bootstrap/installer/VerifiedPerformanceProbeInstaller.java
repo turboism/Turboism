@@ -586,7 +586,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                         monitor.start();
                     }
                     PerformanceProbeCarrier.enable(metricMask(scenario));
-                    // ast-grep-ignore: no-self-rescheduling-timer (user-enabled performance probe capture stop deadline)
+                    // ast-grep-ignore: no-self-rescheduling-timer (user-enabled probe capture stop deadline)
                     reporter.schedule(
                             () -> {
                                 PerformanceProbeCarrier.disable();
