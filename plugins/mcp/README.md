@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.42` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 224 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 225 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -237,7 +237,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
 | `turboism.editor_commands.execute` | Executes discoverable direct and verified typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `resize_model`, `modeling_reflection`, `new_animation`, plus verified Wave 1/2 modeling and animation commands; listed dynamically in `turboism://host/editor-commands`). |
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
-| `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
+| `turboism.physics.simulate` | Simulates physics sweeps, runs 60Hz transient and release-response audits (`audit_transient`, `audit_release_response`), calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |
 | `turboism.animation.read` | Reads active `.can3` animation scenes, tracks, attributes, keyframes, markers, and user data events across Cubism 5.0.00–5.3.05. |
 | `turboism.animation.scene.write` | Mutates animation scenes and tracks, including `addTrack`, `addChildTrack`, `setTrackUserDataEvent`, and `removeTrackUserDataEvent`. |
@@ -358,6 +358,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 | `turboism.validation.interval_scan` | Read-only, raster-free adaptive interval scanner for intermediate-pose ArtMesh flips, degeneracies, edge stretch, and tracked-vertex trajectory deviation along parameter paths or animation timelines. |
+| `turboism.validation.vts_audit` | Read-only deterministic 60Hz VTube Studio (`.vtube.json`) closed-loop face-tracking auditor checking nod-to-mouth leak, single-eye sclera containment across 16 extreme poses, gaze polarity, fast blink/speech response, and pitch/brow gain (G-VTS1..G-VTS5). |
 | `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
 | `turboism.shape.blend_paste` | Applies a single-target or multi-target blend paste from a copied shape session within a single atomic native Undo transaction. |
 | `turboism.shape.mapped_paste` | Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes `CPart` and `CAlias` on 5.3.00+) within a single atomic native Undo transaction. |
@@ -567,7 +568,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 224 typed tool workflows. |
+| `mcp.tools` | Publishes 225 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |

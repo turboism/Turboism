@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.42` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 224 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 225 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -221,7 +221,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | 작업 효과, 버전 지원, 트랜잭션 적격성 및 SDK 커버리지를 읽습니다. |
 | `turboism.editor_commands.execute` | 검색 가능한 직접 및 검증된 타입화 비파일 Editor 명령을 실행합니다(`turboism://host/editor-commands`에 동적 나열). |
 | `turboism.physics.presets` | 물리 프리셋을 나열, 편집, 적용, 초기화하고 프리셋 XML을 가져오거나 내보냅니다. |
-| `turboism.physics.simulate` | 물리 스윕을 시뮬레이션하고 출력 스케일을 보정하며 `.physics3.json`을 교환합니다. |
+| `turboism.physics.simulate` | 물리 스윕을 시뮬레이션하고 60Hz 과도/릴리스 응답 감사(`audit_transient`, `audit_release_response`), 출력 스케일 보정 및 `.physics3.json` 교환을 수행합니다. |
 | `turboism.physics.window` | 물리 시뮬레이터 창, 커서 추적, 재생 목록 및 씬 그룹을 제어합니다. |
 | `turboism.animation.read` | Cubism 5.0.00–5.3.05 전반에서 활성 `.can3` 애니메이션 씬, 트랙, 속성, 키프레임, 마커 및 사용자 데이터 이벤트를 읽습니다. |
 | `turboism.animation.scene.write` | `addTrack`, `addChildTrack`, `setTrackUserDataEvent`, `removeTrackUserDataEvent` 등 애니메이션 씬과 트랙을 변경합니다. |
@@ -342,6 +342,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | 선택이나 상태를 변경하지 않고 명시적 캔버스 좌표에서 표시 중인 ArtMesh와 디포머를 히트 테스트합니다. |
 | `turboism.validation.check` | 사전 스냅샷 토큰 없이 최대 64개 활성 모델 객체에 대해 직접 워프 야코비안 접힘 검사, ArtMesh 토폴로지/겹침 검사 및 키폼 기울기 연속성 검사를 실행합니다. |
 | `turboism.validation.interval_scan` | 파라미터 경로 또는 애니메이션 타임라인을 따라 중간 포즈의 ArtMesh 뒤집힘, 퇴화, 엣지 스트레치 및 추적 정점 궤적 편차를 래스터화 없이 적응형 이분 스캔하는 읽기 전용 도구입니다. |
+| `turboism.validation.vts_audit` | `.vtube.json` 기반 결정론적 60Hz VTube Studio 폐루프 얼굴 추적 감사(끄덕임 입 열림 누설, 16가지 극단 포즈 단안 흰자 누설, 시선 극성, 고속 눈 깜빡임/발화 응답, 피치/눈썹 게인 G-VTS1..G-VTS5)를 실행하는 읽기 전용 도구입니다. |
 | `turboism.shape.copy` | 대화 상자를 열거나 시스템 클립보드를 변경하지 않고 지정된 모델 객체 ID의 현재 보간된 셰이프를 헤드리스 세션 스냅샷으로 복사합니다. |
 | `turboism.shape.blend_paste` | 복사된 셰이프 세션에서 단일 또는 다중 대상 블렌드 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다. |
 | `turboism.shape.mapped_paste` | 명시적 원본-대상 매핑 기반의 다중 객체 셰이프 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다(Cubism `5.2.00+`, `5.3.00+`에서는 `CPart` 및 `CAlias` 포함). |
@@ -487,7 +488,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 224개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 225개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |

@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 224 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 225 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -221,7 +221,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | 操作効果、バージョン対応、トランザクション適格性、SDK カバレッジを読み取ります。 |
 | `turboism.editor_commands.execute` | 検出可能な直接 Editor コマンドおよび検証済み型付き非ファイル Editor コマンド（`canvas_settings`、`external_app_settings`、`grid_settings`、`resize_model`、`modeling_reflection`、`new_animation`、および検証済み Wave 1/2 モデリング/アニメーションコマンド；`turboism://host/editor-commands` に動的一覧表示）を実行します。 |
 | `turboism.physics.presets` | 物理演算プリセットの一覧取得・編集・適用・リセット、およびプリセット XML のインポート/エクスポートを行います。 |
-| `turboism.physics.simulate` | 物理演算スイープのシミュレーション、出力スケールのキャリブレーション、および `.physics3.json` の入出力を行います。 |
+| `turboism.physics.simulate` | 物理演算スイープのシミュレーション、60Hz 過渡・リリース応答監査（`audit_transient`、`audit_release_response`）、出力スケールのキャリブレーション、および `.physics3.json` の入出力を行います。 |
 | `turboism.physics.window` | 物理演算シミュレーターウィンドウ、カーソル追従、プレイリスト、シーングループを制御します。 |
 | `turboism.animation.read` | Cubism 5.0.00–5.3.05 全般でアクティブな `.can3` アニメーションシーン、トラック、属性、キーフレーム、マーカー、UserData イベントを読み取ります。 |
 | `turboism.animation.scene.write` | `addTrack`、`addChildTrack`、`setTrackUserDataEvent`、`removeTrackUserDataEvent` を含むアニメーションシーンおよびトラックを変更します。 |
@@ -342,6 +342,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | 選択や状態を変更せずに、明示的なキャンバス座標で表示中の ArtMesh とデフォーマをヒットテストします。 |
 | `turboism.validation.check` | 事前スナップショットトークンなしで最大 64 個のアクティブモデルオブジェクトに対し、直接ワープ Jacobian 折り返し検査、ArtMesh トポロジー/重複検査、キーフォーム傾き連続性検査を実行します。 |
 | `turboism.validation.interval_scan` | パラメータ経路またはアニメーションタイムラインに沿って、中間ポーズの ArtMesh 反転・縮退・辺ストレッチおよび追跡頂点軌道偏差をラスタライズなしで適応二分スキャンする読み取り専用ツールです。 |
+| `turboism.validation.vts_audit` | `.vtube.json` を用いた決定論的 60Hz VTube Studio クローズドループ顔トラッキング監査（うなずき口漏れ、16 種極端ポーズでの片目白目漏れ、視線極性、高速瞬き・発話応答、ピッチ/眉ゲインの G-VTS1〜G-VTS5）を実行する読み取り専用ツールです。 |
 | `turboism.shape.copy` | ダイアログを開かず、システムクリップボードも変更せずに、指定したモデルオブジェクト ID の現在の補間済みシェイプをヘッドレスセッションのスナップショットへコピーします。 |
 | `turboism.shape.blend_paste` | コピー済みシェイプセッションから単一または複数ターゲットへのブレンドペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します。 |
 | `turboism.shape.mapped_paste` | 明示的なソース・ターゲット対応付けによる複数オブジェクトのシェイプペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します（Cubism `5.2.00+`、`5.3.00+` では `CPart` と `CAlias` に対応）。 |
@@ -447,7 +448,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 224 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 225 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -638,4 +639,4 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 - **クリッピングマスクとソース属性:** `turboism.authoring.masks.read` / `turboism.authoring.masks.write` および `turboism.authoring.properties.read` / `turboism.authoring.properties.write` は、アクティブモデルの ArtMesh・デフォーマ・Cubism 5.3 Part に対する検証済みの読み書きと単一 SDK トランザクションを提供します。
 - **セッションファイル許可とドキュメント操作:** `turboism.files.request_grant`（`READ`/`WRITE`、複数ファイル出力向け `bundleScoped: true`）、`turboism.files.grant_status`、`turboism.files.revoke_grant` により、生のファイルパスを公開せずに 1 回限りのユーザー承認済みハンドルを発行します。`turboism.documents.open`、`turboism.documents.save`、`turboism.documents.save_as`、`turboism.documents.file_result`、および各種インポート/エクスポートツールは、このセッショングラントモデルを使用してネイティブファイル操作を実行します。
 - **テクスチャアトラスと MOC3 エクスポート:** `turboism.atlas.read` / `turboism.atlas.plan` / `turboism.atlas.apply` / `turboism.atlas.result` / `turboism.atlas.cancel` / `turboism.atlas.window` は有界スナップショットとネイティブ Undo 対応の完全アトラス配置（`transactionEligible: true`）を提供し、`turboism.export.moc.plan` / `turboism.export.moc.execute` / `turboism.export.moc.result` / `turboism.export.moc.cancel` は公式 MOC/Core 検証と承認済みアトミック書き込みによるパッケージ出力を提供します。
-- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 224 ツールを取得してください。
+- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 225 ツールを取得してください。
