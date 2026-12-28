@@ -6,6 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.common.McpListQuery;
+import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.mesh.McpArtPathDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpGlueDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMaskDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
+import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.session.McpSpatialSummaryDomain;
+import dev.turboism.plugin.mcp.domain.session.McpTools;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;

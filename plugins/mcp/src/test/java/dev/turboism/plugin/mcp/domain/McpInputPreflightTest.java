@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;

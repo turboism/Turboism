@@ -2105,6 +2105,53 @@ private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
                             setOf("ui/"),
                             "mcp.domain must not import ui",
                         ),
+                        PluginSubPackageRule(
+                            "domain/common/",
+                            setOf("domain/"),
+                            "mcp.domain.common must stay a leaf shared infrastructure package without importing other domain sub-packages",
+                        ),
+                        PluginSubPackageRule(
+                            "domain/keyform/",
+                            setOf("domain/"),
+                            "mcp.domain.keyform may only reference domain.common",
+                            allowedTargetPrefixes = setOf("domain/common/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/visual/",
+                            setOf("domain/"),
+                            "mcp.domain.visual may only reference domain.common",
+                            allowedTargetPrefixes = setOf("domain/common/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/mesh/",
+                            setOf("domain/"),
+                            "mcp.domain.mesh may only reference domain.common and domain.keyform",
+                            allowedTargetPrefixes = setOf("domain/common/", "domain/keyform/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/session/",
+                            setOf("domain/"),
+                            "mcp.domain.session may only reference domain.common and domain.mesh",
+                            allowedTargetPrefixes = setOf("domain/common/", "domain/mesh/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/validation/",
+                            setOf("domain/"),
+                            "mcp.domain.validation may only reference domain.common and domain.session",
+                            allowedTargetPrefixes = setOf("domain/common/", "domain/session/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/animation/",
+                            setOf("domain/"),
+                            "mcp.domain.animation may only reference domain.common, domain.mesh, domain.session, and domain.visual",
+                            allowedTargetPrefixes =
+                                setOf(
+                                    "domain/common/",
+                                    "domain/mesh/",
+                                    "domain/session/",
+                                    "domain/visual/",
+                                ),
+                        ),
                     ),
             ),
         ":plugins:acp" to
@@ -2238,6 +2285,96 @@ private val pluginSubPackageWaivers: Map<String, Map<String, Set<String>>> = emp
 
 private val pluginPackageDeclarationPattern = Regex("^\\s*package\\s+([\\w.]+)\\s*;")
 
+private val mcpDomainClassifiedSubPackages =
+    setOf("animation", "common", "keyform", "mesh", "session", "validation", "visual")
+private val mcpDomainAllowedRootFiles =
+    setOf("McpEventBusBridge.java", "McpServerLauncher.java", "package-info.java")
+private val maxMcpDomainRootFiles = 3
+private val maxMcpDomainRootFileLines = 1500
+private val maxMcpDomainSubPackageFileLines = 2970
+private val maxMcpGeometryFileLines = 1850
+private val maxMcpOtherSubPackageFileLines = 1850
+
+private fun checkMcpDomainAndLineRatchets(root: Project, state: BoundaryState) {
+    val mcpRoot = root.file("plugins/mcp/src/main/java/dev/turboism/plugin/mcp")
+    if (!mcpRoot.isDirectory) return
+    val domainRoot = java.io.File(mcpRoot, "domain")
+    if (domainRoot.isDirectory) {
+        domainRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { it.name }
+            ?.sorted()
+            ?.filterNot { it in mcpDomainClassifiedSubPackages }
+            ?.forEach { subPkg ->
+                state.reject(
+                    "Unclassified :plugins:mcp domain sub-package dev.turboism.plugin.mcp.domain.$subPkg: " +
+                        "classify it in mcpDomainClassifiedSubPackages and pluginSubPackageSpecs inside " +
+                        "gradle/module-boundaries.gradle.kts"
+                )
+            }
+        val directDomainJavaFiles =
+            domainRoot
+                .listFiles()
+                ?.filter { it.isFile && it.extension == "java" }
+                ?.sortedBy { it.name }
+                .orEmpty()
+        if (directDomainJavaFiles.size > maxMcpDomainRootFiles) {
+            state.reject(
+                "MCP domain root package file-count ratchet exceeded: " +
+                    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain contains " +
+                    "${directDomainJavaFiles.size} direct .java files (limit: $maxMcpDomainRootFiles); " +
+                    "place new domain classes in a classified domain/<subpkg> sub-package " +
+                    "(${mcpDomainClassifiedSubPackages.sorted().joinToString(", ")})"
+            )
+        }
+        directDomainJavaFiles.forEach { file ->
+            if (file.name !in mcpDomainAllowedRootFiles) {
+                state.reject(
+                    "MCP domain root package backflow violation: " +
+                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/${file.name} is not an allowed " +
+                        "root assembly file; move it into a classified domain/<subpkg> sub-package " +
+                        "(${mcpDomainClassifiedSubPackages.sorted().joinToString(", ")})"
+                )
+            }
+            val lineCount = file.readLines().size
+            if (lineCount > maxMcpDomainRootFileLines) {
+                state.reject(
+                    "MCP domain root line-count ratchet exceeded: " +
+                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/${file.name} has " +
+                        "$lineCount lines (limit: $maxMcpDomainRootFileLines); " +
+                        "decompose collaborators instead of growing root assembly files"
+                )
+            }
+        }
+    }
+    mcpRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .sortedBy { it.relativeTo(mcpRoot).invariantSeparatorsPath }
+        .forEach { file ->
+            val relPath = file.relativeTo(mcpRoot).invariantSeparatorsPath
+            if (relPath.startsWith("domain/") && relPath.count { it == '/' } == 1) {
+                return@forEach
+            }
+            val lineCount = file.readLines().size
+            val limit =
+                when {
+                    relPath.startsWith("domain/") -> maxMcpDomainSubPackageFileLines
+                    relPath.startsWith("geometry/") -> maxMcpGeometryFileLines
+                    else -> maxMcpOtherSubPackageFileLines
+                }
+            if (lineCount > limit) {
+                state.reject(
+                    "MCP sub-package line-count ratchet exceeded: " +
+                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/$relPath has " +
+                        "$lineCount lines (limit: $limit); " +
+                        "decompose monoliths into cohesive collaborators instead of exceeding the line ceiling"
+                )
+            }
+        }
+}
+
 private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
     val state = BoundaryState(root.logger)
     plugins.forEach { plugin ->
@@ -2245,6 +2382,9 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
         checkPluginBytecodeReferences(root, plugin, state)
         checkPluginForbiddenSourceTokens(root, plugin, state)
         checkPluginSubPackageBoundaries(root, plugin, state)
+        if (plugin.path == ":plugins:mcp") {
+            checkMcpDomainAndLineRatchets(root, state)
+        }
     }
     checkPluginSubPackageWaivers(root, state)
     if (state.failed) {

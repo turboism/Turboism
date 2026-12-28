@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
-import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.sdk.json.Json;

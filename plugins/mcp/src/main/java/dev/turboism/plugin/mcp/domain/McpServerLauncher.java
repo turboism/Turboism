@@ -1,5 +1,76 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.domain.animation.McpAnimationDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpAnimationExportDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpAnimationFrameDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpExpressionPoseTools;
+import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpOwDiagnosticsTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwHitAreaTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwModelSettingsTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwMotionTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwPreviewTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwProjectTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwUserDataTools;
+import dev.turboism.plugin.mcp.domain.animation.McpPhysicsDomain;
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
+import dev.turboism.plugin.mcp.domain.common.McpGuideResources;
+import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
+import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpBlendShapeDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpArtMeshGeometryDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpArtPathDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAutoFaceDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAutoMeshAlgorithmDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAutoYureDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDeformPathDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDeformerLifecycleDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDrawableDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpGlueDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMaskDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMeshEditDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMirrorDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpRotate3DDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpShapeCopyPasteTools;
+import dev.turboism.plugin.mcp.domain.mesh.McpSkinningDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpSourcePropertiesDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpTextureDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDiagnosticsDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDocumentLifecycleDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDraftDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDraftStore;
+import dev.turboism.plugin.mcp.domain.session.McpEffectParameterGroupsDomain;
+import dev.turboism.plugin.mcp.domain.session.McpExportPreflightDomain;
+import dev.turboism.plugin.mcp.domain.session.McpExternalAppLinkDomain;
+import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.session.McpMocExportDomain;
+import dev.turboism.plugin.mcp.domain.session.McpModelTemplateDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterControllerDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterInterpolationDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterStructureDomain;
+import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.session.McpPsdRoundTripDomain;
+import dev.turboism.plugin.mcp.domain.session.McpReferenceDomain;
+import dev.turboism.plugin.mcp.domain.session.McpReferenceTransfers;
+import dev.turboism.plugin.mcp.domain.session.McpRuntimeDiagnostics;
+import dev.turboism.plugin.mcp.domain.session.McpSpatialSummaryDomain;
+import dev.turboism.plugin.mcp.domain.session.McpTools;
+import dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDomain;
+import dev.turboism.plugin.mcp.domain.validation.McpValidationDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpCaptureStore;
+import dev.turboism.plugin.mcp.domain.visual.McpPoseGridDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain;
 import dev.turboism.plugin.mcp.support.McpLabelStyleSupport;
 import dev.turboism.plugin.mcp.support.McpPluginSettings;
 import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
@@ -52,12 +123,18 @@ import java.util.function.Consumer;
  */
 public final class McpServerLauncher {
 
-    static final String PORT_PROPERTY = "turboism.mcp.port";
-    static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
-    static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
-    static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
-    static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
-    static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
+    /** Constant or field for port property. */
+    public static final String PORT_PROPERTY = "turboism.mcp.port";
+    /** Constant or field for requests per minute property. */
+    public static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
+    /** Constant or field for require auth for read property. */
+    public static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
+    /** Constant or field for session idle timeout minutes property. */
+    public static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
+    /** Constant or field for auto port fallback property. */
+    public static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
+    /** Constant or field for max port probe count property. */
+    public static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
 
     private McpServerLauncher() {}
 

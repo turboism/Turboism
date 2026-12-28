@@ -2,6 +2,12 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
+import dev.turboism.plugin.mcp.domain.common.McpLandmarkRigPlan;
+import dev.turboism.plugin.mcp.domain.keyform.McpMeshRigPlan;
+import dev.turboism.plugin.mcp.domain.keyform.McpMeshRigPlanTest;
+import dev.turboism.plugin.mcp.domain.keyform.McpWarpRigPlan;
+import dev.turboism.plugin.mcp.domain.keyform.McpWarpRigPlanTest;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;
@@ -174,7 +180,7 @@ public class McpLandmarkThreeAxisPlanTest {
         return new WarpAuthoringSnapshot(new DeformerId("warp"), "source", 1, 1, true, axes, cells, forms);
     }
 
-    static ArtMeshAuthoringSnapshot mesh(WarpAuthoringSnapshot warp) {
+    public static ArtMeshAuthoringSnapshot mesh(WarpAuthoringSnapshot warp) {
         var b = McpMeshRigPlanTest.fromWarp(warp);
         return new ArtMeshAuthoringSnapshot(
                 b.artMeshId(),
@@ -189,14 +195,14 @@ public class McpLandmarkThreeAxisPlanTest {
                 b.morphKeys());
     }
 
-    static ArrayList<McpLandmarkRigPlan.Axis> axes(int dimensions) {
+    public static ArrayList<McpLandmarkRigPlan.Axis> axes(int dimensions) {
         var out = new ArrayList<McpLandmarkRigPlan.Axis>();
         for (int i = 0; i < dimensions; i++)
             out.add(new McpLandmarkRigPlan.Axis("g" + i, anchors(-i - 1, -2 * (i + 1)), anchors(i + 1, 2 * (i + 1))));
         return out;
     }
 
-    static ArrayList<McpLandmarkRigPlan.Corner> allCorners() {
+    public static ArrayList<McpLandmarkRigPlan.Corner> allCorners() {
         var out = new ArrayList<McpLandmarkRigPlan.Corner>();
         for (int mask = 1; mask < 8; mask++) {
             int n = Integer.bitCount(mask);
@@ -212,7 +218,7 @@ public class McpLandmarkThreeAxisPlanTest {
         return out;
     }
 
-    static List<Map<String, Object>> axisJson(String indexName) {
+    public static List<Map<String, Object>> axisJson(String indexName) {
         return axes(3).stream()
                 .map(a -> Map.<String, Object>of(
                         "parameterGuid",
@@ -236,7 +242,7 @@ public class McpLandmarkThreeAxisPlanTest {
                 .toList();
     }
 
-    static List<Map<String, Object>> cornerJson(String indexName) {
+    public static List<Map<String, Object>> cornerJson(String indexName) {
         return allCorners().stream()
                 .map(c -> Map.<String, Object>of(
                         "directions",
