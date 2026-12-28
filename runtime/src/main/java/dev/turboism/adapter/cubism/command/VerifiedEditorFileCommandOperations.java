@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEve
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -733,9 +734,11 @@ final class VerifiedEditorFileCommandOperations {
         if (sceneDoc == null) return null;
         final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
-        final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
-        if (scene == null) return null;
-        return resolver.invoke(SCENE_MOVIE_INFO, scene);
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            final Object scene = bundle.bind(ANIMATION_CURRENT_SCENE).invoke(animation);
+            if (scene == null) return null;
+            return bundle.bind(SCENE_MOVIE_INFO).invoke(scene);
+        }
     }
 
     Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {

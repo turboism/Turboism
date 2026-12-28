@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.runtime.json.RuntimeJson;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,7 +33,7 @@ final class MotionJsonOverlayMerger {
 
     static final double TIMESTAMP_EPSILON = 1e-6d;
     private static final double DEFAULT_FPS = 30.0d;
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = RuntimeJson.standard();
 
     private MotionJsonOverlayMerger() {}
 
