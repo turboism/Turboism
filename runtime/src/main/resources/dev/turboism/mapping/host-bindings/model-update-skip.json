@@ -3,113 +3,113 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
-    "cModel": "com/live2d/cubism/doc/model/CModel",
-    "parameterSet": "com/live2d/cubism/doc/model/param/CParameterSet",
-    "parameter": "com/live2d/cubism/doc/model/param/CParameter",
-    "modelingDocument": "com/live2d/cubism/doc/modeling/CModelingDocument",
-    "editMode": "com/live2d/cubism/doc/ACEditMode",
-    "viewContext": "com/live2d/cubism/view/context/CEViewContext",
-    "modelingView": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
-    "appSetting": "com/live2d/cubism/setting/AppSetting",
-    "drawSetting": "com/live2d/cubism/setting/AppSetting$DrawSetting",
+    "cModel": "@cubism.doc.model.CModel",
+    "parameterSet": "@cubism.doc.model.param.CParameterSet",
+    "parameter": "@cubism.doc.model.param.CParameter",
+    "modelingDocument": "@cubism.doc.modeling.CModelingDocument",
+    "editMode": "@cubism.doc.ACEditMode",
+    "viewContext": "@cubism.view.context.CEViewContext",
+    "modelingView": "@cubism.view.context.CEViewContext_ModelingView",
+    "appSetting": "@cubism.setting.AppSetting",
+    "drawSetting": "@cubism.setting.AppSetting.DrawSetting",
     "guiSetting": {
-      "default": "com/live2d/cubism/setting/AppSetting$GuiSetting",
+      "default": "@cubism.setting.AppSetting.GuiSetting",
       "optional": true,
       "supportedSince": "5.3.00"
     },
     "warning": {
-      "default": "com/live2d/cubism/setting/AppSetting$Warning",
+      "default": "@cubism.setting.AppSetting.Warning",
       "optional": true,
       "supportedSince": "5.3.00"
     },
     "canvasSetting": {
-      "default": "com/live2d/cubism/setting/AppSetting$CanvasSetting",
+      "default": "@cubism.setting.AppSetting.CanvasSetting",
       "optional": true,
       "supportedSince": "5.3.00"
     },
-    "developerSetting": "com/live2d/cubism/setting/AppSetting$DeveloperSetting",
-    "formAnimation": "com/live2d/cubism/doc/animation/formAnimation/t",
-    "modelSource": "com/live2d/cubism/doc/model/CModelSource",
-    "drawable": "com/live2d/cubism/doc/model/drawable/ACDrawable",
-    "meshForm": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
-    "pathForm": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm",
-    "pathPoint": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint",
-    "splinePoint": "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-    "vector2": "com/live2d/graphics3d/type/GVector2",
+    "developerSetting": "@cubism.setting.AppSetting.DeveloperSetting",
+    "formAnimation": "@cubism.doc.animation.formAnimation.t",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "drawable": "@cubism.doc.model.drawable.ACDrawable",
+    "meshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "pathForm": "@cubism.doc.model.drawable.artPath.CArtPathForm",
+    "pathPoint": "@cubism.doc.model.drawable.artPath.CArtPathPoint",
+    "splinePoint": "@graphics.splineCurve.CSplineCurvePoint",
+    "vector2": "@graphics3d.type.GVector2",
     "updater": {
-      "default": "com/live2d/cubism/view/ay",
+      "default": "@cubism.view.ay",
       "overrides": {
         "5.0.00..5.0.02": {
-          "default": "com/live2d/cubism/view/aj"
+          "default": "@cubism.view.aj"
         },
         "5.0.03..5.0.05": {
-          "default": "com/live2d/cubism/view/ak"
+          "default": "@cubism.view.ak"
         },
         "5.0.06": {
-          "default": "com/live2d/cubism/view/al"
+          "default": "@cubism.view.al"
         },
         "5.1.00..5.1.03": {
-          "default": "com/live2d/cubism/view/ao"
+          "default": "@cubism.view.ao"
         },
         "5.2.00..5.2.02": {
-          "default": "com/live2d/cubism/view/at"
+          "default": "@cubism.view.at"
         },
         "5.2.03": {
-          "default": "com/live2d/cubism/view/au"
+          "default": "@cubism.view.au"
         }
       }
     },
     "updateContext": {
-      "default": "com/live2d/cubism/doc/model/az",
+      "default": "@cubism.doc.model.az",
       "overrides": {
         "5.0.00..5.0.06": {
-          "default": "com/live2d/cubism/doc/model/au"
+          "default": "@cubism.doc.model.au"
         },
         "5.1.00..5.2.03": {
-          "default": "com/live2d/cubism/doc/model/ay"
+          "default": "@cubism.doc.model.ay"
         },
         "5.3.00..5.3.03": {
-          "default": "com/live2d/cubism/doc/model/ax"
+          "default": "@cubism.doc.model.ax"
         }
       }
     },
     "developSetting": {
-      "default": "com/live2d/cubism/view/context/bT$b",
+      "default": "@cubism.view.context.bT.b",
       "overrides": {
         "5.0.00..5.0.06": {
-          "default": "com/live2d/cubism/view/context/bG$b"
+          "default": "@cubism.view.context.bG.b"
         },
         "5.1.00..5.1.03": {
-          "default": "com/live2d/cubism/view/context/bJ$b"
+          "default": "@cubism.view.context.bJ.b"
         },
         "5.2.00..5.2.02": {
-          "default": "com/live2d/cubism/view/context/bO$b"
+          "default": "@cubism.view.context.bO.b"
         },
         "5.2.03..5.3.02": {
-          "default": "com/live2d/cubism/view/context/bR$b"
+          "default": "@cubism.view.context.bR.b"
         },
         "5.3.03": {
-          "default": "com/live2d/cubism/view/context/bS$b"
+          "default": "@cubism.view.context.bS.b"
         }
       }
     },
     "appearanceSetting": {
-      "default": "com/live2d/cubism/view/context/bT$a",
+      "default": "@cubism.view.context.bT.a",
       "overrides": {
         "5.0.00..5.0.06": {
-          "default": "com/live2d/cubism/view/context/bG$a"
+          "default": "@cubism.view.context.bG.a"
         },
         "5.1.00..5.1.03": {
-          "default": "com/live2d/cubism/view/context/bJ$a"
+          "default": "@cubism.view.context.bJ.a"
         },
         "5.2.00..5.2.02": {
-          "default": "com/live2d/cubism/view/context/bO$a"
+          "default": "@cubism.view.context.bO.a"
         },
         "5.2.03..5.3.02": {
-          "default": "com/live2d/cubism/view/context/bR$a"
+          "default": "@cubism.view.context.bR.a"
         },
         "5.3.03": {
-          "default": "com/live2d/cubism/view/context/bS$a"
+          "default": "@cubism.view.context.bS.a"
         }
       }
     }
