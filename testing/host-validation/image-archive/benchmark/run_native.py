@@ -8,17 +8,17 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-from ctypes import wintypes as wt
 import hashlib
 import json
 import os
 import re
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import time
 import zipfile
+from ctypes import wintypes as wt
+from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
 

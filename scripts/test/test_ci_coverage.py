@@ -1270,6 +1270,22 @@ def check_gate_ownership(root: Path, manifest: Manifest, gates: dict[str, set[st
     assert not unreachable, f"aggregates no workflow reaches: {unreachable}"
 
 
+def check_via_owners(manifest: Manifest) -> None:
+    """Require a direct launch edge because workflow reachability can hide an incorrect owner."""
+    for name in manifest.order:
+        owner = manifest.aggregates[name].owner
+        if not owner.startswith("via:"):
+            continue
+        caller = owner.removeprefix("via:")
+        assert caller != name, f"{name} cannot be launched via itself: {owner}"
+        assert caller in manifest.aggregates, (
+            f"{name} is owned via undeclared aggregate {caller!r}: {owner}"
+        )
+        assert name in manifest.aggregates[caller].members, (
+            f"{name} is owned via {caller}, which does not declare it as a member"
+        )
+
+
 def check_declarations(root: Path, manifest: Manifest) -> None:
     """The manifest is the only statement of aggregate membership.
 
@@ -1370,6 +1386,9 @@ def check_gates(
     )
     assert "checkPythonLint" in dev_check, (
         "Python lint and formatting must run in devCheck on every pull request"
+    )
+    assert "checkPythonTypecheck" in dev_check, (
+        "Python static typecheck must run in devCheck on every pull request"
     )
     assert "checkFormattingCoverage" in dev_check, (
         "formatting coverage guard must run in devCheck on every pull request"
@@ -1701,7 +1720,7 @@ def self_test() -> None:
         aggregate devCheck group="verification" owner=".github/workflows/ci.yml:76" harm="h" description="d"
         member devCheck checkOne
         member devCheck @all-module-tests
-        aggregate release group="verification" owner="via:devCheck" harm="h" description="d" release-flags
+        aggregate release group="verification" owner=".github/workflows/release.yml:1" harm="h" description="d" release-flags
         member release devCheck
         member release checkNewSelfTest
         manual checkManual reason="on demand" doc="docs/gates.md:1"
@@ -1753,6 +1772,26 @@ def self_test() -> None:
             assert expected in str(err), (broken, expected, str(err))
         else:
             raise AssertionError(f"malformed manifest accepted: {broken}")
+
+    via_source = """
+        aggregate outer group="verification" owner=".github/workflows/ci.yml:1" harm="h" description="d"
+        aggregate sibling group="verification" owner=".github/workflows/release.yml:1" harm="h" description="d"
+        aggregate inner group="verification" owner="via:outer" harm="h" description="d"
+        member outer inner
+    """
+    check_via_owners(parse_manifest(via_source, "gates.txt"))
+    for owner, expected in (
+        ("via:inner", "via itself"),
+        ("via:missing", "undeclared aggregate"),
+        ("via:sibling", "does not declare it as a member"),
+    ):
+        broken = via_source.replace('owner="via:outer"', f'owner="{owner}"')
+        try:
+            check_via_owners(parse_manifest(broken, "gates.txt"))
+        except AssertionError as err:
+            assert expected in str(err), (owner, expected, str(err))
+        else:
+            raise AssertionError(f"via ownership accepted: {owner}")
 
     for option in ("--dry-run", "-x test", "--tests Foo"):
         workflow = {
@@ -2261,11 +2300,16 @@ def self_test_affected_selector() -> None:
     # Python SDK generator, runtime template, API tooling, and Python SDK unit tests
     # trigger the targeted Python SDK PR gates without pulling in unrelated module tests
     # (deduplicating checkPythonSdkSelfTest whenever checkHostToolingSelfTest is already selected).
-    assert select(["scripts/generate_python_sdk.py"]) == [
-        ":runtime:pythonRuntimeTests",
-        "checkPythonSdkApiCurrent",
-        "checkPythonSdkSelfTest",
-    ]
+    for gen_path in (
+        "scripts/generate_python_sdk.py",
+        "scripts/python_sdk_gen/java_render.py",
+        "scripts/python_sdk_gen/python_render.py",
+    ):
+        assert select([gen_path]) == [
+            ":runtime:pythonRuntimeTests",
+            "checkPythonSdkApiCurrent",
+            "checkPythonSdkSelfTest",
+        ]
     for host_tooling_python_sdk_path in (
         "scripts/python_sdk_template/_runtime.py",
         "scripts/test/test_generate_python_sdk.py",
@@ -2847,6 +2891,7 @@ def contract(root: Path) -> None:
     check_workflow(root, gates)
     check_declarations(root, manifest)
     check_gate_ownership(root, manifest, gates)
+    check_via_owners(manifest)
     bodies = build_script_bodies(root)
     # The manifest owns what an aggregate covers; the scripts still own the edges between two
     # non-aggregate tasks, so a member's own helper chain stays visible without a manifest line.

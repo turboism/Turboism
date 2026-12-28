@@ -8,7 +8,6 @@ from pathlib import Path
 
 from .contracts import ReleaseError
 
-
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 SOURCE_SHA = re.compile(r"^[0-9a-f]{40}$")
 FRAMEWORK_VERSION = re.compile(

@@ -938,7 +938,7 @@ def main():
         verify(arguments)
     except AdmissionError as error:
         print(f"performance probe evidence admission: FAIL — {error}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from error
     print("performance probe evidence admission: PASS")
 
 

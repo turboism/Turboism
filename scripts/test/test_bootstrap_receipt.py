@@ -786,14 +786,14 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         for name in layout_policy["frameworkRootFiles"]:
             f = home / name
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_bytes(f"payload-bytes:{name}\n".encode("utf-8"))
+            f.write_bytes(f"payload-bytes:{name}\n".encode())
             digest = hashlib.sha256(f.read_bytes()).hexdigest()
             entries.append({"relativePath": name, "bytes": f.stat().st_size, "sha256": digest})
         graal = home / "graal/lib"
         graal.mkdir(parents=True)
         for lib in ("sdk-1.0.0.jar",):
             jar = graal / lib
-            jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
+            jar.write_bytes(f"graal-lib:{lib}\n".encode())
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
             entries.append(
                 {
@@ -918,14 +918,14 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         for name in layout_policy["frameworkRootFiles"]:
             f = home / name
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_bytes(f"payload:{name}\n".encode("utf-8"))
+            f.write_bytes(f"payload:{name}\n".encode())
             digest = hashlib.sha256(f.read_bytes()).hexdigest()
             entries.append({"relativePath": name, "bytes": f.stat().st_size, "sha256": digest})
         graal = home / "graal/lib"
         graal.mkdir(parents=True)
         for lib in ("sdk-1.0.0.jar",):
             jar = graal / lib
-            jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
+            jar.write_bytes(f"graal-lib:{lib}\n".encode())
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
             entries.append(
                 {
@@ -987,7 +987,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         # Generate genuine signed manifest v2 (version 2.0.0) with matching layout for v2.0.0
         for lib in ("sdk-2.0.0.jar",):
             jar = graal / lib
-            jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
+            jar.write_bytes(f"graal-lib:{lib}\n".encode())
 
         entries_v2 = []
         for name in layout_policy["frameworkRootFiles"]:
