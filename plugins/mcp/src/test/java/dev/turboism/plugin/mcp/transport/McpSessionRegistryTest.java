@@ -58,6 +58,25 @@ final class McpSessionRegistryTest {
         assertFalse(registry.find(session.id()).isPresent());
     }
 
+    @Test
+    void preservesSessionToolPolicyAcrossCreateAndInitialize() {
+        final McpSessionRegistry registry = new McpSessionRegistry();
+        final McpSessionToolPolicy policy =
+                new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.MODELING, true);
+        final McpSessionRegistry.Session created = registry.create(McpProtocol.VERSION, policy);
+        assertEquals(policy, created.toolPolicy());
+        assertFalse(created.initialized());
+
+        assertTrue(registry.initialize(created.id()));
+        final McpSessionRegistry.Session initialized =
+                registry.find(created.id()).orElseThrow();
+        assertTrue(initialized.initialized());
+        assertEquals(policy, initialized.toolPolicy());
+
+        final McpSessionRegistry.Session defaultSession = registry.create(McpProtocol.VERSION);
+        assertEquals(McpSessionToolPolicy.DEFAULT, defaultSession.toolPolicy());
+    }
+
     private static final class MutableClock extends Clock {
         private Instant instant;
 
