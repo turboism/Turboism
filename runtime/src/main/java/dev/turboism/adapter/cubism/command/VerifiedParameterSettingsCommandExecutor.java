@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterBookmarkSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterDetailedSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
@@ -83,6 +84,25 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_PARAMETER_IS_REPEAT,
             Aliases.EXTENDED_PARAMETER_SET_REPEAT);
 
+    private static final Set<String> PARAMETER_DETAILED_SETTING_ALIASES = Set.of(
+            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
+            Aliases.EXTENDED_PARAMETER_GET_ID,
+            Aliases.EXTENDED_ID_GET_ID_STRING,
+            Aliases.EXTENDED_PARAMETER_GET_NAME,
+            Aliases.EXTENDED_PARAMETER_SET_NAME,
+            Aliases.EXTENDED_PARAMETER_GET_MIN,
+            Aliases.EXTENDED_PARAMETER_SET_MIN,
+            Aliases.EXTENDED_PARAMETER_GET_DEFAULT,
+            Aliases.EXTENDED_PARAMETER_SET_DEFAULT,
+            Aliases.EXTENDED_PARAMETER_GET_MAX,
+            Aliases.EXTENDED_PARAMETER_SET_MAX,
+            Aliases.EXTENDED_PARAMETER_IS_REPEAT,
+            Aliases.EXTENDED_PARAMETER_SET_REPEAT,
+            Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES,
+            Aliases.EXTENDED_PARAMETER_SET_DECIMAL_PLACES,
+            Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION,
+            Aliases.EXTENDED_PARAMETER_SET_DESCRIPTION);
+
     private static final Set<String> MORPH_CONSTRAINT_ALIASES = Set.of(
             Aliases.EXTENDED_MORPH_CONSTRAINT_CLEAR,
             Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD,
@@ -127,7 +147,10 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             case OPEN_PARAMETER_BOOKMARK_SETTING ->
                 parameterBookmarkSetting((EditorParameterBookmarkSettingRequest) request);
             case OPEN_PARAMETER_GROUP_SETTING -> parameterGroupSetting((EditorParameterGroupSettingRequest) request);
-            case OPEN_PARAMETER_SETTING -> parameterSetting((EditorParameterSettingRequest) request);
+            case OPEN_PARAMETER_SETTING ->
+                request instanceof EditorParameterDetailedSettingRequest detailed
+                        ? parameterDetailedSetting(detailed)
+                        : parameterSetting((EditorParameterSettingRequest) request);
             case SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG ->
                 morphTargetConstraintEdit((EditorMorphTargetConstraintEditRequest) request);
             default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
@@ -525,6 +548,76 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
+    private EditorCommandResult parameterDetailedSetting(final EditorParameterDetailedSettingRequest request) {
+        final VerifiedMemberResolver extended = extendedCommandResolver;
+        if (extended == null
+                || !extended.authorizesFeature(
+                        EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                        EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                        PARAMETER_DETAILED_SETTING_ALIASES)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        if (!request.command().supports(extended.cubismVersion())) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
+        }
+        support.requireModelingContextSelectors();
+        support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        if (support.isCanvasEditing(context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object target = parameter(extended, context.modelSource(), request.parameterId());
+        if (target == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final String oldName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target);
+        final float oldMin = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target);
+        final float oldDefault = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target);
+        final float oldMax = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target);
+        final boolean oldRepeat = (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target);
+        final int oldDecimalPlaces = (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target);
+        final String oldDescription = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target);
+        final int undoPosBefore = support.undoPosition(context.editMode());
+        try {
+            final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
+            support.admitSimpleUndo(groupUndo, PARAMETER_UNDO_LABEL, target);
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_NAME, target, request.name());
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MIN, target, request.minValue());
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MAX, target, request.maxValue());
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DEFAULT, target, request.defaultValue());
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_REPEAT, target, request.repeat());
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DECIMAL_PLACES, target, request.decimalPlaces());
+            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DESCRIPTION, target, request.description());
+            if (!matchesDetailed(target, extended, request)) {
+                throw new IllegalStateException("Parameter detailed setting readback mismatch");
+            }
+            support.endCanvasEditAndMarkDirty(context);
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
+            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
+                if (!Objects.equals(oldName, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
+                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), oldMin)
+                                != 0
+                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), oldMax)
+                                != 0
+                        || Float.compare(
+                                        (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
+                                        oldDefault)
+                                != 0
+                        || (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) != oldRepeat
+                        || (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target)
+                                != oldDecimalPlaces
+                        || !Objects.equals(
+                                oldDescription, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target))) {
+                    throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                            "parameter detailed setting rollback unverified for " + request.parameterId(), null);
+                }
+            });
+        }
+        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+    }
+
     private EditorCommandResult morphTargetConstraintEdit(final EditorMorphTargetConstraintEditRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
         final VerifiedMemberResolver modeling = modelingCommandResolver;
@@ -708,5 +801,27 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                                 request.defaultValue())
                         == 0
                 && (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) == request.repeat();
+    }
+
+    /** Reads back the parameter fields including decimalPlaces and description. */
+    private static boolean matchesDetailed(
+            final Object target,
+            final VerifiedMemberResolver extended,
+            final EditorParameterDetailedSettingRequest request) {
+        return request.name().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
+                && Float.compare(
+                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), request.minValue())
+                        == 0
+                && Float.compare(
+                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), request.maxValue())
+                        == 0
+                && Float.compare(
+                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
+                                request.defaultValue())
+                        == 0
+                && (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) == request.repeat()
+                && (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target)
+                        == request.decimalPlaces()
+                && request.description().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target));
     }
 }

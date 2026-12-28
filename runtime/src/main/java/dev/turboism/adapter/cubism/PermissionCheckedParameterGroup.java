@@ -34,6 +34,23 @@ final class PermissionCheckedParameterGroup implements ParameterGroup {
     }
 
     @Override
+    public java.util.Optional<String> description() {
+        facade.requireModelRead("parameterGroup.description");
+        return delegate.description();
+    }
+
+    @Override
+    public void setDescription(final String description) {
+        facade.requireModelWrite("parameterGroup.setDescription");
+        Objects.requireNonNull(description, "description");
+        facade.runSemantic(
+                CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION,
+                delegate.id().value(),
+                delegate::description,
+                () -> delegate.setDescription(description));
+    }
+
+    @Override
     public java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> parentId() {
         facade.requireModelRead("parameterGroup.parentId");
         return delegate.parentId();

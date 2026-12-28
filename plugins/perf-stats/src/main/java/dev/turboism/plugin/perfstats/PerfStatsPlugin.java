@@ -85,6 +85,7 @@ public final class PerfStatsPlugin implements TurboismPlugin {
     private boolean enabled;
     private long generation;
 
+    /** Creates the performance statistics plugin entrypoint. */
     public PerfStatsPlugin() {}
 
     @Override
