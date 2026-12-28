@@ -144,7 +144,56 @@ final class GatewayEventBusBridge {
         return eventType;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings("unchecked") // Python gateway callback proxy accepts any wire-bridged event payload.
+    private static <T> Consumer<T> asEventConsumer(final Consumer<?> listener) {
+        return (Consumer<T>) listener;
+    }
+
+    private static <E extends EventBus.TurboismEvent> Registration subscribeTyped(
+            final EventBus bus,
+            final Class<E> eventType,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final Consumer<?> listener) {
+        return bus.subscribe(eventType, priority, threadAffinity, asEventConsumer(listener));
+    }
+
+    private <E extends EventBus.TurboismEvent> Registration registerTypedDescriptor(
+            final EventBus effectiveBus,
+            final PluginEventBus unwrapped,
+            final PermissionChecker narrowedChecker,
+            final Class<E> eventType,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final String signature,
+            final String failureBoundary,
+            final boolean noFailureInterception,
+            final Consumer<?> rawListener) {
+        final Consumer<E> typedListener = asEventConsumer(rawListener);
+        if (unwrapped != null) {
+            final Consumer<E> effectiveListener;
+            if (narrowedChecker != null) {
+                GatewayPermissionPolicy.checkEventSubscriptionPermissions(eventType, narrowedChecker);
+                effectiveListener = GatewayPermissionPolicy.filterListener(typedListener, narrowedChecker);
+            } else {
+                effectiveListener = typedListener;
+            }
+            final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridged(
+                    session,
+                    eventType,
+                    priority,
+                    threadAffinity,
+                    0,
+                    0,
+                    signature,
+                    failureBoundary,
+                    noFailureInterception,
+                    event -> effectiveListener.accept(event));
+            return unwrapped.asRemoteAsync().registerDescriptor(descriptor);
+        }
+        return effectiveBus.subscribe(eventType, priority, threadAffinity, typedListener);
+    }
+
     PythonSdkGatewaySession.InvokeResponse handleSubscribe(
             final EventBus bus,
             final HandleCapabilityScope receiverScope,
@@ -182,9 +231,9 @@ final class GatewayEventBusBridge {
                                     threadAffinity = requirePythonThreadAffinity(
                                             session.fromWire(args[2], EventThreadAffinity.class));
                                 }
-                                final Consumer listener = session.fromWire(args[args.length - 1], Consumer.class);
+                                final Consumer<?> listener = session.fromWire(args[args.length - 1], Consumer.class);
                                 final Registration reg =
-                                        effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
+                                        subscribeTyped(effectiveBus, eventType, priority, threadAffinity, listener);
                                 return new PythonSdkGatewaySession.InvokeResponse(session.toWire(reg), List.of());
                             }));
         } catch (Throwable failure) {
@@ -194,7 +243,6 @@ final class GatewayEventBusBridge {
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     PythonSdkGatewaySession.InvokeResponse handleSubscribeDescriptor(
             final EventBus bus,
             final HandleCapabilityScope receiverScope,
@@ -228,7 +276,7 @@ final class GatewayEventBusBridge {
                                         ? requirePythonThreadAffinity(
                                                 session.fromWire(rawThreadAffinity, EventThreadAffinity.class))
                                         : EventThreadAffinity.ASYNC;
-                                final Consumer listener = session.fromWire(listenerWire, Consumer.class);
+                                final Consumer<?> listener = session.fromWire(listenerWire, Consumer.class);
                                 final String rawSignature = rawSignatureObj != null
                                         ? String.valueOf(rawSignatureObj).trim()
                                         : "";
@@ -245,6 +293,7 @@ final class GatewayEventBusBridge {
                                 if (isCustom) {
                                     final String providerId = session.fromWire(rawProviderId, String.class);
                                     final String eventId = session.fromWire(rawEventId, String.class);
+                                    final Consumer<PluginCustomEvent> customListener = asEventConsumer(listener);
                                     if (unwrapped != null) {
                                         if (narrowedChecker != null) {
                                             narrowedChecker.check(
@@ -262,43 +311,28 @@ final class GatewayEventBusBridge {
                                                         signature,
                                                         failureBoundary,
                                                         noFailureInterception,
-                                                        event -> listener.accept(event));
+                                                        event -> customListener.accept(event));
                                         reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
                                     } else {
                                         reg = effectiveBus.subscribeCustom(
-                                                providerId, eventId, priority, threadAffinity, listener);
+                                                providerId, eventId, priority, threadAffinity, customListener);
                                     }
                                 } else {
                                     final Object eventTypeWire =
                                             rawEventType instanceof String name ? Map.of("$cls", name) : rawEventType;
                                     final Class<? extends EventBus.TurboismEvent> eventType =
                                             enforceEventBusSubscribeType(eventTypeWire);
-                                    if (unwrapped != null) {
-                                        final Consumer effectiveListener;
-                                        if (narrowedChecker != null) {
-                                            GatewayPermissionPolicy.checkEventSubscriptionPermissions(
-                                                    eventType, narrowedChecker);
-                                            effectiveListener =
-                                                    GatewayPermissionPolicy.filterListener(listener, narrowedChecker);
-                                        } else {
-                                            effectiveListener = listener;
-                                        }
-                                        final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridged(
-                                                session,
-                                                (Class) eventType,
-                                                priority,
-                                                threadAffinity,
-                                                0,
-                                                0,
-                                                signature,
-                                                failureBoundary,
-                                                noFailureInterception,
-                                                event -> effectiveListener.accept(event));
-                                        reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
-                                    } else {
-                                        reg = effectiveBus.subscribe(
-                                                (Class) eventType, priority, threadAffinity, listener);
-                                    }
+                                    reg = registerTypedDescriptor(
+                                            effectiveBus,
+                                            unwrapped,
+                                            narrowedChecker,
+                                            eventType,
+                                            priority,
+                                            threadAffinity,
+                                            signature,
+                                            failureBoundary,
+                                            noFailureInterception,
+                                            listener);
                                 }
                                 return new PythonSdkGatewaySession.InvokeResponse(session.toWire(reg), List.of());
                             }));
@@ -309,7 +343,6 @@ final class GatewayEventBusBridge {
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     PythonSdkGatewaySession.InvokeResponse handleSubscribeCustom(
             final EventBus bus,
             final HandleCapabilityScope receiverScope,
@@ -348,7 +381,7 @@ final class GatewayEventBusBridge {
                                             session.fromWire(args[3], EventThreadAffinity.class));
                                 }
                                 final Consumer<PluginCustomEvent> listener =
-                                        session.fromWire(args[args.length - 1], Consumer.class);
+                                        asEventConsumer(session.fromWire(args[args.length - 1], Consumer.class));
                                 final Registration reg = effectiveBus.subscribeCustom(
                                         providerId, eventId, priority, threadAffinity, listener);
                                 return new PythonSdkGatewaySession.InvokeResponse(session.toWire(reg), List.of());
