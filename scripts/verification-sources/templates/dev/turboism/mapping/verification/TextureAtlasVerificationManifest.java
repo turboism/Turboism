@@ -4,7 +4,9 @@ package dev.turboism.mapping.verification;
 public final class TextureAtlasVerificationManifest {
 
     public static final String CUBISM_VERSION_5_3_03 = "5.3.03";
+    /** Reviewed Cubism version token for 5.3.04. */
     public static final String CUBISM_VERSION_5_3_04 = "5.3.04";
+    /** Reviewed Cubism version token for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "5.3.05";
 
     private static final String VALIDATION_PROPERTY = "turboism.validation.textureAtlas";

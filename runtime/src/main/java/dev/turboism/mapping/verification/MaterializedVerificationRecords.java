@@ -28,10 +28,17 @@ public final class MaterializedVerificationRecords {
      * @param selectors statically verified selectors declared by the record
      */
     public record Loaded(String verificationId, String cubismVersion, List<StaticSelector> selectors) {
-        public Loaded {
-            verificationId = Requirements.text(verificationId, "verificationId");
-            cubismVersion = Requirements.text(cubismVersion, "cubismVersion");
-            selectors = List.copyOf(Objects.requireNonNull(selectors, "selectors"));
+        /**
+         * Creates a validated materialized record handle.
+         *
+         * @param verificationId record verification identifier
+         * @param cubismVersion reviewed Cubism version
+         * @param selectors statically verified selectors
+         */
+        public Loaded(String verificationId, String cubismVersion, List<StaticSelector> selectors) {
+            this.verificationId = Requirements.text(verificationId, "verificationId");
+            this.cubismVersion = Requirements.text(cubismVersion, "cubismVersion");
+            this.selectors = List.copyOf(Objects.requireNonNull(selectors, "selectors"));
         }
 
         /**
