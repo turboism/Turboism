@@ -6,6 +6,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
@@ -85,12 +86,32 @@ final class SettingsCloseGuard {
         Objects.requireNonNull(onSaveAndClose, "onSaveAndClose");
         Objects.requireNonNull(onDismiss, "onDismiss");
 
-        final Runnable guardedClose = () -> attemptClose(dialog, i18n, isDirty, onSaveAndClose, onDismiss);
+        final AtomicBoolean closing = new AtomicBoolean(false);
+        final AtomicBoolean dismissed = new AtomicBoolean(false);
+        final Runnable dismissOnce = () -> {
+            dismissed.set(true);
+            onDismiss.run();
+        };
+        final Runnable guardedClose = () -> {
+            if (dismissed.get() || !closing.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                attemptClose(dialog, i18n, isDirty, onSaveAndClose, dismissOnce);
+            } finally {
+                closing.set(false);
+            }
+        };
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(final WindowEvent event) {
                 guardedClose.run();
+            }
+
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                dismissed.set(true);
             }
         });
         if (dialog.getRootPane() != null) {
@@ -119,6 +140,9 @@ final class SettingsCloseGuard {
             final BooleanSupplier isDirty,
             final BooleanSupplier onSaveAndClose,
             final Runnable onDismiss) {
+        if (!dialog.isDisplayable()) {
+            return;
+        }
         if (!isDirty.getAsBoolean()) {
             onDismiss.run();
             return;

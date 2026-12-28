@@ -226,8 +226,8 @@ final class SettingsWindows {
         this.keybindingsWindow = new KeybindingsWindow(
                 i18n, Objects.requireNonNull(keybindings, "keybindings"), profileTransferExecutor);
         windowHost.onCloseEdt(keybindingsWindow::close);
-        this.controlRenderer =
-                new SettingsControlRenderer(windowHost, i18n, settingsSlot::current, this::reloadSettingsDialogIfOwner);
+        this.controlRenderer = new SettingsControlRenderer(
+                windowHost, i18n, this::liveSettingsDialog, this::reloadSettingsDialogIfOwner);
         windowHost.onCloseSync(profileTransferExecutor::shutdownNow);
         this.profileTransfer = new ProfileTransferController(
                 i18n,
@@ -303,6 +303,7 @@ final class SettingsWindows {
             return saved;
         };
         final Runnable dismiss = () -> {
+            settingsSlot.clearIfCurrent(dialog);
             dialog.setVisible(false);
             dialog.dispose();
         };
@@ -714,8 +715,13 @@ final class SettingsWindows {
         return new RenderedSettings(tabs, () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome, isDirty);
     }
 
+    private JDialog liveSettingsDialog() {
+        final JDialog current = settingsSlot.current();
+        return current != null && current.isDisplayable() ? current : null;
+    }
+
     private void reloadSettingsDialogIfOwner(final JDialog owner) {
-        if (settingsSlot.current() == owner) {
+        if (owner != null && owner.isDisplayable() && settingsSlot.current() == owner) {
             settingsSlot.replaceNow(createSettingsDialog());
         }
     }
@@ -727,7 +733,7 @@ final class SettingsWindows {
 
     private void reloadSettingsDialogAfterImport(final java.awt.Window owner) {
         final JDialog current = settingsSlot.current();
-        if (current != null && (owner == null || current == owner || current.isShowing())) {
+        if (current != null && current.isDisplayable() && (owner == null || current == owner || current.isShowing())) {
             settingsSlot.replaceNow(createSettingsDialog());
         }
     }

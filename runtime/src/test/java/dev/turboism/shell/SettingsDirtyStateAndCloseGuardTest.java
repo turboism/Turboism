@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -600,9 +601,20 @@ class SettingsDirtyStateAndCloseGuardTest {
                     assertEquals(
                             i18n.text("plugin-settings.validation-failed"),
                             footer.feedback().statusText());
+                    assertTrue(footer.feedback().isErrorTone());
                     assertEquals("good", value.get());
 
-                    // Fix value and retry Save and Close -> saves and disposes!
+                    // Reverting back to clean after a validation error clears stale ERROR tone and restores idle hint.
+                    field.setText("good");
+                    assertFalse(footer.applyButton().isEnabled(), "Reverting invalid edit must disable Apply");
+                    assertFalse(footer.feedback().isErrorTone(), "Clean revert must clear stale error tone");
+                    assertTrue(footer.feedback().isIdleTone(), "Clean revert must restore idle tone");
+                    assertEquals(
+                            i18n.text("plugin-settings.status.hint"),
+                            footer.feedback().statusText(),
+                            "Clean revert must restore idle hint text");
+
+                    // Enter valid edit and Save & Close -> saves and disposes!
                     field.setText("valid-url");
                     fireWindowClosing(modal);
                     assertEquals(2, promptCount.get());
@@ -615,6 +627,131 @@ class SettingsDirtyStateAndCloseGuardTest {
         } finally {
             SettingsCloseGuard.clearTestPrompter();
             SettingsControlRenderer.clearTestRejectedChangeDisplayer();
+        }
+    }
+
+    @Test
+    void dismissClearsSettingsSlotSoPendingAsyncActionCompletionDoesNotReopenSettings() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires display");
+        final PluginLocalization i18n = loadLocalization();
+        final AtomicReference<RuntimeSettings> stored = new AtomicReference<>(defaultRuntimeSettings());
+        final CompletableFuture<SettingsActionResult> pendingCompletion = new CompletableFuture<>();
+        final SettingsContributionStore store = new SettingsContributionStore();
+        store.register(
+                CorePluginManagement.CORE_PLUGIN_ID,
+                new SettingsContribution(
+                        "async.action",
+                        new SettingsTab("runtime", i18n.text("settings.tab.runtime"), OptionalInt.of(100)),
+                        OptionalInt.of(90),
+                        new SettingsControl.Action("async.action", "Run Async Check", () -> new SettingsActionHandle() {
+                            @Override
+                            public SettingsActionProgress progress() {
+                                return SettingsActionProgress.indeterminate("Working");
+                            }
+
+                            @Override
+                            public dev.turboism.sdk.plugin.Registration onProgress(
+                                    final java.util.function.Consumer<SettingsActionProgress> listener) {
+                                return () -> {};
+                            }
+
+                            @Override
+                            public CompletionStage<SettingsActionResult> completion() {
+                                return pendingCompletion;
+                            }
+
+                            @Override
+                            public boolean cancel() {
+                                return false;
+                            }
+                        })));
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final SettingsWindows windows = new SettingsWindows(
+                    host,
+                    i18n,
+                    inMemorySettings(stored),
+                    store::snapshot,
+                    emptyPlugins(),
+                    KeybindingService.unavailable(),
+                    () -> {});
+
+            SwingUtilities.invokeAndWait(windows::showSettings);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.currentSettingsDialog();
+                assertNotNull(dialog);
+                assertTrue(dialog.isDisplayable());
+                final JButton actionButton = findButtonByText(dialog, "Run Async Check");
+                assertNotNull(actionButton);
+                actionButton.doClick();
+
+                final SettingsFooterPanel footer = findFirstOfType(dialog, SettingsFooterPanel.class);
+                assertNotNull(footer);
+                footer.cancelButton().doClick();
+
+                assertFalse(dialog.isDisplayable(), "Dismiss must dispose the settings dialog");
+                assertNull(windows.currentSettingsDialog(), "Dismiss must clear settingsSlot");
+            });
+
+            // Complete the async action after the user dismissed settings; dialog must stay closed.
+            pendingCompletion.complete(SettingsActionResult.succeeded("Done", "Completed"));
+            SwingUtilities.invokeAndWait(() -> assertNull(
+                    windows.currentSettingsDialog(),
+                    "Pending async SettingsAction completion must not reopen dismissed settings"));
+        }
+    }
+
+    @Test
+    void closeGuardIgnoresDisposedAndReentrantCloseEvents() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires display");
+        final PluginLocalization i18n = loadLocalization();
+        final AtomicReference<RuntimeSettings> stored = new AtomicReference<>(defaultRuntimeSettings());
+        final AtomicInteger promptCount = new AtomicInteger();
+        final AtomicReference<JDialog> activeDialog = new AtomicReference<>();
+        SettingsCloseGuard.setTestPrompter((owner, title, message, save, discard, keep) -> {
+            final int count = promptCount.incrementAndGet();
+            // Simulate a reentrant Escape arriving while the confirmation prompt is already open.
+            if (count == 1 && activeDialog.get() != null) {
+                triggerEscape(activeDialog.get());
+            }
+            return SettingsCloseGuard.UnsavedDecision.DISCARD;
+        });
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final SettingsWindows windows = new SettingsWindows(
+                    host,
+                    i18n,
+                    inMemorySettings(stored),
+                    List::of,
+                    emptyPlugins(),
+                    KeybindingService.unavailable(),
+                    () -> {});
+
+            SwingUtilities.invokeAndWait(windows::showSettings);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.currentSettingsDialog();
+                assertNotNull(dialog);
+                activeDialog.set(dialog);
+                final SettingsFooterPanel footer = findFirstOfType(dialog, SettingsFooterPanel.class);
+                assertNotNull(footer);
+                final JCheckBox safeMode = findCheckBox(dialog, i18n.text("settings.safe-mode"));
+                assertNotNull(safeMode);
+                safeMode.doClick();
+                assertTrue(footer.applyButton().isEnabled());
+
+                footer.cancelButton().doClick();
+                assertEquals(1, promptCount.get(), "Reentrant Escape during prompt must not open a second prompt");
+                assertFalse(dialog.isDisplayable());
+                assertNull(windows.currentSettingsDialog());
+
+                // Queued follow-up Cancel / ESC / windowClosing events on disposed dialog must be no-ops.
+                footer.cancelButton().doClick();
+                triggerEscape(dialog);
+                fireWindowClosing(dialog);
+                assertEquals(1, promptCount.get(), "Disposed dialog must not re-enter close guard or prompt again");
+            });
+        } finally {
+            SettingsCloseGuard.clearTestPrompter();
         }
     }
 

@@ -87,6 +87,7 @@ final class SettingsFooterPanel extends JPanel {
 
     /** Updates Apply button enablement and inline unsaved-changes hint based on form dirty state. */
     void setDirty(final boolean dirty) {
+        final boolean wasDirty = this.dirty;
         this.dirty = dirty;
         applyButton.setEnabled(dirty);
         final String unsavedHint = i18n.text(SettingsCloseGuard.UNSAVED_HINT_KEY);
@@ -94,7 +95,8 @@ final class SettingsFooterPanel extends JPanel {
             if (!feedback.isErrorTone()) {
                 feedback.showIdle(unsavedHint);
             }
-        } else if (feedback.isIdleTone() && Objects.equals(feedback.statusText(), unsavedHint)) {
+        } else if ((wasDirty && feedback.isErrorTone())
+                || (feedback.isIdleTone() && Objects.equals(feedback.statusText(), unsavedHint))) {
             feedback.showIdle(idleHintText);
         }
     }
