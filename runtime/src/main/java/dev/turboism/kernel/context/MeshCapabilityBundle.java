@@ -1,6 +1,7 @@
 package dev.turboism.kernel.context;
 
 import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideService;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditContributionSurface;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditService;
@@ -109,17 +110,26 @@ record MeshCapabilityBundle(
                 : dependencies
                         .eventBroker()
                         .pluginOwner(dependencies.descriptor().id());
-        final ObjectMirrorRelationService objectMirrorRelationService = hostAccess == null
-                ? ObjectMirrorRelationService.unavailable()
-                : new RuntimeObjectMirrorRelationService(
-                        dependencies.descriptor().id(),
-                        meshPermissionChecker,
-                        hostAccess.mirrorRelations(),
-                        scope,
-                        dependencies.eventBroker(),
-                        mirrorEventOwner,
-                        hostAccess.editorObjectLifecycle().semantic(),
-                        hostAccess.mirrorRelationLifecycleEvents());
+        final ObjectMirrorRelationService objectMirrorRelationService;
+        if (hostAccess == null) {
+            objectMirrorRelationService = ObjectMirrorRelationService.unavailable();
+        } else {
+            final SemanticOperationLifecycleCoordinator semanticLifecycle =
+                    hostAccess.editorObjectLifecycle().semantic();
+            final RuntimeObjectMirrorRelationService.SemanticLifecycleRunner semanticRunner = semanticLifecycle == null
+                    ? null
+                    : (operation, origin, subjectId, admittedOutcome) -> semanticLifecycle.runWithOutcome(
+                            operation, origin, subjectId, admittedOutcome::getAsBoolean, Boolean::booleanValue);
+            objectMirrorRelationService = new RuntimeObjectMirrorRelationService(
+                    dependencies.descriptor().id(),
+                    meshPermissionChecker,
+                    hostAccess.mirrorRelations(),
+                    scope,
+                    dependencies.eventBroker(),
+                    mirrorEventOwner,
+                    semanticRunner,
+                    hostAccess.mirrorRelationLifecycleEvents());
+        }
         final ModelingGuideService modelingGuideService = gate(
                 ModelingGuideService.class,
                 new RuntimeModelingGuideService(),

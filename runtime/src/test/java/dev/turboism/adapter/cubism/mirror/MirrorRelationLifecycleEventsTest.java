@@ -78,7 +78,7 @@ final class MirrorRelationLifecycleEventsTest {
                     scope,
                     broker,
                     owner.key(),
-                    semantic,
+                    semanticRunner(semantic),
                     lifecycleEvents,
                     req -> {
                         duplicateCalls.incrementAndGet();
@@ -215,7 +215,7 @@ final class MirrorRelationLifecycleEventsTest {
                     scope,
                     broker,
                     owner.key(),
-                    semantic,
+                    semanticRunner(semantic),
                     lifecycleEvents,
                     req -> DuplicateMirroredResult.failed("host rejected duplicate"),
                     (rel, dir) -> MirrorSyncResult.failed("host rejected sync"),
@@ -308,7 +308,7 @@ final class MirrorRelationLifecycleEventsTest {
                     scope,
                     broker,
                     owner.key(),
-                    semantic,
+                    semanticRunner(semantic),
                     lifecycleEvents,
                     req -> {
                         hostMutations.incrementAndGet();
@@ -491,7 +491,8 @@ final class MirrorRelationLifecycleEventsTest {
                     scope,
                     broker,
                     owner.key(),
-                    session.adapterAccess().editorObjectLifecycle().semantic(),
+                    semanticRunner(
+                            session.adapterAccess().editorObjectLifecycle().semantic()),
                     session.adapterAccess().mirrorRelationLifecycleEvents());
 
             final Registration reg =
@@ -599,6 +600,12 @@ final class MirrorRelationLifecycleEventsTest {
                 throw new CubismPermissionException("Missing " + permissionId + " for " + operation);
             }
         };
+    }
+
+    private static RuntimeObjectMirrorRelationService.SemanticLifecycleRunner semanticRunner(
+            final SemanticOperationLifecycleCoordinator coordinator) {
+        return (operation, origin, subjectId, admittedOutcome) -> coordinator.runWithOutcome(
+                operation, origin, subjectId, admittedOutcome::getAsBoolean, Boolean::booleanValue);
     }
 
     private static void assertDoesNotThrow(final Runnable runnable) {

@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.mirror;
 
-import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.PluginEventOwnerKey;
@@ -37,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -51,13 +51,36 @@ public final class RuntimeObjectMirrorRelationService
     private static final String OP_WRITE = "cubism.mirror-relation.write";
     private static final int BROKER_SUBSCRIPTION_COUNT = 3;
 
+    /**
+     * Callback seam bridging an admitted mirror-relation write into the session's semantic
+     * operation lifecycle coordinator without coupling {@code adapter.cubism.mirror} to
+     * {@code adapter.cubism.lifecycle}.
+     */
+    @FunctionalInterface
+    public interface SemanticLifecycleRunner {
+        /**
+         * Wraps an admitted mirror-relation write in semantic lifecycle phases.
+         *
+         * @param operation semantic Cubism operation constant
+         * @param origin origin of the semantic operation
+         * @param subjectId optional subject identifier
+         * @param admittedOutcome supplier executing the admitted write and returning {@code true}
+         *     when confirmed
+         */
+        void run(
+                CubismOperation operation,
+                CubismOperationOrigin origin,
+                Optional<String> subjectId,
+                BooleanSupplier admittedOutcome);
+    }
+
     private final String pluginId;
     private final PermissionChecker permissions;
     private final MirrorRelationCoordinator coordinator;
     private final DisposableScope scope;
     private final RuntimeEventBroker eventBroker;
     private final PluginEventOwnerKey eventOwner;
-    private final SemanticOperationLifecycleCoordinator semanticLifecycle;
+    private final SemanticLifecycleRunner semanticLifecycle;
     private final MirrorRelationLifecycleEvents lifecycleEvents;
     private final Function<DuplicateMirroredRequest, DuplicateMirroredResult> duplicateWriter;
     private final BiFunction<MirrorRelationDefinition, MirrorDirection, MirrorSyncResult> syncWriter;
@@ -102,7 +125,7 @@ public final class RuntimeObjectMirrorRelationService
      * @param scope plugin lifecycle scope cleaning up registrations on unload
      * @param eventBroker session event broker used for asynchronous listener delivery
      * @param eventOwner admitted plugin generation owner key for unload-barrier isolation
-     * @param semanticLifecycle optional session semantic operation lifecycle coordinator
+     * @param semanticLifecycle optional session semantic operation lifecycle runner
      * @param lifecycleEvents session mirror relation lifecycle event publisher
      */
     public RuntimeObjectMirrorRelationService(
@@ -112,7 +135,7 @@ public final class RuntimeObjectMirrorRelationService
             final DisposableScope scope,
             final RuntimeEventBroker eventBroker,
             final PluginEventOwnerKey eventOwner,
-            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final SemanticLifecycleRunner semanticLifecycle,
             final MirrorRelationLifecycleEvents lifecycleEvents) {
         this(
                 pluginId,
@@ -135,7 +158,7 @@ public final class RuntimeObjectMirrorRelationService
             final DisposableScope scope,
             final RuntimeEventBroker eventBroker,
             final PluginEventOwnerKey eventOwner,
-            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final SemanticLifecycleRunner semanticLifecycle,
             final MirrorRelationLifecycleEvents lifecycleEvents,
             final Function<DuplicateMirroredRequest, DuplicateMirroredResult> duplicateWriter,
             final BiFunction<MirrorRelationDefinition, MirrorDirection, MirrorSyncResult> syncWriter,
@@ -438,12 +461,8 @@ public final class RuntimeObjectMirrorRelationService
         };
         if (semanticLifecycle != null) {
             return DeferredSemanticLifecycleScope.withDeferredSemantic(
-                    admittedOutcome -> semanticLifecycle.runWithOutcome(
-                            semanticOperation,
-                            CubismOperationOrigin.TURBOISM_API,
-                            semanticSubjectId,
-                            admittedOutcome::getAsBoolean,
-                            Boolean::booleanValue),
+                    admittedOutcome -> semanticLifecycle.run(
+                            semanticOperation, CubismOperationOrigin.TURBOISM_API, semanticSubjectId, admittedOutcome),
                     guardedAction);
         }
         return guardedAction.get();
