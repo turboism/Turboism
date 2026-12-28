@@ -92,23 +92,63 @@ class MirrorRelationArchivePersistenceTest {
                     "expected model-2 relation to load from DATA fallback");
             assertEquals("rel-fallback", registered.get(1).relationId());
 
-            // Save model-2 with writeConfigToProjectFile=true -> writes to archive AND StorageRoot.DATA.
-            final CountDownLatch archiveWritten = archive.expectWrite("model-2");
+            // Default writeConfigToProjectFile=false -> saving model-2 writes DATA only, not archive.
+            assertFalse(archive.settings().writeConfigToProjectFile());
+            assertFalse(archive.settings().useStandaloneFormat());
             plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
                     ProjectDocumentLifecycleEvent.Operation.SAVE, true, Optional.of("doc-2"), Optional.empty()));
-            assertTrue(archiveWritten.await(3, TimeUnit.SECONDS), "expected archive write when checkbox is enabled");
+            plugin.awaitStorageIdleForTest();
+            assertFalse(
+                    archive.readUtf8("model-2", MirrorRelationStore.ARCHIVE_NAMESPACE)
+                            .isPresent(),
+                    "archive must stay empty when default writeConfigToProjectFile is false");
+
+            // Event-driven migration (false -> true): existing StorageRoot.DATA config for open model-2
+            // migrates immediately into turboism/mirror-relation.json without needing another edit/save.
+            final CountDownLatch migratedToArchive = archive.expectWrite("model-2");
+            final DocumentArchiveSettings enabled = new DocumentArchiveSettings(true, false);
+            archive.setSettings(enabled);
+            plugin.onDocumentArchiveSettingsChanged(
+                    new DocumentArchiveSettingsChangedEvent(DocumentArchiveSettings.DEFAULT, enabled));
+            assertTrue(
+                    migratedToArchive.await(3, TimeUnit.SECONDS),
+                    "expected false -> true toggle to migrate open model-2 config into archive");
+            plugin.awaitStorageIdleForTest();
             assertTrue(archive.readUtf8("model-2", MirrorRelationStore.ARCHIVE_NAMESPACE)
                     .isPresent());
+            assertTrue(archive.readUtf8("model-2", MirrorRelationStore.ARCHIVE_NAMESPACE)
+                    .get()
+                    .contains("rel-fallback"));
 
-            // Immediately disable writeConfigToProjectFile -> clear archive and save again -> archive stays empty.
-            archive.remove("model-2", MirrorRelationStore.ARCHIVE_NAMESPACE);
+            // Event-driven migration (true -> false): embedded archive config for model-1 (archive-only relation
+            // rel-archive) is persisted back to StorageRoot.DATA and removed from archive entries.
             final DocumentArchiveSettings disabled = new DocumentArchiveSettings(false, false);
             archive.setSettings(disabled);
-            plugin.onDocumentArchiveSettingsChanged(
-                    new DocumentArchiveSettingsChangedEvent(DocumentArchiveSettings.DEFAULT, disabled));
+            plugin.onDocumentArchiveSettingsChanged(new DocumentArchiveSettingsChangedEvent(enabled, disabled));
+            plugin.awaitStorageIdleForTest();
 
+            assertFalse(
+                    archive.readUtf8("model-1", MirrorRelationStore.ARCHIVE_NAMESPACE)
+                            .isPresent(),
+                    "expected true -> false toggle to remove model-1 archive entry");
+            assertFalse(
+                    archive.readUtf8("model-2", MirrorRelationStore.ARCHIVE_NAMESPACE)
+                            .isPresent(),
+                    "expected true -> false toggle to remove model-2 archive entry");
+            final Optional<String> migratedModel1Data = storage.readUtf8(
+                            MirrorRelationStore.storagePathForModel("model-1"), MirrorRelationStore.MAX_STORE_BYTES)
+                    .toCompletableFuture()
+                    .join()
+                    .value();
+            assertTrue(migratedModel1Data.isPresent(), "expected model-1 config persisted back to StorageRoot.DATA");
+            assertTrue(
+                    migratedModel1Data.get().contains("rel-archive"),
+                    "expected embedded archive relation rel-archive to be persisted back to StorageRoot.DATA");
+
+            // Saving again while disabled keeps archive clean and persists StorageRoot.DATA.
             plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
                     ProjectDocumentLifecycleEvent.Operation.SAVE, true, Optional.of("doc-2"), Optional.empty()));
+            plugin.awaitStorageIdleForTest();
         } finally {
             plugin.shutdown();
         }

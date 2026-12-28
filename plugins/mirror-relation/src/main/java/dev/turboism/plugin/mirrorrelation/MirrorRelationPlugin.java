@@ -57,6 +57,7 @@ import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,6 +68,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -108,7 +110,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private ObjectMirrorRelationService mirrorService;
     private PartsTreeCustomObjectRegistry partsTreeRegistry;
     private DocumentArchiveExtensionService archiveExtensions = DocumentArchiveExtensionService.unavailable();
-    private volatile DocumentArchiveSettings archiveSettings = DocumentArchiveSettings.DEFAULT;
+    private final AtomicReference<DocumentArchiveSettings> archiveSettings =
+            new AtomicReference<>(DocumentArchiveSettings.DEFAULT);
 
     private final Map<String, Map<String, ActiveRelation>> activeByModel = new ConcurrentHashMap<>();
     private final Map<String, String> contentIdToModelGuid = new ConcurrentHashMap<>();
@@ -157,7 +160,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 ? foundArchive.orElse(DocumentArchiveExtensionService.unavailable())
                 : DocumentArchiveExtensionService.unavailable();
         if (this.archiveExtensions.isAvailable()) {
-            this.archiveSettings = this.archiveExtensions.settings();
+            this.archiveSettings.set(this.archiveExtensions.settings());
             context.disposableScope().register(this.archiveExtensions.onSettingsChanged(this::applyArchiveSettings));
         }
 
@@ -182,10 +185,127 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void applyArchiveSettings(final DocumentArchiveSettings next) {
-        if (next == null) {
+        if (next == null || closed.get()) {
             return;
         }
-        this.archiveSettings = next;
+        final DocumentArchiveSettings previous = this.archiveSettings.getAndSet(next);
+        if (previous.writeConfigToProjectFile() == next.writeConfigToProjectFile()) {
+            return;
+        }
+        if (next.writeConfigToProjectFile()) {
+            migrateOpenModelsToArchiveAsync();
+        } else {
+            migrateOpenModelsFromArchiveToDataAsync();
+        }
+    }
+
+    private Set<String> openModelGuidsSnapshot() {
+        final Set<String> guids = new LinkedHashSet<>(loadedModelGuids);
+        guids.addAll(activeByModel.keySet());
+        final String lastActive = lastKnownActiveModelGuid;
+        if (lastActive != null && !lastActive.isBlank()) {
+            guids.add(lastActive);
+        }
+        final CubismModel active = activeModelOrNull();
+        if (active != null && active.id() != null && !active.id().value().isBlank()) {
+            guids.add(active.id().value());
+        }
+        return guids;
+    }
+
+    private void migrateOpenModelsToArchiveAsync() {
+        if (closed.get() || archiveExtensions == null || !archiveExtensions.isAvailable()) {
+            return;
+        }
+        final Set<String> openGuids = openModelGuidsSnapshot();
+        if (openGuids.isEmpty()) {
+            return;
+        }
+        final Map<String, String> inMemorySnapshots = new LinkedHashMap<>();
+        for (final String modelGuid : openGuids) {
+            final List<MirrorRelationDefinition> active = snapshotDefinitions(modelGuid);
+            if (!active.isEmpty()) {
+                inMemorySnapshots.put(modelGuid, MirrorRelationStore.serialize(active));
+            }
+        }
+        storageIo.submit(() -> {
+            if (closed.get() || !archiveSettings.get().writeConfigToProjectFile()) {
+                return;
+            }
+            for (final String modelGuid : openGuids) {
+                if (closed.get() || !archiveSettings.get().writeConfigToProjectFile()) {
+                    return;
+                }
+                try {
+                    String json = inMemorySnapshots.get(modelGuid);
+                    if (json == null) {
+                        final StorageReadResult<String> read = context.storage()
+                                .readUtf8(
+                                        MirrorRelationStore.storagePathForModel(modelGuid),
+                                        MirrorRelationStore.MAX_STORE_BYTES)
+                                .toCompletableFuture()
+                                .join();
+                        json = read.value().orElse(null);
+                    }
+                    if (json != null && !json.isBlank()) {
+                        archiveExtensions.writeUtf8(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE, json);
+                    }
+                } catch (final RuntimeException failure) {
+                    logger.warn("MirrorRelationPlugin archive migration (DATA -> archive) failed for model " + modelGuid
+                            + ": " + failure.getMessage());
+                }
+            }
+        });
+    }
+
+    private void migrateOpenModelsFromArchiveToDataAsync() {
+        if (closed.get() || archiveExtensions == null || !archiveExtensions.isAvailable()) {
+            return;
+        }
+        final Set<String> openGuids = openModelGuidsSnapshot();
+        if (openGuids.isEmpty()) {
+            return;
+        }
+        final Map<String, String> inMemorySnapshots = new LinkedHashMap<>();
+        for (final String modelGuid : openGuids) {
+            final List<MirrorRelationDefinition> active = snapshotDefinitions(modelGuid);
+            if (!active.isEmpty()) {
+                inMemorySnapshots.put(modelGuid, MirrorRelationStore.serialize(active));
+            }
+        }
+        storageIo.submit(() -> {
+            if (closed.get() || archiveSettings.get().writeConfigToProjectFile()) {
+                return;
+            }
+            for (final String modelGuid : openGuids) {
+                if (closed.get() || archiveSettings.get().writeConfigToProjectFile()) {
+                    return;
+                }
+                try {
+                    final Optional<String> embedded =
+                            archiveExtensions.readUtf8(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE);
+                    final String jsonToPersist =
+                            embedded.filter(s -> !s.isBlank()).orElse(inMemorySnapshots.get(modelGuid));
+                    if (jsonToPersist != null && !jsonToPersist.isBlank()) {
+                        final StorageWriteResult res = context.storage()
+                                .writeUtf8Atomic(MirrorRelationStore.storagePathForModel(modelGuid), jsonToPersist)
+                                .toCompletableFuture()
+                                .join();
+                        if (!res.written()) {
+                            logger.warn("MirrorRelationPlugin archive migration (archive -> DATA) write failed for "
+                                    + modelGuid + ": "
+                                    + res.error()
+                                            .map(e -> e.code() + " " + e.message())
+                                            .orElse("unknown"));
+                        }
+                    }
+                    archiveExtensions.remove(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE);
+                } catch (final RuntimeException failure) {
+                    logger.warn("MirrorRelationPlugin archive migration (archive -> DATA) failed for model " + modelGuid
+                            + ": " + failure.getMessage());
+                }
+            }
+        });
     }
 
     /**
@@ -1568,11 +1688,13 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         final String json = MirrorRelationStore.serialize(snapshot);
         storageIo.submit(() -> {
             try {
-                if (archiveExtensions != null
-                        && archiveExtensions.isAvailable()
-                        && archiveSettings.writeConfigToProjectFile()) {
+                if (archiveExtensions != null && archiveExtensions.isAvailable()) {
                     try {
-                        archiveExtensions.writeUtf8(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE, json);
+                        if (archiveSettings.get().writeConfigToProjectFile()) {
+                            archiveExtensions.writeUtf8(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE, json);
+                        } else {
+                            archiveExtensions.remove(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE);
+                        }
                     } catch (final RuntimeException archiveFailure) {
                         logger.warn("MirrorRelationPlugin archive write failed: " + archiveFailure.getMessage());
                     }

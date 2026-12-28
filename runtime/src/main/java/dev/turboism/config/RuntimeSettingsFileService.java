@@ -178,32 +178,32 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
 
     /** Callbacks observe committed state; failures are reported without rollback fiction. */
     private void notifyAfterCommit(final RuntimeSettings settings) {
-        RuntimeException firstFailure = null;
+        PostCommitCallbackFailure failure = null;
         try {
             logLevelChanged.accept(settings.logLevel());
-        } catch (RuntimeException failure) {
-            firstFailure = failure;
+        } catch (RuntimeException levelFailure) {
+            failure = new PostCommitCallbackFailure(levelFailure);
         }
         try {
             logStorageLimitChanged.accept(settings.maxLogStorageMiB());
-        } catch (RuntimeException failure) {
-            if (firstFailure != null) {
-                firstFailure.addSuppressed(failure);
+        } catch (RuntimeException storageFailure) {
+            if (failure == null) {
+                failure = new PostCommitCallbackFailure(storageFailure);
             } else {
-                firstFailure = failure;
+                failure.addSuppressed(storageFailure);
             }
         }
         try {
             documentArchiveSettingsChanged.accept(
                     new DocumentArchiveSettings(settings.writeConfigToProjectFile(), settings.useStandaloneFormat()));
-        } catch (RuntimeException failure) {
-            if (firstFailure != null) {
-                firstFailure.addSuppressed(failure);
+        } catch (RuntimeException archiveFailure) {
+            if (failure == null) {
+                failure = new PostCommitCallbackFailure(archiveFailure);
             } else {
-                firstFailure = failure;
+                failure.addSuppressed(archiveFailure);
             }
         }
-        if (firstFailure != null) throw new PostCommitCallbackFailure(firstFailure);
+        if (failure != null) throw failure;
     }
 
     /** The first successful read/save initializes the immutable fallback baseline once. */

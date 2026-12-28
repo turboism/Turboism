@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.archive;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -22,6 +23,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class DocumentFormatCheckTransformer implements ClassFileTransformer {
 
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load(DocumentArchiveHostProfile.TABLE);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/archive/NativeDocumentArchiveBridge";
     private static final String FILE_BRIDGE_DESCRIPTOR = "(Ljava/io/File;)Z";
 
@@ -83,6 +86,9 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
             final boolean[] patchedA = {false};
             final boolean[] patchedB = {false};
             final boolean[] patchedC = {false};
+            final String projectMethod = profile.formatCheckProjectMethod();
+            final String modelMethod = profile.formatCheckModelMethod();
+            final String animationMethod = profile.formatCheckAnimationMethod();
             final byte[] rewritten = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     loader,
@@ -100,22 +106,19 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
                                     || !profile.formatCheckDescriptor().equals(descriptor)) {
                                 return delegate;
                             }
-                            final String bridgeMethod =
-                                    switch (name) {
-                                        case "a" -> {
-                                            patchedA[0] = true;
-                                            yield "isStandaloneProjectFile";
-                                        }
-                                        case "b" -> {
-                                            patchedB[0] = true;
-                                            yield "isStandaloneModelFile";
-                                        }
-                                        case "c" -> {
-                                            patchedC[0] = true;
-                                            yield "isStandaloneAnimationFile";
-                                        }
-                                        default -> null;
-                                    };
+                            final String bridgeMethod;
+                            if (projectMethod.equals(name)) {
+                                patchedA[0] = true;
+                                bridgeMethod = "isStandaloneProjectFile";
+                            } else if (modelMethod.equals(name)) {
+                                patchedB[0] = true;
+                                bridgeMethod = "isStandaloneModelFile";
+                            } else if (animationMethod.equals(name)) {
+                                patchedC[0] = true;
+                                bridgeMethod = "isStandaloneAnimationFile";
+                            } else {
+                                bridgeMethod = null;
+                            }
                             if (bridgeMethod == null) {
                                 return delegate;
                             }

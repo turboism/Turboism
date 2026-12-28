@@ -80,12 +80,14 @@ class MirrorAxisArchivePersistenceTest {
                 ProjectDocumentLifecycleEvent.Operation.OPEN, true, Optional.of("doc-fallback"), Optional.empty()));
         assertEquals(-45.0f, mirror.angle);
 
-        // Changing angle while writeConfigToProjectFile=true writes to archive AND StorageRoot.DATA.
+        // Default writeConfigToProjectFile=false -> editing writes DATA only, not archive.
+        assertFalse(archive.settings().writeConfigToProjectFile());
+        assertFalse(archive.settings().useStandaloneFormat());
         plugin.setMirrorAxisAngleDegrees(60.0f);
-        assertEquals(
-                Optional.of(60.0f),
+        assertFalse(
                 archive.readUtf8("doc-fallback", MirrorAxisStore.ARCHIVE_NAMESPACE)
-                        .flatMap(MirrorAxisStore::parseAngleDegrees));
+                        .isPresent(),
+                "archive must stay empty while writeConfigToProjectFile defaults to false");
         assertEquals(
                 Optional.of(60.0f),
                 storage.readUtf8(
@@ -95,13 +97,36 @@ class MirrorAxisArchivePersistenceTest {
                         .value()
                         .flatMap(MirrorAxisStore::parseAngleDegrees));
 
-        // Immediately disable writeConfigToProjectFile -> subsequent edits skip archive but still write DATA.
-        archive.remove("doc-fallback", MirrorAxisStore.ARCHIVE_NAMESPACE);
+        // Event-driven migration (false -> true): existing StorageRoot.DATA config for open doc-fallback
+        // migrates immediately into turboism/mirror-axis.json.
+        final DocumentArchiveSettings enabled = new DocumentArchiveSettings(true, false);
+        archive.setSettings(enabled);
+        plugin.onDocumentArchiveSettingsChanged(
+                new DocumentArchiveSettingsChangedEvent(DocumentArchiveSettings.DEFAULT, enabled));
+        assertEquals(
+                Optional.of(60.0f),
+                archive.readUtf8("doc-fallback", MirrorAxisStore.ARCHIVE_NAMESPACE)
+                        .flatMap(MirrorAxisStore::parseAngleDegrees));
+
+        // Event-driven migration (true -> false): embedded archive config (33.5 on doc-archive) is
+        // persisted back to StorageRoot.DATA and removed from archive for all open documents.
         final DocumentArchiveSettings disabled = new DocumentArchiveSettings(false, false);
         archive.setSettings(disabled);
-        plugin.onDocumentArchiveSettingsChanged(
-                new DocumentArchiveSettingsChangedEvent(DocumentArchiveSettings.DEFAULT, disabled));
+        plugin.onDocumentArchiveSettingsChanged(new DocumentArchiveSettingsChangedEvent(enabled, disabled));
 
+        assertFalse(archive.readUtf8("doc-archive", MirrorAxisStore.ARCHIVE_NAMESPACE)
+                .isPresent());
+        assertFalse(archive.readUtf8("doc-fallback", MirrorAxisStore.ARCHIVE_NAMESPACE)
+                .isPresent());
+        assertEquals(
+                Optional.of(33.5f),
+                storage.readUtf8(MirrorAxisStore.storagePathForDocument("doc-archive"), MirrorAxisStore.MAX_STORE_BYTES)
+                        .toCompletableFuture()
+                        .join()
+                        .value()
+                        .flatMap(MirrorAxisStore::parseAngleDegrees));
+
+        // Subsequent edits while disabled skip archive and continue writing DATA.
         plugin.setMirrorAxisAngleDegrees(-15.0f);
         assertFalse(archive.readUtf8("doc-fallback", MirrorAxisStore.ARCHIVE_NAMESPACE)
                 .isPresent());

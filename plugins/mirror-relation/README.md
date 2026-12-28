@@ -78,10 +78,12 @@ Mirror Relation ships bundled in standard Turboism release packages and is also 
 - `turboism.cubism.project.read`: Receive project-document lifecycle event states that identify the active document.
 - `turboism.file.read`: Load persisted per-model Mirror Relation configurations from plugin storage.
 - `turboism.file.write`: Persist per-model Mirror Relation configurations atomically in plugin storage.
+- `turboism.cubism.archive.read`: Read embedded `turboism/mirror-relation.json` entries from project archives when present.
+- `turboism.cubism.archive.write`: Write or remove `turboism/mirror-relation.json` entries in project archives according to Turboism settings.
 
 ## Privacy and data
 
-Mirror Relation stores per-model relation definitions locally inside the plugin's sandboxed data directory. No model data or telemetry leaves the local machine, and native `.cmo3` files remain 100% standard Cubism data.
+Mirror Relation stores per-model relation definitions locally inside the plugin's sandboxed data directory, and optionally embeds or removes `turboism/mirror-relation.json` inside project archives when enabled in Turboism Settings. No model data or telemetry leaves the local machine, and native `.cmo3` `main_xml` data remains untouched.
 
 ## Status and limitations
 

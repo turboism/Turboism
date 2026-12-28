@@ -4802,6 +4802,40 @@
       }
     },
     "clip-mask-probe.json": { },
+    "document-archive-extension.json": {
+      "formatCheckAnimationMethod": {
+        "owner": "@cubism.partPackageConstants",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "formatCheckModelMethod": {
+        "owner": "@cubism.partPackageConstants",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "formatCheckOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Ljava/io/File;Z)Z"
+        }, {
+          "memberKind": "method",
+          "name": "b",
+          "descriptor": "(Ljava/io/File;Z)Z"
+        }, {
+          "memberKind": "method",
+          "name": "c",
+          "descriptor": "(Ljava/io/File;Z)Z"
+        } ]
+      },
+      "formatCheckProjectMethod": {
+        "owner": "@cubism.partPackageConstants",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      }
+    },
     "deformer-color.json": {
       "bezierCtrlMethod": {
         "owner": "@value:warpOwner",

@@ -19,8 +19,12 @@ import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.storage.StorageReadResult;
 import dev.turboism.sdk.storage.StorageWriteResult;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -32,7 +36,10 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
     private PluginLogger logger;
     private MeshInspectorService inspectorService;
     private DocumentArchiveExtensionService archiveExtensions = DocumentArchiveExtensionService.unavailable();
-    private volatile DocumentArchiveSettings archiveSettings = DocumentArchiveSettings.DEFAULT;
+    private final AtomicReference<DocumentArchiveSettings> archiveSettings =
+            new AtomicReference<>(DocumentArchiveSettings.DEFAULT);
+    private final Set<String> openDocumentIds = ConcurrentHashMap.newKeySet();
+    private final Map<String, Float> angleByDocument = new ConcurrentHashMap<>();
     private volatile String activeDocumentId;
     private volatile float lastAngleDegrees;
 
@@ -54,7 +61,7 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
                     ? foundArchive.orElse(DocumentArchiveExtensionService.unavailable())
                     : DocumentArchiveExtensionService.unavailable();
             if (this.archiveExtensions.isAvailable()) {
-                this.archiveSettings = this.archiveExtensions.settings();
+                this.archiveSettings.set(this.archiveExtensions.settings());
                 context.disposableScope()
                         .register(this.archiveExtensions.onSettingsChanged(this::applyArchiveSettings));
             }
@@ -126,14 +133,20 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
         }
         switch (after.operation()) {
             case OPEN, CREATE, SWITCH_ACTIVE -> {
+                openDocumentIds.add(documentId);
                 activeDocumentId = documentId;
                 restoreAngleForDocument(documentId);
             }
             case SAVE -> {
+                openDocumentIds.add(documentId);
                 activeDocumentId = documentId;
-                persistAngleForDocument(documentId, lastAngleDegrees);
+                final float angle = angleByDocument.getOrDefault(documentId, lastAngleDegrees);
+                angleByDocument.put(documentId, angle);
+                persistAngleForDocument(documentId, angle);
             }
             case CLOSE -> {
+                openDocumentIds.remove(documentId);
+                angleByDocument.remove(documentId);
                 if (documentId.equals(activeDocumentId)) {
                     activeDocumentId = null;
                 }
@@ -152,13 +165,89 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
         lastAngleDegrees = mirror.currentAngleDegrees();
         final String docId = activeDocumentId;
         if (docId != null && !docId.isBlank()) {
+            openDocumentIds.add(docId);
+            angleByDocument.put(docId, lastAngleDegrees);
             persistAngleForDocument(docId, lastAngleDegrees);
         }
     }
 
     private void applyArchiveSettings(final DocumentArchiveSettings next) {
-        if (next != null) {
-            this.archiveSettings = next;
+        if (next == null) {
+            return;
+        }
+        final DocumentArchiveSettings previous = this.archiveSettings.getAndSet(next);
+        if (previous.writeConfigToProjectFile() == next.writeConfigToProjectFile()) {
+            return;
+        }
+        if (next.writeConfigToProjectFile()) {
+            migrateOpenDocumentsToArchive();
+        } else {
+            migrateOpenDocumentsFromArchiveToData();
+        }
+    }
+
+    private Set<String> openDocumentIdsSnapshot() {
+        final Set<String> docs = new LinkedHashSet<>(openDocumentIds);
+        final String current = activeDocumentId;
+        if (current != null && !current.isBlank()) {
+            docs.add(current);
+        }
+        return docs;
+    }
+
+    private void migrateOpenDocumentsToArchive() {
+        if (archiveExtensions == null || !archiveExtensions.isAvailable()) {
+            return;
+        }
+        final PluginStorage storage = context == null ? null : context.storage();
+        for (final String docId : openDocumentIdsSnapshot()) {
+            try {
+                final Float knownAngle = angleByDocument.get(docId);
+                String json = knownAngle != null ? MirrorAxisStore.serialize(knownAngle) : null;
+                if (json == null && storage != null && storage.isAvailable()) {
+                    final StorageReadResult<String> read = storage.readUtf8(
+                                    MirrorAxisStore.storagePathForDocument(docId), MirrorAxisStore.MAX_STORE_BYTES)
+                            .toCompletableFuture()
+                            .join();
+                    json = read.value().orElse(null);
+                }
+                if (json != null && !json.isBlank()) {
+                    archiveExtensions.writeUtf8(docId, MirrorAxisStore.ARCHIVE_NAMESPACE, json);
+                }
+            } catch (final RuntimeException failure) {
+                logger.warn("MeshEditMirrorAxisEnhancePlugin archive migration (DATA -> archive) failed for " + docId
+                        + ": " + failure.getMessage());
+            }
+        }
+    }
+
+    private void migrateOpenDocumentsFromArchiveToData() {
+        if (archiveExtensions == null || !archiveExtensions.isAvailable()) {
+            return;
+        }
+        final PluginStorage storage = context == null ? null : context.storage();
+        for (final String docId : openDocumentIdsSnapshot()) {
+            try {
+                final Optional<String> embedded = archiveExtensions.readUtf8(docId, MirrorAxisStore.ARCHIVE_NAMESPACE);
+                final Float knownAngle = angleByDocument.get(docId);
+                final String jsonToPersist = embedded.filter(s -> !s.isBlank())
+                        .orElse(knownAngle != null ? MirrorAxisStore.serialize(knownAngle) : null);
+                if (jsonToPersist != null && !jsonToPersist.isBlank() && storage != null && storage.isAvailable()) {
+                    final StorageWriteResult result = storage.writeUtf8Atomic(
+                                    MirrorAxisStore.storagePathForDocument(docId), jsonToPersist)
+                            .toCompletableFuture()
+                            .join();
+                    if (!result.written()) {
+                        logger.warn(
+                                "MeshEditMirrorAxisEnhancePlugin archive migration (archive -> DATA) write failed for "
+                                        + docId);
+                    }
+                }
+                archiveExtensions.remove(docId, MirrorAxisStore.ARCHIVE_NAMESPACE);
+            } catch (final RuntimeException failure) {
+                logger.warn("MeshEditMirrorAxisEnhancePlugin archive migration (archive -> DATA) failed for " + docId
+                        + ": " + failure.getMessage());
+            }
         }
     }
 
@@ -189,16 +278,19 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
             final MeshMirrorControl mirror = context.services().require(MeshMirrorControl.class);
             mirror.setCurrentAngleDegrees(angle);
             lastAngleDegrees = mirror.currentAngleDegrees();
+            angleByDocument.put(documentId, lastAngleDegrees);
         });
     }
 
     private void persistAngleForDocument(final String documentId, final float angleDegrees) {
         final String json = MirrorAxisStore.serialize(angleDegrees);
-        if (archiveExtensions != null
-                && archiveExtensions.isAvailable()
-                && archiveSettings.writeConfigToProjectFile()) {
+        if (archiveExtensions != null && archiveExtensions.isAvailable()) {
             try {
-                archiveExtensions.writeUtf8(documentId, MirrorAxisStore.ARCHIVE_NAMESPACE, json);
+                if (archiveSettings.get().writeConfigToProjectFile()) {
+                    archiveExtensions.writeUtf8(documentId, MirrorAxisStore.ARCHIVE_NAMESPACE, json);
+                } else {
+                    archiveExtensions.remove(documentId, MirrorAxisStore.ARCHIVE_NAMESPACE);
+                }
             } catch (final RuntimeException failure) {
                 logger.warn("MeshEditMirrorAxisEnhancePlugin archive write failed: " + failure.getMessage());
             }

@@ -39,7 +39,7 @@ public record RuntimeSettings(
     /** Constant for default locale. */
     public static final String DEFAULT_LOCALE = "system";
     /** Default value for writing Turboism configuration into project files. */
-    public static final boolean DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE = true;
+    public static final boolean DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE = false;
     /** Default value for using standalone formats (.tcmo3 / .tcan3 / .tmoc3). */
     public static final boolean DEFAULT_USE_STANDALONE_FORMAT = false;
     /** Constant for locale options. */

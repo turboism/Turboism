@@ -75,11 +75,14 @@ class DocumentArchiveExtensionTest {
             final Path archive = tempDir.resolve(fileName);
             createSyntheticNativeArchive(archive, nativeMainXml, nativeTexture);
 
-            final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+            final RuntimeDocumentArchiveService service =
+                    new RuntimeDocumentArchiveService(new DocumentArchiveSettings(true, false));
             service.writeUtf8("doc-1", "mirror-relation", "{\"schemaVersion\":1,\"relations\":[]}");
             service.writeUtf8("doc-1", "mirror-axis", "{\"schemaVersion\":1,\"angleDegrees\":22.5}");
+            assertTrue(service.hasPendingArchivePersistence("doc-1"));
 
             assertTrue(service.onDocumentSaved("doc-1", archive));
+            assertFalse(service.hasPendingArchivePersistence("doc-1"));
 
             // Native entries must remain untouched byte-for-byte.
             try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
@@ -103,10 +106,11 @@ class DocumentArchiveExtensionTest {
     }
 
     @Test
-    void writeConfigToProjectFileOffSkipsEmbeddingOnSaveAndAppliesImmediately() throws Exception {
+    void writeConfigToProjectFileDefaultsFalseAndSupportsBidirectionalToggleWithVanillaCleanup() throws Exception {
         final byte[] nativeMainXml = "<main_xml/>".getBytes(StandardCharsets.UTF_8);
-        final Path archive = tempDir.resolve("disabled.cmo3");
-        createSyntheticNativeArchive(archive, nativeMainXml, new byte[] {1, 2});
+        final byte[] nativeTexture = new byte[] {1, 2};
+        final Path archive = tempDir.resolve("toggle.cmo3");
+        createSyntheticNativeArchive(archive, nativeMainXml, nativeTexture);
 
         final RuntimeScheduler scheduler =
                 RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
@@ -124,32 +128,58 @@ class DocumentArchiveExtensionTest {
             });
 
             final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+            assertFalse(service.settings().writeConfigToProjectFile());
+            assertFalse(service.settings().useStandaloneFormat());
             service.attachEventBroker(broker);
             final List<DocumentArchiveSettings> directEvents = new ArrayList<>();
             final Registration reg = service.onSettingsChanged(directEvents::add);
 
+            // Default writeConfigToProjectFile=false skips embedding into vanilla archive.
             service.writeUtf8("doc-1", "mirror-relation", "{\"relations\":[]}");
-            service.applySettings(new DocumentArchiveSettings(false, false));
-
-            assertEquals(1, directEvents.size());
-            assertFalse(directEvents.get(0).writeConfigToProjectFile());
-            assertTrue(firstBusEvent.await(3, TimeUnit.SECONDS));
-            assertEquals(1, busEvents.size());
-            assertTrue(busEvents.get(0).previous().writeConfigToProjectFile());
-            assertFalse(busEvents.get(0).current().writeConfigToProjectFile());
-
             assertFalse(service.onDocumentSaved("doc-1", archive));
             try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
                 assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
                 assertEquals(null, zip.getEntry("turboism/mirror-relation.json"));
             }
 
-            reg.close();
+            // Toggle false -> true: queues persistence and embeds turboism/*.json on save.
             service.applySettings(new DocumentArchiveSettings(true, false));
+            assertEquals(1, directEvents.size());
+            assertTrue(directEvents.get(0).writeConfigToProjectFile());
+            assertTrue(firstBusEvent.await(3, TimeUnit.SECONDS));
+            assertEquals(1, busEvents.size());
+            assertFalse(busEvents.get(0).previous().writeConfigToProjectFile());
+            assertTrue(busEvents.get(0).current().writeConfigToProjectFile());
+            service.writeUtf8("doc-1", "mirror-relation", "{\"relations\":[\"r1\"]}");
+            assertTrue(service.hasPendingArchivePersistence("doc-1"));
+
+            assertTrue(service.onDocumentSaved("doc-1", archive));
+            assertFalse(service.hasPendingArchivePersistence("doc-1"));
+            try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
+                assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
+                assertArrayEquals(nativeTexture, readEntry(zip, "textures/tex0.bin"));
+                assertNotNull(zip.getEntry("turboism/mirror-relation.json"));
+            }
+
+            // Toggle true -> false: queues cleanup and strips turboism/*.json on save back to clean vanilla archive.
+            reg.close();
+            service.applySettings(new DocumentArchiveSettings(false, false));
             assertEquals(1, directEvents.size(), "closed listener must not receive further updates");
             assertTrue(secondBusEvent.await(3, TimeUnit.SECONDS));
             assertEquals(2, busEvents.size());
+            assertTrue(busEvents.get(1).previous().writeConfigToProjectFile());
+            assertFalse(busEvents.get(1).current().writeConfigToProjectFile());
+            assertTrue(service.hasPendingArchivePersistence("doc-1"));
+
             assertTrue(service.onDocumentSaved("doc-1", archive));
+            assertFalse(service.hasPendingArchivePersistence("doc-1"));
+            try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
+                assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
+                assertArrayEquals(nativeTexture, readEntry(zip, "textures/tex0.bin"));
+                assertEquals(null, zip.getEntry("turboism/mirror-relation.json"));
+            }
+            // Subsequent save on already-clean vanilla archive is a no-op.
+            assertFalse(service.onDocumentSaved("doc-1", archive));
         } finally {
             scheduler.shutdown();
         }

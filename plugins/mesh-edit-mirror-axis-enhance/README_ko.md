@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -36,7 +36,7 @@ interface: embedded
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.70.0,)`.
+- **SDK API 범위:** `[0.70.4,)`.
 - **Cubism:** Cubism이 필요합니다. 아래 호환성 블록에 기재된 검토된 정확한 Editor 아티팩트를 지원하며, 선언된 서비스와 기능을 사용할 수 있을 때만 각 호스트 기능을 제공합니다.
 - **인터페이스 모드:** `embedded`.
 - **플러그인 의존성:** 선언되지 않음.

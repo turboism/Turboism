@@ -72,10 +72,10 @@ class DocumentArchiveExtensionServiceTest {
 
     @Test
     void defaultsAndUnavailableSentinelBehaveFailClosed() {
-        assertTrue(DocumentArchiveSettings.DEFAULT.writeConfigToProjectFile());
+        assertFalse(DocumentArchiveSettings.DEFAULT.writeConfigToProjectFile());
         assertFalse(DocumentArchiveSettings.DEFAULT.useStandaloneFormat());
 
-        final DocumentArchiveSettings updated = new DocumentArchiveSettings(false, true);
+        final DocumentArchiveSettings updated = new DocumentArchiveSettings(true, true);
         final DocumentArchiveSettingsChangedEvent event =
                 new DocumentArchiveSettingsChangedEvent(DocumentArchiveSettings.DEFAULT, updated);
         assertEquals(DocumentArchiveSettings.DEFAULT, event.previous());
@@ -94,12 +94,12 @@ class DocumentArchiveExtensionServiceTest {
     @Test
     void runtimeSettingsPreservesNineArgCompatibilityAndArchiveDefaults() {
         final RuntimeSettings legacy = new RuntimeSettings(false, "INFO", 100, false, false, false, false, "en", false);
-        assertTrue(legacy.writeConfigToProjectFile());
+        assertFalse(legacy.writeConfigToProjectFile());
         assertFalse(legacy.useStandaloneFormat());
 
         final RuntimeSettings explicit =
-                new RuntimeSettings(false, "INFO", 100, false, false, false, false, "en", false, false, true);
-        assertFalse(explicit.writeConfigToProjectFile());
+                new RuntimeSettings(false, "INFO", 100, false, false, false, false, "en", false, true, true);
+        assertTrue(explicit.writeConfigToProjectFile());
         assertTrue(explicit.useStandaloneFormat());
     }
 }

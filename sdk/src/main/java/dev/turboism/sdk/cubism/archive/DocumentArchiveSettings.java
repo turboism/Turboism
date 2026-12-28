@@ -12,7 +12,7 @@ import dev.turboism.sdk.CubismEditor;
 public record DocumentArchiveSettings(boolean writeConfigToProjectFile, boolean useStandaloneFormat) {
 
     /** Default value for writing Turboism configuration entries into project files. */
-    public static final boolean DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE = true;
+    public static final boolean DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE = false;
 
     /** Default value for saving and exporting with standalone formats ({@code .tcmo3}/{@code .tcan3}/{@code .tmoc3}). */
     public static final boolean DEFAULT_USE_STANDALONE_FORMAT = false;

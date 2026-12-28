@@ -21,8 +21,13 @@ public record DocumentArchiveHostProfile(
         String formatCheckOwner)
         implements EquivalentContract<DocumentArchiveHostProfile> {
 
-    private static final String TABLE = "document-archive-extension";
+    /** Resource table name for document archive extension host mappings. */
+    static final String TABLE = "document-archive-extension";
+
     private static final String FORMAT_CHECK_OWNER_KEY = "formatCheckOwner";
+    private static final String FORMAT_CHECK_PROJECT_METHOD_KEY = "formatCheckProjectMethod";
+    private static final String FORMAT_CHECK_MODEL_METHOD_KEY = "formatCheckModelMethod";
+    private static final String FORMAT_CHECK_ANIMATION_METHOD_KEY = "formatCheckAnimationMethod";
     private static final String UU_SERIALIZE_CLASS = "com/live2d/serialize/UUSerialize";
     private static final String ARCHIVE_READER_CLASS = "com/live2d/serialize/archiver/ArchiveReader";
     private static final String ARCHIVE_WRITER_CLASS = "com/live2d/serialize/archiver/ArchiveWriter";
@@ -93,15 +98,45 @@ public record DocumentArchiveHostProfile(
     }
 
     /**
+     * Returns the externalized host method name for project file checks ({@code .cmo3}/{@code .can3}).
+     *
+     * @return host method name
+     */
+    public String formatCheckProjectMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, FORMAT_CHECK_PROJECT_METHOD_KEY);
+    }
+
+    /**
+     * Returns the externalized host method name for model file checks ({@code .cmo3}).
+     *
+     * @return host method name
+     */
+    public String formatCheckModelMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, FORMAT_CHECK_MODEL_METHOD_KEY);
+    }
+
+    /**
+     * Returns the externalized host method name for animation file checks ({@code .can3}).
+     *
+     * @return host method name
+     */
+    public String formatCheckAnimationMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, FORMAT_CHECK_ANIMATION_METHOD_KEY);
+    }
+
+    /**
      * Returns the exact required host methods verified against Cubism Editor JARs.
      *
      * @return list of required method signature specifications
      */
     public List<ReviewedHostContract.MethodSignatureSpec> requiredMethods() {
         return List.of(
-                new ReviewedHostContract.MethodSignatureSpec(formatCheckOwner, "a", FILE_CHECK_DESCRIPTOR),
-                new ReviewedHostContract.MethodSignatureSpec(formatCheckOwner, "b", FILE_CHECK_DESCRIPTOR),
-                new ReviewedHostContract.MethodSignatureSpec(formatCheckOwner, "c", FILE_CHECK_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        formatCheckOwner, formatCheckProjectMethod(), FILE_CHECK_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        formatCheckOwner, formatCheckModelMethod(), FILE_CHECK_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        formatCheckOwner, formatCheckAnimationMethod(), FILE_CHECK_DESCRIPTOR),
                 new ReviewedHostContract.MethodSignatureSpec(
                         archiveReaderClass, "getFileByFilePath", "(Ljava/lang/String;)[B"),
                 new ReviewedHostContract.MethodSignatureSpec(archiveWriterClass, "write", "(Ljava/io/File;)V"));

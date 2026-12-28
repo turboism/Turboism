@@ -168,6 +168,29 @@ public final class HostArchiveExtensionCodec {
     }
 
     /**
+     * Checks whether a ZIP-structured archive currently contains any {@code turboism/<namespace>.json}
+     * extension entries.
+     *
+     * @param archiveFile path to the ZIP-structured archive
+     * @return {@code true} when at least one extension entry is present
+     * @throws IOException when reading the archive fails
+     */
+    public static boolean hasExtensionEntries(final Path archiveFile) throws IOException {
+        Objects.requireNonNull(archiveFile, "archiveFile");
+        if (!Files.isRegularFile(archiveFile)) {
+            return false;
+        }
+        try (StrictZipArchive zip = openStrictArchive(archiveFile)) {
+            for (final StrictZipArchive.Entry entry : zip.entries()) {
+                if (!entry.directory() && isExtensionEntryName(entry.name())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Updates {@code turboism/<namespace>.json} entries inside a ZIP-structured document archive
      * ({@code .cmo3}, {@code .can3}, {@code .tcmo3}, {@code .tcan3}) while preserving every other
      * entry (including {@code main_xml} / {@code main.xml}) byte-for-byte.

@@ -4,7 +4,10 @@
   "default": [ "com/live2d/serialize/UUSerialize", "com/live2d/serialize/archiver/ArchiveReader", "com/live2d/serialize/archiver/ArchiveWriter", "@cubism.partPackageConstants" ],
   "values": {
     "default": {
-      "formatCheckOwner": "com/live2d/cubism/h"
+      "formatCheckOwner": "com/live2d/cubism/h",
+      "formatCheckProjectMethod": "a",
+      "formatCheckModelMethod": "b",
+      "formatCheckAnimationMethod": "c"
     },
     "overrides": {
       "5.0.00..5.0.06": {

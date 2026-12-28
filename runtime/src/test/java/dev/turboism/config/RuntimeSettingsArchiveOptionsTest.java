@@ -29,7 +29,7 @@ class RuntimeSettingsArchiveOptionsTest {
                 home, () -> {}, ignored -> {}, ignored -> {}, ignored -> {}, callbacks::add);
 
         final RuntimeSettings defaults = service.read();
-        assertTrue(defaults.writeConfigToProjectFile());
+        assertFalse(defaults.writeConfigToProjectFile());
         assertFalse(defaults.useStandaloneFormat());
 
         final RuntimeSettings updated = new RuntimeSettings(
@@ -42,20 +42,20 @@ class RuntimeSettingsArchiveOptionsTest {
                 defaults.separateExportSaveDirectory(),
                 defaults.locale(),
                 defaults.useTextIcon(),
-                false,
+                true,
                 true);
         service.save(updated);
 
         final RuntimeSettings reloaded = service.read();
-        assertFalse(reloaded.writeConfigToProjectFile());
+        assertTrue(reloaded.writeConfigToProjectFile());
         assertTrue(reloaded.useStandaloneFormat());
 
         assertEquals(1, callbacks.size());
-        assertEquals(new DocumentArchiveSettings(false, true), callbacks.get(0));
+        assertEquals(new DocumentArchiveSettings(true, true), callbacks.get(0));
 
         final JsonNode configJson = JSON.readTree(Files.readString(home.resolve("config.json")));
-        assertFalse(
-                configJson.path(RuntimeConfigKeys.WRITE_CONFIG_TO_PROJECT_FILE).asBoolean(true));
+        assertTrue(
+                configJson.path(RuntimeConfigKeys.WRITE_CONFIG_TO_PROJECT_FILE).asBoolean(false));
         assertTrue(configJson.path(RuntimeConfigKeys.USE_STANDALONE_FORMAT).asBoolean(false));
     }
 

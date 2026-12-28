@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +33,8 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             new CopyOnWriteArrayList<>();
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> entriesByDocument =
             new ConcurrentHashMap<>();
+    private final Set<String> embeddedExtensionDocuments = ConcurrentHashMap.newKeySet();
+    private final Set<String> pendingArchivePersistence = ConcurrentHashMap.newKeySet();
     private final AtomicReference<RuntimeEventBroker> eventBroker = new AtomicReference<>();
 
     /** Creates a service initialized with {@link DocumentArchiveSettings#DEFAULT}. */
@@ -67,6 +70,22 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         if (previous.equals(next)) {
             return;
         }
+        if (previous.writeConfigToProjectFile() != next.writeConfigToProjectFile()) {
+            if (next.writeConfigToProjectFile()) {
+                for (final Map.Entry<String, ConcurrentHashMap<String, String>> entry : entriesByDocument.entrySet()) {
+                    if (!entry.getValue().isEmpty()) {
+                        pendingArchivePersistence.add(entry.getKey());
+                    }
+                }
+            } else {
+                pendingArchivePersistence.addAll(embeddedExtensionDocuments);
+                for (final Map.Entry<String, ConcurrentHashMap<String, String>> entry : entriesByDocument.entrySet()) {
+                    if (!entry.getValue().isEmpty()) {
+                        pendingArchivePersistence.add(entry.getKey());
+                    }
+                }
+            }
+        }
         for (final Consumer<DocumentArchiveSettings> listener : settingsListeners) {
             listener.accept(next);
         }
@@ -95,6 +114,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         entriesByDocument
                 .computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>())
                 .put(ns, jsonUtf8);
+        pendingArchivePersistence.add(doc);
     }
 
     @Override
@@ -104,6 +124,9 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         final ConcurrentHashMap<String, String> entries = entriesByDocument.get(doc);
         if (entries != null) {
             entries.remove(ns);
+        }
+        if (embeddedExtensionDocuments.contains(doc)) {
+            pendingArchivePersistence.add(doc);
         }
     }
 
@@ -122,6 +145,26 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                 settingsListeners.remove(listener);
             }
         };
+    }
+
+    /**
+     * Reports whether {@code documentId} has staged extension writes or removals queued for the
+     * next project archive save.
+     *
+     * @param documentId document identifier
+     * @return {@code true} when archive persistence is pending for {@code documentId}
+     */
+    public boolean hasPendingArchivePersistence(final String documentId) {
+        return pendingArchivePersistence.contains(requireDocumentId(documentId));
+    }
+
+    /**
+     * Returns an immutable snapshot of document identifiers currently queued for archive persistence.
+     *
+     * @return immutable set of document identifiers with pending archive persistence
+     */
+    public Set<String> pendingArchivePersistenceDocuments() {
+        return Set.copyOf(pendingArchivePersistence);
     }
 
     /**
@@ -144,6 +187,12 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                 entriesByDocument.computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>());
         docEntries.clear();
         docEntries.putAll(loaded);
+        if (loaded.isEmpty()) {
+            embeddedExtensionDocuments.remove(doc);
+        } else {
+            embeddedExtensionDocuments.add(doc);
+        }
+        pendingArchivePersistence.remove(doc);
         return loaded;
     }
 
@@ -181,23 +230,36 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
 
     /**
      * Embeds staged extension entries into a saved ZIP-structured project archive when
-     * {@link DocumentArchiveSettings#writeConfigToProjectFile()} is enabled, preserving native
-     * {@code main_xml} and all other entries untouched.
+     * {@link DocumentArchiveSettings#writeConfigToProjectFile()} is enabled, or strips existing
+     * {@code turboism/*.json} entries when disabled so {@code .cmo3}/{@code .can3} returns to
+     * clean vanilla archive contents. Native {@code main_xml} and all other entries are preserved
+     * byte-for-byte.
      *
      * @param documentId active document identifier
      * @param savedArchivePath path to the saved archive
-     * @return {@code true} when extension entries were written to {@code savedArchivePath}
+     * @return {@code true} when the archive was updated (entries embedded or stripped)
      * @throws IOException when updating the archive fails
      */
     public boolean onDocumentSaved(final String documentId, final Path savedArchivePath) throws IOException {
         final String doc = requireDocumentId(documentId);
         Objects.requireNonNull(savedArchivePath, "savedArchivePath");
         final Map<String, String> toEmbed = entriesForProjectSave(doc);
-        if (toEmbed.isEmpty()) {
-            return false;
+        if (!toEmbed.isEmpty()) {
+            HostArchiveExtensionCodec.writeExtensionsToZipArchive(savedArchivePath, toEmbed);
+            embeddedExtensionDocuments.add(doc);
+            pendingArchivePersistence.remove(doc);
+            return true;
         }
-        HostArchiveExtensionCodec.writeExtensionsToZipArchive(savedArchivePath, toEmbed);
-        return true;
+        final boolean hadEmbeddedOnDisk = HostArchiveExtensionCodec.hasExtensionEntries(savedArchivePath);
+        if (hadEmbeddedOnDisk) {
+            HostArchiveExtensionCodec.writeExtensionsToZipArchive(savedArchivePath, Map.of());
+        }
+        embeddedExtensionDocuments.remove(doc);
+        pendingArchivePersistence.remove(doc);
+        if (!currentSettings.get().writeConfigToProjectFile()) {
+            entriesByDocument.remove(doc);
+        }
+        return hadEmbeddedOnDisk;
     }
 
     /**
@@ -243,6 +305,8 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     public void onDocumentClosed(final String documentId) {
         if (documentId != null && !documentId.isBlank()) {
             entriesByDocument.remove(documentId);
+            embeddedExtensionDocuments.remove(documentId);
+            pendingArchivePersistence.remove(documentId);
         }
     }
 
