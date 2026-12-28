@@ -55,6 +55,7 @@ include(
     "plugins:mirror-relation",
     "plugins:paste-in-place",
     "plugins:modeling-guide",
+    "plugins:virtual-bone-deformer",
     "plugins:shared:declarative-mesh",
     "plugins:shared:io-utils",
     "plugins:shared:psd",

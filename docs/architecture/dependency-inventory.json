@@ -648,6 +648,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:virtual-bone-deformer": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:warp-deformer-alt-symmetry": {
       "annotationProcessor": [
         ":event-processor"
@@ -870,6 +882,18 @@
         "dev.turboism.plugin.uitheme.domain",
         "dev.turboism.plugin.uitheme.service",
         "dev.turboism.plugin.uitheme.ui"
+      ]
+    },
+    ":plugins:virtual-bone-deformer": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.virtualbonedeformer",
+        "dev.turboism.plugin.virtualbonedeformer.baking",
+        "dev.turboism.plugin.virtualbonedeformer.export",
+        "dev.turboism.plugin.virtualbonedeformer.model",
+        "dev.turboism.plugin.virtualbonedeformer.overlay",
+        "dev.turboism.plugin.virtualbonedeformer.solver",
+        "dev.turboism.plugin.virtualbonedeformer.storage"
       ]
     },
     ":plugins:warp-deformer-alt-symmetry": {
