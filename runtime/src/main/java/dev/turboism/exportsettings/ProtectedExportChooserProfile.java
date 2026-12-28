@@ -1,31 +1,20 @@
 package dev.turboism.exportsettings;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.MaterializedVerificationRecords;
 import dev.turboism.mapping.verification.StaticSelector;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Exact reviewed selectors for the embedded-model exporter chooser seam.
+ * Exact reviewed selectors for the embedded-model exporter chooser seam loaded from materialized
+ * {@code protected-export} static verification records.
  *
- * <p>Pinned from classfile observation of {@code com/live2d/cubism/doc/model/exporter/b}: the
- * continuation methods {@code b} and {@code c} each invoke one private chooser once. The
- * installer refuses mismatched tuples, and the transformer fails closed on cardinality drift.</p>
- *
- * <p>Reviewed builds take one of three abstract window panels: {@code com/live2d/ui/window/Y}
- * before 5.0.03, {@code com/live2d/ui/window/X} from 5.0.03 through 5.2.03, and
- * {@code com/live2d/ui/window/V} from 5.3.00 onward. The {@code protected-export} target-class
- * table states the panel per release, so the chooser descriptors follow reviewed bytes.
- * Only releases that carry a protected-export record are admitted.</p>
+ * <p>All exporter owner, continuation, and chooser descriptors are externalized in
+ * {@code compatibility/cubism/verification-src/protected-export.json} and statically verified
+ * against every reviewed Cubism Editor jar.</p>
  */
 public record ProtectedExportChooserProfile(
         String hostVersion,
@@ -35,14 +24,7 @@ public record ProtectedExportChooserProfile(
         StaticSelector moc3Chooser,
         StaticSelector gatedContinuation,
         StaticSelector gatedChooser) {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_EXPORT_ENTRY_METHOD = hostSymbol("exportEntryMethod");
 
-    private static final String HOST_GATED_CHOOSER_METHOD = hostSymbol("gatedChooserMethod");
-
-    private static final String HOST_GATED_CONTINUATION_METHOD = hostSymbol("gatedContinuationMethod");
-    private static final String HOST_MOC3_CHOOSER_METHOD = hostSymbol("moc3ChooserMethod");
-    private static final String HOST_MOC3_CONTINUATION_METHOD = hostSymbol("moc3ContinuationMethod");
     /** Catalog slice key the chooser-redirect contract is admitted under. */
     public static final String ADAPTER_SLICE_ID = "protected-export";
 
@@ -62,87 +44,6 @@ public record ProtectedExportChooserProfile(
     /** Alias of the save-gated chooser selector. */
     public static final String GATED_CHOOSER_ALIAS = "cubism.protected-export.exporter.gated-chooser";
 
-    private static final int ACCESS_PUBLIC = 0x0001;
-    private static final int ACCESS_PRIVATE = 0x0002;
-    private static final int FORBID_STATIC = StaticSelector.ACCESS_STATIC;
-
-    private static final String EXPORTER = CubismExportHostProfile.CHOOSER_EXPORTER;
-    private static final String MODEL_SOURCE = CubismExportHostProfile.SETTINGS_MODEL_SOURCE;
-
-    /** Target-class table stating the reviewed window panel and callback contract of every release. */
-    private static final String TABLE = "protected-export";
-
-    /** Table value id naming the abstract window panel the chooser signatures carry. */
-    private static final String WINDOW_PANEL_VALUE = "windowPanel";
-
-    /** Table value id naming the Kotlin Function interface the continuation signatures carry. */
-    private static final String EXPORT_CALLBACK_VALUE = "exportCallback";
-
-    private static final Map<HostArtifactDigest, ProtectedExportChooserProfile> BY_ARTIFACT = buildProfilesByArtifact();
-
-    private static ProtectedExportChooserProfile reviewedProfile(
-            final String hostVersion,
-            final String windowPanel,
-            final String exportCallback,
-            final String mappingIdPrefix) {
-        return new ProtectedExportChooserProfile(
-                hostVersion,
-                new StaticSelector(
-                        mappingIdPrefix + "exporter_owner",
-                        EXPORTER_OWNER_ALIAS,
-                        StaticSelector.Kind.CLASS,
-                        EXPORTER,
-                        "",
-                        "",
-                        0,
-                        0),
-                new StaticSelector(
-                        mappingIdPrefix + "exporter_entry",
-                        EXPORTER_ENTRY_ALIAS,
-                        StaticSelector.Kind.METHOD,
-                        EXPORTER,
-                        HOST_EXPORT_ENTRY_METHOD,
-                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(exportCallback) + ")V",
-                        ACCESS_PUBLIC,
-                        FORBID_STATIC),
-                new StaticSelector(
-                        mappingIdPrefix + "exporter_moc3_continuation",
-                        MOC3_CONTINUATION_ALIAS,
-                        StaticSelector.Kind.METHOD,
-                        EXPORTER,
-                        HOST_MOC3_CONTINUATION_METHOD,
-                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(exportCallback) + ")Z",
-                        ACCESS_PRIVATE,
-                        FORBID_STATIC),
-                new StaticSelector(
-                        mappingIdPrefix + "exporter_moc3_chooser",
-                        MOC3_CHOOSER_ALIAS,
-                        StaticSelector.Kind.METHOD,
-                        EXPORTER,
-                        HOST_MOC3_CHOOSER_METHOD,
-                        "(" + descriptor(windowPanel) + "Ljava/lang/String;)Ljava/io/File;",
-                        ACCESS_PRIVATE,
-                        FORBID_STATIC),
-                new StaticSelector(
-                        mappingIdPrefix + "exporter_gated_continuation",
-                        GATED_CONTINUATION_ALIAS,
-                        StaticSelector.Kind.METHOD,
-                        EXPORTER,
-                        HOST_GATED_CONTINUATION_METHOD,
-                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(exportCallback) + ")Z",
-                        ACCESS_PRIVATE,
-                        FORBID_STATIC),
-                new StaticSelector(
-                        mappingIdPrefix + "exporter_gated_chooser",
-                        GATED_CHOOSER_ALIAS,
-                        StaticSelector.Kind.METHOD,
-                        EXPORTER,
-                        HOST_GATED_CHOOSER_METHOD,
-                        "(Ljava/lang/String;Z" + descriptor(windowPanel) + ")Ljava/io/File;",
-                        ACCESS_PRIVATE,
-                        FORBID_STATIC));
-    }
-
     public ProtectedExportChooserProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         exporterOwner = Objects.requireNonNull(exporterOwner, "exporterOwner");
@@ -159,21 +60,22 @@ public record ProtectedExportChooserProfile(
     }
 
     /**
-     * Resolves the reviewed chooser-redirect selectors for a host artifact.
+     * Resolves the reviewed chooser-redirect selectors for a host artifact from its materialized
+     * {@code protected-export} static verification record.
      *
-     * <p>Only the exact reviewed builds carrying a protected-export record are recognised. Any other
-     * artifact yields empty, so an unreviewed or unexpectedly replaced host never receives the
-     * transformer.</p>
+     * @param artifact digest of the host jar actually loaded
+     * @return the matching profile, or empty when the artifact is not a reviewed build
+     * @throws NullPointerException if {@code artifact} is {@code null}
      */
     public static Optional<ProtectedExportChooserProfile> forArtifact(final HostArtifactDigest artifact) {
         Objects.requireNonNull(artifact, "artifact");
-        return Optional.ofNullable(BY_ARTIFACT.get(artifact));
+        return MaterializedVerificationRecords.loadForArtifact(ADAPTER_SLICE_ID, artifact)
+                .map(ProtectedExportChooserProfile::fromRecord);
     }
 
     /**
-     * Reports whether the reviewed table carries a chooser-redirect profile for a
-     * Cubism version. Profile presence is the whole admission rule, so callers must
-     * not restate the version window as a range.
+     * Reports whether a materialized {@code protected-export} verification record exists for a
+     * Cubism version.
      *
      * @param hostVersion exact Cubism version string, or {@code null}
      * @return {@code true} only when a reviewed profile exists for that version
@@ -183,12 +85,8 @@ public record ProtectedExportChooserProfile(
     }
 
     /**
-     * Resolves the reviewed chooser-redirect selectors for a reviewed Cubism version.
-     *
-     * <p>The {@code protected-export} table states the window panel each release carries, so the
-     * chooser descriptors follow the reviewed bytes rather than a Java version range. Admission
-     * stays on the export-settings review window, which is the record that authorizes this
-     * chooser seam.</p>
+     * Resolves the reviewed chooser-redirect selectors for a reviewed Cubism version from its
+     * materialized {@code protected-export} static verification record.
      *
      * @param hostVersion exact reviewed Cubism version string
      * @return the matching profile, or empty when unsupported
@@ -196,27 +94,18 @@ public record ProtectedExportChooserProfile(
      */
     public static Optional<ProtectedExportChooserProfile> forReviewedVersion(final String hostVersion) {
         Objects.requireNonNull(hostVersion, "hostVersion");
-        if (!ExportSettingsHostProfile.supportsHostVersion(hostVersion)) {
-            return Optional.empty();
-        }
-        return Optional.of(reviewedProfile(
-                hostVersion,
-                TargetClassTable.value(TABLE, hostVersion, WINDOW_PANEL_VALUE),
-                TargetClassTable.value(TABLE, hostVersion, EXPORT_CALLBACK_VALUE),
-                "cubism.mapping.v" + hostVersion.replace(".", "") + ".protected_export."));
+        return MaterializedVerificationRecords.loadForVersion(ADAPTER_SLICE_ID, hostVersion)
+                .map(ProtectedExportChooserProfile::fromRecord);
     }
 
-    private static Map<HostArtifactDigest, ProtectedExportChooserProfile> buildProfilesByArtifact() {
-        final Map<HostArtifactDigest, ProtectedExportChooserProfile> profiles = new LinkedHashMap<>();
-        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
-            final String version = ReviewedHostArtifacts.cubismVersionOf(artifact)
-                    .orElseThrow(() -> new IllegalStateException("Missing Cubism version for reviewed artifact"));
-            forReviewedVersion(version).ifPresent(profile -> profiles.put(artifact, profile));
-        }
-        return Map.copyOf(profiles);
-    }
-
-    private static String descriptor(final String internalName) {
-        return "L" + internalName + ";";
+    private static ProtectedExportChooserProfile fromRecord(final MaterializedVerificationRecords.Loaded record) {
+        return new ProtectedExportChooserProfile(
+                record.cubismVersion(),
+                record.requireSelector(EXPORTER_OWNER_ALIAS),
+                record.requireSelector(EXPORTER_ENTRY_ALIAS),
+                record.requireSelector(MOC3_CONTINUATION_ALIAS),
+                record.requireSelector(MOC3_CHOOSER_ALIAS),
+                record.requireSelector(GATED_CONTINUATION_ALIAS),
+                record.requireSelector(GATED_CHOOSER_ALIAS));
     }
 }

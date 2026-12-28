@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -20,6 +22,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -229,6 +233,76 @@ final class AnimationParameterBookmarkLifecycleEventsTest {
             assertTrue(
                     lifecycleA.veto(Operation.CREATE_LABEL, Optional.of("L2")).isEmpty());
             assertEquals(List.of("VetoA"), eventsA);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void deferredSemanticScopePropagatesAcrossEditorHostThreadForBookmarkWrites() {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.bookmark.cross.edt");
+            owner.activate();
+
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            broker.subscribe(owner.key(), AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class, e -> {
+                if (vetoNext.get()) {
+                    e.cancel("bookmark locked on edt");
+                }
+            });
+
+            final AnimationParameterBookmarkLifecycleEvents events = new AnimationParameterBookmarkLifecycleEvents();
+            events.attachEventBroker(broker);
+
+            // 1. Admitted write on EDT claims deferred scope.
+            final AtomicInteger claims = new AtomicInteger();
+            final AtomicBoolean confirmed = new AtomicBoolean(false);
+            final AtomicBoolean ranOnEdt = new AtomicBoolean(false);
+            DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        claims.incrementAndGet();
+                        confirmed.set(outcome.getAsBoolean());
+                    },
+                    () -> EditorHostThread.dispatch("bookmark-admitted", () -> {
+                        ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                        final Optional<String> veto = events.veto(Operation.CREATE_LABEL, Optional.of("track-1"));
+                        if (veto.isPresent()) {
+                            throw new LifecycleOperationVetoedException("create", veto.get());
+                        }
+                        DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+                            events.before(Operation.CREATE_LABEL, Optional.of("track-1"));
+                            events.on(Operation.CREATE_LABEL, Optional.of("track-1"));
+                            events.after(Operation.CREATE_LABEL, Optional.of("track-1"), true);
+                        });
+                        return null;
+                    }));
+            assertTrue(ranOnEdt.get());
+            assertEquals(1, claims.get());
+            assertTrue(confirmed.get());
+
+            // 2. Vetoed write on EDT never claims deferred scope.
+            vetoNext.set(true);
+            claims.set(0);
+            assertThrows(
+                    LifecycleOperationVetoedException.class,
+                    () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                            outcome -> {
+                                claims.incrementAndGet();
+                                outcome.getAsBoolean();
+                            },
+                            () -> EditorHostThread.dispatch("bookmark-vetoed", () -> {
+                                final Optional<String> veto =
+                                        events.veto(Operation.DELETE_LABEL, Optional.of("track-1"));
+                                if (veto.isPresent()) {
+                                    throw new LifecycleOperationVetoedException("delete", veto.get());
+                                }
+                                DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                                return null;
+                            })));
+            assertEquals(0, claims.get(), "Vetoed bookmark write across EDT must not claim deferred semantic scope");
         } finally {
             scheduler.shutdown();
         }

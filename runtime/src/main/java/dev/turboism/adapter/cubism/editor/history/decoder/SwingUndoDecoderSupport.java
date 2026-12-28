@@ -71,7 +71,7 @@ final class SwingUndoDecoderSupport {
             return false;
         }
         try {
-            return resolver.isExactInstance(alias, target);
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactInstance(alias, target));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -82,7 +82,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(resolver.readField(alias, target));
+            return Optional.ofNullable(
+                    HistoryDecoderCallSites.withHandles(resolver, handles -> handles.readField(alias, target)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -94,7 +95,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(resolver.invoke(alias, target));
+            return Optional.ofNullable(
+                    HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, target)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -107,7 +109,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(resolver.invoke(alias, target, arguments));
+            return Optional.ofNullable(
+                    HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, target, arguments)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();

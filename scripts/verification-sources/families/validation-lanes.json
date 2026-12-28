@@ -4,8 +4,8 @@
   "files": [ "dev/turboism/mapping/verification/NativeControlAppearancePersistenceVerificationManifest.java", "dev/turboism/mapping/verification/TextureAtlasVerificationManifest.java", "dev/turboism/mapping/verification/ValidationLaneVerificationManifest.java" ],
   "records": [ ],
   "packs": [ ],
-  "extraLiterals": [ "5.3.03" ],
-  "runtimeScopeVersions": [ "5.3.03" ],
+  "extraLiterals": [ "5.3.03", "5.3.04", "5.3.05", "5303", "5304", "5305" ],
+  "runtimeScopeVersions": [ "5.3.03", "5.3.04", "5.3.05" ],
   "coverageSources": [ ],
   "coverage": false
 }

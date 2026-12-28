@@ -362,6 +362,42 @@
         "template": 1
       }
     ],
+    "cubism.protected-export.exporter.entry": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.exporter.gated-chooser": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.exporter.gated-continuation": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.exporter.moc3-chooser": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.exporter.moc3-continuation": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.exporter.owner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.protected-export.extended-interpolation-type.class": [
       {
         "versions": "5.0.00-5.3.05",

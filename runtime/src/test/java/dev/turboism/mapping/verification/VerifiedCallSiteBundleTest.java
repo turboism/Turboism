@@ -25,25 +25,31 @@ class VerifiedCallSiteBundleTest {
         final VerifiedMethodCallSite method;
         final VerifiedFieldHandle field;
         final VerifiedClassCheck classCheck;
+        final VerifiedConstructorCallSite constructor;
         try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
             bundle.register(() -> closedOrder.add("first"));
             method = bundle.bind("fixture.bundle.value");
             field = bundle.bindWritableField("fixture.bundle.field");
             classCheck = bundle.bindClass("fixture.bundle.class");
+            constructor = bundle.bindConstructor("fixture.bundle.ctor");
             assertNull(bundle.bindOptional("fixture.bundle.absent"));
+            assertNull(bundle.bindConstructorOptional("fixture.bundle.ctor.absent"));
             bundle.register(() -> closedOrder.add("last"));
 
-            assertEquals(5, bundle.size());
+            assertEquals(6, bundle.size());
             assertTrue(classCheck.isExactInstance(host));
             assertEquals("v1", method.invoke(host));
             field.write(host, "v2");
             assertEquals("v2", field.read(host));
+            final BundleHost created = (BundleHost) constructor.construct("v3");
+            assertEquals("v3", created.value());
         }
 
         assertEquals(List.of("last", "first"), closedOrder);
         assertTrue(method.isClosed());
         assertTrue(field.isClosed());
         assertTrue(classCheck.isClosed());
+        assertTrue(constructor.isClosed());
     }
 
     @Test
@@ -106,12 +112,14 @@ class VerifiedCallSiteBundleTest {
 
         assertThrows(IllegalStateException.class, () -> bundle.register(() -> {}));
         assertThrows(IllegalStateException.class, () -> bundle.bind("fixture.bundle.value"));
+        assertThrows(IllegalStateException.class, () -> bundle.bindConstructor("fixture.bundle.ctor"));
     }
 
     private static VerifiedMemberResolver resolver(final boolean compatible) {
         final String owner = BundleHost.class.getName().replace('.', '/');
         final List<StaticSelector> selectors = List.of(
                 StaticSelector.classSelector("fixture.bundle.class", owner),
+                StaticSelector.constructor("fixture.bundle.ctor", owner, "(Ljava/lang/String;)V", 0),
                 new StaticSelector(
                         "fixture.bundle.value",
                         "fixture.bundle.value",

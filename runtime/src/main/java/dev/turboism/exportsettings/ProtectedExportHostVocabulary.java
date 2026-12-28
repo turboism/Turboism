@@ -257,4 +257,11 @@ final class ProtectedExportHostVocabulary {
     static final String FILE_HANDLE_LISTENERS = "cubism.protected-export.file-handle.listeners";
     static final String FILE_HANDLE_UNLOAD = "cubism.protected-export.file-handle.unload";
     static final String FILE_HANDLE_RELEASE = "cubism.protected-export.file-handle.release";
+
+    static final String EXPORTER_OWNER_CLASS = "cubism.protected-export.exporter.owner";
+    static final String EXPORTER_ENTRY = "cubism.protected-export.exporter.entry";
+    static final String EXPORTER_MOC3_CHOOSER = "cubism.protected-export.exporter.moc3-chooser";
+    static final String EXPORTER_MOC3_CONTINUATION = "cubism.protected-export.exporter.moc3-continuation";
+    static final String EXPORTER_GATED_CHOOSER = "cubism.protected-export.exporter.gated-chooser";
+    static final String EXPORTER_GATED_CONTINUATION = "cubism.protected-export.exporter.gated-continuation";
 }

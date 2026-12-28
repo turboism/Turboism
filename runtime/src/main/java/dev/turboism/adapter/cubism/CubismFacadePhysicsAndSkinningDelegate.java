@@ -5,8 +5,6 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /** Package-private delegate for skinning, deform-path, template, and physics simulator facade services. */
 final class CubismFacadePhysicsAndSkinningDelegate {
@@ -420,11 +418,11 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public dev.turboism.sdk.cubism.model.PhysicsSettings applyPreset(final ApplyPresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_APPLY);
                 if (!facade.source.isHostPresent()) return unavailable.applyPreset(request);
-                return runVetoGuardedPhysicsSemantic(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_APPLY,
-                        dev.turboism.sdk.cubism.model.PhysicsSettings.class,
                         () -> live.applyPreset(request),
                         Objects::nonNull);
             }
@@ -456,11 +454,11 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
                 requirePhysicsWrite(PHYSICS_OUTPUT_SCALE);
                 if (!facade.source.isHostPresent()) return unavailable.adjustOutputScale(request);
-                return runVetoGuardedPhysicsSemantic(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_OUTPUT_SCALE,
-                        OutputAdjustmentResult.class,
                         () -> live.adjustOutputScale(request),
                         result -> result != null && result.available());
             }
@@ -469,11 +467,11 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
                 requirePhysicsWrite(PHYSICS_JSON_IMPORT);
                 if (!facade.source.isHostPresent()) return unavailable.importPhysicsJson(jsonBytes);
-                return runVetoGuardedPhysicsSemantic(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_JSON_IMPORT,
-                        PhysicsJsonImportResult.class,
                         () -> live.importPhysicsJson(jsonBytes),
                         result -> result != null && result.imported());
             }
@@ -495,11 +493,11 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public int resetCalculationFps() {
                 requirePhysicsWrite(PHYSICS_RESET_FPS);
                 if (!facade.source.isHostPresent()) return unavailable.resetCalculationFps();
-                return runVetoGuardedPhysicsSemantic(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_RESET_FPS,
-                        Integer.class,
                         live::resetCalculationFps,
                         fps -> fps != null && fps > 0);
             }
@@ -542,11 +540,11 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public int cleanInvalidParameters() {
                 requirePhysicsWrite(PHYSICS_CLEAN_PARAMETERS);
                 if (!facade.source.isHostPresent()) return unavailable.cleanInvalidParameters();
-                return runVetoGuardedPhysicsSemantic(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_CLEAN_PARAMETERS,
-                        Integer.class,
                         live::cleanInvalidParameters,
                         removed -> removed != null && removed > 0);
             }
@@ -642,31 +640,6 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                         PHYSICS_RANDOM_POSE_WRITE,
                         () -> live.executeRandomPose(presetIndex),
                         result -> result != null && !result.isEmpty());
-            }
-
-            private <T> T runVetoGuardedPhysicsSemantic(
-                    final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService delegate,
-                    final CubismOperation operation,
-                    final String subjectId,
-                    final Class<T> resultType,
-                    final Supplier<T> invocation,
-                    final Predicate<T> confirmedPredicate) {
-                if (delegate
-                        instanceof
-                        dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator
-                                .VetoGuardedPhysicsSimulator) {
-                    return dev.turboism.adapter.cubism.editor.transaction.DeferredSemanticWrapper
-                            .withDeferredSemanticWrapper(
-                                    admitted -> CubismFacadeAdapters.runSemanticWithOutcome(
-                                            facade,
-                                            operation,
-                                            subjectId,
-                                            () -> resultType.cast(admitted.get()),
-                                            confirmedPredicate),
-                                    invocation);
-                }
-                return CubismFacadeAdapters.runSemanticWithOutcome(
-                        facade, operation, subjectId, invocation, confirmedPredicate);
             }
 
             /** Requires the facade.model read and write grants plus the authoring permission. */

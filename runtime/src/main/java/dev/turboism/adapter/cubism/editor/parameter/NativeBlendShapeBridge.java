@@ -28,7 +28,36 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
             EditorAuthoringWriter writer,
             EditorAuthoringTransactionCoordinator coordinator,
             Supplier<EditorAuthoringTransactionCoordinator.Binding> binding) {
+        this(
+                resolver,
+                target,
+                parameterId,
+                source,
+                parameter,
+                modelSource,
+                model,
+                current,
+                writer,
+                coordinator,
+                binding,
+                null);
+    }
+
+    NativeBlendShapeBridge(
+            VerifiedMemberResolver resolver,
+            ParameterBindingTarget target,
+            ParameterId parameterId,
+            Object source,
+            Object parameter,
+            Object modelSource,
+            Object model,
+            Runnable current,
+            EditorAuthoringWriter writer,
+            EditorAuthoringTransactionCoordinator coordinator,
+            Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            EditorParameterCallSites sharedCallSites) {
         this.resolver = resolver;
+        this.paramCallSites = sharedCallSites;
         this.target = target;
         this.parameterId = parameterId;
         this.source = source;
@@ -50,7 +79,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
     public ParameterInterpolation interpolation() {
         return EditorHostThread.dispatch("Cubism BlendShape interpolation read", () -> {
             current.run();
-            return new EditorParameterInterpolationAccess(resolver, writer)
+            return new EditorParameterInterpolationAccess(resolver, writer, paramHandles())
                     .readBlendShape(source, call(PARAMETER_GUID, parameter));
         });
     }
@@ -59,7 +88,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
     public ParameterInterpolationDiagnostics interpolationDiagnostics() {
         return EditorHostThread.dispatch("Cubism BlendShape interpolation diagnostics read", () -> {
             current.run();
-            return new EditorParameterInterpolationAccess(resolver, writer)
+            return new EditorParameterInterpolationAccess(resolver, writer, paramHandles())
                     .readBlendShapeDiagnostics(source, call(PARAMETER_GUID, parameter));
         });
     }
@@ -69,7 +98,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         Objects.requireNonNull(settings, "settings");
         EditorHostThread.dispatch("Cubism BlendShape interpolation write", () -> {
             current.run();
-            new EditorParameterInterpolationAccess(resolver, writer)
+            new EditorParameterInterpolationAccess(resolver, writer, paramHandles())
                     .writeBlendShape(
                             source,
                             modelSource,
@@ -87,7 +116,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
     public void removeInterpolation() {
         EditorHostThread.dispatch("Cubism BlendShape interpolation remove", () -> {
             current.run();
-            new EditorParameterInterpolationAccess(resolver, writer)
+            new EditorParameterInterpolationAccess(resolver, writer, paramHandles())
                     .removeBlendShape(
                             source,
                             modelSource,
@@ -104,7 +133,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
     public void bakeExtendedInterpolation() {
         EditorHostThread.dispatch("Cubism BlendShape interpolation bake", () -> {
             current.run();
-            new EditorParameterInterpolationAccess(resolver, writer)
+            new EditorParameterInterpolationAccess(resolver, writer, paramHandles())
                     .bakeBlendShape(
                             source,
                             modelSource,
@@ -309,7 +338,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
                             }
                             Object result = call(
                                     CREATE,
-                                    resolver.readStaticField(UTILS),
+                                    paramHandles().readStaticField(UTILS),
                                     model,
                                     source,
                                     key,
@@ -490,7 +519,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
                     () -> {
                         Object set = call(TARGET_SET, source);
                         Object nativeTarget = nativeMorphTarget(set, guid, targetFormGuid, fromKey);
-                        Object utils = resolver.readStaticField(MORPH_TARGET_UTILS);
+                        Object utils = paramHandles().readStaticField(MORPH_TARGET_UTILS);
                         call(
                                 MORPH_TARGET_CHANGE_PARAMETER,
                                 utils,

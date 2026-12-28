@@ -39,23 +39,29 @@ final class PartMembershipRelations {
      * Part-membership family because the parent endpoint is read through them.</p>
      */
     static Optional<HistoryTarget> target(final VerifiedMemberResolver resolver, final Object source) {
-        if (resolver.isInstance("cubism.editor-model.part-source.class", source)) {
-            return partTarget(resolver, source);
-        }
-        for (final String alias : SOURCE_TYPE_ALIASES) {
-            if (resolver.hasAlias(alias) && resolver.isInstance(alias, source)) {
-                return targetFor(resolver, source, typeOf(alias));
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            if (handles.isInstance("cubism.editor-model.part-source.class", source)) {
+                return partTarget(handles, source);
             }
-        }
-        return Optional.empty();
+            for (final String alias : SOURCE_TYPE_ALIASES) {
+                if (resolver.hasAlias(alias) && handles.isInstance(alias, source)) {
+                    return targetFor(handles, source, typeOf(alias));
+                }
+            }
+            return Optional.empty();
+        });
     }
 
     /** Reads the parent Part endpoint. */
     static Optional<HistoryTarget> partTarget(final VerifiedMemberResolver resolver, final Object part) {
-        if (!resolver.isInstance("cubism.editor-model.part-source.class", part)) return Optional.empty();
-        final Object id = resolver.invoke("cubism.editor-model.part-source.id", part);
-        final Object value = id == null ? null : resolver.invoke("cubism.editor-model.part-id.value", id);
-        return build(resolver, "PART", value, part);
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> partTarget(handles, part));
+    }
+
+    private static Optional<HistoryTarget> partTarget(final HistoryDecoderCallSites handles, final Object part) {
+        if (!handles.isInstance("cubism.editor-model.part-source.class", part)) return Optional.empty();
+        final Object id = handles.invoke("cubism.editor-model.part-source.id", part);
+        final Object value = id == null ? null : handles.invoke("cubism.editor-model.part-id.value", id);
+        return build(handles, "PART", value, part);
     }
 
     static HistoryRelationChange.Endpoint unknownEndpoint() {
@@ -135,16 +141,16 @@ final class PartMembershipRelations {
     }
 
     private static Optional<HistoryTarget> targetFor(
-            final VerifiedMemberResolver resolver, final Object source, final String type) {
-        final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        final Object value = id == null ? null : resolver.invoke("cubism.editor-model.id.value", id);
-        return build(resolver, type, value, source);
+            final HistoryDecoderCallSites handles, final Object source, final String type) {
+        final Object id = handles.invoke("cubism.editor-model.parameter-controllable-source.id", source);
+        final Object value = id == null ? null : handles.invoke("cubism.editor-model.id.value", id);
+        return build(handles, type, value, source);
     }
 
     private static Optional<HistoryTarget> build(
-            final VerifiedMemberResolver resolver, final String type, final Object rawValue, final Object source) {
+            final HistoryDecoderCallSites handles, final String type, final Object rawValue, final Object source) {
         if (!(rawValue instanceof String value) || value.isBlank()) return Optional.empty();
-        final Object rawName = resolver.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
+        final Object rawName = handles.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
         final Optional<String> displayName =
                 rawName instanceof String name && !name.isBlank() ? Optional.of(name) : Optional.empty();
         try {

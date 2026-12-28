@@ -11,13 +11,12 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.asList;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.invoke;
 
-import dev.turboism.adapter.cubism.editor.transaction.DeferredSemanticWrapper;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -27,9 +26,10 @@ import java.util.function.Supplier;
  * <p>Encapsulates the full four-phase {@link PhysicsSettingsLifecycleEvent} sequence
  * ({@code BeforeVeto} -> {@code Before} -> mutation -> {@code On} -> {@code After(succeeded)})
  * across both {@link NativePhysicsBridge#replace} and the {@code PhysicsSimulatorService}
- * model-physics write entry points. When a caller installs a deferred semantic wrapper via
- * {@link #withDeferredSemanticWrapper}, the wrapper is entered only after {@code BeforeVeto}
- * admits the operation, ensuring a vetoed write emits zero derived semantic lifecycle phases.</p>
+ * model-physics write entry points. When a caller installs a deferred semantic scope via
+ * {@link DeferredSemanticLifecycleScope#withDeferredSemantic}, the wrapper is entered only after
+ * {@code BeforeVeto} admits the operation, ensuring a vetoed write emits zero derived semantic
+ * lifecycle phases.</p>
  */
 public final class PhysicsSettingsWriteCoordinator {
 
@@ -42,25 +42,9 @@ public final class PhysicsSettingsWriteCoordinator {
     /**
      * Internal marker for {@link dev.turboism.sdk.cubism.physics.PhysicsSimulatorService}
      * delegates whose model-physics writes route through {@link #execute} and therefore support
-     * deferred semantic wrapping via {@link #withDeferredSemanticWrapper}.
+     * deferred semantic wrapping via {@link DeferredSemanticLifecycleScope}.
      */
-    public interface VetoGuardedPhysicsSimulator {}
-
-    /**
-     * Installs a deferred semantic wrapper for the current thread so that
-     * {@link #execute} enters it only after {@code PhysicsSettingsLifecycleEvent.BeforeVeto}
-     * admits the operation.
-     *
-     * @param <T> return type of the physics write
-     * @param wrapper operator that wraps the admitted execution supplier (for example with
-     *     {@code SemanticOperationLifecycleCoordinator.runWithOutcome})
-     * @param action physics write entry point that will invoke {@link #execute}
-     * @return the result returned by {@code action}
-     */
-    public static <T> T withDeferredSemanticWrapper(
-            final Function<Supplier<Object>, Object> wrapper, final Supplier<T> action) {
-        return DeferredSemanticWrapper.withDeferredSemanticWrapper(wrapper, action);
-    }
+    public interface VetoGuardedPhysicsSimulator extends DeferredSemanticLifecycleScope.VetoGuarded {}
 
     /**
      * Executes one model physics-settings write through the unified lifecycle coordinator where
@@ -130,12 +114,14 @@ public final class PhysicsSettingsWriteCoordinator {
             throw new IllegalStateException(vetoMessage(operation, vetoReason.orElseThrow()));
         }
 
+        final boolean[] confirmed = {false};
         final Supplier<T> admittedExecution = () -> {
             events.before(operation, modelIdentity, groupCount, settingFps);
             boolean succeeded = false;
             try {
                 final T result = action.get();
                 succeeded = reachedResult.test(result);
+                confirmed[0] = succeeded;
                 if (succeeded) {
                     events.on(operation, modelIdentity, groupCount, settingFps);
                 }
@@ -144,7 +130,7 @@ public final class PhysicsSettingsWriteCoordinator {
                 events.after(operation, modelIdentity, groupCount, settingFps, succeeded);
             }
         };
-        return DeferredSemanticWrapper.invokeDeferredSemanticWrapper(admittedExecution);
+        return DeferredSemanticLifecycleScope.enterIfPresent(admittedExecution, ignored -> confirmed[0]);
     }
 
     /**

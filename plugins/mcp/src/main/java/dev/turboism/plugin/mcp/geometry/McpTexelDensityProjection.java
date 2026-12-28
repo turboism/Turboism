@@ -3,7 +3,6 @@ package dev.turboism.plugin.mcp.geometry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.array;
 import static dev.turboism.plugin.mcp.support.McpSchemas.enumSchema;
 import static dev.turboism.plugin.mcp.support.McpSchemas.integer;
-import static dev.turboism.plugin.mcp.support.McpSchemas.nullable;
 import static dev.turboism.plugin.mcp.support.McpSchemas.numberSchema;
 import static dev.turboism.plugin.mcp.support.McpSchemas.object;
 import static dev.turboism.plugin.mcp.support.McpSchemas.stringSchema;
@@ -25,7 +24,7 @@ import java.util.Map;
 
 /**
  * Shared MCP JSON-schema and wire-projection helpers for {@link TexelDensitySummary} across
- * atlas, texture, and visual-inspection tools.
+ * atlas and texture tools.
  */
 public final class McpTexelDensityProjection {
 
@@ -85,15 +84,6 @@ public final class McpTexelDensityProjection {
                 List.of(
                         Map.of("type", "string", "enum", List.of(MEDIAN_TOKEN)),
                         Map.of("type", "number", "exclusiveMinimum", 0)));
-    }
-
-    /**
-     * JSON Schema for the nullable {@code texelDensityReference} output property.
-     *
-     * @return nullable output schema map
-     */
-    public static Map<String, Object> referenceOutputSchema() {
-        return nullable(referenceInputSchema());
     }
 
     /**
@@ -191,44 +181,6 @@ public final class McpTexelDensityProjection {
         row.put("heat", item.heat());
         row.put("densityStatus", item.status().name());
         return Collections.unmodifiableMap(row);
-    }
-
-    /**
-     * JSON Schema for one per-mesh row inside {@code texelDensityByMesh}.
-     *
-     * @return closed object schema
-     */
-    public static Map<String, Object> meshDensityEntrySchema() {
-        final Map<String, Object> props = new LinkedHashMap<>();
-        props.put("artMeshId", stringSchema());
-        props.put("artMeshName", stringSchema());
-        props.put("texelsPerCanvasUnit", numberSchema());
-        props.put("heat", numberSchema());
-        props.put("densityStatus", statusSchema());
-        return object(props);
-    }
-
-    /**
-     * Builds an immutable list of per-mesh density rows for exact-schema MCP responses.
-     *
-     * @param summary density summary
-     * @return list of per-mesh density objects, or {@code null} if {@code summary} is {@code null}
-     */
-    public static List<Map<String, Object>> meshDensityList(final TexelDensitySummary summary) {
-        if (summary == null) {
-            return null;
-        }
-        final List<Map<String, Object>> rows = new ArrayList<>(summary.entries().size());
-        for (final ArtMeshTexelDensity entry : summary.entries()) {
-            final Map<String, Object> row = new LinkedHashMap<>();
-            row.put("artMeshId", entry.artMeshId());
-            row.put("artMeshName", entry.artMeshName());
-            row.put("texelsPerCanvasUnit", entry.effectiveTexelsPerCanvasUnit());
-            row.put("heat", entry.heat());
-            row.put("densityStatus", entry.status().name());
-            rows.add(Collections.unmodifiableMap(row));
-        }
-        return List.copyOf(rows);
     }
 
     /**
