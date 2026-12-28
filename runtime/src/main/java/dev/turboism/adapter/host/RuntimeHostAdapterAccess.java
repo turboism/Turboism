@@ -184,6 +184,13 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     }
 
     /**
+     * @return the session-scoped publisher for mirror relation lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents();
+    }
+
+    /**
      * @return the session-owned native edit ingress coordinator; never null
      */
     dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress();
@@ -397,6 +404,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents;
     private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents;
+    private final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents;
     private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
@@ -456,6 +464,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents,
             final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
                     animationParameterBookmarkLifecycleEvents,
+            final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents,
             final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
@@ -528,6 +537,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(meshEditLifecycleEvents, "meshEditLifecycleEvents");
         this.animationParameterBookmarkLifecycleEvents = java.util.Objects.requireNonNull(
                 animationParameterBookmarkLifecycleEvents, "animationParameterBookmarkLifecycleEvents");
+        this.mirrorRelationLifecycleEvents =
+                java.util.Objects.requireNonNull(mirrorRelationLifecycleEvents, "mirrorRelationLifecycleEvents");
         this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
     }
 
@@ -808,5 +819,10 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     public dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents() {
         return animationParameterBookmarkLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
+        return mirrorRelationLifecycleEvents;
     }
 }

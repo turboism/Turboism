@@ -710,6 +710,21 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
     }
 
     /**
+     * Reads the curve subdivision count ({@code divNum}) of the given ArtPath source.
+     *
+     * @param artPathSource the host ArtPath source
+     * @return the curve subdivision count
+     */
+    public int artPathDivNum(final Object artPathSource) {
+        requireArtPathAuthoringAuthorized();
+        final Object raw = handles().artPathSourceDivNum().invoke(artPathSource);
+        if (!(raw instanceof Number number)) {
+            throw unavailable("Editor ArtPath divNum is invalid.");
+        }
+        return number.intValue();
+    }
+
+    /**
      * Art path source.
      *
      * @param artPathSource the art path source

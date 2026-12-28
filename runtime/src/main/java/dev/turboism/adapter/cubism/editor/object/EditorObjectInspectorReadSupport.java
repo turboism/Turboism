@@ -379,6 +379,43 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
     }
 
     /**
+     * Sets the ArtPath curve subdivision count ({@code divNum}).
+     *
+     * @param identity the model identity
+     * @param modelSource the host model source
+     * @param model the host model instance
+     * @param ref the ArtPath reference
+     * @param divNum the subdivision count in {@code [1, 200]}
+     */
+    public void setArtPathDivNum(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final int divNum) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathDivNum(identity, modelSource, model, ref, divNum);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        if (divNum < 1 || divNum > 200) {
+            throw new IllegalArgumentException("divNum must be in [1, 200], got: " + divNum);
+        }
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (core.artPathDivNum(value.source()) == divNum) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath DivNum",
+                true,
+                () -> handles().artPathSourceSetDivNum().invoke(value.source(), Integer.valueOf(divNum)),
+                () -> core.artPathDivNum(value.source()) == divNum);
+    }
+
+    /**
      * Set art path clipping mask ids.
      *
      * @param ref the ref

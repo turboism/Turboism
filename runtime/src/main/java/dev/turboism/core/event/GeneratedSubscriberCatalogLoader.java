@@ -7,6 +7,7 @@ import dev.turboism.sdk.event.EventSubscriberHandler;
 import dev.turboism.sdk.event.EventSubscriberRegistrar;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.GeneratedSubscriberCatalog;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -187,6 +188,10 @@ public final class GeneratedSubscriberCatalogLoader {
                 final String canonicalSignature,
                 final EventSubscriberHandler<T> handler) {
             final Class<T> type = Objects.requireNonNull(eventType, "eventType");
+            if (type == PluginCustomEvent.class) {
+                throw new IllegalArgumentException(
+                        "PluginCustomEvent must be registered via registerCustom(providerId, eventId, ...)");
+            }
             final EventThreadAffinity affinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
             RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, affinity);
             if (type.getClassLoader() != entrypoint.getClass().getClassLoader()
@@ -201,6 +206,34 @@ public final class GeneratedSubscriberCatalogLoader {
             descriptors.add(EventSubscriberDescriptor.generated(
                     entrypoint,
                     type,
+                    Objects.requireNonNull(priority, "priority"),
+                    affinity,
+                    entrypointOrdinal,
+                    methodOrdinal,
+                    requireText(canonicalSignature, "canonicalSignature"),
+                    Objects.requireNonNull(handler, "handler")));
+        }
+
+        @Override
+        public void registerCustom(
+                final String providerId,
+                final String eventId,
+                final EventPriority priority,
+                final EventThreadAffinity threadAffinity,
+                final int methodOrdinal,
+                final String canonicalSignature,
+                final EventSubscriberHandler<PluginCustomEvent> handler) {
+            final String resolvedProviderId = requireText(providerId, "providerId");
+            final String resolvedEventId = requireText(eventId, "eventId");
+            final EventThreadAffinity affinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            RuntimeEventContractCatalog.requireThreadAffinityAllowed(PluginCustomEvent.class, affinity);
+            if (methodOrdinal < 0) {
+                throw new IllegalArgumentException("methodOrdinal must not be negative");
+            }
+            descriptors.add(EventSubscriberDescriptor.generatedCustom(
+                    entrypoint,
+                    resolvedProviderId,
+                    resolvedEventId,
                     Objects.requireNonNull(priority, "priority"),
                     affinity,
                     entrypointOrdinal,

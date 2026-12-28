@@ -39,6 +39,7 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
     private static final String EVENT_ROOT = "dev.turboism.sdk.event.EventBus.TurboismEvent";
     private static final String SDK_EVENT_ROOT = "dev.turboism.sdk.event.TurboismEvent";
     private static final String CANCELLABLE_EVENT = "dev.turboism.sdk.event.CancellableEvent";
+    private static final String PLUGIN_CUSTOM_EVENT = "dev.turboism.sdk.event.PluginCustomEvent";
     private static final String SERVICE = GeneratedSubscriberCatalog.class.getName();
 
     private final Set<String> generatedCatalogs = new TreeSet<>();
@@ -138,18 +139,47 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
             valid = false;
         } else {
             final SubscribeEvent annotation = method.getAnnotation(SubscribeEvent.class);
-            if (annotation != null
-                    && annotation.thread() == EventThreadAffinity.UI
-                    && includesSynchronousSubtypes(declared, new HashSet<>())) {
+            if (annotation != null) {
                 final String typeName = declared.asElement() instanceof TypeElement typeElement
                         ? typeElement.getQualifiedName().toString()
                         : declared.toString();
-                error(
-                        method,
-                        "EventThreadAffinity.UI is not permitted for synchronous event type or family root "
-                                + typeName
-                                + "; use EventThreadAffinity.ASYNC");
-                valid = false;
+                if (annotation.thread() == EventThreadAffinity.UI
+                        && includesSynchronousSubtypes(declared, new HashSet<>())) {
+                    error(
+                            method,
+                            "EventThreadAffinity.UI is not permitted for synchronous event type or family root "
+                                    + typeName
+                                    + "; use EventThreadAffinity.ASYNC");
+                    valid = false;
+                }
+                final String providerId = annotation.providerId();
+                final String eventId = annotation.eventId();
+                final boolean hasProviderId = !providerId.isEmpty();
+                final boolean hasEventId = !eventId.isEmpty();
+                final boolean isCustomEventType = PLUGIN_CUSTOM_EVENT.equals(typeName);
+                if (hasProviderId || hasEventId) {
+                    if (providerId.isBlank() || eventId.isBlank()) {
+                        error(
+                                method,
+                                "@SubscribeEvent custom event subscriptions must specify both non-blank providerId"
+                                        + " and eventId");
+                        valid = false;
+                    }
+                    if (!isCustomEventType) {
+                        error(
+                                method,
+                                "@SubscribeEvent providerId and eventId are only permitted for "
+                                        + PLUGIN_CUSTOM_EVENT
+                                        + " subscribers");
+                        valid = false;
+                    }
+                } else if (isCustomEventType) {
+                    error(
+                            method,
+                            "PluginCustomEvent must be subscribed with non-blank @SubscribeEvent(providerId = ...,"
+                                    + " eventId = ...) or via EventBus.subscribeCustom(providerId, eventId, ...)");
+                    valid = false;
+                }
             }
         }
         return valid;
@@ -219,6 +249,25 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
                     final String eventType =
                             method.getParameters().get(0).asType().toString();
                     final SubscribeEvent annotation = method.getAnnotation(SubscribeEvent.class);
+                    if (!annotation.providerId().isEmpty()
+                            && !annotation.eventId().isEmpty()) {
+                        writer.write("        registrar.registerCustom(\""
+                                + escape(annotation.providerId())
+                                + "\", \""
+                                + escape(annotation.eventId())
+                                + "\", dev.turboism.sdk.event.EventPriority."
+                                + annotation.priority().name()
+                                + ", dev.turboism.sdk.event.EventThreadAffinity."
+                                + annotation.thread().name()
+                                + ", "
+                                + ordinal
+                                + ", \""
+                                + escape(signature(method))
+                                + "\", target::"
+                                + method.getSimpleName()
+                                + ");\n");
+                        continue;
+                    }
                     final String affinityArg = annotation.thread() == dev.turboism.sdk.event.EventThreadAffinity.ASYNC
                             ? ""
                             : "dev.turboism.sdk.event.EventThreadAffinity."
@@ -270,7 +319,27 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
     }
 
     private static String escape(final String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+        final StringBuilder escaped = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            final char ch = value.charAt(index);
+            switch (ch) {
+                case '\\' -> escaped.append("\\\\");
+                case '"' -> escaped.append("\\\"");
+                case '\b' -> escaped.append("\\b");
+                case '\f' -> escaped.append("\\f");
+                case '\n' -> escaped.append("\\n");
+                case '\r' -> escaped.append("\\r");
+                case '\t' -> escaped.append("\\t");
+                default -> {
+                    if (ch < 0x20 || ch == 0x7f) {
+                        escaped.append(String.format("\\u%04x", (int) ch));
+                    } else {
+                        escaped.append(ch);
+                    }
+                }
+            }
+        }
+        return escaped.toString();
     }
 
     private void error(final Element element, final String message) {

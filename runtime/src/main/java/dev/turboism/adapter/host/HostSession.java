@@ -640,6 +640,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 modelObjectLifecycleEvents(),
                 meshEditLifecycleEvents(),
                 animationParameterBookmarkLifecycleEvents(),
+                mirrorRelationLifecycleEvents(),
                 coordinators::attachEventBroker);
     }
 
@@ -657,6 +658,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     @Override
     public dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
         return coordinators.meshEditLifecycleEvents();
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
+        return coordinators.mirrorRelationLifecycleEvents();
     }
 
     /**

@@ -3,6 +3,7 @@ package dev.turboism.core.event;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -87,6 +88,38 @@ public final class EntrypointSubscriberCatalog {
                 (Class<? extends EventBus.TurboismEvent>) parameterType;
         final SubscribeEvent annotation = method.getAnnotation(SubscribeEvent.class);
         RuntimeEventContractCatalog.requireThreadAffinityAllowed(eventType, annotation.thread());
+        final String providerId = annotation.providerId();
+        final String eventId = annotation.eventId();
+        final boolean hasProviderId = !providerId.isEmpty();
+        final boolean hasEventId = !eventId.isEmpty();
+        if (hasProviderId || hasEventId) {
+            if (providerId.isBlank() || eventId.isBlank()) {
+                throw invalid(method, "custom event subscribers must specify both non-blank providerId and eventId");
+            }
+            if (eventType != PluginCustomEvent.class) {
+                throw invalid(
+                        method,
+                        "providerId and eventId are only permitted for "
+                                + PluginCustomEvent.class.getName()
+                                + " subscribers");
+            }
+            return EventSubscriberDescriptor.reflectiveCustom(
+                    entrypoint,
+                    method,
+                    providerId,
+                    eventId,
+                    annotation.priority(),
+                    annotation.thread(),
+                    entrypointOrdinal,
+                    methodOrdinal,
+                    signature(method));
+        }
+        if (eventType == PluginCustomEvent.class) {
+            throw invalid(
+                    method,
+                    "PluginCustomEvent must be subscribed with non-blank @SubscribeEvent(providerId = ..., eventId ="
+                            + " ...) or via EventBus.subscribeCustom(providerId, eventId, ...)");
+        }
         return new EventSubscriberDescriptor(
                 entrypoint,
                 method,

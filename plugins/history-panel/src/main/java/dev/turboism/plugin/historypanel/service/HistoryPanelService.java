@@ -570,7 +570,8 @@ public final class HistoryPanelService {
         }
         final HistoryTarget target = detail.targets().get(0);
         final Optional<IconSpec> icon = iconFor(target.type());
-        final Optional<String> displayName = target.displayName().filter(name -> !name.isBlank());
+        final Optional<String> displayName =
+                target.displayName().map(this::localizeValue).filter(name -> !name.isBlank());
         final boolean vertexMove = isVertexMoveChange(change, detail.targets());
         final boolean controlPointMove = isControlPointChange(change, detail.targets());
         final Optional<String> action = vertexMove
@@ -1040,15 +1041,16 @@ public final class HistoryPanelService {
         };
     }
 
-    private static String deformerNames(final List<HistoryTarget> targets) {
+    private String deformerNames(final List<HistoryTarget> targets) {
         return targetNames(
                 targets.stream().filter(HistoryPanelService::isDeformer).toList());
     }
 
-    private static String targetNames(final List<HistoryTarget> targets) {
+    private String targetNames(final List<HistoryTarget> targets) {
         return targets.stream()
                 .map(HistoryTarget::displayName)
                 .flatMap(Optional::stream)
+                .map(this::localizeValue)
                 .filter(name -> !name.isBlank())
                 .collect(java.util.stream.Collectors.joining(TARGET_NAME_SEPARATOR));
     }
