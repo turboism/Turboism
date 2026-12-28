@@ -5,6 +5,7 @@ import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
+import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
@@ -28,6 +29,9 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.FloatSequence;
+import dev.turboism.sdk.cubism.model.Glue;
+import dev.turboism.sdk.cubism.model.GlueVertexBinding;
+import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -96,6 +100,7 @@ public final class McpVisualInspectDomain {
     private static final String PIXEL_SOURCE_DRAWABLE_CACHE = "drawable.texturePixels";
     private static final String PIXEL_SOURCE_ATLAS_CACHE = "textureAtlas.cachedImage";
     private static final String PIXEL_SOURCE_MOC_EXPORT = "model.exportMoc";
+    static final Set<String> GLUE_WEIGHT_SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
 
     private final McpExecutionBridge execution;
     private final McpRenderDomain render;
@@ -152,7 +157,7 @@ public final class McpVisualInspectDomain {
                                 true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
-                                "Read-only full-model software diagnostic compositor with ROI framing, reversible transforms, and wireframe/strain/deformer/isolation overlays."),
+                                "Read-only full-model software diagnostic compositor with ROI framing, reversible transforms, and wireframe/strain/weight/deformer/isolation overlays."),
                         McpVersionSupport.OperationSupport.available(
                                 "pick",
                                 McpOperationEffect.READ,
@@ -867,8 +872,9 @@ public final class McpVisualInspectDomain {
             int skippedHidden = 0;
             int skippedNoPixels = 0;
             final boolean needRest = request.overlays().strain();
-            final boolean allowPixelLess =
-                    request.overlays().wireframe() || request.overlays().strain();
+            final boolean allowPixelLess = request.overlays().wireframe()
+                    || request.overlays().strain()
+                    || request.overlays().hasWeightOverlays();
             final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
@@ -1014,6 +1020,37 @@ public final class McpVisualInspectDomain {
                             ? snapshotDeformerOverlayNodes(model, targetDeformerScope)
                             : List.of();
 
+            McpWeightOverlayRenderer.WeightSnapshot weightSnapshot = null;
+            if (resolvedRequest.overlays().hasWeightOverlays()) {
+                final McpWeightOverlayRenderer.WeightOverlayConfig rawWeightConfig =
+                        resolvedRequest.overlays().weights() != null
+                                ? resolvedRequest.overlays().weights()
+                                : McpWeightOverlayRenderer.WeightOverlayConfig.defaults();
+                if (!rawWeightConfig.deformerIds().isEmpty()) {
+                    final Set<String> expandedWeightDeformers = new LinkedHashSet<>();
+                    for (String deformerId : rawWeightConfig.deformerIds()) {
+                        final String resolvedId = resolveAliasDeformerId(aliasMap, deformerId);
+                        final Deformer found = model.deformers().find(new DeformerId(resolvedId));
+                        expandedWeightDeformers.addAll(collectDeformerSubtree(
+                                model, found.id().value(), resolvedRequest.includeChildDeformers()));
+                    }
+                    final McpMeshRasterizer.InspectOverlays ov = resolvedRequest.overlays();
+                    resolvedRequest = resolvedRequest.withOverlays(new McpMeshRasterizer.InspectOverlays(
+                            ov.wireframe(),
+                            ov.strain(),
+                            ov.deformers(),
+                            ov.bounds(),
+                            ov.isolate(),
+                            ov.dimBackground(),
+                            ov.backgroundDimOpacity(),
+                            ov.targetOnly(),
+                            ov.weightHeatmap(),
+                            ov.weightPies(),
+                            rawWeightConfig.withDeformerIds(List.copyOf(expandedWeightDeformers))));
+                }
+                weightSnapshot = snapshotWeights(model, allDrawables);
+            }
+
             if (request.roi() == null
                     && inspectMeshes.isEmpty()
                     && renderArtPaths.isEmpty()
@@ -1048,6 +1085,7 @@ public final class McpVisualInspectDomain {
                     List.copyOf(renderArtPaths),
                     Map.copyOf(extraMaskMeshes),
                     deformerNodes,
+                    weightSnapshot,
                     null);
         } catch (RuntimeException failure) {
             return InspectSnapshot.failed(failure(failure));
@@ -1077,7 +1115,8 @@ public final class McpVisualInspectDomain {
                     request.maxDimension(),
                     request.padding(),
                     request.overlays(),
-                    request.pixelDiagnostics());
+                    request.pixelDiagnostics(),
+                    snapshot.weightSnapshot());
             final BufferedImage image = result.image();
             final int outWidth = image.getWidth();
             final int outHeight = image.getHeight();
@@ -1105,6 +1144,11 @@ public final class McpVisualInspectDomain {
                     result.strainSummary() == null
                             ? null
                             : result.strainSummary().toMap());
+            output.put(
+                    "weightSummary",
+                    result.weightSummary() == null
+                            ? null
+                            : result.weightSummary().toMap());
             output.put(
                     "meshes",
                     result.meshes().stream()
@@ -1586,7 +1630,10 @@ public final class McpVisualInspectDomain {
                         "isolate",
                         "dimBackground",
                         "backgroundDimOpacity",
-                        "targetOnly"));
+                        "targetOnly",
+                        "weightHeatmap",
+                        "weightPies",
+                        "weights"));
         final boolean wireframe = McpToolArgParsers.optionalBoolean(map, "wireframe", false);
         final boolean strain = McpToolArgParsers.optionalBoolean(map, "strain", false);
         final boolean deformers = McpToolArgParsers.optionalBoolean(map, "deformers", false);
@@ -1603,8 +1650,198 @@ public final class McpVisualInspectDomain {
             backgroundDimOpacity = DEFAULT_BACKGROUND_DIM_OPACITY;
         }
         final boolean targetOnly = McpToolArgParsers.optionalBoolean(map, "targetOnly", false);
+        final boolean weightHeatmap = McpToolArgParsers.optionalBoolean(map, "weightHeatmap", false);
+        final boolean weightPies = McpToolArgParsers.optionalBoolean(map, "weightPies", false);
+        final McpWeightOverlayRenderer.WeightOverlayConfig weights = parseWeightOverlayConfig(map.get("weights"));
         return new McpMeshRasterizer.InspectOverlays(
-                wireframe, strain, deformers, bounds, isolate, dimBackground, backgroundDimOpacity, targetOnly);
+                wireframe,
+                strain,
+                deformers,
+                bounds,
+                isolate,
+                dimBackground,
+                backgroundDimOpacity,
+                targetOnly,
+                weightHeatmap,
+                weightPies,
+                weights);
+    }
+
+    private static McpWeightOverlayRenderer.WeightOverlayConfig parseWeightOverlayConfig(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        final Map<String, Object> map = McpDomainSupport.requireObject(
+                raw,
+                "overlays.weights",
+                Set.of(
+                        "mode",
+                        "glueIds",
+                        "deformerIds",
+                        "opacity",
+                        "pieRadiusPx",
+                        "minWeight",
+                        "pieStride",
+                        "maxPieVertices",
+                        "applyIntensity"));
+        final String mode;
+        if (map.containsKey("mode") && map.get("mode") != null) {
+            mode = McpDomainSupport.text(map.get("mode"), 32);
+            if (!McpWeightOverlayRenderer.MODE_SINGLE_GRADIENT.equals(mode)
+                    && !McpWeightOverlayRenderer.MODE_MULTI_PALETTE.equals(mode)) {
+                throw new IllegalArgumentException(
+                        "overlays.weights.mode must be 'single_gradient' or 'multi_palette'");
+            }
+        } else {
+            mode = null;
+        }
+        final List<String> glueIds = optionalIdList(map, "glueIds", McpWeightOverlayRenderer.MAX_FILTER_GLUES);
+        final List<String> deformerIds =
+                optionalIdList(map, "deformerIds", McpVisualInspectSchemas.MAX_TARGET_DEFORMERS);
+        final double opacity;
+        if (map.containsKey("opacity") && map.get("opacity") != null) {
+            opacity = McpDomainSupport.number(map.get("opacity"));
+            if (opacity < 0.0 || opacity > 1.0) {
+                throw new IllegalArgumentException("overlays.weights.opacity must be between 0 and 1");
+            }
+        } else {
+            opacity = McpWeightOverlayRenderer.DEFAULT_OPACITY;
+        }
+        final double pieRadiusPx;
+        if (map.containsKey("pieRadiusPx") && map.get("pieRadiusPx") != null) {
+            pieRadiusPx = McpDomainSupport.number(map.get("pieRadiusPx"));
+            if (pieRadiusPx < McpWeightOverlayRenderer.MIN_PIE_RADIUS_PX
+                    || pieRadiusPx > McpWeightOverlayRenderer.MAX_PIE_RADIUS_PX) {
+                throw new IllegalArgumentException("overlays.weights.pieRadiusPx must be between "
+                        + McpWeightOverlayRenderer.MIN_PIE_RADIUS_PX
+                        + " and "
+                        + McpWeightOverlayRenderer.MAX_PIE_RADIUS_PX);
+            }
+        } else {
+            pieRadiusPx = McpWeightOverlayRenderer.DEFAULT_PIE_RADIUS_PX;
+        }
+        final double minWeight;
+        if (map.containsKey("minWeight") && map.get("minWeight") != null) {
+            minWeight = McpDomainSupport.number(map.get("minWeight"));
+            if (minWeight < 0.0 || minWeight > 1.0) {
+                throw new IllegalArgumentException("overlays.weights.minWeight must be between 0 and 1");
+            }
+        } else {
+            minWeight = McpWeightOverlayRenderer.DEFAULT_MIN_WEIGHT;
+        }
+        final int pieStride = McpToolArgParsers.optionalInt(
+                map,
+                "pieStride",
+                McpWeightOverlayRenderer.DEFAULT_PIE_STRIDE,
+                1,
+                McpWeightOverlayRenderer.MAX_PIE_STRIDE);
+        final int maxPieVertices = McpToolArgParsers.optionalInt(
+                map,
+                "maxPieVertices",
+                McpWeightOverlayRenderer.DEFAULT_MAX_PIE_VERTICES,
+                1,
+                McpWeightOverlayRenderer.MAX_PIE_VERTICES_LIMIT);
+        final boolean applyIntensity = McpToolArgParsers.optionalBoolean(map, "applyIntensity", true);
+        return new McpWeightOverlayRenderer.WeightOverlayConfig(
+                mode, glueIds, deformerIds, opacity, pieRadiusPx, minWeight, pieStride, maxPieVertices, applyIntensity);
+    }
+
+    private static McpWeightOverlayRenderer.WeightSnapshot snapshotWeights(
+            final CubismModel model, final List<Drawable> allDrawables) {
+        final Glues glues;
+        try {
+            glues = model.glues();
+        } catch (UnsupportedOperationException failure) {
+            throw new UnavailableWeights("Glue weight reading is unavailable on this Cubism host");
+        }
+        if (glues == null) {
+            throw new UnavailableWeights("Glue weight reading is unavailable on this Cubism host");
+        }
+        final String providerVersion = glues.providerVersion()
+                .filter(GLUE_WEIGHT_SUPPORTED_VERSIONS::contains)
+                .orElseThrow(() -> new UnavailableWeights(
+                        "No exact-version Editor Glue weight provider is bound for this Cubism host"));
+
+        final List<Deformer> allDeformers = safeCall(() -> model.deformers().all(), List.<Deformer>of());
+        final Map<String, Deformer> deformerById = new HashMap<>(allDeformers.size());
+        final Map<String, String> deformerParentById = new HashMap<>(allDeformers.size());
+        for (Deformer deformer : allDeformers) {
+            final String id = deformer.id().value();
+            deformerById.put(id, deformer);
+            final String parentId = safeCall(deformer::parentDeformerId, Optional.<DeformerId>empty())
+                    .map(DeformerId::value)
+                    .orElse(null);
+            if (parentId != null) {
+                deformerParentById.put(id, parentId);
+            }
+        }
+        final Map<String, RotationDeformer> nearestRotationByDrawableId = new HashMap<>(allDrawables.size());
+        for (Drawable drawable : allDrawables) {
+            final String parentDefId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
+                    .map(DeformerId::value)
+                    .orElse(null);
+            final RotationDeformer nearest = findNearestRotationDeformer(parentDefId, deformerById, deformerParentById);
+            if (nearest != null) {
+                nearestRotationByDrawableId.put(drawable.id().value(), nearest);
+            }
+        }
+
+        final List<Glue> allGlues;
+        try {
+            allGlues = glues.all();
+        } catch (UnsupportedOperationException failure) {
+            throw new UnavailableWeights("Glue collection reading is unavailable on this Cubism host");
+        }
+        if (allGlues == null || allGlues.isEmpty()) {
+            return new McpWeightOverlayRenderer.WeightSnapshot(providerVersion, List.of());
+        }
+
+        final List<McpWeightOverlayRenderer.GlueWeightRecord> records = new ArrayList<>(allGlues.size());
+        for (Glue glue : allGlues) {
+            final String glueId = glue.id().value();
+            final String glueName = safeCall(glue::name, glueId);
+            final float intensity = Math.max(0.0F, Math.min(1.0F, safeCall(glue::intensity, 1.0F)));
+            final String drawableAId;
+            final String drawableBId;
+            final List<GlueVertexBinding> bindings;
+            try {
+                drawableAId = glue.drawableAId().value();
+                drawableBId = glue.drawableBId().value();
+                bindings = glue.vertexBindings();
+            } catch (UnsupportedOperationException failure) {
+                throw new UnavailableWeights("Glue vertex binding reading is unavailable on this Cubism host");
+            }
+            final RotationDeformer rotA = nearestRotationByDrawableId.get(drawableAId);
+            final RotationDeformer rotB = nearestRotationByDrawableId.get(drawableBId);
+            records.add(new McpWeightOverlayRenderer.GlueWeightRecord(
+                    glueId,
+                    glueName,
+                    intensity,
+                    drawableAId,
+                    drawableBId,
+                    rotA != null ? rotA.id().value() : null,
+                    rotA != null ? safeCall(rotA::name, rotA.id().value()) : null,
+                    rotB != null ? rotB.id().value() : null,
+                    rotB != null ? safeCall(rotB::name, rotB.id().value()) : null,
+                    bindings == null ? List.of() : List.copyOf(bindings)));
+        }
+        return new McpWeightOverlayRenderer.WeightSnapshot(providerVersion, List.copyOf(records));
+    }
+
+    private static RotationDeformer findNearestRotationDeformer(
+            final String startDeformerId,
+            final Map<String, Deformer> deformerById,
+            final Map<String, String> deformerParentById) {
+        final Set<String> visited = new LinkedHashSet<>();
+        String current = startDeformerId;
+        while (current != null && visited.add(current)) {
+            final Deformer d = deformerById.get(current);
+            if (d instanceof RotationDeformer rot) {
+                return rot;
+            }
+            current = deformerParentById.get(current);
+        }
+        return null;
     }
 
     private static McpPixelDiagnostics.Request parsePixelDiagnostics(final Object raw) {
@@ -1883,14 +2120,17 @@ public final class McpVisualInspectDomain {
     private static Map<String, Object> failure(final RuntimeException failure) {
         final String code = failure instanceof UnavailablePixels
                 ? "TEXTURE_PIXELS_UNAVAILABLE"
-                : failure instanceof McpPixelDiagnostics.MissingMesh
-                        ? "MISSING_MESH"
-                        : failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException
-                                ? "UNAVAILABLE"
-                                : McpDomainSupport.errorCode(failure, "RENDER_FAILED");
+                : failure instanceof UnavailableWeights
+                        ? "UNAVAILABLE"
+                        : failure instanceof McpPixelDiagnostics.MissingMesh
+                                ? "MISSING_MESH"
+                                : failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException
+                                        ? "UNAVAILABLE"
+                                        : McpDomainSupport.errorCode(failure, "RENDER_FAILED");
         final String message = failure instanceof IllegalArgumentException
                         || failure instanceof NoSuchElementException
                         || failure instanceof UnavailablePixels
+                        || failure instanceof UnavailableWeights
                         || failure instanceof McpDomainSupport.Stale
                         || failure instanceof McpDomainSupport.Budget
                 ? Objects.requireNonNullElse(failure.getMessage(), code)
@@ -2027,6 +2267,25 @@ public final class McpVisualInspectDomain {
                     includeChildParts,
                     overlays,
                     updated,
+                    expectedState);
+        }
+
+        InspectRequest withOverlays(final McpMeshRasterizer.InspectOverlays updated) {
+            return new InspectRequest(
+                    roi,
+                    paddingModel,
+                    width,
+                    height,
+                    maxDimension,
+                    padding,
+                    artMeshIds,
+                    deformerIds,
+                    partIds,
+                    includeHidden,
+                    includeChildDeformers,
+                    includeChildParts,
+                    updated,
+                    pixelDiagnostics,
                     expectedState);
         }
     }
@@ -2295,11 +2554,12 @@ public final class McpVisualInspectDomain {
             List<McpMeshRasterizer.RenderArtPath> artPaths,
             Map<String, McpMeshRasterizer.RenderMesh> extraMaskMeshes,
             List<McpMeshRasterizer.DeformerOverlayNode> deformers,
+            McpWeightOverlayRenderer.WeightSnapshot weightSnapshot,
             Map<String, Object> error) {
         static InspectSnapshot failed(final Map<String, Object> error) {
             return new InspectSnapshot(
                     null, null, null, null, List.of(), List.of(), List.of(), 0, 0, 0, List.of(), List.of(), Map.of(),
-                    List.of(), error);
+                    List.of(), null, error);
         }
     }
 
@@ -2335,6 +2595,12 @@ public final class McpVisualInspectDomain {
 
     private static final class UnavailablePixels extends IllegalStateException {
         UnavailablePixels(final String message) {
+            super(message);
+        }
+    }
+
+    private static final class UnavailableWeights extends IllegalStateException {
+        UnavailableWeights(final String message) {
             super(message);
         }
     }
