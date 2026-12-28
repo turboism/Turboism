@@ -234,6 +234,28 @@ class DependencyInventoryTest(unittest.TestCase):
         self.assertIn("leaf-package cycles: 1", result.stdout)
         self.assertEqual(before, self.tree.inventory.read_bytes())
 
+    def test_report_classifies_plugin_shared_edges_as_production(self):
+        self.tree.write_graph(
+            {
+                "format": "turboism-project-graph-v1",
+                "modules": {
+                    ":plugins:demo": {
+                        "pluginShared": [":plugins:shared:io-utils"],
+                        "testImplementation": [":runtime"],
+                    },
+                },
+            }
+        )
+        result = self.tree.run("--report")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        production, marker, test_only = result.stdout.partition(
+            "== cross-module test-only edges =="
+        )
+        self.assertEqual(marker, "== cross-module test-only edges ==", result.stdout)
+        self.assertIn("pluginShared -> :plugins:shared:io-utils", production)
+        self.assertNotIn("pluginShared", test_only)
+        self.assertIn("testImplementation -> :runtime", test_only)
+
     def test_inline_fqn_leaf_and_top_cycles_are_detected(self):
         tree = InventoryTree(
             sources={

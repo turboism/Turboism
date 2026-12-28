@@ -259,6 +259,9 @@ def report(
         "implementation",
         "compileOnly",
         "compileOnlyApi",
+        # `pluginShared` is a production edge: the plugin convention puts the shared
+        # libraries on `compileClasspath` and packages them into the plugin JAR.
+        "pluginShared",
         "runtimeOnly",
         "annotationProcessor",
     }
