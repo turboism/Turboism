@@ -17,6 +17,14 @@ import java.util.Objects;
  * @param pluginName the registered plugin name when the record exposes it, never {@code null}
  */
 public record EditConnectionInfo(boolean registered, boolean authorized, String sessionKey, String pluginName) {
+    /**
+     * Creates a new {@code EditConnectionInfo} instance.
+     *
+     * @param registered whether registered is enabled
+     * @param authorized whether authorized is enabled
+     * @param sessionKey the session key
+     * @param pluginName the plugin name
+     */
     public EditConnectionInfo {
         sessionKey = Objects.requireNonNullElse(sessionKey, "");
         pluginName = Objects.requireNonNullElse(pluginName, "");

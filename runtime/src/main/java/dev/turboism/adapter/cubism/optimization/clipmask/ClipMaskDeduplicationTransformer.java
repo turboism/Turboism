@@ -65,6 +65,15 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
     private final Map<String, String> failures = new ConcurrentHashMap<>();
     private volatile int sites;
 
+    /**
+     * Creates a new {@code ClipMaskDeduplicationTransformer} instance.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param renderSystemOwner the render system owner
+     * @param renderMethodDescriptor the render method descriptor
+     * @param references the references
+     */
     public ClipMaskDeduplicationTransformer(
             final ClassLoader loader,
             final Path artifact,

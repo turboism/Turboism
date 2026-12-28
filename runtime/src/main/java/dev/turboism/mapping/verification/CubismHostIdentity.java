@@ -34,6 +34,16 @@ public record CubismHostIdentity(
     /** Major version reported when the declared version is not three digit groups. */
     private static final int UNPARSEABLE_MAJOR = -1;
 
+    /**
+     * Creates a new {@code CubismHostIdentity} instance.
+     *
+     * @param product the product
+     * @param version the version
+     * @param date the date
+     * @param build the build
+     * @param declarationClass the declaration class
+     * @param artifact the artifact
+     */
     public CubismHostIdentity {
         product = Requirements.text(product, "product");
         version = Requirements.text(version, "version");
@@ -58,6 +68,8 @@ public record CubismHostIdentity(
     /**
      * The major component of the declared version, or {@code -1} when the declaration is not
      * an exact {@code major.minor.patch} version.
+     *
+     * @return the major version
      */
     public int majorVersion() {
         return CubismVersion.tryParse(version).map(CubismVersion::major).orElse(UNPARSEABLE_MAJOR);
@@ -66,6 +78,8 @@ public record CubismHostIdentity(
     /**
      * The {@code major.minor} prefix of the declared version, or the whole declared text when
      * it is not an exact version.
+     *
+     * @return the major minor version
      */
     public String majorMinorVersion() {
         return CubismVersion.tryParse(version).map(CubismVersion::majorMinor).orElse(version);

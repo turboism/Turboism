@@ -22,6 +22,9 @@ public final class MeshTopology {
      * vertex once (the last vertex connects back to the first). Returns an empty list when no
      * triangle leaves an edge unshared. Non-manifold pinches terminate the affected ring early —
      * the prefix up to the pinch is still returned.
+     *
+     * @param triangleIndices the triangle indices
+     * @return the boundary loops
      */
     public static List<int[]> boundaryLoops(final List<Integer> triangleIndices) {
         final Map<Long, Integer> useCount = new HashMap<>();

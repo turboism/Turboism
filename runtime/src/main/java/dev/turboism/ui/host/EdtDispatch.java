@@ -120,6 +120,7 @@ public final class EdtDispatch {
      * @param label diagnostic label carried by failures and log records
      * @param task work to execute on the EDT
      * @return the task's result
+     * @param <T> the element or value type
      * @throws EdtDispatchException when the task never started (acceptance timeout/interrupt)
      */
     public static <T> T call(final String label, final Callable<T> task) {
@@ -164,7 +165,15 @@ public final class EdtDispatch {
         };
     }
 
-    /** {@link #call(String, Callable)} with an explicit acceptance bound. */
+    /**
+     * {@link #call(String, Callable)} with an explicit acceptance bound.
+     *
+     * @param <T> the element or value type
+     * @param label the label
+     * @param acceptTimeout the accept timeout
+     * @param task the task
+     * @return the call
+     */
     public static <T> T call(final String label, final Duration acceptTimeout, final Callable<T> task) {
         return call(label, acceptTimeout, task, null);
     }
@@ -176,6 +185,13 @@ public final class EdtDispatch {
      * is still awaited, and the caller finally receives an {@link EdtDispatchException} with
      * {@link EdtDispatchException.Reason#INTERRUPTED}. The compensation must be idempotent and
      * safe to run on the EDT.
+     *
+     * @param <T> the element or value type
+     * @param label the label
+     * @param acceptTimeout the accept timeout
+     * @param task the task
+     * @param abandonCompensation the abandon compensation
+     * @return the call
      */
     public static <T> T call(
             final String label,
@@ -191,6 +207,13 @@ public final class EdtDispatch {
      * unchanged instead of being wrapped in {@link IllegalStateException}. Dispatch failures
      * still surface as {@link EdtDispatchException}; runtime exceptions and errors propagate
      * unchanged either way.
+     *
+     * @param <T> the element or value type
+     * @param label the label
+     * @param acceptTimeout the accept timeout
+     * @param task the task
+     * @return the call exact
+     * @throws java.lang.Exception if an error occurs
      */
     public static <T> T callExact(final String label, final Duration acceptTimeout, final Callable<T> task)
             throws Exception {
@@ -313,6 +336,8 @@ public final class EdtDispatch {
      * <p>Startup attribution uses the delta across a plugin load wave: plugins that register UI
      * contributions synchronously serialize on this single thread, so a large share here means
      * the cost is host-thread hand-off rather than plugin work.</p>
+     *
+     * @return the contention
      */
     public static Contention contention() {
         return new Contention(
@@ -372,6 +397,9 @@ public final class EdtDispatch {
      * Posts {@code task} on the EDT without blocking the caller; runs inline when already on the
      * EDT. A failure on the EDT is reported to {@link RuntimeDiagnostics} instead of surfacing
      * through the AWT uncaught-exception path, so a posted task never dies silently.
+     *
+     * @param label the label
+     * @param task the task
      */
     public static void post(final String label, final Runnable task) {
         Objects.requireNonNull(label, "label");
@@ -404,12 +432,21 @@ public final class EdtDispatch {
      * {@link #call}); on acceptance timeout, in unresponsive mode, or while the JVM is exiting,
      * the caller returns immediately and the queued task still runs exactly once when the EDT
      * drains — deferred failures are logged, never dropped silently.
+     *
+     * @param label the label
+     * @param task the task
      */
     public static void runEventually(final String label, final Runnable task) {
         runEventually(label, DEFAULT_ACCEPT_TIMEOUT, task);
     }
 
-    /** {@link #runEventually(String, Runnable)} with an explicit acceptance bound. */
+    /**
+     * {@link #runEventually(String, Runnable)} with an explicit acceptance bound.
+     *
+     * @param label the label
+     * @param acceptTimeout the accept timeout
+     * @param task the task
+     */
     public static void runEventually(final String label, final Duration acceptTimeout, final Runnable task) {
         runCleanup(label, acceptTimeout, task, WaitPolicy.FINISH_STARTED);
     }
@@ -417,6 +454,11 @@ public final class EdtDispatch {
     /**
      * Allows an interrupted plugin teardown to stop waiting even after the EDT starts cleanup.
      * The timeout bounds acceptance only. The EDT still runs the cleanup exactly once.
+     *
+     * @param label the label
+     * @param acceptTimeout the accept timeout
+     * @param task the task
+     * @return {@code true} if run eventually interruptibly succeeds
      */
     public static boolean runEventuallyInterruptibly(
             final String label, final Duration acceptTimeout, final Runnable task) {
@@ -584,7 +626,12 @@ public final class EdtDispatch {
         return queued.outcome(label, exact);
     }
 
-    /** Locates the AWT Event Dispatch Thread using the provided thread hint or thread inspection. */
+    /**
+     * Locates the AWT Event Dispatch Thread using the provided thread hint or thread inspection.
+     *
+     * @param hint the hint
+     * @return the edt thread
+     */
     public static Thread findEdtThread(final Thread hint) {
         if (hint != null && hint.isAlive()) {
             return hint;
@@ -597,7 +644,12 @@ public final class EdtDispatch {
         return null;
     }
 
-    /** Formats a stack dump of the specified thread for diagnostic watchdogs. */
+    /**
+     * Formats a stack dump of the specified thread for diagnostic watchdogs.
+     *
+     * @param thread the thread
+     * @return the dump thread stack
+     */
     public static String dumpThreadStack(final Thread thread) {
         if (thread == null) {
             return "\t(EDT thread not found or already terminated)";

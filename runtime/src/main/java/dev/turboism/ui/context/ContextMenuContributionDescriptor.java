@@ -9,7 +9,21 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/** Runtime-normalized object context-menu contribution. */
+/**
+ * Runtime-normalized object context-menu contribution.
+ *
+ * @param pluginId the plugin id
+ * @param contributionId the contribution id
+ * @param actionId the action id
+ * @param label the label
+ * @param icon the icon
+ * @param location the location
+ * @param objectKinds the object kinds
+ * @param priority the priority
+ * @param entry the entry
+ * @param placement the placement
+ * @param visibleWhen the visible when
+ */
 public record ContextMenuContributionDescriptor(
         String pluginId,
         String contributionId,
@@ -22,6 +36,21 @@ public record ContextMenuContributionDescriptor(
         ContextMenuRegistry.ContextMenuEntry entry,
         ContextMenuRegistry.Placement placement,
         Predicate<ContextMenuSelection> visibleWhen) {
+    /**
+     * Creates a new {@code ContextMenuContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param icon the icon
+     * @param location the location
+     * @param objectKinds the object kinds
+     * @param priority the priority
+     * @param entry the entry
+     * @param placement the placement
+     * @param visibleWhen the visible when
+     */
     public ContextMenuContributionDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         contributionId = Requirements.text(contributionId, "contributionId");
@@ -33,6 +62,18 @@ public record ContextMenuContributionDescriptor(
         placement = Objects.requireNonNull(placement, "placement");
     }
 
+    /**
+     * Creates a new {@code ContextMenuContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param icon the icon
+     * @param location the location
+     * @param objectKinds the object kinds
+     * @param priority the priority
+     */
     public ContextMenuContributionDescriptor(
             final String pluginId,
             final String contributionId,
@@ -56,6 +97,20 @@ public record ContextMenuContributionDescriptor(
                 null);
     }
 
+    /**
+     * Creates a new {@code ContextMenuContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param icon the icon
+     * @param location the location
+     * @param objectKinds the object kinds
+     * @param priority the priority
+     * @param entry the entry
+     * @param placement the placement
+     */
     public ContextMenuContributionDescriptor(
             final String pluginId,
             final String contributionId,
@@ -70,6 +125,19 @@ public record ContextMenuContributionDescriptor(
         this(pluginId, contributionId, actionId, label, icon, location, objectKinds, priority, entry, placement, null);
     }
 
+    /**
+     * Creates a new {@code ContextMenuContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param icon the icon
+     * @param location the location
+     * @param objectKinds the object kinds
+     * @param priority the priority
+     * @param visibleWhen the visible when
+     */
     public ContextMenuContributionDescriptor(
             final String pluginId,
             final String contributionId,
@@ -130,7 +198,12 @@ public record ContextMenuContributionDescriptor(
                 value.visibleWhen());
     }
 
-    /** Empty selections never match; mixed selections require every item to match. */
+    /**
+     * Empty selections never match; mixed selections require every item to match.
+     *
+     * @param selection the selection
+     * @return {@code true} if matches
+     */
     public boolean matches(final ContextMenuSelection selection) {
         Objects.requireNonNull(selection, "selection");
         return selection.location() == location

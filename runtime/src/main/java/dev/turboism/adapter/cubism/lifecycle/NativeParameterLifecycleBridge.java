@@ -23,12 +23,23 @@ public final class NativeParameterLifecycleBridge {
     private final ConcurrentMap<Long, ParameterLifecycleCoordinator.NativeInvocation> invocations =
             new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code NativeParameterLifecycleBridge} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public NativeParameterLifecycleBridge(final ParameterLifecycleCoordinator coordinator) {
         this(coordinator, () -> {
             throw new IllegalStateException("Native parameter model access is unavailable.");
         });
     }
 
+    /**
+     * Creates a new {@code NativeParameterLifecycleBridge} instance.
+     *
+     * @param coordinator the coordinator
+     * @param modelAccess the model access
+     */
     public NativeParameterLifecycleBridge(
             final ParameterLifecycleCoordinator coordinator, final CubismModelAccess modelAccess) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
@@ -56,7 +67,13 @@ public final class NativeParameterLifecycleBridge {
         INSTALLED.compareAndSet(bridge, null);
     }
 
-    /** Entry injected into the verified native parameter-palette operation. */
+    /**
+     * Entry injected into the verified native parameter-palette operation.
+     *
+     * @param parameterId the parameter id
+     * @param requestedValue the requested value
+     * @return the before native
+     */
     public static float beforeNative(final String parameterId, final float requestedValue) {
         final NativeParameterLifecycleBridge bridge = INSTALLED.get();
         ParameterLifecycleCoordinator.NativeInvocation invocation = null;

@@ -16,8 +16,10 @@ import java.util.Objects;
 /** Adapts legacy parameter hook overrides onto the unified Runtime event broker. */
 public final class ParameterHookRegistry {
 
+    /** Observe permission. */
     public static final String OBSERVE_PERMISSION =
             dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE;
+    /** Intercept permission. */
     public static final String INTERCEPT_PERMISSION =
             dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT;
 
@@ -29,6 +31,11 @@ public final class ParameterHookRegistry {
     private final ParameterLifecycleCoordinator coordinator;
     private final HookRegistrySupport<ParameterLifecycleCoordinator.PluginHooks> support;
 
+    /**
+     * Creates a new {@code ParameterHookRegistry} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public ParameterHookRegistry(final ParameterLifecycleCoordinator coordinator) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.support = new HookRegistrySupport<>(
@@ -41,12 +48,23 @@ public final class ParameterHookRegistry {
                 this.coordinator::unregister);
     }
 
-    /** Returns the shared coordinator that owns parameter lifecycle delivery. */
+    /**
+     * Returns the shared coordinator that owns parameter lifecycle delivery.
+     *
+     * @return the coordinator
+     */
     public ParameterLifecycleCoordinator coordinator() {
         return coordinator;
     }
 
-    /** Scope-bound compatibility registration retained outside Preview composition. */
+    /**
+     * Scope-bound compatibility registration retained outside Preview composition.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param scope the scope
+     */
     @SuppressWarnings("deprecation") // Retains legacy ParameterHooks compatibility registration
     public void register(
             final PluginDescriptor descriptor,
@@ -67,6 +85,13 @@ public final class ParameterHookRegistry {
     /**
      * Registers legacy overrides as broker subscribers owned by the exact plugin generation.
      * Entrypoints that also declare annotated handlers for a state are not adapted for that state.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param scope the scope
+     * @param broker the broker
+     * @param owner the owner
      */
     @SuppressWarnings("deprecation") // Adapts legacy ParameterHooks overrides onto RuntimeEventBroker
     public void register(
@@ -131,12 +156,20 @@ public final class ParameterHookRegistry {
         support.registerAdapters(eventOwner, installed, scope);
     }
 
-    /** Removes legacy parameter hooks registered for the plugin identifier. */
+    /**
+     * Removes legacy parameter hooks registered for the plugin identifier.
+     *
+     * @param pluginId the plugin id
+     */
     public void unregister(final String pluginId) {
         support.unregister(pluginId);
     }
 
-    /** Removes parameter event adapters owned by the exact plugin generation. */
+    /**
+     * Removes parameter event adapters owned by the exact plugin generation.
+     *
+     * @param owner the owner
+     */
     public void unregister(final PluginEventOwnerKey owner) {
         support.unregister(owner);
     }

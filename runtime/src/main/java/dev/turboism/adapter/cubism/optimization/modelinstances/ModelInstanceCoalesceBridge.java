@@ -97,12 +97,20 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         this.eventScheduler = Objects.requireNonNull(eventScheduler, "eventScheduler");
     }
 
-    /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset. */
+    /**
+     * Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** Whether the preference and any local override permit coalescing. */
+    /**
+     * Whether the preference and any local override permit coalescing.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
@@ -292,7 +300,11 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
                 && editCount == other.editCount();
     }
 
-    /** Snapshot for diagnostics and tests. */
+    /**
+     * Snapshot for diagnostics and tests.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.of(
                 "updates", updates.sum(),

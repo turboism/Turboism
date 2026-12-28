@@ -20,31 +20,56 @@ import java.util.TreeMap;
  */
 public final class LabelStylePersistence {
 
+    /** Default project id. */
     public static final String DEFAULT_PROJECT_ID = "default";
+    /** Property text. */
     public static final String PROPERTY_TEXT = "text";
+    /** Property background. */
     public static final String PROPERTY_BACKGROUND = "background";
 
     private LabelStylePersistence() {}
 
-    /** Storage path of the color file for a project; blank ids fall back to {@value #DEFAULT_PROJECT_ID}. */
+    /**
+     * Storage path of the color file for a project; blank ids fall back to {@value #DEFAULT_PROJECT_ID}.
+     *
+     * @param projectId the project id
+     * @return the file path
+     */
     public static StoragePath filePath(final String projectId) {
         return new StoragePath(
                 StorageRoot.STATE, "palette-label-style/colors-" + safeProjectId(projectId) + ".properties");
     }
 
-    /** Normalizes a project id, mapping blank values to {@value #DEFAULT_PROJECT_ID}. */
+    /**
+     * Normalizes a project id, mapping blank values to {@value #DEFAULT_PROJECT_ID}.
+     *
+     * @param projectId the project id
+     * @return the safe project id
+     */
     public static String safeProjectId(final String projectId) {
         return projectId == null || projectId.isBlank() ? DEFAULT_PROJECT_ID : projectId;
     }
 
-    /** Entry key: {@code <PALETTE>:<objectId>:<property>}. */
+    /**
+     * Entry key: {@code <PALETTE>:<objectId>:<property>}.
+     *
+     * @param palette the palette
+     * @param objectId the object id
+     * @param property the property
+     * @return the key
+     */
     public static String key(final Location palette, final String objectId, final String property) {
         return Objects.requireNonNull(palette, "palette").name() + ":"
                 + Objects.requireNonNull(objectId, "objectId") + ":"
                 + Objects.requireNonNull(property, "property");
     }
 
-    /** Splits a stored entry key back into its parts; empty when malformed. */
+    /**
+     * Splits a stored entry key back into its parts; empty when malformed.
+     *
+     * @param key the key
+     * @return the parse key
+     */
     public static Optional<StoredEntry> parseKey(final String key) {
         if (key == null) {
             return Optional.empty();
@@ -79,6 +104,9 @@ public final class LabelStylePersistence {
      * Parses properties text into entry-key to hex values, skipping malformed lines.
      * Keeps one entry per key; the file is written by {@link #serialize} so keys never
      * contain '=' or newlines.
+     *
+     * @param content the content
+     * @return the resulting map
      */
     public static Map<String, String> parse(final String content) {
         final TreeMap<String, String> entries = new TreeMap<>();
@@ -104,7 +132,12 @@ public final class LabelStylePersistence {
         return entries;
     }
 
-    /** Serializes entry-key to hex entries into stable sorted properties text. */
+    /**
+     * Serializes entry-key to hex entries into stable sorted properties text.
+     *
+     * @param entries the entries
+     * @return the serialize
+     */
     public static String serialize(final Map<String, String> entries) {
         Objects.requireNonNull(entries, "entries");
         final TreeMap<String, String> sorted = new TreeMap<>(entries);
@@ -118,6 +151,12 @@ public final class LabelStylePersistence {
         return builder.toString();
     }
 
-    /** One stored entry: palette location, object id, and text/background property. */
+    /**
+     * One stored entry: palette location, object id, and text/background property.
+     *
+     * @param palette the palette
+     * @param objectId the object id
+     * @param property the property
+     */
     public record StoredEntry(Location palette, String objectId, String property) {}
 }

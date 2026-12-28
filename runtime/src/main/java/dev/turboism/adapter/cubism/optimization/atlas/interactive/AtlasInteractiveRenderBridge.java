@@ -256,7 +256,11 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         return spriteCache;
     }
 
-    /** Returns an immutable snapshot of bridge telemetry counters. */
+    /**
+     * Returns an immutable snapshot of bridge telemetry counters.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> map = new LinkedHashMap<>();
         map.put("overlayCalls", overlayCalls.sum());

@@ -49,7 +49,13 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
     private volatile int matches;
     private volatile String failure;
 
-    /** Reference bytes come from the installer's verified target-class snapshot. */
+    /**
+     * Reference bytes come from the installer's verified target-class snapshot.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param reference the reference
+     */
     public TextureUploadPreparationTransformer(ClassLoader loader, Path artifact, byte[] reference) {
         this(loader, artifact, reference, TARGET);
     }
@@ -58,6 +64,11 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
      * Reference bytes come from the installer's verified target-class snapshot for the
      * bound generation's factory owner ({@link #TARGET} on 5.3.x, {@link #TARGET_52} on
      * 5.2.x).
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param reference the reference
+     * @param owner the owner
      */
     public TextureUploadPreparationTransformer(ClassLoader loader, Path artifact, byte[] reference, String owner) {
         expectedLoader = loader;
@@ -72,6 +83,9 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
      * The factory owner named for one reviewed generation. Each block names exactly
      * one class — {@link #TARGET} on 5.3.x, {@link #TARGET_52} on 5.2.x — so the owner is
      * recovered from the table rather than restated here.
+     *
+     * @param version the version
+     * @return the owner for version
      */
     public static String ownerForVersion(String version) {
         List<String> block = targetClasses().get(version);
@@ -157,11 +171,19 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         }
     }
 
-    /** Successful exact-owner transformations. */
+    /**
+     * Successful exact-owner transformations.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
-    /** Last admission/transform failure. */
+    /**
+     * Last admission/transform failure.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
@@ -261,6 +283,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
      * Target classes this hook rewrites, keyed by internal name, per reviewed generation. A
      * repackaged or differently-declared artifact binds this hook only when
      * one distinct contract's targets exist; identical contracts merge.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;

@@ -5,7 +5,15 @@ import dev.turboism.mapping.verification.SelectorAdmission;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 
-/** Exact setupCurrentTool owner and signature, derived from the reviewed artifact record. */
+/**
+ * Exact setupCurrentTool owner and signature, derived from the reviewed artifact record.
+ *
+ * @param editorVersion the editor version
+ * @param ownerInternalName the owner internal name
+ * @param method the method
+ * @param descriptor the descriptor
+ * @param hookViewChanges whether hook view changes is enabled
+ */
 public record ModelingToolHostProfile(
         String editorVersion, String ownerInternalName, String method, String descriptor, boolean hookViewChanges) {
     /**

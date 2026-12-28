@@ -50,11 +50,26 @@ public final class RuntimePluginTaskScheduler implements PluginTaskScheduler, Au
     private final RuntimeFailureSink failureSink;
     private boolean active = true;
 
+    /**
+     * Creates a new {@code RuntimePluginTaskScheduler} instance.
+     *
+     * @param pluginId the plugin id
+     * @param runtimeScheduler the runtime scheduler
+     * @param disposableScope the disposable scope
+     */
     public RuntimePluginTaskScheduler(
             final String pluginId, final RuntimeScheduler runtimeScheduler, final DisposableScope disposableScope) {
         this(pluginId, runtimeScheduler, disposableScope, new CleanupEvidenceCollector(), RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimePluginTaskScheduler} instance.
+     *
+     * @param pluginId the plugin id
+     * @param runtimeScheduler the runtime scheduler
+     * @param disposableScope the disposable scope
+     * @param cleanupEvidence the cleanup evidence
+     */
     public RuntimePluginTaskScheduler(
             final String pluginId,
             final RuntimeScheduler runtimeScheduler,
@@ -63,6 +78,15 @@ public final class RuntimePluginTaskScheduler implements PluginTaskScheduler, Au
         this(pluginId, runtimeScheduler, disposableScope, cleanupEvidence, RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimePluginTaskScheduler} instance.
+     *
+     * @param pluginId the plugin id
+     * @param runtimeScheduler the runtime scheduler
+     * @param disposableScope the disposable scope
+     * @param cleanupEvidence the cleanup evidence
+     * @param failureSink the failure sink
+     */
     public RuntimePluginTaskScheduler(
             final String pluginId,
             final RuntimeScheduler runtimeScheduler,

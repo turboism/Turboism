@@ -24,12 +24,20 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
 
     private static volatile boolean configuredDefault;
 
-    /** Sets the startup-configured default when the diagnostic system property is absent. */
+    /**
+     * Sets the startup-configured default when the diagnostic system property is absent.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** True when enabled by diagnostic property or global startup configuration. */
+    /**
+     * True when enabled by diagnostic property or global startup configuration.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         final String value = System.getProperty(ENABLE_PROPERTY);
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
@@ -46,7 +54,13 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private Properties installedProperties;
 
-    /** Uses only reviewed pure accessors and the native fresh vector constructor. */
+    /**
+     * Uses only reviewed pure accessors and the native fresh vector constructor.
+     *
+     * @param formType the form type
+     * @param vectorType the vector type
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public WarpPositionProjectionBridge(Class<?> formType, Class<?> vectorType) throws ReflectiveOperationException {
         this.formType = formType;
         final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, formType.getClassLoader());
@@ -107,7 +121,11 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
         }
     }
 
-    /** Work counts only; no allocation/RAM/CPU benefit is inferred from them. */
+    /**
+     * Work counts only; no allocation/RAM/CPU benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.of(
                 "active",

@@ -27,6 +27,9 @@ import org.objectweb.asm.Opcodes;
  * body by inspecting its instruction tokens, so an added side effect or a
  * renamed accessor fails admission instead of running behind the elision. The
  * body was identical across all reviewed artifacts.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, String version) {
 
@@ -147,6 +150,16 @@ public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, Stri
             String bufferOwner,
             String refreshDescriptor) {
 
+        /**
+         * Creates a new {@code Refresh} instance.
+         *
+         * @param getter the getter
+         * @param getterDescriptor the getter descriptor
+         * @param values the values
+         * @param valuesDescriptor the values descriptor
+         * @param bufferOwner the buffer owner
+         * @param refreshDescriptor the refresh descriptor
+         */
         public Refresh {
             Objects.requireNonNull(getter, "getter");
             Objects.requireNonNull(getterDescriptor, "getterDescriptor");
@@ -250,6 +263,12 @@ public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, Stri
                             .stream())
             .toList();
 
+    /**
+     * Creates a new {@code SkippedFrameMeshSetupElisionTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public SkippedFrameMeshSetupElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -289,7 +308,12 @@ public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, Stri
         return calls.equals(REVIEWED_CALLS);
     }
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<SkippedFrameMeshSetupElisionTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return TARGETS.stream().filter(target -> target.digest().equals(digest)).findFirst();
@@ -306,7 +330,11 @@ public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, Stri
         return ReviewedHostArtifacts.forReviewedVersion(cubismVersion, SkippedFrameMeshSetupElisionTarget::of);
     }
 
-    /** Every reviewed target, oldest supported version first. */
+    /**
+     * Every reviewed target, oldest supported version first.
+     *
+     * @return the all
+     */
     public static List<SkippedFrameMeshSetupElisionTarget> all() {
         return TARGETS;
     }

@@ -69,17 +69,30 @@ public final class RedundantStateTracker {
         }
     }
 
-    /** Arms/disarms elision. Tracking continues either way so the measured delta is the native-call saving alone. */
+    /**
+     * Arms/disarms elision. Tracking continues either way so the measured delta is the native-call saving alone.
+     *
+     * @param value whether value is enabled
+     */
     public void setArmed(final boolean value) {
         armed = value;
     }
 
-    /** Whether elision is currently armed. */
+    /**
+     * Whether elision is currently armed.
+     *
+     * @return {@code true} if armed succeeds
+     */
     public boolean armed() {
         return armed;
     }
 
-    /** Registers the site-id → method-name mapping used for invalidation stats. */
+    /**
+     * Registers the site-id → method-name mapping used for invalidation stats.
+     *
+     * @param site the site
+     * @param name the name
+     */
     public void registerInvalidator(final int site, final String name) {
         invalidatorNames.put(site, name);
     }
@@ -89,6 +102,14 @@ public final class RedundantStateTracker {
      * recorded signature for this context+key equals the call arguments. A
      * pass records the signature before the native call runs; a thrown call
      * clears the context through {@link #exception(Object)}.
+     *
+     * @param gl the gl
+     * @param site the site
+     * @param a0 the a0
+     * @param a1 the a1
+     * @param a2 the a2
+     * @param a3 the a3
+     * @return {@code true} if consult succeeds
      */
     public boolean consult(final Object gl, final int site, final int a0, final int a1, final int a2, final int a3) {
         try {
@@ -146,6 +167,9 @@ public final class RedundantStateTracker {
      * Invalidation entry point: {@code glDelete*} names bump the global epoch
      * (shared-group name reuse), every other invalidator clears only the
      * calling context's table.
+     *
+     * @param gl the gl
+     * @param site the site
      */
     public void invalidate(final Object gl, final int site) {
         try {
@@ -168,7 +192,11 @@ public final class RedundantStateTracker {
         }
     }
 
-    /** A tracked call threw: the signature recorded at entry may not be applied — clear the context. */
+    /**
+     * A tracked call threw: the signature recorded at entry may not be applied — clear the context.
+     *
+     * @param gl the gl
+     */
     public void exception(final Object gl) {
         try {
             final Context ctx = contexts.get(gl);
@@ -297,7 +325,12 @@ public final class RedundantStateTracker {
         return new long[] {((long) a0 << 32) | (a1 & 0xFFFFFFFFL), ((long) a2 << 32) | (a3 & 0xFFFFFFFFL)};
     }
 
-    /** Snapshot of counters/gauges for leg reporting and the close marker. */
+    /**
+     * Snapshot of counters/gauges for leg reporting and the close marker.
+     *
+     * @param currentArmed whether current armed is enabled
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot(final boolean currentArmed) {
         final Map<String, Long> stats = new TreeMap<>();
         long totalCalls = 0L, totalElided = 0L, totalPassed = 0L, entries = 0L;

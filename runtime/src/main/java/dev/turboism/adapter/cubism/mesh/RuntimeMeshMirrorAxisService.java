@@ -19,17 +19,29 @@ public final class RuntimeMeshMirrorAxisService {
     private Point selectionCenter;
     private float nativePosition;
 
-    /** Returns the axis angle in degrees, normalized to one half-open turn. */
+    /**
+     * Returns the axis angle in degrees, normalized to one half-open turn.
+     *
+     * @return the current angle degrees
+     */
     public float currentAngleDegrees() {
         return angleDegrees;
     }
 
-    /** Reports whether canvas axis handles are locked against dragging and auto-recentering. */
+    /**
+     * Reports whether canvas axis handles are locked against dragging and auto-recentering.
+     *
+     * @return {@code true} if is locked
+     */
     public boolean isLocked() {
         return locked;
     }
 
-    /** Locks or unlocks canvas axis handle dragging and selection auto-recentering. */
+    /**
+     * Locks or unlocks canvas axis handle dragging and selection auto-recentering.
+     *
+     * @param locked whether locked is enabled
+     */
     public synchronized void setLocked(final boolean locked) {
         this.locked = locked;
     }

@@ -171,37 +171,53 @@ final class ProjectedSceneTemplateSupport {
 
     private AnimationTemplate decodeTemplateData(final Object templateData) {
         final int start = core.intValue(
-                core.handles().animationTemplateDataStart().read(templateData),
+                core.handles().editLifecycle().animationTemplateDataStart().read(templateData),
                 "Editor animation template start frame");
         final int end = core.intValue(
-                core.handles().animationTemplateDataEnd().read(templateData), "Editor animation template end frame");
+                core.handles().editLifecycle().animationTemplateDataEnd().read(templateData),
+                "Editor animation template end frame");
         final List<?> rawRows = core.list(
-                core.handles().animationTemplateDataRows().read(templateData), "Editor animation template rows");
+                core.handles().editLifecycle().animationTemplateDataRows().read(templateData),
+                "Editor animation template rows");
         final List<AnimationTemplateRow> rows = new ArrayList<>(rawRows.size());
         for (final Object rowInfo : rawRows) {
             core.requireInstance(
                     "cubism.editor-model.selected-attr-row-info.class",
                     rowInfo,
                     "Editor animation template row is invalid.");
-            final Object attrIdObj = core.handles().selectedAttrRowInfoAttrId().invoke(rowInfo);
-            final String attrId =
-                    core.text(core.handles().idValue().invoke(attrIdObj), "Editor animation template attribute id");
+            final Object attrIdObj =
+                    core.handles().editLifecycle().selectedAttrRowInfoAttrId().invoke(rowInfo);
+            final String attrId = core.text(
+                    core.handles().sceneMovie().idValue().invoke(attrIdObj), "Editor animation template attribute id");
             final List<?> kfList = nullableList(
-                    core.handles().selectedAttrRowInfoKeyframes().invoke(rowInfo),
+                    core.handles()
+                            .editLifecycle()
+                            .selectedAttrRowInfoKeyframes()
+                            .invoke(rowInfo),
                     "Editor animation template keyframes");
             final List<?> valList = nullableList(
-                    core.handles().selectedAttrRowInfoValues().invoke(rowInfo), "Editor animation template values");
+                    core.handles().editLifecycle().selectedAttrRowInfoValues().invoke(rowInfo),
+                    "Editor animation template values");
             final List<?> ptList = nullableList(
-                    core.handles().selectedAttrRowInfoPoints().invoke(rowInfo), "Editor animation template points");
+                    core.handles().editLifecycle().selectedAttrRowInfoPoints().invoke(rowInfo),
+                    "Editor animation template points");
             final List<?> typeList = nullableList(
-                    core.handles().selectedAttrRowInfoTypes().invoke(rowInfo), "Editor animation template curve types");
+                    core.handles().editLifecycle().selectedAttrRowInfoTypes().invoke(rowInfo),
+                    "Editor animation template curve types");
             final List<?> handleList = nullableList(
-                    core.handles().selectedAttrRowInfoBezierHandles().invoke(rowInfo),
+                    core.handles()
+                            .editLifecycle()
+                            .selectedAttrRowInfoBezierHandles()
+                            .invoke(rowInfo),
                     "Editor animation template bezier handles");
-            final Object rawMin = core.handles().selectedAttrRowInfoRangeMin().invoke(rowInfo);
-            final Object rawMax = core.handles().selectedAttrRowInfoRangeMax().invoke(rowInfo);
-            final Object rawOrder =
-                    core.handles().selectedAttrRowInfoOrderNumber().invoke(rowInfo);
+            final Object rawMin =
+                    core.handles().editLifecycle().selectedAttrRowInfoRangeMin().invoke(rowInfo);
+            final Object rawMax =
+                    core.handles().editLifecycle().selectedAttrRowInfoRangeMax().invoke(rowInfo);
+            final Object rawOrder = core.handles()
+                    .editLifecycle()
+                    .selectedAttrRowInfoOrderNumber()
+                    .invoke(rowInfo);
             final OptionalDouble rangeMin =
                     rawMin instanceof Number n ? OptionalDouble.of(n.doubleValue()) : OptionalDouble.empty();
             final OptionalDouble rangeMax =
@@ -212,11 +228,11 @@ final class ProjectedSceneTemplateSupport {
             for (int i = 0; i < kfList.size(); i++) {
                 final int relFrame = core.intValue(kfList.get(i), "Editor animation template frame");
                 final Object rawPt = i < ptList.size() ? ptList.get(i) : null;
-                if (rawPt != null && core.handles().vector2Class().isInstance(rawPt)) {
+                if (rawPt != null && core.handles().sceneMovie().vector2Class().isInstance(rawPt)) {
                     final float px = core.floatValue(
-                            core.handles().vector2X().invoke(rawPt), "Editor animation template point X");
+                            core.handles().sceneMovie().vector2X().invoke(rawPt), "Editor animation template point X");
                     final float py = core.floatValue(
-                            core.handles().vector2Y().invoke(rawPt), "Editor animation template point Y");
+                            core.handles().sceneMovie().vector2Y().invoke(rawPt), "Editor animation template point Y");
                     keyframes.add(AnimationKeyframe.point(relFrame, px, py));
                 } else {
                     final double val = core.doubleValue(
@@ -322,7 +338,10 @@ final class ProjectedSceneTemplateSupport {
                             if (replaceExisting) {
                                 for (final int existingFrame : core.keyframeFrames(nativeAttr)) {
                                     if (existingFrame >= targetStartFrame && existingFrame <= targetEndFrame) {
-                                        core.handles().attrRemoveValueAuto().invoke(nativeAttr, existingFrame);
+                                        core.handles()
+                                                .trackCurve()
+                                                .attrRemoveValueAuto()
+                                                .invoke(nativeAttr, existingFrame);
                                     }
                                 }
                             }
@@ -334,10 +353,16 @@ final class ProjectedSceneTemplateSupport {
                                             kf.pointValue().map(p -> p.x()).orElse(0.0F);
                                     final float py =
                                             kf.pointValue().map(p -> p.y()).orElse(0.0F);
-                                    core.handles().attrPtSetValueAuto().invoke(nativeAttr, destFrame, px, py);
+                                    core.handles()
+                                            .trackCurve()
+                                            .attrPtSetValueAuto()
+                                            .invoke(nativeAttr, destFrame, px, py);
                                 } else if (pa.kind() == AnimationAttributeKind.INTEGER) {
                                     final double val = kf.value().orElse(0.0);
-                                    core.handles().attrISetValueAuto().invoke(nativeAttr, destFrame, val);
+                                    core.handles()
+                                            .trackCurve()
+                                            .attrISetValueAuto()
+                                            .invoke(nativeAttr, destFrame, val);
                                 } else {
                                     final double val = kf.value().orElse(0.0);
                                     if (kf.curveType().isPresent()) {
@@ -348,7 +373,10 @@ final class ProjectedSceneTemplateSupport {
                                                 core.curveTypeConstant(
                                                         kf.curveType().get()));
                                     } else {
-                                        core.handles().attrSetValueAuto().invoke(nativeAttr, destFrame, val);
+                                        core.handles()
+                                                .trackCurve()
+                                                .attrSetValueAuto()
+                                                .invoke(nativeAttr, destFrame, val);
                                     }
                                     if (kf.inHandle().isPresent()
                                             || kf.outHandle().isPresent()
@@ -380,7 +408,10 @@ final class ProjectedSceneTemplateSupport {
                                     if (!keysWithHandles.isEmpty()) {
                                         pa.restoreHandles(keysWithHandles);
                                     }
-                                    core.handles().mutableSequenceForceUpdate().invoke(sequence);
+                                    core.handles()
+                                            .trackCurve()
+                                            .mutableSequenceForceUpdate()
+                                            .invoke(sequence);
                                 }
                             }
                         }
@@ -590,7 +621,7 @@ final class ProjectedSceneTemplateSupport {
                             final int frame = setScalar.frame();
                             final double value = setScalar.value();
                             if (pa.kind() == AnimationAttributeKind.INTEGER) {
-                                core.handles().attrISetValueAuto().invoke(nativeAttr, frame, value);
+                                core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, frame, value);
                             } else if (setScalar.curveType().isPresent()) {
                                 core.setFloatKeyframeWithCurveType(
                                         nativeAttr,
@@ -600,25 +631,30 @@ final class ProjectedSceneTemplateSupport {
                                                 setScalar.curveType().get()));
                                 sequencesToForceUpdate.add(mutableSequences.get(pa.guid()));
                             } else {
-                                core.handles().attrSetValueAuto().invoke(nativeAttr, frame, value);
+                                core.handles().trackCurve().attrSetValueAuto().invoke(nativeAttr, frame, value);
                             }
                             exp.recordScalar(frame, value, setScalar.curveType().orElse(null));
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
                             core.handles()
+                                    .trackCurve()
                                     .attrPtSetValueAuto()
                                     .invoke(nativeAttr, setPoint.frame(), setPoint.x(), setPoint.y());
                             exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
                             if (core.keyframeFrames(nativeAttr).contains(remove.frame())) {
-                                core.handles().attrRemoveValueAuto().invoke(nativeAttr, remove.frame());
+                                core.handles()
+                                        .trackCurve()
+                                        .attrRemoveValueAuto()
+                                        .invoke(nativeAttr, remove.frame());
                             }
                             exp.recordRemoval(remove.frame());
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
                             final Object sequence = mutableSequences.get(pa.guid());
                             core.handles()
+                                    .trackCurve()
                                     .mutableSequenceSetCurveType()
                                     .invoke(
                                             sequence,
@@ -644,8 +680,10 @@ final class ProjectedSceneTemplateSupport {
                         } else if (op
                                 instanceof AnimationKeyframeBatchOperation.SetForceFixSmoothHandle setSmoothLock) {
                             final Object sequence = mutableSequences.get(pa.guid());
-                            final Object point =
-                                    core.handles().mutableSequencePoint().invoke(sequence, setSmoothLock.frame());
+                            final Object point = core.handles()
+                                    .trackCurve()
+                                    .mutableSequencePoint()
+                                    .invoke(sequence, setSmoothLock.frame());
                             if (point == null) {
                                 throw new IllegalStateException(
                                         "Keyframe disappeared before bezier smooth-handle lock write at frame "
@@ -656,6 +694,7 @@ final class ProjectedSceneTemplateSupport {
                                     point,
                                     "Editor animation bezier point is invalid.");
                             core.handles()
+                                    .trackCurve()
                                     .bezierPointSetForceFixSmoothHandle()
                                     .invoke(point, setSmoothLock.forceFixSmoothHandle());
                             sequencesToForceUpdate.add(sequence);
@@ -669,6 +708,7 @@ final class ProjectedSceneTemplateSupport {
                                     .preset()
                                     .mapHandles(applyEasing.startFrame(), startVal, applyEasing.endFrame(), endVal);
                             core.handles()
+                                    .trackCurve()
                                     .mutableSequenceSetCurveType()
                                     .invoke(
                                             sequence,
@@ -702,8 +742,10 @@ final class ProjectedSceneTemplateSupport {
                             final Object sequence = mutableSequences.get(pa.guid());
                             final double startVal = core.scalarValue(nativeAttr, frameStep.startFrame());
                             final double endVal = core.scalarValue(nativeAttr, frameStep.endFrame());
-                            final AnimationCurveType baseCurve = core.curveType(
-                                    core.handles().mutableSequenceCurveType().invoke(sequence, frameStep.startFrame()));
+                            final AnimationCurveType baseCurve = core.curveType(core.handles()
+                                    .trackCurve()
+                                    .mutableSequenceCurveType()
+                                    .invoke(sequence, frameStep.startFrame()));
                             final AnimationBezierHandle outHandle =
                                     readHandleOnSequence(sequence, frameStep.startFrame(), false);
                             final AnimationBezierHandle inHandle =
@@ -732,7 +774,10 @@ final class ProjectedSceneTemplateSupport {
                     }
                     for (final Object sequence : sequencesToForceUpdate) {
                         if (sequence != null) {
-                            core.handles().mutableSequenceForceUpdate().invoke(sequence);
+                            core.handles()
+                                    .trackCurve()
+                                    .mutableSequenceForceUpdate()
+                                    .invoke(sequence);
                         }
                     }
                     for (final Object trackSrc : formTracksToInvalidate) {
@@ -789,8 +834,8 @@ final class ProjectedSceneTemplateSupport {
             final Point2 startPt = readPointAtOrNearest(nativeAttr, existingFrames, startFrame);
             final Point2 endPt = readPointAtOrNearest(nativeAttr, existingFrames, endFrame);
             final Point2 closed = AnimationCurveTools.closePointLoop(startPt, endPt, closeLoop.anchor());
-            core.handles().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
-            core.handles().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
+            core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
+            core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
             exp.recordPoint(startFrame, closed);
             exp.recordPoint(endFrame, closed);
             return;
@@ -809,8 +854,8 @@ final class ProjectedSceneTemplateSupport {
             final double endVal = AnimationCurveTools.evaluateScalarTrack(keys, endFrame);
             final double closed =
                     (double) Math.round(AnimationCurveTools.closeScalarValue(startVal, endVal, closeLoop.anchor()));
-            core.handles().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
-            core.handles().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
+            core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
+            core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
             exp.recordScalar(startFrame, closed, null);
             exp.recordScalar(endFrame, closed, null);
             return;
@@ -822,7 +867,10 @@ final class ProjectedSceneTemplateSupport {
         for (final int f : existingFrames) {
             final double val = core.scalarValue(nativeAttr, f);
             final AnimationCurveType curveType = sequence != null
-                    ? core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, f))
+                    ? core.curveType(core.handles()
+                            .trackCurve()
+                            .mutableSequenceCurveType()
+                            .invoke(sequence, f))
                     : AnimationCurveType.LINEAR;
             final AnimationBezierHandle inHandle = sequence != null ? readHandleOnSequence(sequence, f, true) : null;
             final AnimationBezierHandle outHandle = sequence != null ? readHandleOnSequence(sequence, f, false) : null;
@@ -868,7 +916,7 @@ final class ProjectedSceneTemplateSupport {
             core.setFloatKeyframeWithCurveType(nativeAttr, frame, value, core.curveTypeConstant(existingCurveType));
             exp.recordScalar(frame, value, existingCurveType);
         } else {
-            core.handles().attrSetValueAuto().invoke(nativeAttr, frame, value);
+            core.handles().trackCurve().attrSetValueAuto().invoke(nativeAttr, frame, value);
             exp.recordScalar(frame, value, null);
         }
     }
@@ -897,7 +945,7 @@ final class ProjectedSceneTemplateSupport {
             final int frame,
             final AnimationBezierHandle inHandle,
             final AnimationBezierHandle outHandle) {
-        final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
+        final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
         if (point == null) {
             throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
         }
@@ -905,18 +953,18 @@ final class ProjectedSceneTemplateSupport {
                 "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
         if (inHandle != null) {
             pa.restoreHandle(
-                    core.handles().bezierPointPrev().invoke(point),
+                    core.handles().trackCurve().bezierPointPrev().invoke(point),
                     new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
         }
         if (outHandle != null) {
             pa.restoreHandle(
-                    core.handles().bezierPointNext().invoke(point),
+                    core.handles().trackCurve().bezierPointNext().invoke(point),
                     new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
         }
     }
 
     private AnimationBezierHandle readHandleOnSequence(final Object sequence, final int frame, final boolean incoming) {
-        final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
+        final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
         if (point == null) {
             return null;
         }
@@ -924,7 +972,10 @@ final class ProjectedSceneTemplateSupport {
                 "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
         final HandleData hd = handleData(
                 core,
-                (incoming ? core.handles().bezierPointPrev() : core.handles().bezierPointNext()).invoke(point));
+                (incoming
+                                ? core.handles().trackCurve().bezierPointPrev()
+                                : core.handles().trackCurve().bezierPointNext())
+                        .invoke(point));
         return hd == null ? null : new AnimationBezierHandle(hd.frame(), hd.value(), hd.corner());
     }
 

@@ -18,6 +18,11 @@ public final class OptimizationSettingsFileService implements OptimizationSettin
 
     private final RuntimeConfigRepository config;
 
+    /**
+     * Creates a new {@code OptimizationSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     */
     public OptimizationSettingsFileService(final Path turboismHome) {
         this(new RuntimeConfigRepository(turboismHome, ignored -> {}));
     }

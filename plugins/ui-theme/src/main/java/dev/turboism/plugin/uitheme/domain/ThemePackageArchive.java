@@ -16,7 +16,9 @@ import java.util.zip.ZipOutputStream;
 /** Deterministic bounded ZIP transport for one theme package. */
 public final class ThemePackageArchive {
 
+    /** Max archive bytes. */
     public static final int MAX_ARCHIVE_BYTES = 1_048_576;
+
     private static final int MAX_ENTRIES = 5;
     private static final int MAX_ENTRY_BYTES = 524_288;
 
@@ -114,6 +116,12 @@ public final class ThemePackageArchive {
      * @param issueCode the reason decoding failed, present only on failure; must not be null
      */
     public record DecodeResult(Optional<ThemePackageData> theme, Optional<String> issueCode) {
+        /**
+         * Creates a new {@code DecodeResult} instance.
+         *
+         * @param theme the theme
+         * @param issueCode the issue code
+         */
         public DecodeResult {
             theme = Objects.requireNonNull(theme, "theme");
             issueCode = Objects.requireNonNull(issueCode, "issueCode");

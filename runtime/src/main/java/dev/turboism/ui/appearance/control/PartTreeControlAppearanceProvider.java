@@ -7,6 +7,11 @@ import java.util.Objects;
 public final class PartTreeControlAppearanceProvider implements AutoCloseable {
     private final NativeRendererAppearanceSupport support;
 
+    /**
+     * Creates a new {@code PartTreeControlAppearanceProvider} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public PartTreeControlAppearanceProvider(final PaletteAppearanceCoordinator coordinator) {
         this.support = new NativeRendererAppearanceSupport(
                 coordinator,

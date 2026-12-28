@@ -361,14 +361,16 @@ private fun checkModuleBoundaries(project: Project) {
 
 private fun checkSourceRatchets(root: Project, state: BoundaryState) {
     val rootPath = root.projectDir.toPath()
+    val enforceExactEntries = root.name == "turboism-root"
     ratchetsConfig.directoryRatchets().forEach { spec ->
-        SourceRatchetEvaluator.evaluateDirectoryRatchet(rootPath, spec).forEach(state::reject)
+        SourceRatchetEvaluator.evaluateDirectoryRatchet(rootPath, spec, enforceExactEntries)
+            .forEach(state::reject)
     }
     val runtimeDevDir = root.file("runtime/src/main/java/dev/turboism").toPath()
     SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(
             runtimeDevDir,
             ratchetsConfig.runtimeTopPackages(),
-            root.name == "turboism-root",
+            enforceExactEntries,
         )
         .forEach(state::reject)
 }
@@ -1299,7 +1301,7 @@ private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, stat
                 val relative = file.relativeTo(pkgRoot).path.replace('\\', '/')
                 state.recordPluginFile(plugin.path, relative)
                 if ('/' !in relative) {
-                    if (relative !in spec.allowedRootFiles) {
+                    if (relative != "package-info.java" && relative !in spec.allowedRootFiles) {
                         state.reject(
                             "Plugin root-package backflow violation in ${plugin.path} (${spec.rootPackage}/$relative): " +
                                 "non-entrypoint production classes must live in a classified sub-package " +

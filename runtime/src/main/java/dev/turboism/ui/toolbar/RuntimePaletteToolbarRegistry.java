@@ -41,6 +41,13 @@ public final class RuntimePaletteToolbarRegistry implements PaletteToolbarRegist
     private final KeyedUiContributionStore<PaletteToolbarContribution> contributionStore;
     private final LocalizationBinding localizationBinding = new LocalizationBinding();
 
+    /**
+     * Creates a new {@code RuntimePaletteToolbarRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     */
     public RuntimePaletteToolbarRegistry(
             final PermissionChecker permissionChecker, final RuntimeScheduler scheduler, final String pluginId) {
         this(
@@ -51,6 +58,14 @@ public final class RuntimePaletteToolbarRegistry implements PaletteToolbarRegist
                 new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimePaletteToolbarRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     * @param visibilitySink the visibility sink
+     */
     public RuntimePaletteToolbarRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -64,6 +79,15 @@ public final class RuntimePaletteToolbarRegistry implements PaletteToolbarRegist
                 new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimePaletteToolbarRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     * @param visibilitySink the visibility sink
+     * @param contributionAuthority the contribution authority
+     */
     public RuntimePaletteToolbarRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -99,7 +123,11 @@ public final class RuntimePaletteToolbarRegistry implements PaletteToolbarRegist
         contributionStore.bindContributionAuthority(authority);
     }
 
-    /** Binds the localization context owned by this registry's contributing plugin. */
+    /**
+     * Binds the localization context owned by this registry's contributing plugin.
+     *
+     * @param pluginLocalization the plugin localization
+     */
     public synchronized void bindLocalization(final PluginLocalization pluginLocalization) {
         localizationBinding.bind(pluginLocalization);
     }

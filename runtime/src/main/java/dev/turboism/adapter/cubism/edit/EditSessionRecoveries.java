@@ -34,6 +34,8 @@ public final class EditSessionRecoveries {
      * so every captured mutation is restored, then abort the native session edit ({@code
      * endEdit(true)} discards the group without pushing it) and verify the native Undo
      * history is exactly the pre-session snapshot — no new entry may remain.
+     *
+     * @return the compensating
      */
     public static EditSessionRecovery compensating() {
         return Compensating.INSTANCE;
@@ -47,6 +49,8 @@ public final class EditSessionRecoveries {
      * group truncates every entry above the history cursor, so when the cursor sits below the
      * entries — a pre-existing redo tail — the recovery delegates to the compensating
      * sequence, which never commits and therefore preserves the tail.
+     *
+     * @return the reverting
      */
     public static EditSessionRecovery reverting() {
         return Reverting.INSTANCE;

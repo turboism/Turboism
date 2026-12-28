@@ -16,6 +16,12 @@ import java.util.Optional;
  * <p>Covers indexed child-track iteration, cached timecode/decimal formatting, and binary-searched
  * Graph Editor horizontal viewport culling while preserving exact rendered output and evaluation
  * state.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param trackContextOwner the track context owner
+ * @param timelineUtilsOwner the timeline utils owner
+ * @param targetClasses the target classes
  */
 public record AnimationAccelerationTarget(
         HostArtifactDigest digest,
@@ -164,7 +170,15 @@ public record AnimationAccelerationTarget(
     public static final String GRAPH_HANDLE_POSITION_Y_METHOD =
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_HANDLE_POSITION_Y_METHOD_ID);
 
-    /** Validates and freezes an animation acceleration target contract. */
+    /**
+     * Validates and freezes an animation acceleration target contract.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param trackContextOwner the track context owner
+     * @param timelineUtilsOwner the timeline utils owner
+     * @param targetClasses the target classes
+     */
     public AnimationAccelerationTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -227,12 +241,20 @@ public record AnimationAccelerationTarget(
         return TARGET_TABLE;
     }
 
-    /** Returns the descriptor of {@code updateTrackInstance_testImpl}. */
+    /**
+     * Returns the descriptor of {@code updateTrackInstance_testImpl}.
+     *
+     * @return the update track instance test impl descriptor
+     */
     public String updateTrackInstanceTestImplDescriptor() {
         return "(Lcom/live2d/cubism/view/context/CEViewContext;L" + FRAME_TIME_OWNER + ";L" + trackContextOwner + ";)V";
     }
 
-    /** Returns the descriptor of {@code CMvTrack_Group_Instance.updateTrackInstance_testImpl_forFA}. */
+    /**
+     * Returns the descriptor of {@code CMvTrack_Group_Instance.updateTrackInstance_testImpl_forFA}.
+     *
+     * @return the update track instance for fa descriptor
+     */
     public String updateTrackInstanceForFaDescriptor() {
         return "(Lcom/live2d/cubism/view/context/CEViewContext;L"
                 + FRAME_TIME_OWNER
@@ -241,12 +263,20 @@ public record AnimationAccelerationTarget(
                 + ";Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V";
     }
 
-    /** Returns the expected count of rewritten owner classes for this host build. */
+    /**
+     * Returns the expected count of rewritten owner classes for this host build.
+     *
+     * @return the expected owners
+     */
     public int expectedOwners() {
         return EXPECTED_OWNERS;
     }
 
-    /** Returns the immutable ordered list of rewritten owner internal names for this host build. */
+    /**
+     * Returns the immutable ordered list of rewritten owner internal names for this host build.
+     *
+     * @return the rewritten owners
+     */
     public List<String> rewrittenOwners() {
         return List.of(
                 TRACK_GROUP_INSTANCE_OWNER,
@@ -256,42 +286,74 @@ public record AnimationAccelerationTarget(
                 GRAPH_EDITOR_OWNER);
     }
 
-    /** Method name of {@code updateTrackInstance_testImpl}. */
+    /**
+     * Method name of {@code updateTrackInstance_testImpl}.
+     *
+     * @return the update track instance test impl method
+     */
     public static String updateTrackInstanceTestImplMethod() {
         return METHOD_UPDATE_TEST_IMPL;
     }
 
-    /** Method name of {@code CMvTrack_Group_Instance.updateTrackInstance_testImpl_forFA}. */
+    /**
+     * Method name of {@code CMvTrack_Group_Instance.updateTrackInstance_testImpl_forFA}.
+     *
+     * @return the update track instance for fa method
+     */
     public static String updateTrackInstanceForFaMethod() {
         return METHOD_UPDATE_TEST_IMPL_FOR_FA;
     }
 
-    /** Method name of {@code CMvMovieInfo.getDisplayTimeSubFrameString}. */
+    /**
+     * Method name of {@code CMvMovieInfo.getDisplayTimeSubFrameString}.
+     *
+     * @return the display subframe method
+     */
     public static String getDisplaySubframeMethod() {
         return METHOD_GET_DISPLAY_SUBFRAME;
     }
 
-    /** Method descriptor of {@code CMvMovieInfo.getDisplayTimeSubFrameString}. */
+    /**
+     * Method descriptor of {@code CMvMovieInfo.getDisplayTimeSubFrameString}.
+     *
+     * @return the display subframe descriptor
+     */
     public static String getDisplaySubframeDescriptor() {
         return DESC_GET_DISPLAY_SUBFRAME;
     }
 
-    /** Method name of {@code HeaderRowEditPanel.paint_exe} and {@code GraphEditor.paint_exe}. */
+    /**
+     * Method name of {@code HeaderRowEditPanel.paint_exe} and {@code GraphEditor.paint_exe}.
+     *
+     * @return the paint exe method
+     */
     public static String paintExeMethod() {
         return METHOD_PAINT_EXE;
     }
 
-    /** Method descriptor of {@code paint_exe}. */
+    /**
+     * Method descriptor of {@code paint_exe}.
+     *
+     * @return the paint exe descriptor
+     */
     public static String paintExeDescriptor() {
         return DESC_PAINT_EXE;
     }
 
-    /** Method name of {@code GraphEditor.drawCurve}. */
+    /**
+     * Method name of {@code GraphEditor.drawCurve}.
+     *
+     * @return the draw curve method
+     */
     public static String drawCurveMethod() {
         return METHOD_DRAW_CURVE;
     }
 
-    /** Method descriptor of {@code GraphEditor.drawCurve}. */
+    /**
+     * Method descriptor of {@code GraphEditor.drawCurve}.
+     *
+     * @return the draw curve descriptor
+     */
     public static String drawCurveDescriptor() {
         return DESC_DRAW_CURVE;
     }

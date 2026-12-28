@@ -64,6 +64,7 @@ public final class EditorKeyformSelectionSupport {
      * @param parameterGuid parameter guid
      * @param value value
      * @return coordinate views result
+     * @param <T> the element or value type
      */
     public static <T> List<CoordinateView> coordinateViews(
             final List<T> coordinates, final Function<T, String> parameterGuid, final Function<T, Float> value) {
@@ -78,6 +79,7 @@ public final class EditorKeyformSelectionSupport {
      * @param coordinates coordinates
      * @param factory factory
      * @return to coordinates result
+     * @param <T> the element or value type
      */
     public static <T> List<T> toCoordinates(
             final List<CoordinateView> coordinates, final BiFunction<String, Float, T> factory) {

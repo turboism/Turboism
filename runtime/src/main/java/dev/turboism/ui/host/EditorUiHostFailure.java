@@ -4,8 +4,21 @@ import dev.turboism.internal.Requirements;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Sanitized failure state for the Editor UI host foundation. */
+/**
+ * Sanitized failure state for the Editor UI host foundation.
+ *
+ * @param code the code
+ * @param message the message
+ * @param family the family
+ */
 public record EditorUiHostFailure(Code code, String message, Optional<EditorUiFamily> family) {
+    /**
+     * Creates a new {@code EditorUiHostFailure} instance.
+     *
+     * @param code the code
+     * @param message the message
+     * @param family the family
+     */
     public EditorUiHostFailure {
         code = Objects.requireNonNull(code, "code");
         message = Requirements.text(message, "message");

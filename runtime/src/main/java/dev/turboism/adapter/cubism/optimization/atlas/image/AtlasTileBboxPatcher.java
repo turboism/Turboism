@@ -174,7 +174,11 @@ public final class AtlasTileBboxPatcher {
         }
     }
 
-    /** Anchors observed in the target method, for diagnostics. */
+    /**
+     * Anchors observed in the target method, for diagnostics.
+     *
+     * @param counts the counts
+     */
     public record Anchors(Map<String, Integer> counts) {}
 
     /**
@@ -184,6 +188,9 @@ public final class AtlasTileBboxPatcher {
      * @param ownerInternalName the patched class's own internal name; the rewritten body loads it
      *                          with {@code ldc} so the delegate can resolve host helpers through
      *                          the patched class's loader
+     * @param original the original
+     * @return the patch
+     * @throws dev.turboism.adapter.cubism.optimization.atlas.image.AtlasTileBboxPatcher.NotApplicable if an error occurs
      */
     public static byte[] patch(final byte[] original, final String ownerInternalName) throws NotApplicable {
         final ClassReader reader = HostClassWriters.newClassReader(original);
@@ -194,7 +201,12 @@ public final class AtlasTileBboxPatcher {
         return rewrite(reader, ownerInternalName);
     }
 
-    /** Runs only the shape gate; the counts are returned for diagnostics. */
+    /**
+     * Runs only the shape gate; the counts are returned for diagnostics.
+     *
+     * @param original the original
+     * @return the inspect
+     */
     public static Anchors inspect(final byte[] original) {
         return new Anchors(scan(HostClassWriters.newClassReader(original)));
     }

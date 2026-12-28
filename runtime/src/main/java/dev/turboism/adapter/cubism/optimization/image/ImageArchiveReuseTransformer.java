@@ -36,7 +36,12 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
 
     private volatile String failure;
 
-    /** Creates a transformer scoped to an attested host loader and artifact. */
+    /**
+     * Creates a transformer scoped to an attested host loader and artifact.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     */
     public ImageArchiveReuseTransformer(final ClassLoader loader, final Path artifact) {
         expectedLoader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
@@ -113,11 +118,19 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
         }
     }
 
-    /** Number of successfully transformed exact owner definitions. */
+    /**
+     * Number of successfully transformed exact owner definitions.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches.get();
     }
-    /** Last transformation failure, or null when there was none. */
+    /**
+     * Last transformation failure, or null when there was none.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
@@ -279,6 +292,8 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
      * per reviewed generation. A repackaged or differently-declared artifact binds
      * this hook only when one distinct contract's class list matches every entry;
      * identical contracts merge.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;

@@ -40,12 +40,21 @@ public final class ExportSettingsVetoDialog {
 
     private ExportSettingsVetoDialog() {}
 
-    /** Shows the localized diagnostic on the EDT using the default display locale. */
+    /**
+     * Shows the localized diagnostic on the EDT using the default display locale.
+     *
+     * @param diagnostic the diagnostic
+     */
     public static void present(final ExportSettingsVetoDiagnostic diagnostic) {
         present(diagnostic, Locale.getDefault(Locale.Category.DISPLAY));
     }
 
-    /** Shows the localized diagnostic on the EDT for {@code locale}. No-op when headless. */
+    /**
+     * Shows the localized diagnostic on the EDT for {@code locale}. No-op when headless.
+     *
+     * @param diagnostic the diagnostic
+     * @param locale the locale
+     */
     public static void present(final ExportSettingsVetoDiagnostic diagnostic, final Locale locale) {
         Objects.requireNonNull(diagnostic, "diagnostic");
         if (GraphicsEnvironment.isHeadless()) {

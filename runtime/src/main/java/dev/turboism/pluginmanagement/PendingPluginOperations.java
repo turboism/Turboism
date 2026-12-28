@@ -76,6 +76,11 @@ public final class PendingPluginOperations {
     /** The OS lock this thread holds while it is the outermost journal transaction. */
     private final ThreadLocal<HeldLock> journalFileLock = new ThreadLocal<>();
 
+    /**
+     * Creates a new {@code PendingPluginOperations} instance.
+     *
+     * @param requestedHome the requested home
+     */
     public PendingPluginOperations(final Path requestedHome) {
         this(requestedHome, PendingPluginOperations::copySnapshot);
     }

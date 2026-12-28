@@ -84,6 +84,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      */
     @Deprecated
     public record RetryPolicy(List<Duration> delays) {
+        /**
+         * Creates a new {@code RetryPolicy} instance.
+         *
+         * @param delays the delays
+         */
         public RetryPolicy {
             delays = List.copyOf(delays);
             if (delays.isEmpty() || delays.stream().anyMatch(delay -> delay.isNegative() || delay.isZero())) {
@@ -1119,7 +1124,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         }
     }
 
-    /** Observes completed backups and triggers uploads in AUTO_BACKUP_SYNC mode. */
+    /**
+     * Observes completed backups and triggers uploads in AUTO_BACKUP_SYNC mode.
+     *
+     * @param event the event
+     */
     @SubscribeEvent
     public void onBackupCompleted(final BackupCompletedEvent event) {
         if (triggerMode == WebDavConfig.RemoteTrigger.SAVE_TRIGGERED) {
@@ -1137,6 +1146,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      * <p>The runtime publishes this as soon as the pass produced artifacts, so the plugin no longer
      * waits for the next blind directory scan. Artifacts the plugin already uploaded are skipped by
      * {@link #scannedArtifacts}, so an overlapping scan cannot upload one artifact twice.</p>
+     *
+     * @param event the event
      */
     @SubscribeEvent
     public void onBackupLifecycle(final BackupLifecycleEvent event) {
@@ -1162,6 +1173,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     /**
      * Records the config document one write changed, so the plugin can re-read its endpoint when
      * another writer altered the same document.
+     *
+     * @param event the event
      */
     @SubscribeEvent
     public void onPluginConfigChanged(final PluginConfigChangedEvent event) {

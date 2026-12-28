@@ -131,7 +131,16 @@ public final class AtlasTileBboxDelegate {
         }
     }
 
-    /** Replacement body for the patched host method; {@code hostClass} is the patched class. */
+    /**
+     * Replacement body for the patched host method; {@code hostClass} is the patched class.
+     *
+     * @param hostClass the host class
+     * @param dst the dst
+     * @param pageG the page g
+     * @param src the src
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     */
     public static void draw(
             final Class<?> hostClass,
             final BufferedImage dst,

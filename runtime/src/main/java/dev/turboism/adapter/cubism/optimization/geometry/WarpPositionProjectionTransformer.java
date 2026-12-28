@@ -40,7 +40,13 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
     private volatile String failure;
     private volatile int matches;
 
-    /** Reference bytes come from the installer's verified target-class snapshot. */
+    /**
+     * Reference bytes come from the installer's verified target-class snapshot.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param reference the reference
+     */
     public WarpPositionProjectionTransformer(ClassLoader loader, Path artifact, byte[] reference) {
         this(loader, artifact, reference, null);
     }
@@ -48,6 +54,11 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
     /**
      * Reference bytes come from the installer's verified target-class snapshot, optionally paired
      * with a pre-computed composed shape from an upstream interpolation transformer.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param reference the reference
+     * @param composedShape the composed shape
      */
     public WarpPositionProjectionTransformer(
             ClassLoader loader, Path artifact, byte[] reference, List<String> composedShape) {
@@ -144,11 +155,19 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
         }
     }
 
-    /** Successful transformations. */
+    /**
+     * Successful transformations.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
-    /** Most recent rejection. */
+    /**
+     * Most recent rejection.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
@@ -243,6 +262,8 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
      * internal name, per reviewed generation. A repackaged or differently-declared
      * artifact binds this hook only when one distinct contract's class list matches
      * every entry; identical contracts merge.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;

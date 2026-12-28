@@ -7,7 +7,19 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Objects;
 import java.util.Set;
 
-/** Exact reviewed host shape for the premain mesh-editor session lifecycle hook. */
+/**
+ * Exact reviewed host shape for the premain mesh-editor session lifecycle hook.
+ *
+ * @param editorVersion the editor version
+ * @param meshEditorOwnerInternalName the mesh editor owner internal name
+ * @param startMethod the start method
+ * @param startDescriptor the start descriptor
+ * @param endMethod the end method
+ * @param endDescriptor the end descriptor
+ * @param modelingDocumentOwnerInternalName the modeling document owner internal name
+ * @param setEditModeMethod the set edit mode method
+ * @param setEditModeDescriptor the set edit mode descriptor
+ */
 public record MeshToolSessionHostProfile(
         String editorVersion,
         String meshEditorOwnerInternalName,
@@ -20,6 +32,19 @@ public record MeshToolSessionHostProfile(
         String setEditModeDescriptor) {
     private static final Set<String> SUPPORTED_VERSIONS = MeshToolSessionSelectorContract.SUPPORTED_VERSIONS;
 
+    /**
+     * Creates a new {@code MeshToolSessionHostProfile} instance.
+     *
+     * @param editorVersion the editor version
+     * @param meshEditorOwnerInternalName the mesh editor owner internal name
+     * @param startMethod the start method
+     * @param startDescriptor the start descriptor
+     * @param endMethod the end method
+     * @param endDescriptor the end descriptor
+     * @param modelingDocumentOwnerInternalName the modeling document owner internal name
+     * @param setEditModeMethod the set edit mode method
+     * @param setEditModeDescriptor the set edit mode descriptor
+     */
     public MeshToolSessionHostProfile {
         editorVersion = requireText(editorVersion, "editorVersion");
         meshEditorOwnerInternalName = requireText(meshEditorOwnerInternalName, "meshEditorOwnerInternalName");
@@ -47,7 +72,12 @@ public record MeshToolSessionHostProfile(
         }
     }
 
-    /** Resolves and validates an exact-version host profile from verified selectors. */
+    /**
+     * Resolves and validates an exact-version host profile from verified selectors.
+     *
+     * @param resolver the resolver
+     * @return the resulting mesh tool session host profile
+     */
     public static MeshToolSessionHostProfile from(final VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
         if (!SelectorAdmission.authorizesMeshToolSession(resolver)) {

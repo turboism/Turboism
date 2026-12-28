@@ -22,6 +22,14 @@ public final class PartTreeRendererMethodTransformer implements ClassFileTransfo
     private final String descriptor;
     private final ClassLoader loader;
 
+    /**
+     * Creates a new {@code PartTreeRendererMethodTransformer} instance.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     * @param loader the loader
+     */
     public PartTreeRendererMethodTransformer(
             final String owner, final String method, final String descriptor, final ClassLoader loader) {
         this.owner = Requirements.text(owner, "owner");

@@ -18,6 +18,9 @@ public interface EditApprovalGate {
     /**
      * Reports whether editing is currently granted for {@code connection} without interacting
      * with the user. This is the {@code GetIsEditApproval} read path.
+     *
+     * @param connection the connection
+     * @return {@code true} if is approved
      */
     boolean isApproved(EditConnectionInfo connection);
 
@@ -27,6 +30,7 @@ public interface EditApprovalGate {
      * grant is still undecided.
      *
      * @return {@code true} when editing is (now) granted
+     * @param connection the connection
      */
     boolean requestApproval(EditConnectionInfo connection);
 

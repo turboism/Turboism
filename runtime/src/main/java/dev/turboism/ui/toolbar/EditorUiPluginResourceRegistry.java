@@ -12,12 +12,25 @@ public final class EditorUiPluginResourceRegistry implements AutoCloseable {
     private final ConcurrentHashMap<Key, ClassLoader> loaders = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
-    /** Compatibility generation-zero registration. */
+    /**
+     * Compatibility generation-zero registration.
+     *
+     * @param pluginId the plugin id
+     * @param classLoader the class loader
+     * @return the register
+     */
     public Registration register(final String pluginId, final ClassLoader classLoader) {
         return register(pluginId, 0L, classLoader);
     }
 
-    /** Registers a class loader for one exact plugin generation. */
+    /**
+     * Registers a class loader for one exact plugin generation.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param classLoader the class loader
+     * @return the register
+     */
     public Registration register(final String pluginId, final long pluginGeneration, final ClassLoader classLoader) {
         final Key key = new Key(Requirements.text(pluginId, "pluginId"), generation(pluginGeneration));
         final ClassLoader loader = Objects.requireNonNull(classLoader, "classLoader");
@@ -29,12 +42,25 @@ public final class EditorUiPluginResourceRegistry implements AutoCloseable {
         return () -> loaders.remove(key, loader);
     }
 
-    /** Compatibility generation-zero lookup. */
+    /**
+     * Compatibility generation-zero lookup.
+     *
+     * @param pluginId the plugin id
+     * @param resourcePath the resource path
+     * @return the resource
+     */
     public Optional<URL> resource(final String pluginId, final String resourcePath) {
         return resource(pluginId, 0L, resourcePath);
     }
 
-    /** Resolves a resource owned by one exact plugin generation. */
+    /**
+     * Resolves a resource owned by one exact plugin generation.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param resourcePath the resource path
+     * @return the resource
+     */
     public Optional<URL> resource(final String pluginId, final long pluginGeneration, final String resourcePath) {
         final String path = resourcePath(resourcePath);
         if (closed) return Optional.empty();

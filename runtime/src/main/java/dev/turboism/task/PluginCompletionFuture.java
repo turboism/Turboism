@@ -16,15 +16,28 @@ import java.util.function.Supplier;
  * Runtime-owned controller for a plugin-facing completion stage. The controller
  * is never exposed through the SDK handle; plugins receive only the controlled
  * stage view.
+ *
+ * @param <T> the element or value type
  */
 public final class PluginCompletionFuture<T> {
 
     private final ControlledFuture<T> stage;
 
+    /**
+     * Creates a new {@code PluginCompletionFuture} instance.
+     *
+     * @param dispatcher the dispatcher
+     */
     public PluginCompletionFuture(final Consumer<Runnable> dispatcher) {
         this(dispatcher, () -> true);
     }
 
+    /**
+     * Creates a new {@code PluginCompletionFuture} instance.
+     *
+     * @param dispatcher the dispatcher
+     * @param continuationAdmission the continuation admission
+     */
     public PluginCompletionFuture(final Consumer<Runnable> dispatcher, final BooleanSupplier continuationAdmission) {
         this.stage = new ControlledFuture<>(dispatcher, continuationAdmission);
     }

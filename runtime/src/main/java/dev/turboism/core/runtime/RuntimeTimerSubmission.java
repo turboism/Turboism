@@ -13,6 +13,12 @@ import java.util.Objects;
  * @param handle handle for the timer; never {@code null}, inert when {@code accepted} is false
  */
 public record RuntimeTimerSubmission(boolean accepted, RuntimeTimerHandle handle) {
+    /**
+     * Creates a new {@code RuntimeTimerSubmission} instance.
+     *
+     * @param accepted whether accepted is enabled
+     * @param handle the handle
+     */
     public RuntimeTimerSubmission {
         handle = Objects.requireNonNull(handle, "handle");
     }

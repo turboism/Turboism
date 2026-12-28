@@ -30,15 +30,26 @@ public final class VerifiedEditConnectionInspector implements EditConnectionInsp
     /** Verified alias constants matching the editor-model verification records. */
     public static final String ALIAS_HOLDER_INSTANCE = "cubism.integration.websocket.dispatch.holder-instance";
 
+    /** Alias dispatcher instance. */
     public static final String ALIAS_DISPATCHER_INSTANCE = "cubism.integration.websocket.dispatch.instance";
+    /** Alias session lookup. */
     public static final String ALIAS_SESSION_LOOKUP = "cubism.integration.websocket.dispatch.session-lookup";
+    /** Alias session socket. */
     public static final String ALIAS_SESSION_SOCKET = "cubism.integration.websocket.session.socket";
+    /** Alias session registered. */
     public static final String ALIAS_SESSION_REGISTERED = "cubism.integration.websocket.session.registered";
+    /** Alias session approved. */
     public static final String ALIAS_SESSION_APPROVED = "cubism.integration.websocket.session.approved";
+    /** Alias session key. */
     public static final String ALIAS_SESSION_KEY = "cubism.integration.websocket.session.key";
 
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code VerifiedEditConnectionInspector} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedEditConnectionInspector(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }

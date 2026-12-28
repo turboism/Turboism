@@ -3,7 +3,18 @@ package dev.turboism.mapping.verification;
 import dev.turboism.internal.Requirements;
 import java.util.Objects;
 
-/** A single exact class/member selector to verify against JAR metadata. */
+/**
+ * A single exact class/member selector to verify against JAR metadata.
+ *
+ * @param mappingId the mapping id
+ * @param alias the alias
+ * @param kind the kind
+ * @param ownerInternalName the owner internal name
+ * @param memberName the member name
+ * @param descriptor the descriptor
+ * @param requiredAccessFlags the required access flags
+ * @param forbiddenAccessFlags the forbidden access flags
+ */
 public record StaticSelector(
         String mappingId,
         String alias,
@@ -14,14 +25,28 @@ public record StaticSelector(
         int requiredAccessFlags,
         int forbiddenAccessFlags) {
 
+    /** Access public. */
     public static final int ACCESS_PUBLIC = 0x0001;
     /** JVM {@code ACC_PRIVATE} access flag. */
     public static final int ACCESS_PRIVATE = 0x0002;
     /** JVM {@code ACC_PROTECTED} access flag. */
     public static final int ACCESS_PROTECTED = 0x0004;
 
+    /** Access static. */
     public static final int ACCESS_STATIC = 0x0008;
 
+    /**
+     * Creates a new {@code StaticSelector} instance.
+     *
+     * @param mappingId the mapping id
+     * @param alias the alias
+     * @param kind the kind
+     * @param ownerInternalName the owner internal name
+     * @param memberName the member name
+     * @param descriptor the descriptor
+     * @param requiredAccessFlags the required access flags
+     * @param forbiddenAccessFlags the forbidden access flags
+     */
     public StaticSelector {
         mappingId = Requirements.text(mappingId, "mappingId");
         alias = Requirements.text(alias, "alias");

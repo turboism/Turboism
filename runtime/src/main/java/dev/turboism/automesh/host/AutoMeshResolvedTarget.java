@@ -34,6 +34,16 @@ public record AutoMeshResolvedTarget(
         Optional<ArtMeshTextureInput> textureInput)
         implements AutoMeshTarget {
 
+    /**
+     * Creates a new {@code AutoMeshResolvedTarget} instance.
+     *
+     * @param funnel the funnel
+     * @param drawable the drawable
+     * @param source the source
+     * @param editableMesh the editable mesh
+     * @param completePack the complete pack
+     * @param textureInput the texture input
+     */
     public AutoMeshResolvedTarget {
         funnel = Objects.requireNonNull(funnel, "funnel");
         drawable = Objects.requireNonNull(drawable, "drawable");

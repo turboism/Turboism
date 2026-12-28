@@ -12,7 +12,9 @@ import java.util.function.Consumer;
 
 /** Atomic persistence for the automatic-check attempt and validated cached result. */
 public final class UpdateStateStore {
+    /** Schema version. */
     public static final int SCHEMA_VERSION = 1;
+    /** File name. */
     public static final String FILE_NAME = "update-state.json";
 
     private final Path home;
@@ -21,15 +23,32 @@ public final class UpdateStateStore {
     private final Consumer<String> diagnostic;
     private final UpdateDiscoveryParser parser;
 
+    /**
+     * Creates a new {@code UpdateStateStore} instance.
+     *
+     * @param home the home
+     */
     public UpdateStateStore(final Path home) {
         this(home, UpdateDiscovery.CHANNEL_STABLE, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code UpdateStateStore} instance.
+     *
+     * @param home the home
+     * @param diagnostic the diagnostic
+     */
     public UpdateStateStore(final Path home, final Consumer<String> diagnostic) {
         this(home, UpdateDiscovery.CHANNEL_STABLE, diagnostic);
     }
 
-    /** Creates an update-state store bound to the expected release channel. */
+    /**
+     * Creates an update-state store bound to the expected release channel.
+     *
+     * @param home the home
+     * @param expectedChannel the expected channel
+     * @param diagnostic the diagnostic
+     */
     public UpdateStateStore(final Path home, final String expectedChannel, final Consumer<String> diagnostic) {
         this.home = UpdateFileSupport.normalizeHome(home);
         this.path = this.home.resolve(FILE_NAME).normalize();
@@ -39,12 +58,20 @@ public final class UpdateStateStore {
         this.parser = new UpdateDiscoveryParser(expectedChannel);
     }
 
-    /** Returns the isolated update-state file path. */
+    /**
+     * Returns the isolated update-state file path.
+     *
+     * @return the path
+     */
     public Path path() {
         return path;
     }
 
-    /** Reads cached state, recovering to an empty state when invalid or absent. */
+    /**
+     * Reads cached state, recovering to an empty state when invalid or absent.
+     *
+     * @return the read
+     */
     public State read() {
         synchronized (lock) {
             try {
@@ -105,7 +132,12 @@ public final class UpdateStateStore {
         }
     }
 
-    /** Atomically saves the automatic-check attempt and validated cache. */
+    /**
+     * Atomically saves the automatic-check attempt and validated cache.
+     *
+     * @param state the state
+     * @return the save
+     */
     public SaveResult save(final State state) {
         Objects.requireNonNull(state, "state");
         synchronized (lock) {
@@ -140,10 +172,22 @@ public final class UpdateStateStore {
         return RuntimeJsonFields.optionalEtag(value, 512, ignored -> new IOException("invalid state etag"));
     }
 
-    /** Immutable persisted automatic-check state and validated cache. */
+    /**
+     * Immutable persisted automatic-check state and validated cache.
+     *
+     * @param lastAutomaticAttempt the last automatic attempt
+     * @param cachedResult the cached result
+     * @param etag the etag
+     */
     public record State(
             Optional<Instant> lastAutomaticAttempt, Optional<UpdateDiscovery> cachedResult, Optional<String> etag) {
-        /** Validates the persisted state components. */
+        /**
+         * Validates the persisted state components.
+         *
+         * @param lastAutomaticAttempt the last automatic attempt
+         * @param cachedResult the cached result
+         * @param etag the etag
+         */
         public State {
             lastAutomaticAttempt = Objects.requireNonNull(lastAutomaticAttempt, "lastAutomaticAttempt");
             cachedResult = Objects.requireNonNull(cachedResult, "cachedResult");
@@ -157,14 +201,29 @@ public final class UpdateStateStore {
             }
         }
 
-        /** Returns a state with no prior attempt, cache, or validator. */
+        /**
+         * Returns a state with no prior attempt, cache, or validator.
+         *
+         * @return the empty
+         */
         public static State empty() {
             return new State(Optional.empty(), Optional.empty(), Optional.empty());
         }
     }
 
-    /** Result of persisting automatic-update state. */
+    /**
+     * Result of persisting automatic-update state.
+     *
+     * @param saved whether saved is enabled
+     * @param message the message
+     */
     public record SaveResult(boolean saved, String message) {
+        /**
+         * Creates a new {@code SaveResult} instance.
+         *
+         * @param saved whether saved is enabled
+         * @param message the message
+         */
         public SaveResult {
             message = Objects.requireNonNull(message, "message");
         }

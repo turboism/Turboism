@@ -29,6 +29,14 @@ public final class RuntimeEditSessionService implements EditSessionService {
     private final String pluginId;
     private final Supplier<Optional<DocumentId>> activeDocumentId;
 
+    /**
+     * Creates a new {@code RuntimeEditSessionService} instance.
+     *
+     * @param manager the manager
+     * @param host the host
+     * @param pluginId the plugin id
+     * @param activeDocumentId the active document id
+     */
     public RuntimeEditSessionService(
             final RuntimeEditSessionManager manager,
             final EditorEditSessionHost host,

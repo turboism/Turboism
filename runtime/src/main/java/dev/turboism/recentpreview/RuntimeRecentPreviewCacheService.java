@@ -15,6 +15,13 @@ public final class RuntimeRecentPreviewCacheService implements RecentPreviewCach
     private final RecentPreviewCacheRegistry registry;
     private final PermissionChecker permissionChecker;
 
+    /**
+     * Creates a new {@code RuntimeRecentPreviewCacheService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param registry the registry
+     * @param permissionChecker the permission checker
+     */
     public RuntimeRecentPreviewCacheService(
             final String pluginId,
             final RecentPreviewCacheRegistry registry,

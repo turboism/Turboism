@@ -28,6 +28,16 @@ public final class PolygonPack {
     private final Double segmentMaxLength;
     private final int candidateVertexLimit;
 
+    /**
+     * Creates a new {@code PolygonPack} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param rotationMode the rotation mode
+     * @param abey whether abey is enabled
+     * @param hSkew the h skew
+     * @param segmentMaxLength the segment max length
+     */
     public PolygonPack(
             final double pageWidth,
             final double pageHeight,
@@ -38,7 +48,17 @@ public final class PolygonPack {
         this(pageWidth, pageHeight, rotationMode, abey, hSkew, segmentMaxLength, 0);
     }
 
-    /** Limits candidate anchors per ring; zero retains exhaustive search. Collision rings stay intact. */
+    /**
+     * Limits candidate anchors per ring; zero retains exhaustive search. Collision rings stay intact.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param rotationMode the rotation mode
+     * @param abey whether abey is enabled
+     * @param hSkew the h skew
+     * @param segmentMaxLength the segment max length
+     * @param candidateVertexLimit the candidate vertex limit
+     */
     public PolygonPack(
             final double pageWidth,
             final double pageHeight,
@@ -61,7 +81,9 @@ public final class PolygonPack {
 
     /** Result of one packing attempt. */
     public static final class Result {
+        /** Outcomes. */
         public final List<PackOutcome> outcomes;
+        /** Unplaced ids. */
         public final List<Integer> unplacedIds;
 
         Result(final List<PackOutcome> outcomes, final List<Integer> unplacedIds) {
@@ -69,7 +91,11 @@ public final class PolygonPack {
             this.unplacedIds = unplacedIds;
         }
 
-        /** True when every item was placed. */
+        /**
+         * True when every item was placed.
+         *
+         * @return {@code true} if complete succeeds
+         */
         public boolean complete() {
             return unplacedIds.isEmpty();
         }
@@ -82,6 +108,11 @@ public final class PolygonPack {
      * pre-scaled, free items pre-scaled by the global plan scale). Fixed-position
      * items are inserted as obstacles at their issued transform and appear in the
      * outcomes with their issued cos/sin and translation.</p>
+     *
+     * @param sources the sources
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @return the pack
      */
     public Result pack(final List<SourcePoly> sources, final BooleanSupplier cancelled, final IntConsumer progress) {
         final List<SourcePoly> pending = new ArrayList<>();

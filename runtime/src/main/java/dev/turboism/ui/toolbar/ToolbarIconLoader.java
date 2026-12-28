@@ -32,13 +32,28 @@ public final class ToolbarIconLoader {
 
     private ToolbarIconLoader() {}
 
-    /** Loads a generation-zero plugin icon using the current Swing theme. */
+    /**
+     * Loads a generation-zero plugin icon using the current Swing theme.
+     *
+     * @param resources the resources
+     * @param pluginId the plugin id
+     * @param resourcePath the resource path
+     * @return the load
+     */
     public static Icon load(
             final EditorUiPluginResourceRegistry resources, final String pluginId, final String resourcePath) {
         return load(resources, pluginId, 0L, resourcePath, isDarkTheme());
     }
 
-    /** Loads an icon owned by the exact plugin generation using the current Swing theme. */
+    /**
+     * Loads an icon owned by the exact plugin generation using the current Swing theme.
+     *
+     * @param resources the resources
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param resourcePath the resource path
+     * @return the load
+     */
     public static Icon load(
             final EditorUiPluginResourceRegistry resources,
             final String pluginId,
@@ -51,6 +66,12 @@ public final class ToolbarIconLoader {
      * Loads an icon and its available DPI variants for the exact plugin generation.
      * When dark mode is requested, prefers the dark resource and falls back to the original path.
      *
+     * @param resources the resources
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param resourcePath the resource path
+     * @param dark whether dark is enabled
+     * @return the load
      * @throws IllegalStateException if the selected base resource is unavailable
      * @throws IllegalArgumentException if a selected resource is not a readable raster image
      */
@@ -99,7 +120,11 @@ public final class ToolbarIconLoader {
         return resourcePath;
     }
 
-    /** Detects a dark Swing theme from the look-and-feel name or {@link TurboismThemeTokens#isDark()}. */
+    /**
+     * Detects a dark Swing theme from the look-and-feel name or {@link TurboismThemeTokens#isDark()}.
+     *
+     * @return {@code true} if is dark theme
+     */
     public static boolean isDarkTheme() {
         return isDarkLookAndFeel(UIManager.getLookAndFeel()) || TurboismThemeTokens.isDark();
     }
@@ -122,6 +147,8 @@ public final class ToolbarIconLoader {
     /**
      * Inserts {@code -dark} before the extension unless that suffix is already present.
      *
+     * @param resourcePath the resource path
+     * @return the dark variant path
      * @throws IllegalArgumentException if the resource filename has no extension
      */
     public static String darkVariantPath(final String resourcePath) {
@@ -139,6 +166,9 @@ public final class ToolbarIconLoader {
     /**
      * Inserts {@code .scale-} and the supplied scale suffix before the extension.
      *
+     * @param resourcePath the resource path
+     * @param suffix the suffix
+     * @return the scale variant path
      * @throws IllegalArgumentException if the resource filename has no extension
      */
     public static String scaleVariantPath(final String resourcePath, final String suffix) {

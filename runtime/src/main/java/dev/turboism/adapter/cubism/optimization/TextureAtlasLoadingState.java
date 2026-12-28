@@ -14,12 +14,20 @@ public final class TextureAtlasLoadingState {
 
     private TextureAtlasLoadingState() {}
 
-    /** Registers the supplier owned by {@code TextureAtlasLoading}. */
+    /**
+     * Registers the supplier owned by {@code TextureAtlasLoading}.
+     *
+     * @param supplier the supplier
+     */
     public static void registerInitializingSupplier(final BooleanSupplier supplier) {
         initializingSupplier = supplier == null ? ALWAYS_FALSE : supplier;
     }
 
-    /** Returns whether the calling thread is inside an active texture-atlas initialization scope. */
+    /**
+     * Returns whether the calling thread is inside an active texture-atlas initialization scope.
+     *
+     * @return {@code true} if is initializing
+     */
     public static boolean isInitializing() {
         return initializingSupplier.getAsBoolean();
     }

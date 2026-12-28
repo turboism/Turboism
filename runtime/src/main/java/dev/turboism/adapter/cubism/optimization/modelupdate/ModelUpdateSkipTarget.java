@@ -22,6 +22,18 @@ import org.objectweb.asm.Type;
  * Method names are version-stable; owning and context class names are not. Compatible
  * artifacts bind through reviewed target-class evidence; the legacy digest lookup
  * remains an exact-sample helper.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param owner the owner
+ * @param methodDescriptor the method descriptor
+ * @param updateContext the update context
+ * @param developSetting the develop setting
+ * @param appearanceSetting the appearance setting
+ * @param conflictPolygonFlag whether conflict polygon flag is enabled
+ * @param extendedUpdateContext whether extended update context is enabled
+ * @param appearanceAuxSettings whether appearance aux settings is enabled
+ * @param hasExternalApp whether has external app
  */
 public record ModelUpdateSkipTarget(
         HostArtifactDigest digest,
@@ -79,6 +91,8 @@ public record ModelUpdateSkipTarget(
      * passing through {@link #methodDescriptor()}, so the transformer clears the global
      * skipped-frame flag at its entry to prevent stale background-view state from leaking into
      * downstream sorting and upload caches.</p>
+     *
+     * @return the direct update descriptor
      */
     public String directUpdateDescriptor() {
         final Type[] args = Type.getArgumentTypes(methodDescriptor);
@@ -92,9 +106,21 @@ public record ModelUpdateSkipTarget(
                 + tail;
     }
 
-    /** A reviewed dependency method used by the predicate or the probe digest. */
+    /**
+     * A reviewed dependency method used by the predicate or the probe digest.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
-        /** Canonical dependency method identity. */
+        /**
+         * Canonical dependency method identity.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -139,7 +165,12 @@ public record ModelUpdateSkipTarget(
                     TargetClassTable.flag(TARGET_TABLE_NAME, row.version(), HAS_EXTERNAL_APP)))
             .toList();
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<ModelUpdateSkipTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         for (final ModelUpdateSkipTarget target : all()) {
@@ -148,7 +179,11 @@ public record ModelUpdateSkipTarget(
         return Optional.empty();
     }
 
-    /** Every reviewed target, oldest supported version first. */
+    /**
+     * Every reviewed target, oldest supported version first.
+     *
+     * @return the all
+     */
     public static List<ModelUpdateSkipTarget> all() {
         return TARGETS;
     }
@@ -169,6 +204,8 @@ public record ModelUpdateSkipTarget(
      * keyed by internal name, per reviewed generation. A repackaged or
      * differently-declared artifact binds only when exactly one generation's class
      * list matches every entry.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;
@@ -180,6 +217,8 @@ public record ModelUpdateSkipTarget(
      * The dependency methods the bridge resolves and the installer verifies against the
      * official artifact. Owners are binary class names; every entry must exist with this
      * exact name and descriptor on the admitted host or installation fails closed.
+     *
+     * @return the dependencies
      */
     public List<Dep> dependencies() {
         final List<Dep> deps = new ArrayList<>(64);

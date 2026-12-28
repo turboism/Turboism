@@ -17,9 +17,13 @@ import java.util.Optional;
  */
 public interface ProjectWorkspaceAdapter {
 
+    /** Project capability id. */
     String PROJECT_CAPABILITY_ID = "cubism.project.read";
+    /** Document capability id. */
     String DOCUMENT_CAPABILITY_ID = PROJECT_CAPABILITY_ID;
+    /** Workspace capability id. */
     String WORKSPACE_CAPABILITY_ID = "cubism.workspace.read";
+    /** Adapter slice id. */
     String ADAPTER_SLICE_ID = "adapter.project-workspace.readonly";
 
     /**
@@ -34,13 +38,24 @@ public interface ProjectWorkspaceAdapter {
      */
     AdapterResult<Optional<DocumentSnapshot>> activeDocument();
 
-    /** Rejects tab changes when the host cannot confirm the active document. */
+    /**
+     * Rejects tab changes when the host cannot confirm the active document.
+     *
+     * @param expectedId the expected id
+     * @param targetId the target id
+     * @param action the action
+     * @return {@code true} if control model tab succeeds
+     */
     default boolean controlModelTab(
             String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
         return false;
     }
 
-    /** Returns active canvas overlay hints for the focused document. */
+    /**
+     * Returns active canvas overlay hints for the focused document.
+     *
+     * @return the active canvas hints
+     */
     default java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
         return java.util.List.of();
     }
@@ -67,7 +82,11 @@ public interface ProjectWorkspaceAdapter {
      */
     AdapterResult<Optional<WorkspaceSnapshot>> workspace();
 
-    /** One ordered adapter admission for a coherent serialized project/workspace observation. */
+    /**
+     * One ordered adapter admission for a coherent serialized project/workspace observation.
+     *
+     * @return the project workspace snapshot
+     */
     AdapterResult<ProjectWorkspaceSnapshot> projectWorkspaceSnapshot();
 
     /**
@@ -135,13 +154,24 @@ public interface ProjectWorkspaceAdapter {
             return Optional.empty();
         }
 
-        /** Rejects tab changes when the host cannot confirm the active document. */
+        /**
+         * Rejects tab changes when the host cannot confirm the active document.
+         *
+         * @param expectedId the expected id
+         * @param targetId the target id
+         * @param action the action
+         * @return {@code true} if control model tab succeeds
+         */
         default boolean controlModelTab(
                 String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
             return false;
         }
 
-        /** Returns active canvas overlay hints for the focused document. */
+        /**
+         * Returns active canvas overlay hints for the focused document.
+         *
+         * @return the active canvas hints
+         */
         default java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
             return java.util.List.of();
         }
@@ -174,6 +204,12 @@ public interface ProjectWorkspaceAdapter {
      * @param document the observed document, empty when none is active or the read failed
      */
     record ActiveProjectDocument(Optional<ProjectSnapshot> project, Optional<DocumentSnapshot> document) {
+        /**
+         * Creates a new {@code ActiveProjectDocument} instance.
+         *
+         * @param project the project
+         * @param document the document
+         */
         public ActiveProjectDocument {
             project = Objects.requireNonNull(project, "project");
             document = Objects.requireNonNull(document, "document");

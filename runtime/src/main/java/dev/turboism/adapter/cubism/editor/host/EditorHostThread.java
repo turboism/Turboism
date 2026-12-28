@@ -21,6 +21,8 @@ public final class EditorHostThread {
      * Asserts the caller is on the Cubism Editor host thread (Swing EDT). Write envelopes invoke
      * this before opening a native edit so a missed dispatch fails fast instead of mutating host
      * state on a foreign thread.
+     *
+     * @param operation the operation
      */
     public static void requireHostThread(final String operation) {
         if (!isCurrent()) {

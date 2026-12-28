@@ -26,11 +26,21 @@ public final class SharedAsyncHostReadLane implements AutoCloseable {
     private final Object lifecycleLock = new Object();
     private final Set<RuntimeAsyncHostReadHandle> remaining = new HashSet<>();
 
+    /**
+     * Creates a new {@code SharedAsyncHostReadLane} instance.
+     *
+     * @param queueCapacity the queue capacity
+     */
     public SharedAsyncHostReadLane(final int queueCapacity) {
         this(queueCapacity, createTimer());
     }
 
-    /** Creates a lane that owns and shuts down the supplied deadline timer. */
+    /**
+     * Creates a lane that owns and shuts down the supplied deadline timer.
+     *
+     * @param queueCapacity the queue capacity
+     * @param timer the timer
+     */
     public SharedAsyncHostReadLane(final int queueCapacity, final ScheduledExecutorService timer) {
         this.timer = Objects.requireNonNull(timer, "timer");
         if (queueCapacity < 1) {

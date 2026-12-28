@@ -60,12 +60,26 @@ public final class VerifiedMeshInterpolationInstaller {
             "turboism.meshInterpolation.serializationGridProjection";
     private static final String SERIALIZATION_STREAMING_PROPERTY = "turboism.meshInterpolation.serializationStreaming";
 
-    /** Returns null on uncertain/late/duplicate admission; normal host startup continues. */
+    /**
+     * Returns null on uncertain/late/duplicate admission; normal host startup continues.
+     *
+     * @param instrumentation the instrumentation
+     * @param diagnostic the diagnostic
+     * @return the install
+     */
     public static Installation install(Instrumentation instrumentation, Consumer<String> diagnostic) {
         return install(instrumentation, diagnostic, true, Boolean.getBoolean(SERIALIZATION_PROJECTION_PROPERTY), false);
     }
 
-    /** Product serialization admission is independent of experimental interpolation acceleration. */
+    /**
+     * Product serialization admission is independent of experimental interpolation acceleration.
+     *
+     * @param instrumentation the instrumentation
+     * @param diagnostic the diagnostic
+     * @param interpolation whether interpolation is enabled
+     * @param serialization whether serialization is enabled
+     * @return the install
+     */
     public static Installation install(
             Instrumentation instrumentation,
             Consumer<String> diagnostic,

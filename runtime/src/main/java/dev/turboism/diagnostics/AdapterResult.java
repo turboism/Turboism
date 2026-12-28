@@ -12,6 +12,12 @@ import java.util.Optional;
  * @param <T> the carried value type
  */
 public record AdapterResult<T>(Optional<T> value, Optional<SafeModeDiagnostic> diagnostic) {
+    /**
+     * Creates a new {@code AdapterResult} instance.
+     *
+     * @param value the value
+     * @param diagnostic the diagnostic
+     */
     public AdapterResult {
         value = Objects.requireNonNull(value, "value");
         diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");

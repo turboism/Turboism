@@ -32,7 +32,12 @@ public final class EditorHistoryMetadataRegistry {
         return METADATA_EPOCH.get();
     }
 
-    /** Associates a compatibility action with a native Undo entry. */
+    /**
+     * Associates a compatibility action with a native Undo entry.
+     *
+     * @param nativeEntry the native entry
+     * @param action the action
+     */
     public static synchronized void register(final Object nativeEntry, final HistoryAction action) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
         final EntryMetadata current = metadataLocked(entry);
@@ -49,7 +54,12 @@ public final class EditorHistoryMetadataRegistry {
         METADATA_EPOCH.incrementAndGet();
     }
 
-    /** Associates authoritative operation-time semantic detail with a native Undo entry. */
+    /**
+     * Associates authoritative operation-time semantic detail with a native Undo entry.
+     *
+     * @param nativeEntry the native entry
+     * @param detail the detail
+     */
     public static synchronized void registerDetail(final Object nativeEntry, final HistoryEntryDetail detail) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
         final EntryMetadata current = metadataLocked(entry);
@@ -66,7 +76,13 @@ public final class EditorHistoryMetadataRegistry {
         METADATA_EPOCH.incrementAndGet();
     }
 
-    /** Atomically associates captured detail and an optional compatibility action. */
+    /**
+     * Atomically associates captured detail and an optional compatibility action.
+     *
+     * @param nativeEntry the native entry
+     * @param detail the detail
+     * @param action the action
+     */
     public static synchronized void registerCaptured(
             final Object nativeEntry, final HistoryEntryDetail detail, final Optional<HistoryAction> action) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
@@ -98,6 +114,9 @@ public final class EditorHistoryMetadataRegistry {
      * undo tip, when its post state may still be read. It is not Turboism authorship: it never
      * makes {@link #claimsProvenance(Object)} true and never overrides an authoritative captured
      * detail.</p>
+     *
+     * @param nativeEntry the native entry
+     * @param detail the detail
      */
     public static synchronized void registerObserved(final Object nativeEntry, final HistoryEntryDetail detail) {
         registerObserved(nativeEntry, detail, OptionalInt.empty());
@@ -192,7 +211,12 @@ public final class EditorHistoryMetadataRegistry {
         METADATA_EPOCH.incrementAndGet();
     }
 
-    /** Associates a committed authoring transaction with a native Undo entry. */
+    /**
+     * Associates a committed authoring transaction with a native Undo entry.
+     *
+     * @param nativeEntry the native entry
+     * @param transactionId the transaction id
+     */
     public static synchronized void registerTransaction(final Object nativeEntry, final String transactionId) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
         final EntryMetadata current = metadataLocked(entry);
@@ -209,7 +233,14 @@ public final class EditorHistoryMetadataRegistry {
         METADATA_EPOCH.incrementAndGet();
     }
 
-    /** Atomically registers the complete authoritative transaction annotation. */
+    /**
+     * Atomically registers the complete authoritative transaction annotation.
+     *
+     * @param nativeEntry the native entry
+     * @param transactionId the transaction id
+     * @param detail the detail
+     * @param action the action
+     */
     public static synchronized void registerTransaction(
             final Object nativeEntry,
             final String transactionId,
@@ -240,6 +271,12 @@ public final class EditorHistoryMetadataRegistry {
     /**
      * Prepares finalized metadata before native admission can notify observers.
      * The returned identity does not imply commitment; snapshots expose only reachable entries.
+     *
+     * @param nativeEntry the native entry
+     * @param transactionId the transaction id
+     * @param detail the detail
+     * @param action the action
+     * @return the prepare transaction
      */
     public static synchronized HistoryEntryId prepareTransaction(
             final Object nativeEntry,
@@ -250,12 +287,25 @@ public final class EditorHistoryMetadataRegistry {
         return metadataLocked(nativeEntry).entryId();
     }
 
-    /** Conservatively annotates exactly one appended entry with a compatibility action. */
+    /**
+     * Conservatively annotates exactly one appended entry with a compatibility action.
+     *
+     * @param before the before
+     * @param after the after
+     * @param action the action
+     */
     public static void registerAppended(final List<?> before, final List<?> after, final HistoryAction action) {
         appended(before, after).ifPresent(entry -> register(entry, action));
     }
 
-    /** Conservatively annotates exactly one appended entry with captured semantic metadata. */
+    /**
+     * Conservatively annotates exactly one appended entry with captured semantic metadata.
+     *
+     * @param before the before
+     * @param after the after
+     * @param detail the detail
+     * @param action the action
+     */
     public static void registerAppended(
             final List<?> before,
             final List<?> after,
@@ -264,7 +314,13 @@ public final class EditorHistoryMetadataRegistry {
         appended(before, after).ifPresent(entry -> registerCaptured(entry, detail, action));
     }
 
-    /** Conservatively associates a transaction with exactly one appended native history entry. */
+    /**
+     * Conservatively associates a transaction with exactly one appended native history entry.
+     *
+     * @param before the before
+     * @param after the after
+     * @param transactionId the transaction id
+     */
     public static void registerAppendedTransaction(
             final List<?> before, final List<?> after, final String transactionId) {
         appended(before, after).ifPresent(entry -> registerTransaction(entry, transactionId));

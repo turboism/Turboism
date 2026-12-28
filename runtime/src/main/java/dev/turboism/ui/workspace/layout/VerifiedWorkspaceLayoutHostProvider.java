@@ -46,6 +46,11 @@ public final class VerifiedWorkspaceLayoutHostProvider implements WorkspaceLayou
     private final VerifiedMemberResolver resolver;
     private final DockTreeTraversal traversal;
 
+    /**
+     * Creates a new {@code VerifiedWorkspaceLayoutHostProvider} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedWorkspaceLayoutHostProvider(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         if (!supports(resolver)) {
@@ -54,7 +59,12 @@ public final class VerifiedWorkspaceLayoutHostProvider implements WorkspaceLayou
         this.traversal = new DockTreeTraversal(resolver);
     }
 
-    /** Checks whether the resolver can read all elements of the workspace layout. */
+    /**
+     * Checks whether the resolver can read all elements of the workspace layout.
+     *
+     * @param resolver the resolver
+     * @return {@code true} if supports
+     */
     public static boolean supports(final VerifiedMemberResolver resolver) {
         return resolver.authorizesFeature(
                 EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID,

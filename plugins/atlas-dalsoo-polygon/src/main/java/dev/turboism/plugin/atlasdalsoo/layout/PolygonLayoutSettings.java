@@ -7,7 +7,21 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasRotationMode;
 import java.util.Map;
 import java.util.Objects;
 
-/** Confirmed polygon-layout settings persisted by this plugin. */
+/**
+ * Confirmed polygon-layout settings persisted by this plugin.
+ *
+ * @param backend the backend
+ * @param rotation the rotation
+ * @param quality the quality
+ * @param automaticScale whether automatic scale is enabled
+ * @param fixedScale the fixed scale
+ * @param useAbey whether use abey
+ * @param parallel whether parallel is enabled
+ * @param lockPreset the lock preset
+ * @param autoScaleTolerance the auto scale tolerance
+ * @param autoScaleMaxTry the auto scale max try
+ * @param itemPolicies the item policies
+ */
 public record PolygonLayoutSettings(
         TextureAtlasLayoutBackend backend,
         TextureAtlasRotationMode rotation,
@@ -26,6 +40,21 @@ public record PolygonLayoutSettings(
     /** Sentinel: derive the attempt bound from the quality preset. */
     public static final int AUTO_SCALE_MAX_TRY_QUALITY = 0;
 
+    /**
+     * Creates a new {@code PolygonLayoutSettings} instance.
+     *
+     * @param backend the backend
+     * @param rotation the rotation
+     * @param quality the quality
+     * @param automaticScale whether automatic scale is enabled
+     * @param fixedScale the fixed scale
+     * @param useAbey whether use abey
+     * @param parallel whether parallel is enabled
+     * @param lockPreset the lock preset
+     * @param autoScaleTolerance the auto scale tolerance
+     * @param autoScaleMaxTry the auto scale max try
+     * @param itemPolicies the item policies
+     */
     public PolygonLayoutSettings {
         Objects.requireNonNull(backend, "backend");
         Objects.requireNonNull(rotation, "rotation");
@@ -43,7 +72,11 @@ public record PolygonLayoutSettings(
         itemPolicies = itemPolicies == null ? Map.of() : Map.copyOf(itemPolicies);
     }
 
-    /** Confirmed defaults preserving the pre-dialog behavior. */
+    /**
+     * Confirmed defaults preserving the pre-dialog behavior.
+     *
+     * @return the defaults
+     */
     public static PolygonLayoutSettings defaults() {
         return new PolygonLayoutSettings(
                 TextureAtlasLayoutBackend.AUTO,
@@ -62,6 +95,10 @@ public record PolygonLayoutSettings(
     /**
      * Effective per-item policy: an explicit {@code itemPolicies} entry wins;
      * otherwise the global lock preset supplies the default layer.
+     *
+     * @param modelId the model id
+     * @param textureId the texture id
+     * @return the policy for
      */
     public TextureAtlasItemLayoutPolicy policyFor(final String modelId, final String textureId) {
         return itemPolicies.getOrDefault(modelId + "/" + textureId, lockPreset.toPolicy(textureId));

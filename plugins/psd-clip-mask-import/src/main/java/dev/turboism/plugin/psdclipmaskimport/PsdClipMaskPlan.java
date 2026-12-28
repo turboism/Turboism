@@ -12,21 +12,47 @@ import java.util.Objects;
  * {@code conflicts} are ready to write only after explicit overwrite
  * confirmation, and {@code skips} are never written. Every item preserves all
  * contributing source layer references in order.</p>
+ *
+ * @param assignments the assignments
+ * @param conflicts the conflicts
+ * @param skips the skips
  */
 public record PsdClipMaskPlan(List<Assignment> assignments, List<Conflict> conflicts, List<Skip> skips) {
+    /**
+     * Creates a new {@code PsdClipMaskPlan} instance.
+     *
+     * @param assignments the assignments
+     * @param conflicts the conflicts
+     * @param skips the skips
+     */
     public PsdClipMaskPlan {
         assignments = List.copyOf(Objects.requireNonNull(assignments, "assignments"));
         conflicts = List.copyOf(Objects.requireNonNull(conflicts, "conflicts"));
         skips = List.copyOf(Objects.requireNonNull(skips, "skips"));
     }
 
-    /** True when there is nothing the user could confirm. */
+    /**
+     * True when there is nothing the user could confirm.
+     *
+     * @return {@code true} if is empty
+     */
     public boolean isEmpty() {
         return assignments.isEmpty() && conflicts.isEmpty();
     }
 
-    /** One contributing PSD relationship (document + layer) of an item. */
+    /**
+     * One contributing PSD relationship (document + layer) of an item.
+     *
+     * @param documentId the document id
+     * @param layerId the layer id
+     */
     public record SourceRef(String documentId, String layerId) {
+        /**
+         * Creates a new {@code SourceRef} instance.
+         *
+         * @param documentId the document id
+         * @param layerId the layer id
+         */
         public SourceRef {
             documentId = Objects.requireNonNull(documentId, "documentId");
             layerId = Objects.requireNonNull(layerId, "layerId");
@@ -36,9 +62,20 @@ public record PsdClipMaskPlan(List<Assignment> assignments, List<Conflict> confl
     /**
      * A target whose masks were aggregated from one or more relationships of a
      * single PSD document, with no overwrite conflict, in PSD/source order.
+     *
+     * @param targetArtMeshId the target art mesh id
+     * @param orderedMaskArtMeshIds the ordered mask art mesh ids
+     * @param sourceLayers the source layers
      */
     public record Assignment(
             ArtMeshId targetArtMeshId, List<ArtMeshId> orderedMaskArtMeshIds, List<SourceRef> sourceLayers) {
+        /**
+         * Creates a new {@code Assignment} instance.
+         *
+         * @param targetArtMeshId the target art mesh id
+         * @param orderedMaskArtMeshIds the ordered mask art mesh ids
+         * @param sourceLayers the source layers
+         */
         public Assignment {
             targetArtMeshId = Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
             orderedMaskArtMeshIds = List.copyOf(Objects.requireNonNull(orderedMaskArtMeshIds, "orderedMaskArtMeshIds"));
@@ -51,6 +88,12 @@ public record PsdClipMaskPlan(List<Assignment> assignments, List<Conflict> confl
      * or inversion) and would be overwritten on confirmation. The planned
      * inversion is always {@code false}; {@code existingInverted} is the
      * current host value.
+     *
+     * @param targetArtMeshId the target art mesh id
+     * @param existingMaskArtMeshIds the existing mask art mesh ids
+     * @param existingInverted whether existing inverted is enabled
+     * @param plannedMaskArtMeshIds the planned mask art mesh ids
+     * @param sourceLayers the source layers
      */
     public record Conflict(
             ArtMeshId targetArtMeshId,
@@ -58,6 +101,15 @@ public record PsdClipMaskPlan(List<Assignment> assignments, List<Conflict> confl
             boolean existingInverted,
             List<ArtMeshId> plannedMaskArtMeshIds,
             List<SourceRef> sourceLayers) {
+        /**
+         * Creates a new {@code Conflict} instance.
+         *
+         * @param targetArtMeshId the target art mesh id
+         * @param existingMaskArtMeshIds the existing mask art mesh ids
+         * @param existingInverted whether existing inverted is enabled
+         * @param plannedMaskArtMeshIds the planned mask art mesh ids
+         * @param sourceLayers the source layers
+         */
         public Conflict {
             targetArtMeshId = Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
             existingMaskArtMeshIds =
@@ -67,8 +119,23 @@ public record PsdClipMaskPlan(List<Assignment> assignments, List<Conflict> confl
         }
     }
 
-    /** An unresolvable, ambiguous, or no-change relationship that will never be written. */
+    /**
+     * An unresolvable, ambiguous, or no-change relationship that will never be written.
+     *
+     * @param targetArtMeshId the target art mesh id
+     * @param sourceLayers the source layers
+     * @param reason the reason
+     * @param detail the detail
+     */
     public record Skip(ArtMeshId targetArtMeshId, List<SourceRef> sourceLayers, SkipReason reason, String detail) {
+        /**
+         * Creates a new {@code Skip} instance.
+         *
+         * @param targetArtMeshId the target art mesh id
+         * @param sourceLayers the source layers
+         * @param reason the reason
+         * @param detail the detail
+         */
         public Skip {
             targetArtMeshId = Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
             sourceLayers = List.copyOf(Objects.requireNonNull(sourceLayers, "sourceLayers"));

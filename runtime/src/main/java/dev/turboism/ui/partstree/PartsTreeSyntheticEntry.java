@@ -39,27 +39,47 @@ public final class PartsTreeSyntheticEntry {
         this.icon = buildIcon(object.iconOverride().or(type::defaultIcon).orElse(null));
     }
 
-    /** Returns the owning plugin identifier. */
+    /**
+     * Returns the owning plugin identifier.
+     *
+     * @return the plugin id
+     */
     public String pluginId() {
         return pluginId;
     }
 
-    /** Returns the custom object snapshot. */
+    /**
+     * Returns the custom object snapshot.
+     *
+     * @return the object
+     */
     public PartsTreeCustomObject object() {
         return object;
     }
 
-    /** Returns the registered custom object type. */
+    /**
+     * Returns the registered custom object type.
+     *
+     * @return the type
+     */
     public PartsTreeCustomObjectType type() {
         return type;
     }
 
-    /** Returns the pre-built Swing icon for this row, or {@code null} if none is supplied. */
+    /**
+     * Returns the pre-built Swing icon for this row, or {@code null} if none is supplied.
+     *
+     * @return the icon
+     */
     public Icon icon() {
         return icon;
     }
 
-    /** Returns the formatted row text including any non-empty status badge. */
+    /**
+     * Returns the formatted row text including any non-empty status badge.
+     *
+     * @return the formatted label
+     */
     public String formattedLabel() {
         final String badge = object.statusBadge();
         if (badge.isEmpty()) {

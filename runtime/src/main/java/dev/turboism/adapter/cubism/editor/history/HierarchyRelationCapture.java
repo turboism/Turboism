@@ -36,8 +36,11 @@ public final class HierarchyRelationCapture {
 
     /** The non-mutating outcome selected by the preflight. */
     public enum Decision {
+        /** Capture. */
         CAPTURE,
+        /** No change. */
         NO_CHANGE,
+        /** Reorder. */
         REORDER
     }
 
@@ -45,6 +48,17 @@ public final class HierarchyRelationCapture {
      * Prepares one relation contribution. An empty result means that this exact host does not
      * prove the initial target-to-target relation (for example an unnormalized root), so the
      * caller must retain its existing legacy writer.
+     *
+     * @param resolver the resolver
+     * @param binding the binding
+     * @param bindingSupplier the binding supplier
+     * @param modelSource the model source
+     * @param childSource the child source
+     * @param requestedParentSource the requested parent source
+     * @param parentIsDeformer whether parent is deformer is enabled
+     * @param requestedIndex the requested index
+     * @param kindLabel the kind label
+     * @return the prepare
      */
     public static Optional<Plan> prepare(
             final VerifiedMemberResolver resolver,
@@ -476,7 +490,11 @@ public final class HierarchyRelationCapture {
                     Optional.of("history.relation.after-pending"));
         }
 
-        /** Returns whether the caller should capture, no-op, or retain legacy reorder behavior. */
+        /**
+         * Returns whether the caller should capture, no-op, or retain legacy reorder behavior.
+         *
+         * @return the decision
+         */
         public Decision decision() {
             return decision;
         }
@@ -490,12 +508,18 @@ public final class HierarchyRelationCapture {
          * and freshly read parents stay on the new Part, while child-side state such as parameters,
          * ArtMesh colour and Deformer parent does restore). {@code PartHandler.addPartChild}
          * performs the same detach/attach and returns the Undo entry that restores it.</p>
+         *
+         * @return {@code true} if attaches through part handler succeeds
          */
         public boolean attachesThroughPartHandler() {
             return relationKind == HistoryRelationChange.Kind.PART_MEMBERSHIP;
         }
 
-        /** Returns the requested parent Part, when this plan captures Part membership. */
+        /**
+         * Returns the requested parent Part, when this plan captures Part membership.
+         *
+         * @return the requested membership parent
+         */
         public Optional<Object> requestedMembershipParent() {
             if (relationKind != HistoryRelationChange.Kind.PART_MEMBERSHIP) {
                 return Optional.empty();
@@ -503,7 +527,11 @@ public final class HierarchyRelationCapture {
             return Optional.of(requestedParentSource);
         }
 
-        /** Returns the requested insertion index; negative appends. */
+        /**
+         * Returns the requested insertion index; negative appends.
+         *
+         * @return the requested index
+         */
         public int requestedIndex() {
             return requestedIndex;
         }
@@ -511,6 +539,8 @@ public final class HierarchyRelationCapture {
         /**
          * Returns the native mutation for a capture whose Undo admission does not already perform
          * it. A Part-handler admission attaches the child itself.
+         *
+         * @return the native mutation
          */
         public Runnable nativeMutation() {
             return this::mutateNative;
@@ -522,6 +552,7 @@ public final class HierarchyRelationCapture {
          * @param undoAdmission admits the native Undo entry; a Part-handler admission also applies
          *                      the native attach, in which case {@code nativeMutation} is a no-op
          * @param nativeMutation the native mutation to run when the admission only records state
+         * @return the contribution
          */
         public EditorUndoContribution contribution(
                 final EditorUndoContribution.UndoAdmission undoAdmission, final Runnable nativeMutation) {

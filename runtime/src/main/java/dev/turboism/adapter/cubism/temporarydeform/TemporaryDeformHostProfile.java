@@ -16,6 +16,29 @@ import java.util.Set;
  * so a newly reviewed generation changes data only. The table also declares the two classes the
  * transformer may rewrite, and the profile refuses a table whose scoping disagrees with the names
  * it resolves.</p>
+ *
+ * @param editorVersion the editor version
+ * @param managerInternalName the manager internal name
+ * @param handlerInterfaceInternalName the handler interface internal name
+ * @param snapshotInternalName the snapshot internal name
+ * @param enumInternalName the enum internal name
+ * @param toolDetailInternalName the tool detail internal name
+ * @param lockMethodName the lock method name
+ * @param unlockMethodName the unlock method name
+ * @param pointShaderClassName the point shader class name
+ * @param pointShaderMethodName the point shader method name
+ * @param cursorClassName the cursor class name
+ * @param hoverCursorMethodName the hover cursor method name
+ * @param defaultCursorMethodName the default cursor method name
+ * @param shiftMethodName the shift method name
+ * @param ctrlMethodName the ctrl method name
+ * @param hitRadiusMethodName the hit radius method name
+ * @param hasHandlerTypeMethod whether has handler type method
+ * @param bezierCacheKeyClassName the bezier cache key class name
+ * @param comboBoxInternalName the combo box internal name
+ * @param comboBoxOnSelectedField the combo box on selected field
+ * @param comboBoxSetOnSelectedMethod the combo box set on selected method
+ * @param comboBoxSetOnSelectedDescriptor the combo box set on selected descriptor
  */
 public record TemporaryDeformHostProfile(
         String editorVersion,
@@ -70,6 +93,32 @@ public record TemporaryDeformHostProfile(
     /** Default-cursor accessor every reviewed generation declares under this name. */
     private static final String DEFAULT_CURSOR_METHOD = hostSymbol("defaultCursorMethod");
 
+    /**
+     * Creates a new {@code TemporaryDeformHostProfile} instance.
+     *
+     * @param editorVersion the editor version
+     * @param managerInternalName the manager internal name
+     * @param handlerInterfaceInternalName the handler interface internal name
+     * @param snapshotInternalName the snapshot internal name
+     * @param enumInternalName the enum internal name
+     * @param toolDetailInternalName the tool detail internal name
+     * @param lockMethodName the lock method name
+     * @param unlockMethodName the unlock method name
+     * @param pointShaderClassName the point shader class name
+     * @param pointShaderMethodName the point shader method name
+     * @param cursorClassName the cursor class name
+     * @param hoverCursorMethodName the hover cursor method name
+     * @param defaultCursorMethodName the default cursor method name
+     * @param shiftMethodName the shift method name
+     * @param ctrlMethodName the ctrl method name
+     * @param hitRadiusMethodName the hit radius method name
+     * @param hasHandlerTypeMethod whether has handler type method
+     * @param bezierCacheKeyClassName the bezier cache key class name
+     * @param comboBoxInternalName the combo box internal name
+     * @param comboBoxOnSelectedField the combo box on selected field
+     * @param comboBoxSetOnSelectedMethod the combo box set on selected method
+     * @param comboBoxSetOnSelectedDescriptor the combo box set on selected descriptor
+     */
     public TemporaryDeformHostProfile {
         Objects.requireNonNull(editorVersion, "editorVersion");
         Objects.requireNonNull(managerInternalName, "managerInternalName");
@@ -94,7 +143,12 @@ public record TemporaryDeformHostProfile(
         Objects.requireNonNull(comboBoxSetOnSelectedDescriptor, "comboBoxSetOnSelectedDescriptor");
     }
 
-    /** Returns the verified host profile for an exact Cubism Editor version, if supported. */
+    /**
+     * Returns the verified host profile for an exact Cubism Editor version, if supported.
+     *
+     * @param version the version
+     * @return the for version
+     */
     public static Optional<TemporaryDeformHostProfile> forVersion(final String version) {
         if (version == null || !ReviewedHostArtifacts.reviewedCubismVersions().contains(version)) {
             return Optional.empty();
@@ -102,7 +156,12 @@ public record TemporaryDeformHostProfile(
         return Optional.of(profileFor(version));
     }
 
-    /** Resolves the verified host profile from an admitted Editor-model resolver. */
+    /**
+     * Resolves the verified host profile from an admitted Editor-model resolver.
+     *
+     * @param resolver the resolver
+     * @return the resulting temporary deform host profile
+     */
     public static TemporaryDeformHostProfile from(final VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
         final String version = resolver.admittedCubismVersion();
@@ -111,7 +170,11 @@ public record TemporaryDeformHostProfile(
                         new IllegalStateException("temporary deform tools do not support Cubism version " + version));
     }
 
-    /** Returns the host classes the reviewed table admits for rewriting. */
+    /**
+     * Returns the host classes the reviewed table admits for rewriting.
+     *
+     * @return the target class names
+     */
     public Set<String> targetClassNames() {
         return Set.copyOf(TargetClassTable.classes(TABLE, editorVersion));
     }

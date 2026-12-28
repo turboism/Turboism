@@ -72,10 +72,13 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     private static final String JAVA_VERSION_OPTION = "-version";
 
     private static final JsonNode MANAGED_GRAAL_MANIFEST = loadManagedGraalManifest();
+    /** Graal version. */
     public static final String GRAAL_VERSION =
             MANAGED_GRAAL_MANIFEST.get("graalVersion").asText();
+    /** Java version. */
     public static final String JAVA_VERSION =
             MANAGED_GRAAL_MANIFEST.get("javaVersion").asText();
+
     private static final long MAX_ARCHIVE_BYTES = 400L * 1024L * 1024L;
     private static final long MAX_EXTRACTED_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final int MAX_ARCHIVE_ENTRIES = 32_000;
@@ -137,6 +140,12 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     private volatile Operation active;
     private volatile boolean closed;
 
+    /**
+     * Creates a new {@code ManagedGraalRuntimeService} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param diagnostic the diagnostic
+     */
     public ManagedGraalRuntimeService(final Path turboismHome, final Consumer<String> diagnostic) {
         this(
                 turboismHome,
@@ -193,7 +202,11 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         return inspectInstalled();
     }
 
-    /** Starts one user-authorized installation. Concurrent attempts share it. */
+    /**
+     * Starts one user-authorized installation. Concurrent attempts share it.
+     *
+     * @return the install
+     */
     public Operation install() {
         synchronized (operationLock) {
             requireOpen();
@@ -213,6 +226,8 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     /**
      * Returns the managed Java executable only after the complete managed path
      * chain and exact pinned release metadata pass validation.
+     *
+     * @return the managed java executable if ready
      */
     public Optional<Path> managedJavaExecutableIfReady() {
         final Platform runtimePlatform = platform == null ? Platform.WINDOWS_X64 : platform;
@@ -235,7 +250,11 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         }
     }
 
-    /** Revalidates the installed runtime and runs the isolated host probe. */
+    /**
+     * Revalidates the installed runtime and runs the isolated host probe.
+     *
+     * @return the verify
+     */
     public Status verify() {
         requireOpen();
         final Status inspected = inspectInstalled();
@@ -253,7 +272,11 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         }
     }
 
-    /** Removes only the managed runtime. External GraalVM installations are untouched. */
+    /**
+     * Removes only the managed runtime. External GraalVM installations are untouched.
+     *
+     * @return the remove
+     */
     public Status remove() {
         synchronized (operationLock) {
             requireOpen();
@@ -1132,17 +1155,36 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
 
     /** Lifecycle state reported for the Turboism-managed runtime. */
     public enum State {
+        /** Absent. */
         ABSENT,
+        /** Downloading. */
         DOWNLOADING,
+        /** Extracting. */
         EXTRACTING,
+        /** Verifying. */
         VERIFYING,
+        /** Ready. */
         READY,
+        /** Failed. */
         FAILED,
+        /** Cancelled. */
         CANCELLED,
+        /** Unsupported. */
         UNSUPPORTED
     }
 
-    /** Immutable point-in-time state, progress, and terminal detail for the managed runtime. */
+    /**
+     * Immutable point-in-time state, progress, and terminal detail for the managed runtime.
+     *
+     * @param state the state
+     * @param version the version
+     * @param javaVersion the java version
+     * @param javaExecutable the java executable
+     * @param completedBytes the completed bytes
+     * @param totalBytes the total bytes
+     * @param code the code
+     * @param message the message
+     */
     public record Status(
             State state,
             String version,
@@ -1152,6 +1194,18 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             long totalBytes,
             String code,
             String message) {
+        /**
+         * Creates a new {@code Status} instance.
+         *
+         * @param state the state
+         * @param version the version
+         * @param javaVersion the java version
+         * @param javaExecutable the java executable
+         * @param completedBytes the completed bytes
+         * @param totalBytes the total bytes
+         * @param code the code
+         * @param message the message
+         */
         public Status {
             state = Objects.requireNonNull(state, "state");
             version = Objects.requireNonNullElse(version, "");

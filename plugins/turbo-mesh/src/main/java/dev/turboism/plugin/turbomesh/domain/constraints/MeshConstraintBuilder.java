@@ -14,7 +14,14 @@ import java.util.List;
  */
 public final class MeshConstraintBuilder {
 
-    /** Explicit protection set for one placement run. */
+    /**
+     * Explicit protection set for one placement run.
+     *
+     * @param outerRings the outer rings
+     * @param holeRings the hole rings
+     * @param corners the corners
+     * @param hardEdges the hard edges
+     */
     public record MeshConstraints(
             List<List<Point2>> outerRings,
             List<List<Point2>> holeRings,
@@ -26,6 +33,10 @@ public final class MeshConstraintBuilder {
     /**
      * Classifies sampled rings by nesting depth (even depth = silhouette, odd = hole) and emits
      * one hard segment per ring edge plus corner struts. Ring order is preserved.
+     *
+     * @param sampledPolys the sampled polys
+     * @param corners the corners
+     * @return the build
      */
     public static MeshConstraints build(
             final List<List<Point2>> sampledPolys, final List<MeshFeatureAnalyzer.Corner> corners) {

@@ -10,7 +10,9 @@ import java.util.Objects;
 /** Thread-safe bounded runtime-session collector with stable aggregation keys. */
 public final class RuntimeFailureCollector implements RuntimeFailureSink {
 
+    /** Entry limit. */
     public static final int ENTRY_LIMIT = 255;
+
     private static final RuntimeFailure OVERFLOW = new RuntimeFailure(
             "FAILURE_COLLECTOR_ENTRY_LIMIT",
             "ERROR",
@@ -26,6 +28,7 @@ public final class RuntimeFailureCollector implements RuntimeFailureSink {
     private final EnumMap<RuntimeFailureDomain, LinkedHashMap<RuntimeFailure, Long>> entries =
             new EnumMap<>(RuntimeFailureDomain.class);
 
+    /** Creates a new {@code RuntimeFailureCollector} instance. */
     public RuntimeFailureCollector() {
         for (RuntimeFailureDomain domain : RuntimeFailureDomain.values()) {
             entries.put(domain, new LinkedHashMap<>());

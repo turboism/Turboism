@@ -70,6 +70,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
 
     private ActiveSession active;
 
+    /** Creates a new {@code TemporaryDeformCoordinator} instance. */
     public TemporaryDeformCoordinator() {
         this(new NativeTemporaryDeformMenuAdapter(), new NativeTemporaryDeformToolDetailAdapter());
     }
@@ -96,6 +97,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     /**
      * Queues host session resolver and generation binding on the EDT without blocking startup
      * while the host still owns the EDT.
+     *
+     * @param nextResolver the next resolver
+     * @param nextHostGeneration the next host generation
      */
     public void connect(final VerifiedMemberResolver nextResolver, final long nextHostGeneration) {
         everConnected = true;
@@ -122,7 +126,12 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         });
     }
 
-    /** Marks the ASM lifecycle hook ready state for the active host generation. */
+    /**
+     * Marks the ASM lifecycle hook ready state for the active host generation.
+     *
+     * @param targetHostGeneration the target host generation
+     * @param ready whether ready is enabled
+     */
     public void lifecycleReady(final long targetHostGeneration, final boolean ready) {
         final Runnable update = () -> {
             if (closed || this.hostGeneration != targetHostGeneration) {
@@ -141,7 +150,11 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         }
     }
 
-    /** Reports whether temporary deform tool integration is available on the active host. */
+    /**
+     * Reports whether temporary deform tool integration is available on the active host.
+     *
+     * @return {@code true} if is available
+     */
     public boolean isAvailable() {
         return EdtDispatch.call(
                 "temporary deform availability",
@@ -158,7 +171,15 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         EdtDispatch.runEventually("temporary deform disconnect", this::disconnectOnEdt);
     }
 
-    /** Registers one plugin tool and synchronizes native menus and Tool Details on the EDT. */
+    /**
+     * Registers one plugin tool and synchronizes native menus and Tool Details on the EDT.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param tool the tool
+     * @param permissions the permissions
+     * @return the register
+     */
     public Registration register(
             final String pluginId,
             final long pluginGeneration,
@@ -247,7 +268,14 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         };
     }
 
-    /** Activates one tool owned by the specified plugin generation on the current modeling view. */
+    /**
+     * Activates one tool owned by the specified plugin generation on the current modeling view.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param toolId the tool id
+     * @return {@code true} if activate succeeds
+     */
     public boolean activate(final String pluginId, final long pluginGeneration, final String toolId) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(toolId, "toolId");
@@ -261,7 +289,13 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         });
     }
 
-    /** Returns the plugin-local active tool id for one plugin generation, if active. */
+    /**
+     * Returns the plugin-local active tool id for one plugin generation, if active.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @return the active tool id
+     */
     public Optional<String> activeToolId(final String pluginId, final long pluginGeneration) {
         Objects.requireNonNull(pluginId, "pluginId");
         return EdtDispatch.call("temporary deform activeToolId", () -> {
@@ -274,7 +308,12 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         });
     }
 
-    /** Deactivates the active custom temporary deform tool if it belongs to the specified generation. */
+    /**
+     * Deactivates the active custom temporary deform tool if it belongs to the specified generation.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     */
     public void deactivate(final String pluginId, final long pluginGeneration) {
         Objects.requireNonNull(pluginId, "pluginId");
         EdtDispatch.runEventually("temporary deform deactivate", () -> {

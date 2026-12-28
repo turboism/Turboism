@@ -22,6 +22,13 @@ public final class ContextMenuContributionProvider implements EditorUiContributi
     private final ContextActionRouter actionRouter;
     private final dev.turboism.ui.panel.PanelTabMenuCoordinator panelTabMenus;
 
+    /**
+     * Creates a new {@code ContextMenuContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     */
     public ContextMenuContributionProvider(
             final EditorUiProviderAdmission admission,
             final ContextMenuHostOperations host,
@@ -29,6 +36,14 @@ public final class ContextMenuContributionProvider implements EditorUiContributi
         this(admission, host, actionRouter, null);
     }
 
+    /**
+     * Creates a new {@code ContextMenuContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     * @param panelTabMenus the panel tab menus
+     */
     public ContextMenuContributionProvider(
             final EditorUiProviderAdmission admission,
             final ContextMenuHostOperations host,
@@ -47,6 +62,13 @@ public final class ContextMenuContributionProvider implements EditorUiContributi
                 panelTabMenus);
     }
 
+    /**
+     * Creates a new {@code ContextMenuContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     */
     public ContextMenuContributionProvider(
             final EditorUiProviderAdmission admission,
             final ContextMenuHostOperations host,
@@ -54,6 +76,14 @@ public final class ContextMenuContributionProvider implements EditorUiContributi
         this(admission, host, actionRouter, null);
     }
 
+    /**
+     * Creates a new {@code ContextMenuContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     * @param panelTabMenus the panel tab menus
+     */
     public ContextMenuContributionProvider(
             final EditorUiProviderAdmission admission,
             final ContextMenuHostOperations host,

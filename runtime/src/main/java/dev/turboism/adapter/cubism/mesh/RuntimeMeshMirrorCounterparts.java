@@ -31,7 +31,12 @@ public final class RuntimeMeshMirrorCounterparts {
         throw new UnsupportedOperationException("resolver overrides require a per-plugin counterpart service");
     }
 
-    /** Resolves counterparts for one host deletion with the framework default rule. */
+    /**
+     * Resolves counterparts for one host deletion with the framework default rule.
+     *
+     * @param deletion the deletion
+     * @return the mirror of
+     */
     public MeshEditContribution mirrorOf(final MeshDeletion deletion) {
         return mirrorOf(deletion, null);
     }

@@ -15,9 +15,18 @@ import java.util.Objects;
  */
 public final class AdapterHostException extends RuntimeException {
 
+    /** Code. */
     private final SafeModeDiagnostic.Code code;
+    /** Capability id. */
     private final String capabilityId;
 
+    /**
+     * Creates a new {@code AdapterHostException} instance.
+     *
+     * @param code the code
+     * @param capabilityId the capability id
+     * @param message the message
+     */
     public AdapterHostException(final SafeModeDiagnostic.Code code, final String capabilityId, final String message) {
         super(Requirements.text(message, "message"));
         this.code = requireSupportedCode(code);

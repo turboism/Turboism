@@ -72,6 +72,15 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     private final StaticSelector vectorTimesSelector;
     private final StaticSelector vectorPlusSelector;
 
+    /**
+     * Creates a new {@code BoundingBoxOverlayButtonUpdateTransformer} instance.
+     *
+     * @param expectedLoader the expected loader
+     * @param updateSelector the update selector
+     * @param setupButtonSelector the setup button selector
+     * @param vectorTimesSelector the vector times selector
+     * @param vectorPlusSelector the vector plus selector
+     */
     public BoundingBoxOverlayButtonUpdateTransformer(
             final ClassLoader expectedLoader,
             final StaticSelector updateSelector,

@@ -9,6 +9,7 @@ import java.util.Objects;
 public final class LifecycleOperationVetoedException extends IllegalStateException {
 
     private static final long serialVersionUID = 1L;
+    /** Veto reason. */
     private final String vetoReason;
 
     /**

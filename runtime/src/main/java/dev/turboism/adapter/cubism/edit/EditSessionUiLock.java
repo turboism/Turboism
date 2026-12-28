@@ -15,13 +15,23 @@ public interface EditSessionUiLock {
      * is shown at once and holds input for up to the silent timeout, after which the status
      * dialog is revealed; non-silent sessions show the status dialog immediately and never
      * create the interceptor.
+     *
+     * @param silent whether silent is enabled
      */
     void engage(boolean silent);
 
-    /** Forwards one log line to the session status dialog. */
+    /**
+     * Forwards one log line to the session status dialog.
+     *
+     * @param message the message
+     */
     void log(String message);
 
-    /** Forwards a {@code [0.0, 1.0]} progress value to the session status dialog. */
+    /**
+     * Forwards a {@code [0.0, 1.0]} progress value to the session status dialog.
+     *
+     * @param value the value
+     */
     void progress(double value);
 
     /**

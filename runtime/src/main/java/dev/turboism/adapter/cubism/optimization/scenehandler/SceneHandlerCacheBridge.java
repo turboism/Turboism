@@ -198,7 +198,11 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
         }
     }
 
-    /** Returns an immutable snapshot of cache hit/miss and selective invalidation telemetry. */
+    /**
+     * Returns an immutable snapshot of cache hit/miss and selective invalidation telemetry.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         synchronized (stateLock) {
             flushPendingEntities();

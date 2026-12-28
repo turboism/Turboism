@@ -14,6 +14,26 @@ import java.util.Set;
  * identity changes, and optional-slice presence changes require {@code HostSession} to replace the
  * complete adapter connection. Editor slices attest the same Editor artifact and defining
  * classloader. The Core slice attests its own Core artifact under that same classloader.</p>
+ *
+ * @param projectWorkspace the project workspace
+ * @param clipMask the clip mask
+ * @param editorModel the editor model
+ * @param coreRuntime the core runtime
+ * @param mainToolbar the main toolbar
+ * @param embeddedPanel the embedded panel
+ * @param topMenu the top menu
+ * @param boundingBoxOverlayButton the bounding box overlay button
+ * @param workspaceControl the workspace control
+ * @param statusBar the status bar
+ * @param autoBackup the auto backup
+ * @param editorFileCommands the editor file commands
+ * @param controlAppearance the control appearance
+ * @param externalAppIntegration the external app integration
+ * @param editorCommandModeling the editor command modeling
+ * @param editorCommandAnimation the editor command animation
+ * @param editorCommandExport the editor command export
+ * @param editorCommandExtended the editor command extended
+ * @param shapeCopyPaste the shape copy paste
  */
 public record HostVerificationEvidence(
         Slice projectWorkspace,
@@ -150,7 +170,17 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty());
     }
-    /** Compatibility constructor for evidence created before the distinct Core artifact slice. */
+    /**
+     * Compatibility constructor for evidence created before the distinct Core artifact slice.
+     *
+     * @param projectWorkspace the project workspace
+     * @param clipMask the clip mask
+     * @param editorModel the editor model
+     * @param mainToolbar the main toolbar
+     * @param embeddedPanel the embedded panel
+     * @param topMenu the top menu
+     * @param boundingBoxOverlayButton the bounding box overlay button
+     */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
             final Optional<Slice> clipMask,
@@ -176,6 +206,14 @@ public record HostVerificationEvidence(
                 Optional.empty());
     }
 
+    /**
+     * Creates a new {@code HostVerificationEvidence} instance.
+     *
+     * @param projectWorkspace the project workspace
+     * @param clipMask the clip mask
+     * @param editorModel the editor model
+     * @param mainToolbar the main toolbar
+     */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
             final Optional<Slice> clipMask,
@@ -198,6 +236,15 @@ public record HostVerificationEvidence(
                 Optional.empty());
     }
 
+    /**
+     * Creates a new {@code HostVerificationEvidence} instance.
+     *
+     * @param projectWorkspace the project workspace
+     * @param clipMask the clip mask
+     * @param editorModel the editor model
+     * @param mainToolbar the main toolbar
+     * @param embeddedPanel the embedded panel
+     */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
             final Optional<Slice> clipMask,
@@ -221,6 +268,29 @@ public record HostVerificationEvidence(
                 Optional.empty());
     }
 
+    /**
+     * Creates a new {@code HostVerificationEvidence} instance.
+     *
+     * @param projectWorkspace the project workspace
+     * @param clipMask the clip mask
+     * @param editorModel the editor model
+     * @param coreRuntime the core runtime
+     * @param mainToolbar the main toolbar
+     * @param embeddedPanel the embedded panel
+     * @param topMenu the top menu
+     * @param boundingBoxOverlayButton the bounding box overlay button
+     * @param workspaceControl the workspace control
+     * @param statusBar the status bar
+     * @param autoBackup the auto backup
+     * @param editorFileCommands the editor file commands
+     * @param controlAppearance the control appearance
+     * @param externalAppIntegration the external app integration
+     * @param editorCommandModeling the editor command modeling
+     * @param editorCommandAnimation the editor command animation
+     * @param editorCommandExport the editor command export
+     * @param editorCommandExtended the editor command extended
+     * @param shapeCopyPaste the shape copy paste
+     */
     public HostVerificationEvidence {
         projectWorkspace = Objects.requireNonNull(projectWorkspace, "projectWorkspace");
         clipMask = Objects.requireNonNull(clipMask, "clipMask");
@@ -951,9 +1021,22 @@ public record HostVerificationEvidence(
      * resolution: empty for exact reviewed slices, present for slices admitted
      * structurally against an unreviewed host. A changed contract is changed
      * connection material and forces reconnection.</p>
+     *
+     * @param reviewedRecord the reviewed record
+     * @param verifiedArtifact the verified artifact
+     * @param hostClassLoader the host class loader
+     * @param contract the contract
      */
     public record Slice(
             Path reviewedRecord, Path verifiedArtifact, ClassLoader hostClassLoader, Optional<SliceContract> contract) {
+        /**
+         * Creates a new {@code Slice} instance.
+         *
+         * @param reviewedRecord the reviewed record
+         * @param verifiedArtifact the verified artifact
+         * @param hostClassLoader the host class loader
+         * @param contract the contract
+         */
         public Slice {
             reviewedRecord = Objects.requireNonNull(reviewedRecord, "reviewedRecord");
             verifiedArtifact = Objects.requireNonNull(verifiedArtifact, "verifiedArtifact");

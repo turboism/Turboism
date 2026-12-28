@@ -63,6 +63,14 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
     private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final AtomicInteger transformedCount = new AtomicInteger();
 
+    /**
+     * Creates a new {@code TemporaryDeformNativeTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param diagnostic the diagnostic
+     */
     public TemporaryDeformNativeTransformer(
             final TemporaryDeformHostProfile profile,
             final ClassLoader expectedClassLoader,
@@ -88,12 +96,20 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
         this.targets = profile.targetClassNames();
     }
 
-    /** Returns the verified internal class names targeted by this transformer. */
+    /**
+     * Returns the verified internal class names targeted by this transformer.
+     *
+     * @return the target class names
+     */
     public Set<String> targetClassNames() {
         return targets;
     }
 
-    /** Returns how many target classes transformed since the last reset. */
+    /**
+     * Returns how many target classes transformed since the last reset.
+     *
+     * @return the transformed count
+     */
     public int transformedCount() {
         return transformedCount.get();
     }
@@ -103,7 +119,11 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
         transformedCount.set(0);
     }
 
-    /** Returns the latest fail-closed transformation outcome. */
+    /**
+     * Returns the latest fail-closed transformation outcome.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
@@ -322,11 +342,17 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
 
     /** Latest exact-owner admission or bytecode weaving outcome. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Target transformed. */
         TARGET_TRANSFORMED,
+        /** Method shape mismatch. */
         METHOD_SHAPE_MISMATCH,
+        /** Loader mismatch. */
         LOADER_MISMATCH,
+        /** Artifact mismatch. */
         ARTIFACT_MISMATCH,
+        /** Transformation failed. */
         TRANSFORMATION_FAILED
     }
 }

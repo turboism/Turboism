@@ -36,6 +36,9 @@ public final class CanonicalRgbaImage {
      * Returns a fresh upload-only image, or null for the unchanged native path.
      * Never mutates/retains the source. Small, oversized, custom and already-premultiplied images are excluded.
      * Admitted images are at most 8192 square: one fresh RGBA target is bounded to 256 MiB.
+     *
+     * @param source the source
+     * @return the prepare
      */
     public static BufferedImage prepare(BufferedImage source) {
         if (source == null || source.getClass() != BufferedImage.class) return null;

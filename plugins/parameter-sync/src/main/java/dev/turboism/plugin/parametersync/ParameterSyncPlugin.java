@@ -59,13 +59,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ParameterSyncPlugin implements CubismPlugin {
 
+    /** Action open sync. */
     public static final String ACTION_OPEN_SYNC = "parameter-sync.open";
+    /** Action open manager. */
     public static final String ACTION_OPEN_MANAGER = "parameter-sync.open-manager";
+    /** Action quick sync. */
     public static final String ACTION_QUICK_SYNC = "parameter-sync.quick-sync";
+    /** Action toggle global. */
     public static final String ACTION_TOGGLE_GLOBAL = "parameter-sync.toggle-global";
 
+    /** Context menu sync id. */
     public static final String CONTEXT_MENU_SYNC_ID = "parameter-sync.menu.sync";
+    /** Context menu manager id. */
     public static final String CONTEXT_MENU_MANAGER_ID = "parameter-sync.menu.manager";
+    /** Context menu quick sync id. */
     public static final String CONTEXT_MENU_QUICK_SYNC_ID = "parameter-sync.menu.quick-sync";
 
     private static final int MENU_PRIORITY = 85;
@@ -195,6 +202,8 @@ public final class ParameterSyncPlugin implements CubismPlugin {
 
     /**
      * Subscribes to typed parameter value change events published by the runtime event broker.
+     *
+     * @param event the event
      */
     @SubscribeEvent
     public void onParameterChanged(final ParameterValueEvent.On event) {
@@ -492,7 +501,12 @@ public final class ParameterSyncPlugin implements CubismPlugin {
 
     // ── Rule Persistence & Cache ──
 
-    /** Returns the cached rule set, creating an empty set when needed. */
+    /**
+     * Returns the cached rule set, creating an empty set when needed.
+     *
+     * @param modelGuid the model guid
+     * @return the rule set
+     */
     public SyncRuleSet getRuleSet(final String modelGuid) {
         if (modelGuid == null) {
             return new SyncRuleSet();
@@ -500,7 +514,12 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         return modelRuleSets.computeIfAbsent(modelGuid, k -> new SyncRuleSet());
     }
 
-    /** Loads and caches synchronization settings for the model, sharing in-flight loads. */
+    /**
+     * Loads and caches synchronization settings for the model, sharing in-flight loads.
+     *
+     * @param modelGuid the model guid
+     * @return the ensure loaded
+     */
     public CompletableFuture<SyncRuleSet> ensureLoaded(final String modelGuid) {
         if (modelGuid == null || modelGuid.isBlank()) {
             return CompletableFuture.completedFuture(new SyncRuleSet());
@@ -527,7 +546,12 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                         .toCompletableFuture());
     }
 
-    /** Saves cached synchronization settings; returns false when no model settings exist. */
+    /**
+     * Saves cached synchronization settings; returns false when no model settings exist.
+     *
+     * @param modelGuid the model guid
+     * @return the save rules
+     */
     public CompletableFuture<Boolean> saveRules(final String modelGuid) {
         if (modelGuid == null || modelGuid.isBlank()) {
             return CompletableFuture.completedFuture(false);
@@ -549,7 +573,11 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         activeModel().ifPresent(model -> ensureLoaded(model.id().value()));
     }
 
-    /** Returns the active model when the host model access is available. */
+    /**
+     * Returns the active model when the host model access is available.
+     *
+     * @return the active model
+     */
     public Optional<CubismModel> activeModel() {
         if (context == null) {
             return Optional.empty();
@@ -617,7 +645,13 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         });
     }
 
-    /** Sends a status notification when a UI host service is available. */
+    /**
+     * Sends a status notification when a UI host service is available.
+     *
+     * @param id the id
+     * @param severity the severity
+     * @param message the message
+     */
     public void notifyStatus(final String id, final String severity, final String message) {
         if (context == null) {
             return;
@@ -649,12 +683,20 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         return List.copyOf(result);
     }
 
-    /** Returns the parameter synchronization engine. */
+    /**
+     * Returns the parameter synchronization engine.
+     *
+     * @return the engine
+     */
     public ParameterSyncEngine engine() {
         return engine;
     }
 
-    /** Returns the synchronization settings storage service. */
+    /**
+     * Returns the synchronization settings storage service.
+     *
+     * @return the storage
+     */
     public ParameterSyncStorage storage() {
         return storage;
     }

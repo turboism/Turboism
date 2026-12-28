@@ -21,7 +21,9 @@ import java.util.function.LongSupplier;
  */
 public final class RuntimePerformanceEventPublisher implements AutoCloseable {
 
+    /** Default sample interval. */
     public static final Duration DEFAULT_SAMPLE_INTERVAL = Duration.ofSeconds(1);
+    /** Default publication interval. */
     public static final Duration DEFAULT_PUBLICATION_INTERVAL = Duration.ofSeconds(1);
 
     private final PerformanceProbeService source;
@@ -37,6 +39,13 @@ public final class RuntimePerformanceEventPublisher implements AutoCloseable {
     private long coalescedSamples;
     private boolean closed;
 
+    /**
+     * Creates a new {@code RuntimePerformanceEventPublisher} instance.
+     *
+     * @param source the source
+     * @param eventBroker the event broker
+     * @param scheduler the scheduler
+     */
     public RuntimePerformanceEventPublisher(
             final PerformanceProbeService source,
             final RuntimeEventBroker eventBroker,

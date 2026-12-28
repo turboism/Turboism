@@ -24,8 +24,11 @@ public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTr
     private static final String CONTRACT_ID = "atlas-mesh-apply";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
+    /** Mesh. */
     public static final String MESH = TextureAtlasMeshSolverTransformer.MESH;
+    /** Mesh ops. */
     public static final String MESH_OPS = TextureAtlasMeshSolverTransformer.MESH_OPS;
+    /** Non delaunay solver. */
     public static final String NON_DELAUNAY_SOLVER =
             TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationAtlasHostNames.NON_DELAUNAY_SOLVER;
 
@@ -62,7 +65,13 @@ public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTr
         return patch(className, classfileBuffer);
     }
 
-    /** Patches {@code GEditableMesh2}, {@code editableMesh.b}, or {@code triangulation.g} when applicable. */
+    /**
+     * Patches {@code GEditableMesh2}, {@code editableMesh.b}, or {@code triangulation.g} when applicable.
+     *
+     * @param className the class name
+     * @param bytes the bytes
+     * @return the patch
+     */
     public static byte[] patch(final String className, final byte[] bytes) {
         if (bytes == null) return null;
         if (MESH_OPS.equals(className)) {

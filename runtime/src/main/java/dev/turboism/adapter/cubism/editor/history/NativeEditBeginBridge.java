@@ -40,7 +40,11 @@ public final class NativeEditBeginBridge {
     /** Receives one observed native edit start, off the host stack. */
     @FunctionalInterface
     public interface BeforeSink {
-        /** Receives the native edit's label (possibly empty); longest label wins. */
+        /**
+         * Receives the native edit's label (possibly empty); longest label wins.
+         *
+         * @param label the label
+         */
         void nativeEditStarted(Optional<String> label);
     }
 
@@ -73,7 +77,12 @@ public final class NativeEditBeginBridge {
 
     private record Binding(BeforeSink sink, Runnable drainRequest) {}
 
-    /** Binds one session's observer; a later bind replaces it. */
+    /**
+     * Binds one session's observer; a later bind replaces it.
+     *
+     * @param sink the sink
+     * @param drainRequest the drain request
+     */
     public static void bind(final BeforeSink sink, final Runnable drainRequest) {
         BINDING.set(new Binding(
                 Objects.requireNonNull(sink, "sink"), Objects.requireNonNull(drainRequest, "drainRequest")));

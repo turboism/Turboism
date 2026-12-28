@@ -38,6 +38,36 @@ import java.util.Optional;
  * <p>These profiles supply reviewed selector contracts. Runtime binding verifies
  * each candidate's pinned classes against the actual host artifact; a declaration
  * or a profile lookup alone does not authorize the hook.</p>
+ *
+ * @param pointMoveOwner the point move owner
+ * @param pointMoveMethod the point move method
+ * @param pointMoveDescriptor the point move descriptor
+ * @param dragTickOwner the drag tick owner
+ * @param dragTickMethod the drag tick method
+ * @param dragTickDescriptor the drag tick descriptor
+ * @param stripOwner the strip owner
+ * @param stripMountMethod the strip mount method
+ * @param stripMountDescriptor the strip mount descriptor
+ * @param stripLayoutMethod the strip layout method
+ * @param stripLayoutDescriptor the strip layout descriptor
+ * @param greenTickOwner the green tick owner
+ * @param greenTickMethod the green tick method
+ * @param greenTickDescriptor the green tick descriptor
+ * @param weightWriteOwner the weight write owner
+ * @param weightAddMethod the weight add method
+ * @param weightAddDescriptor the weight add descriptor
+ * @param weightSetMethod the weight set method
+ * @param weightSetDescriptor the weight set descriptor
+ * @param actionDispatchOwner the action dispatch owner
+ * @param actionDispatchMethod the action dispatch method
+ * @param actionDispatchDescriptor the action dispatch descriptor
+ * @param actionClaimMethod the action claim method
+ * @param actionClaimDescriptor the action claim descriptor
+ * @param inputIngressOwner the input ingress owner
+ * @param inputIngressMethod the input ingress method
+ * @param inputIngressDescriptor the input ingress descriptor
+ * @param stripGroupField the strip group field
+ * @param greenDeltaMethod the green delta method
  */
 public record WarpAltMirrorHostProfile(
         String pointMoveOwner,
@@ -82,22 +112,38 @@ public record WarpAltMirrorHostProfile(
     private static final String HOST_STRIP_ICON_SET_OWNER = hostSymbol("stripIconSetOwner");
     private static final String HOST_STRIP_LAYOUT_DESCRIPTOR_PREFIX = hostSymbol("stripLayoutDescriptorPrefix");
     private static final String HOST_STRIP_LAYOUT_METHOD = hostSymbol("stripLayoutMethod");
-    /** Returns the native ArtMesh point-movement hook owner. */
+    /**
+     * Returns the native ArtMesh point-movement hook owner.
+     *
+     * @return the art mesh move owner
+     */
     public String artMeshMoveOwner() {
         return "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx";
     }
 
-    /** Stable manager accessor; its read-only bytecode is checked before dispatch is patched. */
+    /**
+     * Stable manager accessor; its read-only bytecode is checked before dispatch is patched.
+     *
+     * @return the action view method
+     */
     public String actionViewMethod() {
         return "getViewContext";
     }
 
-    /** Exact return descriptor of the admitted action-manager view getter. */
+    /**
+     * Exact return descriptor of the admitted action-manager view getter.
+     *
+     * @return the action view descriptor
+     */
     public String actionViewDescriptor() {
         return "()Lcom/live2d/cubism/view/context/CEViewContext;";
     }
 
-    /** Native Bezier drag delta; 5.3.04 moved this vector accessor from aH to aK. */
+    /**
+     * Native Bezier drag delta; 5.3.04 moved this vector accessor from aH to aK.
+     *
+     * @return the green delta method
+     */
     @Override
     public String greenDeltaMethod() {
         return greenDeltaMethod;
@@ -107,13 +153,19 @@ public record WarpAltMirrorHostProfile(
      * Field name of the strip's left tool button group list.
      * In 5.0.00–5.2.03 (stripMountMethod="L"), this field is "E".
      * In 5.3.00–5.3.04 (stripMountMethod="R"), this field is "H".
+     *
+     * @return the strip group field
      */
     @Override
     public String stripGroupField() {
         return stripGroupField;
     }
 
-    /** Returns the internal owner name of the 7-slot icon set class. */
+    /**
+     * Returns the internal owner name of the 7-slot icon set class.
+     *
+     * @return the strip icon set owner
+     */
     public String stripIconSetOwner() {
         return HOST_STRIP_ICON_SET_OWNER;
     }
@@ -133,7 +185,12 @@ public record WarpAltMirrorHostProfile(
     /** Table value id naming the native Bezier drag-delta accessor of the modifier event. */
     private static final String GREEN_DELTA_METHOD_VALUE = "greenDeltaMethod";
 
-    /** Returns the exact reviewed selector profile for the artifact, if it is supported. */
+    /**
+     * Returns the exact reviewed selector profile for the artifact, if it is supported.
+     *
+     * @param artifact the artifact
+     * @return the for artifact
+     */
     public static Optional<WarpAltMirrorHostProfile> forArtifact(final HostArtifactDigest artifact) {
         return ReviewedHostArtifacts.cubismVersionOf(artifact).flatMap(WarpAltMirrorHostProfile::forReviewedVersion);
     }
@@ -143,6 +200,9 @@ public record WarpAltMirrorHostProfile(
      * independently of the whole-artifact digest. Callers must still verify the
      * pinned class digests in {@link #targetClasses()} against the actual
      * artifact — the version alone is never proof.
+     *
+     * @param version the version
+     * @return the for reviewed version
      */
     public static Optional<WarpAltMirrorHostProfile> forReviewedVersion(final String version) {
         Objects.requireNonNull(version, "version");
@@ -157,6 +217,8 @@ public record WarpAltMirrorHostProfile(
      * reviewed generation. A repackaged reviewed artifact — or any host whose
      * declared identity is not a reviewed release — is admissible only when every
      * class entry of exactly one distinct contract matches.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;

@@ -21,13 +21,20 @@ public final class ExactVictimTriangleSet extends LinkedHashSet<Object> {
     /** Package-private sentinel distinguishing an absent probe from a stored {@code null} element. */
     static final Object ABSENT = new Object();
 
+    /** Values. */
     private final LinkedHashMap<Object, Object> values = new LinkedHashMap<>();
 
+    /** Creates a new {@code ExactVictimTriangleSet} instance. */
     public ExactVictimTriangleSet() {
         super(UNUSED_SUPER_CAPACITY, UNUSED_SUPER_LOAD_FACTOR);
     }
 
-    /** Replaces a raw {@link LinkedHashSet} field value while keeping any existing adapter set. */
+    /**
+     * Replaces a raw {@link LinkedHashSet} field value while keeping any existing adapter set.
+     *
+     * @param original the original
+     * @return the wrap
+     */
     public static LinkedHashSet<Object> wrap(final LinkedHashSet<Object> original) {
         if (original instanceof ExactVictimTriangleSet || original instanceof TextureAtlasTriangleSet) {
             return original;
@@ -39,7 +46,13 @@ public final class ExactVictimTriangleSet extends LinkedHashSet<Object> {
         return wrapped;
     }
 
-    /** Factory matching {@link TextureAtlasTriangleSet#forAtlas} when triangle hashing is global. */
+    /**
+     * Factory matching {@link TextureAtlasTriangleSet#forAtlas} when triangle hashing is global.
+     *
+     * @param original the original
+     * @param owner the owner
+     * @return the for global
+     */
     public static LinkedHashSet<Object> forGlobal(final LinkedHashSet<Object> original, final Class<?> owner) {
         if (!TextureAtlasLoadingState.isInitializing()) return original;
         return wrap(original);

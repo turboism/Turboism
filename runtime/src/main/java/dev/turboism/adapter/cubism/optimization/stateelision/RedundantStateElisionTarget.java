@@ -94,6 +94,9 @@ public final class RedundantStateElisionTarget {
      * instrumented as an invalidation site. Checked only when the exact
      * {@code name+descriptor} is not a tracked site, so the tracked methods
      * themselves never reach this predicate.
+     *
+     * @param name the name
+     * @return {@code true} if invalidates succeeds
      */
     public static boolean invalidates(final String name) {
         Objects.requireNonNull(name, "name");

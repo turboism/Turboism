@@ -39,7 +39,11 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
-    /** Creates a coordinator with an explicit bounded callback executor. */
+    /**
+     * Creates a coordinator with an explicit bounded callback executor.
+     *
+     * @param executors the executors
+     */
     public SemanticOperationLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
         this.registrations = new LifecycleRegistrationSupport<>(
                 "Semantic operation",
@@ -51,7 +55,11 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
-    /** Attaches the session event broker used by the preview plugin runtime. */
+    /**
+     * Attaches the session event broker used by the preview plugin runtime.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         registrations.attachEventBroker(broker);
     }
@@ -70,7 +78,11 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         registrations.addRegistrationListener(listener);
     }
 
-    /** Replaces one plugin's hook entrypoints. */
+    /**
+     * Replaces one plugin's hook entrypoints.
+     *
+     * @param plugin the plugin
+     */
     public void register(final PluginHooks plugin) {
         registrations.register(plugin);
     }
@@ -79,7 +91,11 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         registrations.register(token, plugin);
     }
 
-    /** Removes one plugin and quiesces its accepted callbacks. */
+    /**
+     * Removes one plugin and quiesces its accepted callbacks.
+     *
+     * @param pluginId the plugin id
+     */
     public void unregister(final String pluginId) {
         registrations.unregister(pluginId);
     }
@@ -91,6 +107,13 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     /**
      * Runs one operation and compares authoritative state before and after it.
      * {@code on} is emitted only when the two immutable snapshots differ.
+     *
+     * @param <T> the element or value type
+     * @param operation the operation
+     * @param origin the origin
+     * @param subjectId the subject id
+     * @param state the state
+     * @param invocation the invocation
      */
     public <T> void runComparing(
             final CubismOperation operation,
@@ -109,6 +132,14 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     /**
      * Compares current state with an immutable requested final state without a
      * post-invocation read. Use only when normal completion guarantees that state.
+     *
+     * @param <T> the element or value type
+     * @param operation the operation
+     * @param origin the origin
+     * @param subjectId the subject id
+     * @param state the state
+     * @param finalState the final state
+     * @param invocation the invocation
      */
     public <T> void runComparingTo(
             final CubismOperation operation,
@@ -125,7 +156,14 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         });
     }
 
-    /** Runs one operation whose normal completion is itself the confirmed semantic fact. */
+    /**
+     * Runs one operation whose normal completion is itself the confirmed semantic fact.
+     *
+     * @param operation the operation
+     * @param origin the origin
+     * @param subjectId the subject id
+     * @param invocation the invocation
+     */
     public void runConfirmed(
             final CubismOperation operation,
             final CubismOperationOrigin origin,
@@ -526,7 +564,15 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         registrations.close();
     }
 
-    /** Ordered hook entrypoints and their permission-derived execution rights. */
+    /**
+     * Ordered hook entrypoints and their permission-derived execution rights.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param interceptAllowed whether intercept allowed is enabled
+     * @param observeAllowed whether observe allowed is enabled
+     */
     public record PluginHooks(
             PluginDescriptor descriptor,
             @SuppressWarnings(
@@ -535,7 +581,13 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             PluginLogger logger,
             boolean interceptAllowed,
             boolean observeAllowed) {
-        /** Creates a fully enabled hook set for internal tests and trusted wiring. */
+        /**
+         * Creates a fully enabled hook set for internal tests and trusted wiring.
+         *
+         * @param descriptor the descriptor
+         * @param entrypoints the entrypoints
+         * @param logger the logger
+         */
         @SuppressWarnings(
                 "deprecation") // Retains legacy SemanticOperationHooks constructor for standalone compatibility
         public PluginHooks(
@@ -545,7 +597,15 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             this(descriptor, entrypoints, logger, true, true);
         }
 
-        /** Validates and snapshots one plugin's ordered hook entrypoints. */
+        /**
+         * Validates and snapshots one plugin's ordered hook entrypoints.
+         *
+         * @param descriptor the descriptor
+         * @param entrypoints the entrypoints
+         * @param logger the logger
+         * @param interceptAllowed whether intercept allowed is enabled
+         * @param observeAllowed whether observe allowed is enabled
+         */
         public PluginHooks {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             entrypoints = List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));

@@ -65,12 +65,21 @@ public final class PluginCatalogStateStore {
     private final Object lock;
     private final Consumer<String> diagnostic;
 
-    /** Creates a catalog state store for the given Turboism home directory. */
+    /**
+     * Creates a catalog state store for the given Turboism home directory.
+     *
+     * @param home the home
+     */
     public PluginCatalogStateStore(final Path home) {
         this(home, ignored -> {});
     }
 
-    /** Creates a catalog state store with a diagnostic sink for state-file failures. */
+    /**
+     * Creates a catalog state store with a diagnostic sink for state-file failures.
+     *
+     * @param home the home
+     * @param diagnostic the diagnostic
+     */
     public PluginCatalogStateStore(final Path home, final Consumer<String> diagnostic) {
         this.home = Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
         this.staging = this.home.resolve("state/runtime/plugin-management").normalize();
@@ -83,12 +92,20 @@ public final class PluginCatalogStateStore {
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
     }
 
-    /** Returns the normalized path to {@code catalog-state.json}. */
+    /**
+     * Returns the normalized path to {@code catalog-state.json}.
+     *
+     * @return the path
+     */
     public Path path() {
         return path;
     }
 
-    /** Reads the persisted catalog state, recovering to {@link State#empty()} when absent. */
+    /**
+     * Reads the persisted catalog state, recovering to {@link State#empty()} when absent.
+     *
+     * @return the read
+     */
     public State read() {
         synchronized (lock) {
             try {
@@ -157,7 +174,12 @@ public final class PluginCatalogStateStore {
                 stagedUpdates);
     }
 
-    /** Atomically writes the given catalog state to {@code catalog-state.json}. */
+    /**
+     * Atomically writes the given catalog state to {@code catalog-state.json}.
+     *
+     * @param state the state
+     * @return {@code true} if save succeeds
+     */
     public boolean save(final State state) {
         Objects.requireNonNull(state, "state");
         synchronized (lock) {
@@ -197,7 +219,12 @@ public final class PluginCatalogStateStore {
         }
     }
 
-    /** Records a staged auto-update version for {@code pluginId} in the persisted state. */
+    /**
+     * Records a staged auto-update version for {@code pluginId} in the persisted state.
+     *
+     * @param pluginId the plugin id
+     * @param version the version
+     */
     public void recordStagedUpdate(final String pluginId, final String version) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(version, "version");
@@ -332,6 +359,18 @@ public final class PluginCatalogStateStore {
             Optional<byte[]> cachedCatalogBytes,
             Optional<byte[]> cachedSignatureBytes,
             Map<String, String> stagedUpdates) {
+        /**
+         * Creates a new {@code State} instance.
+         *
+         * @param catalogVersion the catalog version
+         * @param publishedAt the published at
+         * @param catalogSha256 the catalog sha256
+         * @param etag the etag
+         * @param lastAutomaticAttempt the last automatic attempt
+         * @param cachedCatalogBytes the cached catalog bytes
+         * @param cachedSignatureBytes the cached signature bytes
+         * @param stagedUpdates the staged updates
+         */
         public State {
             catalogVersion = Objects.requireNonNull(catalogVersion, "catalogVersion");
             publishedAt = Objects.requireNonNull(publishedAt, "publishedAt");
@@ -348,7 +387,11 @@ public final class PluginCatalogStateStore {
             }
         }
 
-        /** Returns an empty initial state with no prior catalog watermark. */
+        /**
+         * Returns an empty initial state with no prior catalog watermark.
+         *
+         * @return the empty
+         */
         public static State empty() {
             return new State(
                     OptionalLong.empty(),
@@ -361,7 +404,15 @@ public final class PluginCatalogStateStore {
                     Map.of());
         }
 
-        /** Returns a copy of this state with an updated verified catalog watermark and cache. */
+        /**
+         * Returns a copy of this state with an updated verified catalog watermark and cache.
+         *
+         * @param catalog the catalog
+         * @param rawCatalogBytes the raw catalog bytes
+         * @param rawSignatureBytes the raw signature bytes
+         * @param newEtag the new etag
+         * @return the updated instance with verified catalog
+         */
         public State withVerifiedCatalog(
                 final PluginCatalog catalog,
                 final byte[] rawCatalogBytes,
@@ -382,7 +433,12 @@ public final class PluginCatalogStateStore {
                     stagedUpdates);
         }
 
-        /** Returns a copy of this state with an updated {@code lastAutomaticAttempt} timestamp. */
+        /**
+         * Returns a copy of this state with an updated {@code lastAutomaticAttempt} timestamp.
+         *
+         * @param attempt the attempt
+         * @return the updated instance with last automatic attempt
+         */
         public State withLastAutomaticAttempt(final Instant attempt) {
             return new State(
                     catalogVersion,
@@ -395,7 +451,12 @@ public final class PluginCatalogStateStore {
                     stagedUpdates);
         }
 
-        /** Returns a copy of this state with an updated ETag. */
+        /**
+         * Returns a copy of this state with an updated ETag.
+         *
+         * @param newEtag the new etag
+         * @return the updated instance with etag
+         */
         public State withEtag(final Optional<String> newEtag) {
             Objects.requireNonNull(newEtag, "newEtag");
             return new State(
@@ -409,7 +470,12 @@ public final class PluginCatalogStateStore {
                     stagedUpdates);
         }
 
-        /** Returns a copy of this state with updated staged update markers. */
+        /**
+         * Returns a copy of this state with updated staged update markers.
+         *
+         * @param updates the updates
+         * @return the updated instance with staged updates
+         */
         public State withStagedUpdates(final Map<String, String> updates) {
             return new State(
                     catalogVersion,

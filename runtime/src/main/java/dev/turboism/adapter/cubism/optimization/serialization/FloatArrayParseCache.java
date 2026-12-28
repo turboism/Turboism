@@ -20,7 +20,12 @@ public final class FloatArrayParseCache {
     private long hits;
     private long parses;
 
-    /** Limits entry overhead and retained UTF-16 text; slots do not allocate nodes or Float boxes on misses. */
+    /**
+     * Limits entry overhead and retained UTF-16 text; slots do not allocate nodes or Float boxes on misses.
+     *
+     * @param entryLimit the entry limit
+     * @param characterLimit the character limit
+     */
     public FloatArrayParseCache(int entryLimit, int characterLimit) {
         if (entryLimit < 1 || entryLimit > 65536 || characterLimit < 1)
             throw new IllegalArgumentException("invalid cache limits");
@@ -37,6 +42,10 @@ public final class FloatArrayParseCache {
      * Only known JDK random-access lists are admitted; foreign List methods are never called.
      * Misses use Float.parseFloat itself, including its signed-zero/NaN/hex behavior.
      * Hash collisions are misses unless the complete immutable strings are equal.
+     *
+     * @param length the length
+     * @param input the input
+     * @return the resulting float[]
      */
     public synchronized float[] parse(int length, Object input) {
         if (length < 0 || length > MAX_ARRAY_LENGTH || !(input instanceof List<?> list)) return null;
@@ -105,7 +114,11 @@ public final class FloatArrayParseCache {
         evictionCursor = 0;
     }
 
-    /** Payload-free counters; allocation savings are not inferred from cache-hit counts. */
+    /**
+     * Payload-free counters; allocation savings are not inferred from cache-hit counts.
+     *
+     * @return the snapshot
+     */
     public synchronized Map<String, Long> snapshot() {
         return Map.of(
                 "arrays",

@@ -118,6 +118,10 @@ public final class BufferedRandomAccessWriter {
 
     /**
      * Writes a single byte XORed with {@code key}.
+     *
+     * @param value the value
+     * @param key the key
+     * @throws java.io.IOException if an error occurs
      */
     public void writeByte(final byte value, final int key) throws IOException {
         ensureSpace(1);
@@ -126,6 +130,10 @@ public final class BufferedRandomAccessWriter {
 
     /**
      * Writes a big-endian 16-bit value XORed with {@code key}.
+     *
+     * @param value the value
+     * @param key the key
+     * @throws java.io.IOException if an error occurs
      */
     public void writeShort(final short value, final int key) throws IOException {
         final int xored = value ^ key;
@@ -136,6 +144,10 @@ public final class BufferedRandomAccessWriter {
 
     /**
      * Writes a big-endian 32-bit value XORed with {@code key}.
+     *
+     * @param value the value
+     * @param key the key
+     * @throws java.io.IOException if an error occurs
      */
     public void writeInt(final int value, final int key) throws IOException {
         final int xored = value ^ key;
@@ -148,6 +160,10 @@ public final class BufferedRandomAccessWriter {
 
     /**
      * Writes a big-endian 64-bit value XORed with the exact Cubism sign-extended 64-bit key mask.
+     *
+     * @param value the value
+     * @param key the key
+     * @throws java.io.IOException if an error occurs
      */
     public void writeLong(final long value, final int key) throws IOException {
         // Mirror Cubism's (i2l << 32) | i2l sign-extended mask calculation verbatim.
@@ -167,6 +183,13 @@ public final class BufferedRandomAccessWriter {
     /**
      * Writes a slice of {@code data}, XORing into the internal write buffer without mutating
      * {@code data} in place.
+     *
+     * @param data the data
+     * @param off the off
+     * @param len the len
+     * @param key the key
+     * @param ignoredRestore whether ignored restore is enabled
+     * @throws java.io.IOException if an error occurs
      */
     public void writeBytes(final byte[] data, final int off, final int len, final int key, final boolean ignoredRestore)
             throws IOException {

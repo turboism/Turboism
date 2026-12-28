@@ -73,11 +73,24 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private volatile SharedViewStateAdapterFactory viewStateAdapterFactory;
     private volatile boolean hostActive;
 
+    /**
+     * Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param actionRouter the action router
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver, final dev.turboism.ui.action.EditorUiActionRouter actionRouter) {
         this(resolver, actionRouter, dev.turboism.i18n.CubismHostLocale::resolve);
     }
 
+    /**
+     * Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param actionRouter the action router
+     * @param locale the locale
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver,
             final dev.turboism.ui.action.EditorUiActionRouter actionRouter,
@@ -88,6 +101,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     /**
      * @param locale resolves the effective locale at render time, so a locale
      *     settled after this operations object's construction is honored
+     * @param resolver the resolver
+     * @param actionRouter the action router
      */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver,
@@ -96,6 +111,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         this(resolver, actionRouter, locale, (reference, disabled) -> Optional.empty());
     }
 
+    /**
+     * Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param actionRouter the action router
+     * @param locale the locale
+     * @param iconResolver the icon resolver
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver,
             final dev.turboism.ui.action.EditorUiActionRouter actionRouter,
@@ -104,7 +127,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         this(resolver, actionRouter, fixedLocale(locale), iconResolver);
     }
 
-    /** Creates operations with a render-time locale supplier and an icon resolver. */
+    /**
+     * Creates operations with a render-time locale supplier and an icon resolver.
+     *
+     * @param resolver the resolver
+     * @param actionRouter the action router
+     * @param locale the locale
+     * @param iconResolver the icon resolver
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver,
             final dev.turboism.ui.action.EditorUiActionRouter actionRouter,
@@ -249,7 +279,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         traversal.pruneEmptyBoxes(component);
     }
 
-    /** Lists all native and custom palette tabs docked in the current workspace. */
+    /**
+     * Lists all native and custom palette tabs docked in the current workspace.
+     *
+     * @return the list palette tabs
+     */
     public List<PaletteTabInfo> listPaletteTabs() {
         return onEdt(() -> {
             final long generation = hostGeneration;
@@ -355,6 +389,10 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
      *
      * <p>Closing the returned registration or opening another flyout occupant returns the live
      * component to its original dock container so native tabs and flyouts stay in real-time sync.</p>
+     *
+     * @param pluginId the plugin id
+     * @param request the request
+     * @return the open palette flyout
      */
     public Registration openPaletteFlyout(final String pluginId, final PaletteFlyoutRequest request) {
         Objects.requireNonNull(pluginId, "pluginId");
@@ -1096,7 +1134,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         });
     }
 
-    /** Runtime action entry point; selection is validated before native lookup. */
+    /**
+     * Runtime action entry point; selection is validated before native lookup.
+     *
+     * @param selection the selection
+     */
     public void togglePanelFloating(final PanelTabSelection selection) {
         Objects.requireNonNull(selection, "selection");
         onEdt(() -> {
@@ -1309,7 +1351,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         return false;
     }
 
-    /** Handles the exact palette-frame disposal callback after the host has detached the frame. */
+    /**
+     * Handles the exact palette-frame disposal callback after the host has detached the frame.
+     *
+     * @param frame the frame
+     */
     public void onFloatingFrameDisposed(final Object frame) {
         if (frame == null) {
             return;

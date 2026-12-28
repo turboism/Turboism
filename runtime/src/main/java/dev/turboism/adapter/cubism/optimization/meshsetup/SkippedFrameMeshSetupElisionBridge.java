@@ -105,6 +105,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     /**
      * Resolves every reviewed member on the admitted host loader.
      *
+     * @param loader the loader
      * @throws ReflectiveOperationException when a reviewed member is absent
      */
     public SkippedFrameMeshSetupElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
@@ -379,7 +380,11 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         return threadCounters.size();
     }
 
-    /** Work counts and live state only; no interaction benefit is inferred from them. */
+    /**
+     * Work counts and live state only; no interaction benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         pruneDeadThreadCounters();
         final long[] totals = new long[STAT_COUNT];

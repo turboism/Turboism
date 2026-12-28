@@ -138,6 +138,22 @@ public final class NativeDeformerControlRowAppearanceBridge {
             String deformerIdMethod,
             String idStringMethod,
             ClassLoader hostClassLoader) {
+        /**
+         * Creates a new {@code Selectors} instance.
+         *
+         * @param rendererOwner the renderer owner
+         * @param outerField the outer field
+         * @param outerOwner the outer owner
+         * @param treeAccessorMethod the tree accessor method
+         * @param treeOwner the tree owner
+         * @param pathForRowMethod the path for row method
+         * @param rowOwner the row owner
+         * @param rowSourceMethod the row source method
+         * @param deformerSourceOwner the deformer source owner
+         * @param deformerIdMethod the deformer id method
+         * @param idStringMethod the id string method
+         * @param hostClassLoader the host class loader
+         */
         public Selectors {
             for (String value : new String[] {
                 rendererOwner,

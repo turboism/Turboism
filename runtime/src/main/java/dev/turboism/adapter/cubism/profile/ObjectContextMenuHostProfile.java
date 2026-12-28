@@ -83,6 +83,11 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
     /** The four bindings a profile declares, one per menu location. */
     private static final int BINDING_COUNT = 4;
 
+    /**
+     * Creates a new {@code ObjectContextMenuHostProfile} instance.
+     *
+     * @param bindings the bindings
+     */
     public ObjectContextMenuHostProfile {
         bindings = List.copyOf(Objects.requireNonNull(bindings, "bindings"));
         if (bindings.size() != BINDING_COUNT) {

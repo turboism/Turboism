@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class WebDavSyncHistory {
 
+    /** Default capacity. */
     public static final int DEFAULT_CAPACITY = 50;
 
     private final int capacity;
@@ -29,10 +30,16 @@ public final class WebDavSyncHistory {
     private final Map<Long, BackupArtifactHandle> retryHandles = new HashMap<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
+    /** Creates a new {@code WebDavSyncHistory} instance. */
     public WebDavSyncHistory() {
         this(DEFAULT_CAPACITY);
     }
 
+    /**
+     * Creates a new {@code WebDavSyncHistory} instance.
+     *
+     * @param capacity the capacity
+     */
     public WebDavSyncHistory(final int capacity) {
         if (capacity < 1) {
             throw new IllegalArgumentException("capacity must be >= 1");
@@ -40,7 +47,13 @@ public final class WebDavSyncHistory {
         this.capacity = capacity;
     }
 
-    /** Records a successful upload event. */
+    /**
+     * Records a successful upload event.
+     *
+     * @param fileName the file name
+     * @param sizeBytes the size bytes
+     * @return the record success
+     */
     public WebDavSyncEvent recordSuccess(final String fileName, final long sizeBytes) {
         return append(
                 new WebDavSyncEvent(
@@ -54,7 +67,15 @@ public final class WebDavSyncHistory {
                 null);
     }
 
-    /** Records a failed upload or save-backup event with an optional non-temporary retry handle. */
+    /**
+     * Records a failed upload or save-backup event with an optional non-temporary retry handle.
+     *
+     * @param fileName the file name
+     * @param sizeBytes the size bytes
+     * @param sanitizedReason the sanitized reason
+     * @param retryHandle the retry handle
+     * @return the record failure
+     */
     public WebDavSyncEvent recordFailure(
             final String fileName,
             final long sizeBytes,
@@ -88,12 +109,21 @@ public final class WebDavSyncHistory {
         return event;
     }
 
-    /** Returns an immutable snapshot of recent events, newest first. */
+    /**
+     * Returns an immutable snapshot of recent events, newest first.
+     *
+     * @return the snapshot
+     */
     public synchronized List<WebDavSyncEvent> snapshot() {
         return List.copyOf(events);
     }
 
-    /** Looks up a recorded event by id. */
+    /**
+     * Looks up a recorded event by id.
+     *
+     * @param eventId the event id
+     * @return the event
+     */
     public synchronized Optional<WebDavSyncEvent> findEvent(final long eventId) {
         for (WebDavSyncEvent event : events) {
             if (event.id() == eventId) {
@@ -103,12 +133,21 @@ public final class WebDavSyncHistory {
         return Optional.empty();
     }
 
-    /** Returns the retained non-temporary artifact handle for a failed event, if present. */
+    /**
+     * Returns the retained non-temporary artifact handle for a failed event, if present.
+     *
+     * @param eventId the event id
+     * @return the retry handle
+     */
     public synchronized Optional<BackupArtifactHandle> retryHandle(final long eventId) {
         return Optional.ofNullable(retryHandles.get(eventId));
     }
 
-    /** Returns all currently retained failed events (newest first). */
+    /**
+     * Returns all currently retained failed events (newest first).
+     *
+     * @return the failed events
+     */
     public synchronized List<WebDavSyncEvent> failedEvents() {
         final List<WebDavSyncEvent> failed = new ArrayList<>();
         for (WebDavSyncEvent event : events) {
@@ -124,7 +163,12 @@ public final class WebDavSyncHistory {
         retryHandles.clear();
     }
 
-    /** Registers a listener notified whenever a new sync event is appended. */
+    /**
+     * Registers a listener notified whenever a new sync event is appended.
+     *
+     * @param listener the listener
+     * @return the add listener
+     */
     public Registration addListener(final Runnable listener) {
         Objects.requireNonNull(listener, "listener");
         listeners.add(listener);

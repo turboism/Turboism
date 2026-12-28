@@ -28,6 +28,13 @@ import java.util.function.BiConsumer;
  *     ({@link SelectionSummaries#observedIdentity})
  */
 public record SelectionObservation(Object source, long sourceVersion, SelectionSummary summary) {
+    /**
+     * Creates a new {@code SelectionObservation} instance.
+     *
+     * @param source the source
+     * @param sourceVersion the source version
+     * @param summary the summary
+     */
     public SelectionObservation {
         source = Objects.requireNonNull(source, "source");
         summary = Objects.requireNonNull(summary, "summary");
@@ -58,6 +65,9 @@ public record SelectionObservation(Object source, long sourceVersion, SelectionS
      * summary and, on a real transition, replace the baseline wholesale.</p>
      *
      * @return {@code true} when a transition was committed and published
+     * @param baseline the baseline
+     * @param next the next
+     * @param publisher the publisher
      */
     public static boolean commit(
             final AtomicReference<SelectionObservation> baseline,

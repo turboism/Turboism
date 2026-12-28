@@ -14,7 +14,11 @@ public final class FrameworkUpdateSource {
         this.base = base;
     }
 
-    /** No production endpoint contract is deployed; the default cannot issue requests. */
+    /**
+     * No production endpoint contract is deployed; the default cannot issue requests.
+     *
+     * @return the disabled
+     */
     public static FrameworkUpdateSource disabled() {
         return new FrameworkUpdateSource(null);
     }

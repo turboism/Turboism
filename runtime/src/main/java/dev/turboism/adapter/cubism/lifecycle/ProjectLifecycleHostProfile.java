@@ -17,6 +17,9 @@ import java.util.Optional;
  * seven method selectors this hook binds. Every reviewed generation carries the same selectors, so
  * the table declares one shared row and a future generation that moves a selector changes data
  * only.</p>
+ *
+ * @param hostVersion the host version
+ * @param bindings the bindings
  */
 public record ProjectLifecycleHostProfile(
         String hostVersion, List<ProjectLifecycleNativeMethodTransformer.Binding> bindings) {
@@ -44,6 +47,12 @@ public record ProjectLifecycleHostProfile(
     private static final CubismVersionAdapter<ProjectLifecycleHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, ProjectLifecycleHostProfile::reviewed);
 
+    /**
+     * Creates a new {@code ProjectLifecycleHostProfile} instance.
+     *
+     * @param hostVersion the host version
+     * @param bindings the bindings
+     */
     public ProjectLifecycleHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         bindings = List.copyOf(Objects.requireNonNull(bindings, "bindings"));

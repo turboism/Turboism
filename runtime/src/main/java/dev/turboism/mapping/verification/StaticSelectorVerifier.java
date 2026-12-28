@@ -329,6 +329,12 @@ public final class StaticSelectorVerifier {
      * @param results one result per requested selector, in request order
      */
     public record StructureVerificationReport(HostArtifactDigest artifact, List<StaticSelectorResult> results) {
+        /**
+         * Creates a new {@code StructureVerificationReport} instance.
+         *
+         * @param artifact the artifact
+         * @param results the results
+         */
         public StructureVerificationReport {
             artifact = Objects.requireNonNull(artifact, "artifact");
             results = List.copyOf(Objects.requireNonNull(results, "results"));

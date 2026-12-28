@@ -12,6 +12,11 @@ import javax.swing.JComponent;
 public final class NativeModelingToolSessionResolver {
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code NativeModelingToolSessionResolver} instance.
+     *
+     * @param resolver the resolver
+     */
     public NativeModelingToolSessionResolver(VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         if (!SelectorAdmission.authorizesModelingSelection(resolver)) {
@@ -19,7 +24,11 @@ public final class NativeModelingToolSessionResolver {
         }
     }
 
-    /** Resolves ordinary modeling mode without borrowing an edit already in progress. */
+    /**
+     * Resolves ordinary modeling mode without borrowing an edit already in progress.
+     *
+     * @return the resolve
+     */
     public Optional<Identity> resolve() {
         return resolve(false);
     }
@@ -47,7 +56,12 @@ public final class NativeModelingToolSessionResolver {
         return Optional.of(new Identity(app, document, mode, model, view, pack, component, camera, selector));
     }
 
-    /** Compares every target identity, allowing this adapter's own brief selection transaction. */
+    /**
+     * Compares every target identity, allowing this adapter's own brief selection transaction.
+     *
+     * @param expected the expected
+     * @return {@code true} if is current
+     */
     public boolean isCurrent(Identity expected) {
         return expected != null && resolve(true).filter(expected::same).isPresent();
     }
@@ -56,7 +70,19 @@ public final class NativeModelingToolSessionResolver {
         return resolver;
     }
 
-    /** Immutable native target identities used only inside verified runtime adapters. */
+    /**
+     * Immutable native target identities used only inside verified runtime adapters.
+     *
+     * @param app the app
+     * @param document the document
+     * @param mode the mode
+     * @param model the model
+     * @param view the view
+     * @param pack the pack
+     * @param component the component
+     * @param camera the camera
+     * @param selector the selector
+     */
     public record Identity(
             Object app,
             Object document,
@@ -67,7 +93,12 @@ public final class NativeModelingToolSessionResolver {
             JComponent component,
             Object camera,
             Object selector) {
-        /** Uses reference identity for every native owner, view, camera and component. */
+        /**
+         * Uses reference identity for every native owner, view, camera and component.
+         *
+         * @param other the other
+         * @return {@code true} if same succeeds
+         */
         public boolean same(Identity other) {
             return other != null
                     && app == other.app

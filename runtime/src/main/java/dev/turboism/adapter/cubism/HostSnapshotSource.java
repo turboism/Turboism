@@ -49,13 +49,24 @@ public interface HostSnapshotSource {
      */
     Optional<HostDocument> activeDocument();
 
-    /** Rejects tab changes when the host cannot confirm the active document. */
+    /**
+     * Rejects tab changes when the host cannot confirm the active document.
+     *
+     * @param expectedId the expected id
+     * @param targetId the target id
+     * @param action the action
+     * @return {@code true} if control model tab succeeds
+     */
     default boolean controlModelTab(
             String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
         return false;
     }
 
-    /** Returns active canvas overlay hints for the focused document. */
+    /**
+     * Returns active canvas overlay hints for the focused document.
+     *
+     * @return the active canvas hints
+     */
     default List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
         return List.of();
     }
@@ -65,12 +76,18 @@ public interface HostSnapshotSource {
      *
      * <p>The default fails closed with {@code false}; a source that can observe desktop
      * activation overrides it.</p>
+     *
+     * @return {@code true} if is foreground
      */
     default boolean isForeground() {
         return false;
     }
 
-    /** Model owned by the active MODEL document only. */
+    /**
+     * Model owned by the active MODEL document only.
+     *
+     * @return the active model
+     */
     Optional<HostModel> activeModel();
 
     /**
@@ -165,6 +182,12 @@ public interface HostSnapshotSource {
      * observation for the caller to project, or SDK-level {@link #project()}/{@link #document()}/
      * {@link #selection()} with {@link #evidence()} the producing source recognizes for
      * versioning.
+     *
+     * @param host the host
+     * @param project the project
+     * @param document the document
+     * @param selection the selection
+     * @param evidence the evidence
      */
     record SdkRuntimeObservation(
             Observation host,
@@ -172,6 +195,15 @@ public interface HostSnapshotSource {
             DocumentSnapshot document,
             SelectionSnapshot selection,
             Object evidence) {
+        /**
+         * Creates a new {@code SdkRuntimeObservation} instance.
+         *
+         * @param host the host
+         * @param project the project
+         * @param document the document
+         * @param selection the selection
+         * @param evidence the evidence
+         */
         public SdkRuntimeObservation {
             if (host != null && (project != null || document != null || selection != null || evidence != null)) {
                 throw new IllegalArgumentException(
@@ -218,9 +250,22 @@ public interface HostSnapshotSource {
      * The result of {@link #observeSdkDocument()}: either {@link #host()} carrying the raw
      * observation for the caller to project, or SDK-level {@link #document()}/{@link #selection()}
      * with {@link #evidence()} the producing source recognizes for versioning.
+     *
+     * @param host the host
+     * @param document the document
+     * @param selection the selection
+     * @param evidence the evidence
      */
     record SdkDocumentObservation(
             Observation host, DocumentSnapshot document, SelectionSnapshot selection, Object evidence) {
+        /**
+         * Creates a new {@code SdkDocumentObservation} instance.
+         *
+         * @param host the host
+         * @param document the document
+         * @param selection the selection
+         * @param evidence the evidence
+         */
         public SdkDocumentObservation {
             if (host != null && (document != null || selection != null || evidence != null)) {
                 throw new IllegalArgumentException(
@@ -309,12 +354,29 @@ public interface HostSnapshotSource {
             Optional<Path> projectDirectory,
             List<HostProjectContent> contents,
             List<HostDocument> documents) {
+        /**
+         * Creates a new {@code HostProject} instance.
+         *
+         * @param projectId the project id
+         * @param name the name
+         * @param projectDirectory the project directory
+         * @param contents the contents
+         * @param documents the documents
+         */
         public HostProject {
             projectDirectory = Objects.requireNonNull(projectDirectory, "projectDirectory");
             contents = List.copyOf(Objects.requireNonNull(contents, "contents"));
             documents = List.copyOf(Objects.requireNonNull(documents, "documents"));
         }
 
+        /**
+         * Creates a new {@code HostProject} instance.
+         *
+         * @param projectId the project id
+         * @param name the name
+         * @param projectDirectory the project directory
+         * @param documents the documents
+         */
         public HostProject(
                 final String projectId,
                 final String name,
@@ -341,6 +403,16 @@ public interface HostSnapshotSource {
             Optional<Path> filePath,
             List<String> documentIds,
             List<HostProjectResource> resources) {
+        /**
+         * Creates a new {@code HostProjectContent} instance.
+         *
+         * @param contentId the content id
+         * @param name the name
+         * @param kind the kind
+         * @param filePath the file path
+         * @param documentIds the document ids
+         * @param resources the resources
+         */
         public HostProjectContent {
             kind = Objects.requireNonNull(kind, "kind");
             filePath = Objects.requireNonNull(filePath, "filePath");
@@ -358,6 +430,14 @@ public interface HostSnapshotSource {
      * @param relativePath project-relative path when the host reported one; never null
      */
     record HostProjectResource(String resourceId, String name, ResourceKind kind, Optional<String> relativePath) {
+        /**
+         * Creates a new {@code HostProjectResource} instance.
+         *
+         * @param resourceId the resource id
+         * @param name the name
+         * @param kind the kind
+         * @param relativePath the relative path
+         */
         public HostProjectResource {
             kind = Objects.requireNonNull(kind, "kind");
             relativePath = Objects.requireNonNull(relativePath, "relativePath");
@@ -387,6 +467,18 @@ public interface HostSnapshotSource {
             Optional<String> contentId,
             Optional<HostModel> model,
             Optional<HostAnimation> animation) {
+        /**
+         * Creates a new {@code HostDocument} instance.
+         *
+         * @param documentId the document id
+         * @param name the name
+         * @param kind the kind
+         * @param relativePath the relative path
+         * @param filePath the file path
+         * @param contentId the content id
+         * @param model the model
+         * @param animation the animation
+         */
         public HostDocument {
             kind = Objects.requireNonNull(kind, "kind");
             filePath = Objects.requireNonNull(filePath, "filePath");
@@ -401,6 +493,15 @@ public interface HostSnapshotSource {
             }
         }
 
+        /**
+         * Creates a new {@code HostDocument} instance.
+         *
+         * @param documentId the document id
+         * @param name the name
+         * @param relativePath the relative path
+         * @param filePath the file path
+         * @param model the model
+         */
         public HostDocument(
                 final String documentId,
                 final String name,
@@ -435,6 +536,15 @@ public interface HostSnapshotSource {
             Optional<Path> filePath,
             List<String> sceneDocumentIds,
             Optional<String> activeSceneDocumentId) {
+        /**
+         * Creates a new {@code HostAnimation} instance.
+         *
+         * @param animationId the animation id
+         * @param name the name
+         * @param filePath the file path
+         * @param sceneDocumentIds the scene document ids
+         * @param activeSceneDocumentId the active scene document id
+         */
         public HostAnimation {
             filePath = Objects.requireNonNull(filePath, "filePath");
             sceneDocumentIds = List.copyOf(Objects.requireNonNull(sceneDocumentIds, "sceneDocumentIds"));
@@ -457,6 +567,15 @@ public interface HostSnapshotSource {
             List<HostParameter> parameters,
             List<HostArtMesh> artMeshes,
             List<HostDeformer> deformers) {
+        /**
+         * Creates a new {@code HostModel} instance.
+         *
+         * @param modelId the model id
+         * @param name the name
+         * @param parameters the parameters
+         * @param artMeshes the art meshes
+         * @param deformers the deformers
+         */
         public HostModel {
             parameters = List.copyOf(parameters);
             artMeshes = List.copyOf(artMeshes);
@@ -478,6 +597,14 @@ public interface HostSnapshotSource {
             Optional<String> activeParameterId,
             Optional<String> activeArtMeshId,
             Optional<String> activeDeformerId) {
+        /**
+         * Creates a new {@code HostSelection} instance.
+         *
+         * @param selectedObjectIds the selected object ids
+         * @param activeParameterId the active parameter id
+         * @param activeArtMeshId the active art mesh id
+         * @param activeDeformerId the active deformer id
+         */
         public HostSelection {
             selectedObjectIds = List.copyOf(selectedObjectIds);
             activeParameterId = Objects.requireNonNull(activeParameterId, "activeParameterId");
@@ -489,6 +616,8 @@ public interface HostSnapshotSource {
          * The canonical "nothing selected" value. Also the honest answer when no verified
          * live-selection read is wired, when no document is active, or when no host is
          * attached — it is never used to mask a failed read of a live document.
+         *
+         * @return the empty
          */
         public static HostSelection empty() {
             return new HostSelection(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
@@ -528,6 +657,15 @@ public interface HostSnapshotSource {
      *        masked or clipped away)
      */
     record HostArtMesh(String id, String name, Optional<String> textureId, boolean visible, boolean renderable) {
+        /**
+         * Creates a new {@code HostArtMesh} instance.
+         *
+         * @param id the id
+         * @param name the name
+         * @param textureId the texture id
+         * @param visible whether visible is enabled
+         * @param renderable whether renderable is enabled
+         */
         public HostArtMesh {
             textureId = Objects.requireNonNull(textureId, "textureId");
         }
@@ -543,6 +681,15 @@ public interface HostSnapshotSource {
      * @param childIds ids of the child deformers (copied defensively); never null
      */
     record HostDeformer(String id, String name, DeformerType type, Optional<String> parentId, List<String> childIds) {
+        /**
+         * Creates a new {@code HostDeformer} instance.
+         *
+         * @param id the id
+         * @param name the name
+         * @param type the type
+         * @param parentId the parent id
+         * @param childIds the child ids
+         */
         public HostDeformer {
             parentId = Objects.requireNonNull(parentId, "parentId");
             childIds = List.copyOf(childIds);

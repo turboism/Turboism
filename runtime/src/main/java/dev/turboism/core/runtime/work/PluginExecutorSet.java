@@ -39,7 +39,11 @@ public final class PluginExecutorSet {
         this.diagnosticSink = Objects.requireNonNull(diagnosticSink, "diagnosticSink");
     }
 
-    /** Returns this generation's task executor. */
+    /**
+     * Returns this generation's task executor.
+     *
+     * @return the tasks
+     */
     public PluginWorkExecutor tasks() {
         return taskExecutor;
     }
@@ -60,6 +64,8 @@ public final class PluginExecutorSet {
     /**
      * Returns this generation's serial event-delivery lane, created on first use. A lane
      * obtained after {@link #shutdown} is already closed and refuses submissions.
+     *
+     * @return the events
      */
     public PluginEventLane events() {
         PluginEventLane lane = eventLane;
@@ -81,6 +87,8 @@ public final class PluginExecutorSet {
     /**
      * Returns this generation's long-task lane, created on first use. A lane obtained after
      * {@link #shutdown} is already closed and refuses submissions.
+     *
+     * @return the long lane
      */
     public PluginLongLane longLane() {
         PluginLongLane lane = longLane;
@@ -145,7 +153,11 @@ public final class PluginExecutorSet {
         taskExecutor.discard();
     }
 
-    /** Returns {@code true} once every owned pool has terminated. */
+    /**
+     * Returns {@code true} once every owned pool has terminated.
+     *
+     * @return {@code true} if is terminated
+     */
     public boolean isTerminated() {
         final PluginEventLane events = eventLane;
         final PluginLongLane longs = longLane;

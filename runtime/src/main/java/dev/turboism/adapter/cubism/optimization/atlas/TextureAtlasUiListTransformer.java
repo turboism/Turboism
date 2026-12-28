@@ -24,12 +24,17 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
     private static final String CONTRACT_ID = "atlas-ui-list";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
+    /** Edit layer model image. */
     public static final String EDIT_LAYER_MODEL_IMAGE =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
+    /** Model image list. */
     public static final String MODEL_IMAGE_LIST =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList";
+    /** Path wrapper. */
     public static final String PATH_WRAPPER = OptimizationAtlasHostNames.PATH_WRAPPER;
+    /** Confirm task. */
     public static final String CONFIRM_TASK = OptimizationAtlasHostNames.CONFIRM_TASK;
+    /** Confirm bridge. */
     public static final String CONFIRM_BRIDGE = OptimizationAtlasHostNames.CONFIRM_BRIDGE;
 
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
@@ -78,7 +83,13 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
         return patch(className, classfileBuffer);
     }
 
-    /** Patches a single non-mesh atlas class if its bytecode matches the reviewed shape. */
+    /**
+     * Patches a single non-mesh atlas class if its bytecode matches the reviewed shape.
+     *
+     * @param className the class name
+     * @param bytes the bytes
+     * @return the patch
+     */
     public static byte[] patch(final String className, final byte[] bytes) {
         if (bytes == null) return null;
         if (EDIT_LAYER_MODEL_IMAGE.equals(className)) {

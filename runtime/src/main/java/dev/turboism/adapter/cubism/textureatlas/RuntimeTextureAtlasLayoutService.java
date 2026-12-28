@@ -25,8 +25,11 @@ import java.util.stream.IntStream;
 public final class RuntimeTextureAtlasLayoutService
         implements TextureAtlasLayoutService, dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService {
 
+    /** Read permission. */
     public static final String READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_READ;
+    /** Write permission. */
     public static final String WRITE_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
+
     private static final String CAPABILITY = "cubism.texture-atlas.layout";
 
     private final TextureAtlasLifecycleEvents lifecycleEvents;
@@ -35,11 +38,24 @@ public final class RuntimeTextureAtlasLayoutService
     private final TextureAtlasNativeInvocationCoordinator nativeInvocations;
     private final Object ownerToken = new Object();
 
+    /**
+     * Creates a new {@code RuntimeTextureAtlasLayoutService} instance.
+     *
+     * @param coordinator the coordinator
+     * @param permissionGate the permission gate
+     */
     public RuntimeTextureAtlasLayoutService(
             final TextureAtlasLayoutCoordinator coordinator, final CubismPermissionGate permissionGate) {
         this(coordinator, permissionGate, new TextureAtlasNativeInvocationCoordinator());
     }
 
+    /**
+     * Creates a new {@code RuntimeTextureAtlasLayoutService} instance.
+     *
+     * @param coordinator the coordinator
+     * @param permissionGate the permission gate
+     * @param nativeInvocations the native invocations
+     */
     public RuntimeTextureAtlasLayoutService(
             final TextureAtlasLayoutCoordinator coordinator,
             final CubismPermissionGate permissionGate,
@@ -69,7 +85,11 @@ public final class RuntimeTextureAtlasLayoutService
         return new RuntimeTextureAtlasLayoutService(coordinator, narrowedGate, nativeInvocations, lifecycleEvents);
     }
 
-    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    /**
+     * Attaches the session broker used for runtime-owned texture-atlas observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
     }

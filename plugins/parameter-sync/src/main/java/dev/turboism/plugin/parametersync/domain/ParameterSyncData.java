@@ -11,12 +11,28 @@ import java.util.Set;
 
 /**
  * Serializable snapshot of parameter synchronization configuration for a model.
+ *
+ * @param version the version
+ * @param modelGuid the model guid
+ * @param globalEnabled whether global enabled is enabled
+ * @param synchronizedParameterIds the synchronized parameter ids
+ * @param savedAt the saved at
  */
 public record ParameterSyncData(
         int version, String modelGuid, boolean globalEnabled, Set<String> synchronizedParameterIds, String savedAt) {
 
+    /** Current version. */
     public static final int CURRENT_VERSION = 4;
 
+    /**
+     * Creates a new {@code ParameterSyncData} instance.
+     *
+     * @param version the version
+     * @param modelGuid the model guid
+     * @param globalEnabled whether global enabled is enabled
+     * @param synchronizedParameterIds the synchronized parameter ids
+     * @param savedAt the saved at
+     */
     public ParameterSyncData {
         modelGuid = Objects.requireNonNull(modelGuid, "modelGuid").strip();
         if (modelGuid.isEmpty()) {
@@ -26,13 +42,25 @@ public record ParameterSyncData(
         savedAt = savedAt == null || savedAt.isBlank() ? Instant.now().toString() : savedAt;
     }
 
-    /** Creates enabled synchronization settings with no selected parameters. */
+    /**
+     * Creates enabled synchronization settings with no selected parameters.
+     *
+     * @param modelGuid the model guid
+     * @return the empty
+     */
     public static ParameterSyncData empty(final String modelGuid) {
         return new ParameterSyncData(
                 CURRENT_VERSION, modelGuid, true, Set.of(), Instant.now().toString());
     }
 
-    /** Creates a timestamped snapshot of the supplied model settings. */
+    /**
+     * Creates a timestamped snapshot of the supplied model settings.
+     *
+     * @param modelGuid the model guid
+     * @param globalEnabled whether global enabled is enabled
+     * @param synchronizedIds the synchronized ids
+     * @return the resulting parameter sync data
+     */
     public static ParameterSyncData of(
             final String modelGuid, final boolean globalEnabled, final Set<String> synchronizedIds) {
         return new ParameterSyncData(
@@ -43,7 +71,11 @@ public record ParameterSyncData(
                 Instant.now().toString());
     }
 
-    /** Projects the selected parameters as one compatibility rule when at least two exist. */
+    /**
+     * Projects the selected parameters as one compatibility rule when at least two exist.
+     *
+     * @return the rules
+     */
     public List<SyncRule> rules() {
         if (synchronizedParameterIds.size() < 2) {
             return List.of();
@@ -51,7 +83,11 @@ public record ParameterSyncData(
         return List.of(SyncRule.of(new ArrayList<>(synchronizedParameterIds)).withEnabled(globalEnabled));
     }
 
-    /** Returns the serialized configuration fields for storage. */
+    /**
+     * Returns the serialized configuration fields for storage.
+     *
+     * @return the map representation
+     */
     public Map<String, Object> toMap() {
         final Map<String, Object> map = new LinkedHashMap<>();
         map.put("version", (long) version);
@@ -62,7 +98,12 @@ public record ParameterSyncData(
         return map;
     }
 
-    /** Reads a serialized configuration; returns null when its required identity is missing. */
+    /**
+     * Reads a serialized configuration; returns null when its required identity is missing.
+     *
+     * @param map the map
+     * @return the from map
+     */
     public static ParameterSyncData fromMap(final Map<String, ?> map) {
         if (map == null || map.isEmpty()) {
             return null;

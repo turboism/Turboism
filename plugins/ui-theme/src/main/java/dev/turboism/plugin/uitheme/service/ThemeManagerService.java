@@ -52,6 +52,19 @@ public final class ThemeManagerService {
     private volatile ThemeManagerDialog activeDialog;
     private volatile List<ThemePackageData> cachedThemes = List.of();
 
+    /**
+     * Creates a new {@code ThemeManagerService} instance.
+     *
+     * @param uiHost the ui host
+     * @param builtins the builtins
+     * @param repository the repository
+     * @param transfer the transfer
+     * @param selection the selection
+     * @param selectionConfig the selection config
+     * @param logger the logger
+     * @param localization the localization
+     * @param editor the editor
+     */
     public ThemeManagerService(
             final UiHostCapabilityService uiHost,
             final BuiltinThemeAppearanceService builtins,
@@ -511,7 +524,11 @@ public final class ThemeManagerService {
         });
     }
 
-    /** Applies the chosen option; the native option restores the host appearance. */
+    /**
+     * Applies the chosen option; the native option restores the host appearance.
+     *
+     * @param optionId the option id
+     */
     public void applyOption(final String optionId) {
         if (ThemeSelectionConfig.NATIVE_ID.equals(optionId)) {
             restoreNative();
@@ -520,7 +537,11 @@ public final class ThemeManagerService {
         find(optionId).ifPresent(this::apply);
     }
 
-    /** Opens the theme editor for the chosen option (native deformers or a theme package). */
+    /**
+     * Opens the theme editor for the chosen option (native deformers or a theme package).
+     *
+     * @param optionId the option id
+     */
     public void editOption(final String optionId) {
         if (ThemeSelectionConfig.NATIVE_ID.equals(optionId)) {
             editor.openNative(selectionConfig.nativeColors(), this::saveNative);
@@ -529,12 +550,20 @@ public final class ThemeManagerService {
         find(optionId).ifPresent(editor::openEdit);
     }
 
-    /** Returns the currently open Theme Manager dialog, or {@code null} when closed. */
+    /**
+     * Returns the currently open Theme Manager dialog, or {@code null} when closed.
+     *
+     * @return the active dialog
+     */
     public ThemeManagerDialog activeDialog() {
         return activeDialog;
     }
 
-    /** Returns {@code true} while a Theme Manager dialog instance is open. */
+    /**
+     * Returns {@code true} while a Theme Manager dialog instance is open.
+     *
+     * @return {@code true} if is dialog open
+     */
     public boolean isDialogOpen() {
         return dialogOpen.get();
     }

@@ -60,7 +60,12 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
     private static final Set<String> ALLOWED_LOCALES = Set.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant");
 
-    /** True when the value is one of the accepted persisted/configured locale choices. */
+    /**
+     * True when the value is one of the accepted persisted/configured locale choices.
+     *
+     * @param value the value
+     * @return {@code true} if is allowed locale
+     */
     public static boolean isAllowedLocale(final String value) {
         return ALLOWED_LOCALES.contains(value);
     }
@@ -89,12 +94,22 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_GCS = Set.of("g1", "zgc", "shenandoah");
     private static final Set<String> ALLOWED_MEMORY_PROFILES = Set.of("system", "balanced4g", "balanced4gFastSoft");
 
-    /** True when the value is one of the accepted persisted GC choices. */
+    /**
+     * True when the value is one of the accepted persisted GC choices.
+     *
+     * @param value the value
+     * @return {@code true} if is allowed gc
+     */
     public static boolean isAllowedGc(final String value) {
         return ALLOWED_GCS.contains(value);
     }
 
-    /** True when the value is one of the accepted persisted memory-profile choices. */
+    /**
+     * True when the value is one of the accepted persisted memory-profile choices.
+     *
+     * @param value the value
+     * @return {@code true} if is allowed memory profile
+     */
     public static boolean isAllowedMemoryProfile(final String value) {
         return ALLOWED_MEMORY_PROFILES.contains(value);
     }
@@ -116,6 +131,7 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
         return Set.copyOf(fields);
     }
 
+    /** Creates a new {@code RuntimeConfigValidator} instance. */
     public RuntimeConfigValidator() {
         super(RuntimeConfigKeys.FORMAT, "RUNTIME_CONFIG", SCHEMA_VERSION, ALLOWED_FIELDS);
     }
@@ -131,6 +147,10 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
      * field as absent and emits a structured diagnostic) while every other
      * malformed/unsafe config failure stays fail-closed. Writes keep
      * {@link #validate} strict.
+     *
+     * @param node the node
+     * @param source the source
+     * @return the validate for read
      */
     public List<SchemaValidationError> validateForRead(JsonNode node, String source) {
         return validate(node, source, true);

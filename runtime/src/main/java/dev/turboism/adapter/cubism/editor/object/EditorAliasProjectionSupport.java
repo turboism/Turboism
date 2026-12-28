@@ -980,6 +980,11 @@ abstract class EditorAliasProjectionSupport {
                 value, () -> new IllegalStateException("stored value is not a finite float"));
     }
 
+    /**
+     * Write authorized.
+     *
+     * @return the write authorized
+     */
     public abstract boolean writeAuthorized();
 
     abstract void requireReadAuthorized();
@@ -991,8 +996,22 @@ abstract class EditorAliasProjectionSupport {
 
     abstract List<AliasBinding> bindings(final String identity, final Object source, final Object model);
 
+    /**
+     * Model.
+     *
+     * @param source the source
+     * @param model the model
+     * @return the bindings
+     */
     public abstract List<AliasBinding> bindings(final Object source, final Object model);
 
+    /**
+     * Alias source.
+     *
+     * @param aliasSource the alias source
+     * @param id the id
+     * @return the read snapshot
+     */
     public abstract AliasAuthoringSnapshot readSnapshot(final AliasId id, final Object aliasSource);
 
     abstract void verifyModel(final Object modelSource);

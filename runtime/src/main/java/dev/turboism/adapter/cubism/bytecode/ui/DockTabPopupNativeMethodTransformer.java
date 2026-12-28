@@ -34,6 +34,19 @@ public final class DockTabPopupNativeMethodTransformer implements ClassFileTrans
     private final String paletteFieldName;
     private final String paletteFieldDescriptor;
 
+    /**
+     * Creates a new {@code DockTabPopupNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param menuOwner the menu owner
+     * @param menuAppendMethod the menu append method
+     * @param menuAppendDescriptor the menu append descriptor
+     * @param paletteFieldName the palette field name
+     * @param paletteFieldDescriptor the palette field descriptor
+     */
     public DockTabPopupNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,

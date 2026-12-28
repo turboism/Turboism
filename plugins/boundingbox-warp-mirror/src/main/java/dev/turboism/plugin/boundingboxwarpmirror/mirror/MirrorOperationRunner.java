@@ -20,11 +20,30 @@ import java.util.Objects;
  */
 public final class MirrorOperationRunner {
 
-    /** One target that did not apply cleanly. */
+    /**
+     * One target that did not apply cleanly.
+     *
+     * @param targetId the target id
+     * @param outcome the outcome
+     * @param blockerCodes the blocker codes
+     */
     public record Failure(String targetId, WarpMirrorOutcome outcome, List<WarpMirrorBlockerCode> blockerCodes) {}
 
-    /** Aggregated outcome of one confirmed dialog run. */
+    /**
+     * Aggregated outcome of one confirmed dialog run.
+     *
+     * @param applied the applied
+     * @param noChange the no change
+     * @param failures the failures
+     */
     public record Summary(int applied, int noChange, List<Failure> failures) {
+        /**
+         * Creates a new {@code Summary} instance.
+         *
+         * @param applied the applied
+         * @param noChange the no change
+         * @param failures the failures
+         */
         public Summary {
             failures = List.copyOf(Objects.requireNonNull(failures, "failures"));
         }

@@ -23,15 +23,36 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
     /** Last successful read/save; preserved across rejected/invalid reloads. */
     private RuntimeSettings active;
 
+    /**
+     * Creates a new {@code RuntimeSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param emptyDockCleaner the empty dock cleaner
+     */
     public RuntimeSettingsFileService(final Path turboismHome, final Runnable emptyDockCleaner) {
         this(turboismHome, emptyDockCleaner, ignored -> {}, ignored -> {}, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code RuntimeSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param emptyDockCleaner the empty dock cleaner
+     * @param logLevelChanged the log level changed
+     */
     public RuntimeSettingsFileService(
             final Path turboismHome, final Runnable emptyDockCleaner, final Consumer<String> logLevelChanged) {
         this(turboismHome, emptyDockCleaner, logLevelChanged, ignored -> {}, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code RuntimeSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param emptyDockCleaner the empty dock cleaner
+     * @param logLevelChanged the log level changed
+     * @param logStorageLimitChanged the log storage limit changed
+     */
     public RuntimeSettingsFileService(
             final Path turboismHome,
             final Runnable emptyDockCleaner,
@@ -40,6 +61,15 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
         this(turboismHome, emptyDockCleaner, logLevelChanged, logStorageLimitChanged, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code RuntimeSettingsFileService} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param emptyDockCleaner the empty dock cleaner
+     * @param logLevelChanged the log level changed
+     * @param logStorageLimitChanged the log storage limit changed
+     * @param configDiagnostic the config diagnostic
+     */
     public RuntimeSettingsFileService(
             final Path turboismHome,
             final Runnable emptyDockCleaner,
@@ -79,6 +109,12 @@ public final class RuntimeSettingsFileService implements RuntimeSettingsService 
                 documentArchiveSettingsChanged);
     }
 
+    /**
+     * Creates a new {@code RuntimeSettingsFileService} instance.
+     *
+     * @param config the config
+     * @param emptyDockCleaner the empty dock cleaner
+     */
     public RuntimeSettingsFileService(final RuntimeConfigRepository config, final Runnable emptyDockCleaner) {
         this(config, emptyDockCleaner, ignored -> {}, ignored -> {}, ignored -> {});
     }

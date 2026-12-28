@@ -13,6 +13,8 @@ import java.util.List;
  *
  * <p>The port stays loader-neutral. Implementations live beside the host adapter, which is the only
  * layer that knows what the opaque target handles mean.</p>
+ *
+ * @param <T> the element or value type
  */
 @FunctionalInterface
 public interface AutoMeshEditableWrite<T extends AutoMeshTarget> {

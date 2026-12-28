@@ -28,6 +28,7 @@ public final class TextureAtlasPlugin implements TurboismPlugin {
     private boolean enabled;
     private final TextureAtlasSettingsBinding settings;
 
+    /** Creates a new {@code TextureAtlasPlugin} instance. */
     public TextureAtlasPlugin() {
         this(new TextureAtlasSettingsBinding());
     }

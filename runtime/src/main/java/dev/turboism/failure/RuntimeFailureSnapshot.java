@@ -3,7 +3,14 @@ package dev.turboism.failure;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable runtime-session failure evidence snapshot. */
+/**
+ * Immutable runtime-session failure evidence snapshot.
+ *
+ * @param taskFailures the task failures
+ * @param storageFailures the storage failures
+ * @param configFailures the config failures
+ * @param eventFailures the event failures
+ */
 public record RuntimeFailureSnapshot(
         List<RuntimeFailure> taskFailures,
         List<RuntimeFailure> storageFailures,
@@ -12,6 +19,14 @@ public record RuntimeFailureSnapshot(
     private static final RuntimeFailureSnapshot EMPTY =
             new RuntimeFailureSnapshot(List.of(), List.of(), List.of(), List.of());
 
+    /**
+     * Creates a new {@code RuntimeFailureSnapshot} instance.
+     *
+     * @param taskFailures the task failures
+     * @param storageFailures the storage failures
+     * @param configFailures the config failures
+     * @param eventFailures the event failures
+     */
     public RuntimeFailureSnapshot {
         taskFailures = List.copyOf(Objects.requireNonNull(taskFailures, "taskFailures"));
         storageFailures = List.copyOf(Objects.requireNonNull(storageFailures, "storageFailures"));
