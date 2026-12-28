@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
@@ -372,6 +373,169 @@ final class HostTableReviewedArtifactsTest {
             }
         } finally {
             closeAll(inventoriesByVersion);
+        }
+    }
+
+    @Test
+    void serializeReadXmlHasConsistentSignatureAndNoEdtDependenciesAcrossAllReviewedCubismJars() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final Path verificationSrc = EditorSelectorContractTestPaths.projectRoot()
+                    .resolve("compatibility/cubism/verification-src/editor-file-commands.json");
+            final JsonNode root = new ObjectMapper().readTree(verificationSrc.toFile());
+            String ownerInternalName = null;
+            String memberName = null;
+            String descriptor = null;
+            for (JsonNode entry : root.path("selectors")) {
+                final JsonNode base = entry.path("base");
+                if ("cubism.editor-command.file.serialize.read-xml"
+                        .equals(base.path("alias").asText(""))) {
+                    ownerInternalName = base.path("ownerInternalName").asText("");
+                    memberName = base.path("memberName").asText("");
+                    descriptor = base.path("descriptor").asText("");
+                    break;
+                }
+            }
+            assertTrue(
+                    ownerInternalName != null && !ownerInternalName.isBlank(),
+                    "Missing cubism.editor-command.file.serialize.read-xml entry in " + verificationSrc);
+            final String expectedOwner = ownerInternalName;
+            final String expectedMember = memberName;
+            final String expectedDescriptor = descriptor;
+
+            int versionsVerified = 0;
+            for (final Map.Entry<String, HostTableJarVerifier.JarInventory> entry : inventoriesByVersion.entrySet()) {
+                final String version = entry.getKey();
+                final HostTableJarVerifier.JarInventory inventory = entry.getValue();
+                final byte[] serializerBytes = inventory.readClassBytes(expectedOwner);
+                assertTrue(
+                        serializerBytes != null && serializerBytes.length > 0,
+                        "Missing " + expectedOwner + " in Cubism " + version);
+
+                final boolean[] foundReadXml = {false};
+                final boolean[] foundDeserializeDoc = {false};
+                final List<String> uiDependencies = new ArrayList<>();
+                new ClassReader(serializerBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        final boolean isReadXml =
+                                                expectedMember.equals(name) && expectedDescriptor.equals(desc);
+                                        final boolean isDeserializeDoc = "deserializeDoc_exe".equals(name);
+                                        if (isReadXml) {
+                                            assertTrue(
+                                                    (access & Opcodes.ACC_PUBLIC) != 0
+                                                            && (access & Opcodes.ACC_FINAL) != 0
+                                                            && (access & Opcodes.ACC_STATIC) == 0,
+                                                    "Unexpected access flags on " + expectedOwner + "#" + name + desc
+                                                            + " in Cubism " + version);
+                                            foundReadXml[0] = true;
+                                        }
+                                        if (isDeserializeDoc) {
+                                            foundDeserializeDoc[0] = true;
+                                        }
+                                        if (!isReadXml && !isDeserializeDoc) {
+                                            return null;
+                                        }
+                                        return new UiDependencyScanner(
+                                                version, expectedOwner + "#" + name + desc, uiDependencies);
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+                assertTrue(
+                        foundReadXml[0],
+                        "Missing " + expectedOwner + "#" + expectedMember + expectedDescriptor + " in Cubism "
+                                + version);
+                assertTrue(
+                        foundDeserializeDoc[0],
+                        "Missing " + expectedOwner + "#deserializeDoc_exe in Cubism " + version);
+
+                final String xmlReaderClass = "com/live2d/serialize/XmlReader";
+                final byte[] xmlReaderBytes = inventory.readClassBytes(xmlReaderClass);
+                assertTrue(
+                        xmlReaderBytes != null && xmlReaderBytes.length > 0,
+                        "Missing " + xmlReaderClass + " in Cubism " + version);
+                new ClassReader(xmlReaderBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        return new UiDependencyScanner(
+                                                version, xmlReaderClass + "#" + name + desc, uiDependencies);
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+                assertTrue(
+                        uiDependencies.isEmpty(),
+                        "SERIALIZE_READ_XML call graph must not reference Swing/AWT/EDT in Cubism "
+                                + version
+                                + ": "
+                                + uiDependencies);
+                versionsVerified++;
+            }
+            assertEquals(ReviewedHostArtifacts.all().size(), versionsVerified);
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    private static final class UiDependencyScanner extends MethodVisitor {
+        private final String version;
+        private final String methodLabel;
+        private final List<String> findings;
+
+        UiDependencyScanner(final String version, final String methodLabel, final List<String> findings) {
+            super(Opcodes.ASM9);
+            this.version = version;
+            this.methodLabel = methodLabel;
+            this.findings = findings;
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final boolean isInterface) {
+            if (isUiOwner(owner)) {
+                findings.add(version + ":" + methodLabel + " -> " + owner + "#" + name + descriptor);
+            }
+        }
+
+        @Override
+        public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
+            if (isUiOwner(owner)) {
+                findings.add(version + ":" + methodLabel + " -> field " + owner + "#" + name);
+            }
+        }
+
+        @Override
+        public void visitTypeInsn(final int opcode, final String type) {
+            if (isUiOwner(type)) {
+                findings.add(version + ":" + methodLabel + " -> type " + type);
+            }
+        }
+
+        private static boolean isUiOwner(final String owner) {
+            return owner != null
+                    && (owner.startsWith("javax/swing/")
+                            || owner.startsWith("java/awt/")
+                            || owner.contains("SwingUtilities")
+                            || owner.contains("EventQueue"));
         }
     }
 

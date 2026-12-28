@@ -698,14 +698,7 @@ public final class EditorAuthoringTransactionCoordinator {
         for (int index = contributions.size() - 1; index >= 0; index--) {
             final EditorUndoContribution contribution = contributions.get(index);
             try {
-                if (!contribution.restored().getAsBoolean()) {
-                    contribution.compensation().run();
-                }
-                if (!contribution.restored().getAsBoolean()) {
-                    throw new IllegalStateException("Authoring rollback verification failed: "
-                            + contribution.operationId()
-                            + " on " + contribution.targetIdentity());
-                }
+                contribution.verifyRestoredOrCompensate();
             } catch (RuntimeException | Error compensationFailure) {
                 // @containment-exempt: best-effort compensation accumulates failure, prioritized and rethrown below if
                 // fatal/Error

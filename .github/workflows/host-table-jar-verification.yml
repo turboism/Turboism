@@ -4,6 +4,9 @@
 # secret is not provisioned while devCheck enforces the offline sidecar gate) and release.yml
 # (full candidate builds, require_token: true fail-closed) so that CUBISM_HOST_ARTIFACTS_TOKEN
 # stays isolated outside secretless caller workflows while verifying the exact immutable commit.
+# Also supports an event-driven manual workflow_dispatch dry-run restricted to turboism/Turboism
+# refs/heads/main (default require_token: true, source_sha bound to github.sha) so maintainers
+# can validate token connectivity and 21-JAR verification without allocating a build number.
 
 name: Host table JAR verification
 
@@ -23,6 +26,13 @@ on:
       CUBISM_HOST_ARTIFACTS_TOKEN:
         description: Read-only token for turboism/cubism-host-artifacts
         required: false
+  workflow_dispatch:
+    inputs:
+      require_token:
+        description: Fail closed when CUBISM_HOST_ARTIFACTS_TOKEN is not configured
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -32,7 +42,10 @@ jobs:
     name: Verify host tables across 21 Cubism JARs
     if: >-
       github.repository == 'turboism/Turboism' &&
-      inputs.source_sha == github.sha
+      (
+        inputs.source_sha == github.sha ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.source_sha)
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -50,6 +63,22 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
           else
             echo '::error::CUBISM_HOST_ARTIFACTS_TOKEN is required for 21-JAR host table verification.'
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          ### Missing `CUBISM_HOST_ARTIFACTS_TOKEN` Secret
+
+          21-JAR host table verification failed closed because the repository Actions secret `CUBISM_HOST_ARTIFACTS_TOKEN` is missing or empty.
+
+          - **Secret name**: `CUBISM_HOST_ARTIFACTS_TOKEN` (repository-level Actions secret in `turboism/Turboism`)
+          - **Target private repository**: `turboism/cubism-host-artifacts`
+          - **Minimal permission**: `contents: read` only (prefer a GitHub App installation token installed solely on `turboism/cubism-host-artifacts`, or an equivalent Fine-Grained PAT with `Contents: Read-only`)
+          - **Self-check after provisioning or rotation**: Trigger a read-only dry-run on `main` without modifying `release.yml`, allocating a build number, or publishing artifacts:
+
+          ```bash
+          gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main
+          ```
+          EOF
+            fi
             exit 1
           fi
 
@@ -57,13 +86,13 @@ jobs:
         if: steps.artifact-token.outputs.available == 'true'
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
 
       - name: Verify immutable source commit binding
         if: steps.artifact-token.outputs.available == 'true'
         env:
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           set -euo pipefail
           test "$SOURCE_SHA" = "$GITHUB_SHA"
@@ -96,6 +125,17 @@ jobs:
         env:
           TURBOISM_CUBISM_REF_ROOT: ${{ github.workspace }}/build/cubism-host-artifacts
           TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
-        run: >-
-          ./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage
-          -PturboismRequireCubismJars=true --console=plain
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage \
+            -PturboismRequireCubismJars=true --console=plain
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat <<EOF >> "$GITHUB_STEP_SUMMARY"
+          ### 21-JAR Host Table Verification Passed
+
+          - **Repository**: \`${GITHUB_REPOSITORY:-turboism/Turboism}\`
+          - **Commit**: \`${GITHUB_SHA:-unknown}\`
+          - **Trigger**: \`${GITHUB_EVENT_NAME:-unknown}\`
+          - **Tasks**: \`verifyReviewedCubismArtifacts\`, \`checkCubismVersionCoverage\` (\`-PturboismRequireCubismJars=true\`)
+          EOF
+          fi

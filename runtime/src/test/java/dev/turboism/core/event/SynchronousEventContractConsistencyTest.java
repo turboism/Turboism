@@ -31,9 +31,15 @@ import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.table.HostTableEvent;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -305,6 +311,12 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("SYNCHRONOUS_OBSERVATION"),
                 "sdk/event-coverage.md must document SYNCHRONOUS_OBSERVATION");
+        assertTrue(
+                coverageText.contains("`MANAGE_PARAMETER_CONTROLLERS`"),
+                "sdk/event-coverage.md must document MANAGE_PARAMETER_CONTROLLERS wrapper coverage");
+        assertTrue(
+                coverageText.contains("`BAKE_PARAMETER_CONTROLLERS`"),
+                "sdk/event-coverage.md must document BAKE_PARAMETER_CONTROLLERS wrapper coverage");
         for (final Class<? extends EventBus.TurboismEvent> family :
                 RuntimeEventContractCatalog.runtimeOwnedFamilies()) {
             if (family.getEnclosingClass() != null) {
@@ -388,6 +400,37 @@ final class SynchronousEventContractConsistencyTest {
                 declaredTier2Count,
                 listedTier2Count,
                 "docs/architecture/EVENT_CONTRACTS.md Tier 2 heading count must match listed event count");
+
+        final Set<Class<? extends EventBus.TurboismEvent>> bridgedDomainEvents = Set.of(
+                MirrorConflictEvent.class,
+                MirrorParametersAutoMappedEvent.class,
+                MirrorRelationHealthEvent.class,
+                PreviewFocusEvent.class,
+                HostPanelSurfaceEvent.class,
+                HostTableEvent.class);
+        for (final Class<? extends EventBus.TurboismEvent> bridgedEvent : bridgedDomainEvents) {
+            assertTrue(
+                    RuntimeEventContractCatalog.runtimeOwnedFamilies().contains(bridgedEvent),
+                    () -> "RuntimeEventContractCatalog must register bridged domain event "
+                            + bridgedEvent.getSimpleName());
+        }
+        final int permissionSectionStart = contractsText.indexOf("6. **Permission Alignment**");
+        assertTrue(
+                permissionSectionStart >= 0,
+                "docs/architecture/EVENT_CONTRACTS.md must contain a Permission Alignment section");
+        final int permissionSectionEnd = contractsText.indexOf("\n## ", permissionSectionStart);
+        final String permissionSection = permissionSectionEnd >= 0
+                ? contractsText.substring(permissionSectionStart, permissionSectionEnd)
+                : contractsText.substring(permissionSectionStart);
+        final Matcher bridgedCountMatcher =
+                Pattern.compile("\\b(\\d+) bridged domain events\\b").matcher(permissionSection);
+        assertTrue(
+                bridgedCountMatcher.find(),
+                "docs/architecture/EVENT_CONTRACTS.md Permission Alignment section must declare bridged domain event count");
+        assertEquals(
+                bridgedDomainEvents.size(),
+                Integer.parseInt(bridgedCountMatcher.group(1)),
+                "docs/architecture/EVENT_CONTRACTS.md Permission Alignment bridged domain event count must match catalog");
     }
 
     @Test

@@ -27,7 +27,7 @@ final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstalle
             ADMISSION,
             DESCRIPTION,
             VerifiedPsdPassThroughBlendInstaller::resolve,
-            new WeavePlan<>(VerifiedPsdPassThroughBlendInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedPsdPassThroughBlendInstaller::targets, WeavePlan.PostCheck.NONE),
             BridgeFactory.none(),
             WeaveEffects.none());
 
