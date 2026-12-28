@@ -152,8 +152,10 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 primaryOwner,
                 primaryTargets,
                 List.of(),
-                recordingFieldSelector.memberName(),
-                recordingFieldSelector.descriptor());
+                new SwingUndoTransformer.RecordingFieldGuard(
+                        recordingFieldSelector.ownerInternalName(),
+                        recordingFieldSelector.memberName(),
+                        recordingFieldSelector.descriptor()));
 
         // 2. Parallel non-Swing undo manager (jp/noids/ui/l/g) when authorized
         if (verified.authorizesFeature(
@@ -185,7 +187,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             altTargets.add(new SwingUndoTransformer.MethodTarget(
                     altDiscard.memberName(), altDiscard.descriptor(), SwingUndoBridge.OP_DISCARD_ALL_EDITS));
 
-            addClassTarget(targetsByOwner, altOwner, altTargets, List.of(), null, null);
+            addClassTarget(targetsByOwner, altOwner, altTargets, List.of(), null);
         }
 
         // 3. Host table & cell editor call-site hooks when authorized
@@ -216,7 +218,6 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                                     VOID_NO_ARGS_DESC,
                                     SwingUndoBridge.OP_REDO,
                                     false)),
-                    null,
                     null);
 
             final StaticSelector stopCellEditing = validateVerifiedMethodSelector(
@@ -271,7 +272,6 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                         ADD_EDIT_DESC,
                         SwingUndoBridge.OP_ADD_EDIT,
                         true)),
-                null,
                 null);
     }
 
@@ -280,13 +280,12 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             final String ownerInternalName,
             final List<SwingUndoTransformer.MethodTarget> methodTargets,
             final List<SwingUndoTransformer.CallSiteTarget> callSiteTargets,
-            final String recordingEnabledFieldName,
-            final String recordingEnabledFieldDescriptor) {
+            final SwingUndoTransformer.RecordingFieldGuard recordingFieldGuard) {
         final ClassTargetBuilder builder = targetsByOwner.computeIfAbsent(ownerInternalName, ClassTargetBuilder::new);
         builder.addMethodTargets(methodTargets);
         builder.addCallSiteTargets(callSiteTargets);
-        if (recordingEnabledFieldName != null || recordingEnabledFieldDescriptor != null) {
-            builder.setRecordingEnabledField(recordingEnabledFieldName, recordingEnabledFieldDescriptor);
+        if (recordingFieldGuard != null) {
+            builder.setRecordingFieldGuard(recordingFieldGuard);
         }
     }
 
@@ -294,8 +293,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         private final String ownerInternalName;
         private final List<SwingUndoTransformer.MethodTarget> methodTargets = new ArrayList<>();
         private final List<SwingUndoTransformer.CallSiteTarget> callSiteTargets = new ArrayList<>();
-        private String recordingEnabledFieldName;
-        private String recordingEnabledFieldDescriptor;
+        private SwingUndoTransformer.RecordingFieldGuard recordingFieldGuard;
 
         private ClassTargetBuilder(final String ownerInternalName) {
             this.ownerInternalName = ownerInternalName;
@@ -309,24 +307,17 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             callSiteTargets.addAll(targets);
         }
 
-        private void setRecordingEnabledField(final String fieldName, final String fieldDescriptor) {
-            if (this.recordingEnabledFieldName != null
-                    && (!Objects.equals(this.recordingEnabledFieldName, fieldName)
-                            || !Objects.equals(this.recordingEnabledFieldDescriptor, fieldDescriptor))) {
+        private void setRecordingFieldGuard(final SwingUndoTransformer.RecordingFieldGuard guard) {
+            if (this.recordingFieldGuard != null && !Objects.equals(this.recordingFieldGuard, guard)) {
                 throw new IllegalArgumentException(
                         "Conflicting recording-enabled field for owner: " + ownerInternalName);
             }
-            this.recordingEnabledFieldName = fieldName;
-            this.recordingEnabledFieldDescriptor = fieldDescriptor;
+            this.recordingFieldGuard = guard;
         }
 
         private SwingUndoTransformer.ClassTarget build() {
             return new SwingUndoTransformer.ClassTarget(
-                    ownerInternalName,
-                    List.copyOf(methodTargets),
-                    List.copyOf(callSiteTargets),
-                    recordingEnabledFieldName,
-                    recordingEnabledFieldDescriptor);
+                    ownerInternalName, List.copyOf(methodTargets), List.copyOf(callSiteTargets), recordingFieldGuard);
         }
     }
 
