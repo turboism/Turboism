@@ -52,6 +52,57 @@ public interface AnimationDocument {
     }
 
     /**
+     * Returns the target export environment configured on this animation document.
+     *
+     * @return the document target version
+     * @throws UnsupportedOperationException when document target version access lacks exact verified host evidence
+     */
+    @CubismEditor
+    default AnimationTargetVersion targetVersion() {
+        throw new UnsupportedOperationException(
+                "Animation document target version access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the target export environment on this animation document in one host undo step.
+     *
+     * @param targetVersion non-null animation target version
+     * @throws NullPointerException when {@code targetVersion} is {@code null}
+     * @throws UnsupportedOperationException when document target version writes lack exact verified host evidence
+     */
+    @CubismEditor
+    default void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        java.util.Objects.requireNonNull(targetVersion, "targetVersion");
+        throw new UnsupportedOperationException(
+                "Animation document target version writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Returns whether legacy smooth-curve interpolation mode is enabled on this animation document.
+     *
+     * @return {@code true} if legacy smooth-curve mode is enabled
+     * @throws UnsupportedOperationException when smooth-curve legacy mode access lacks exact verified host evidence
+     */
+    @CubismEditor
+    default boolean smoothCurveLegacyMode() {
+        throw new UnsupportedOperationException(
+                "Animation document smooth-curve legacy mode access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether legacy smooth-curve interpolation mode is enabled on this animation document in
+     * one host undo step.
+     *
+     * @param smoothCurveLegacyMode {@code true} to enable legacy smooth-curve mode
+     * @throws UnsupportedOperationException when smooth-curve legacy mode writes lack exact verified host evidence
+     */
+    @CubismEditor
+    default void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
+        throw new UnsupportedOperationException(
+                "Animation document smooth-curve legacy mode writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Creates a new empty scene named {@code name} in one host undo step and returns its projection.
      *
      * @param name non-blank scene name

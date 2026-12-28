@@ -103,6 +103,145 @@ class RuntimeAnimationExporterTest {
     }
 
     @Test
+    void motionOnlyAndFromSceneInheritFadeAndBezierRestrictionFromScene() {
+        final AnimationScene scene = sceneWithMetadata(1250, 750, false);
+
+        final var motionSettings = RuntimeAnimationExportSettings.motionOnly("Walk", scene);
+        assertEquals("Walk", motionSettings.baseName());
+        assertEquals(Set.of(RuntimeAnimationAssetKind.MOTION3), motionSettings.kinds());
+        assertEquals(1.25, motionSettings.fadeInTime(), 1e-6);
+        assertEquals(0.75, motionSettings.fadeOutTime(), 1e-6);
+        assertFalse(motionSettings.areBeziersRestricted());
+
+        final List<RuntimeAnimationAsset> assets = RuntimeAnimationExporter.export(scene, motionSettings);
+        assertEquals(1, assets.size());
+        final Map<String, ?> motion3 = Json.parseObject(assets.get(0).jsonContent());
+        final Map<?, ?> meta = (Map<?, ?>) motion3.get("Meta");
+        assertEquals(1.25, ((Number) meta.get("FadeInTime")).doubleValue(), 1e-6);
+        assertEquals(0.75, ((Number) meta.get("FadeOutTime")).doubleValue(), 1e-6);
+        assertEquals(Boolean.FALSE, meta.get("AreBeziersRestricted"));
+
+        final var multiSettings = RuntimeAnimationExportSettings.fromScene(
+                "Walk",
+                Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.FADE),
+                sceneWithMetadata(0, 2000, true));
+        assertEquals(0.0, multiSettings.fadeInTime(), 1e-6);
+        assertEquals(2.0, multiSettings.fadeOutTime(), 1e-6);
+        assertTrue(multiSettings.areBeziersRestricted());
+        assertEquals(
+                Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.FADE), multiSettings.kinds());
+
+        // Existing 1-arg motionOnly(String) keeps 0.5 / 0.5 / true defaults
+        final var legacyDefaults = RuntimeAnimationExportSettings.motionOnly("Legacy");
+        assertEquals(0.5, legacyDefaults.fadeInTime(), 1e-6);
+        assertEquals(0.5, legacyDefaults.fadeOutTime(), 1e-6);
+        assertTrue(legacyDefaults.areBeziersRestricted());
+
+        assertThrows(NullPointerException.class, () -> RuntimeAnimationExportSettings.motionOnly("Walk", null));
+        assertThrows(
+                NullPointerException.class,
+                () -> RuntimeAnimationExportSettings.fromScene(
+                        "Walk", Set.of(RuntimeAnimationAssetKind.MOTION3), null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RuntimeAnimationExportSettings.motionOnly("Walk", sceneWithMetadata(-1, 500, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RuntimeAnimationExportSettings.motionOnly("Walk", sceneWithMetadata(500, -1, true)));
+    }
+
+    private AnimationScene sceneWithMetadata(
+            final int fadeInMillis, final int fadeOutMillis, final boolean bezierRestricted) {
+        final AnimationScene delegate = sampleScene();
+        return new AnimationScene() {
+            @Override
+            public String name() {
+                return delegate.name();
+            }
+
+            @Override
+            public String guid() {
+                return delegate.guid();
+            }
+
+            @Override
+            public Optional<String> tag() {
+                return delegate.tag();
+            }
+
+            @Override
+            public Map<Integer, String> markers() {
+                return delegate.markers();
+            }
+
+            @Override
+            public int startFrame() {
+                return delegate.startFrame();
+            }
+
+            @Override
+            public int durationFrames() {
+                return delegate.durationFrames();
+            }
+
+            @Override
+            public double framesPerSecond() {
+                return delegate.framesPerSecond();
+            }
+
+            @Override
+            public int width() {
+                return delegate.width();
+            }
+
+            @Override
+            public int height() {
+                return delegate.height();
+            }
+
+            @Override
+            public boolean loopMotion() {
+                return delegate.loopMotion();
+            }
+
+            @Override
+            public int workspaceStartFrame() {
+                return delegate.workspaceStartFrame();
+            }
+
+            @Override
+            public int workspaceEndFrame() {
+                return delegate.workspaceEndFrame();
+            }
+
+            @Override
+            public List<AnimationTrack> tracks() {
+                return delegate.tracks();
+            }
+
+            @Override
+            public AnimationCurveType defaultCurveType() {
+                return delegate.defaultCurveType();
+            }
+
+            @Override
+            public int fadeInMillis() {
+                return fadeInMillis;
+            }
+
+            @Override
+            public int fadeOutMillis() {
+                return fadeOutMillis;
+            }
+
+            @Override
+            public boolean bezierRestricted() {
+                return bezierRestricted;
+            }
+        };
+    }
+
+    @Test
     void fadeJsonFallsBackToNativeAttributeFadesWhenOverridesAreAbsent() {
         final AnimationAttribute nativeFadeAttr = new AnimationAttribute() {
             @Override

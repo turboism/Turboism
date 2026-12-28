@@ -6,14 +6,17 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.io.File;
 import java.util.ArrayList;
@@ -513,6 +516,177 @@ final class ProjectedScene implements AnimationScene {
                                             .invoke(sceneSource),
                                     "Editor animation scene loop motion edit assist")
                             == loopMotionEditAssist);
+            return null;
+        });
+    }
+
+    @Override
+    public int fadeInMillis() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.intValue(
+                    core.handles().movieInfoFadeInMsec().invoke(movieInfo()),
+                    "Editor animation scene fade-in duration");
+        });
+    }
+
+    @Override
+    public void setFadeInMillis(final int fadeInMillis) {
+        if (fadeInMillis < 0) {
+            throw new IllegalArgumentException("fadeInMillis must be >= 0");
+        }
+        editSceneBasicData(
+                "Turboism: Set Scene Fade-In Duration",
+                () -> core.handles().movieInfoSetFadeInMsec().invoke(movieInfo(), fadeInMillis),
+                () -> core.intValue(
+                                core.handles().movieInfoFadeInMsec().invoke(movieInfo()),
+                                "Editor animation scene fade-in duration")
+                        == fadeInMillis);
+    }
+
+    @Override
+    public int fadeOutMillis() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.intValue(
+                    core.handles().movieInfoFadeOutMsec().invoke(movieInfo()),
+                    "Editor animation scene fade-out duration");
+        });
+    }
+
+    @Override
+    public void setFadeOutMillis(final int fadeOutMillis) {
+        if (fadeOutMillis < 0) {
+            throw new IllegalArgumentException("fadeOutMillis must be >= 0");
+        }
+        editSceneBasicData(
+                "Turboism: Set Scene Fade-Out Duration",
+                () -> core.handles().movieInfoSetFadeOutMsec().invoke(movieInfo(), fadeOutMillis),
+                () -> core.intValue(
+                                core.handles().movieInfoFadeOutMsec().invoke(movieInfo()),
+                                "Editor animation scene fade-out duration")
+                        == fadeOutMillis);
+    }
+
+    @Override
+    public boolean bezierRestricted() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.flag(
+                    core.handles().movieInfoBezierRestricted().invoke(movieInfo()),
+                    "Editor animation scene Bezier restriction");
+        });
+    }
+
+    @Override
+    public void setBezierRestricted(final boolean bezierRestricted) {
+        editSceneBasicData(
+                "Turboism: Set Scene Bezier Restriction",
+                () -> core.handles().movieInfoSetBezierRestricted().invoke(movieInfo(), bezierRestricted),
+                () -> core.flag(
+                                core.handles().movieInfoBezierRestricted().invoke(movieInfo()),
+                                "Editor animation scene Bezier restriction")
+                        == bezierRestricted);
+    }
+
+    @Override
+    public Color background() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.colorValue(
+                    core.handles().movieInfoBackground().invoke(movieInfo()), "Editor animation scene background");
+        });
+    }
+
+    @Override
+    public void setBackground(final Color background) {
+        EditorTimelineAccessCore.validateUnitColor(background);
+        editSceneBasicData(
+                "Turboism: Set Scene Background",
+                () -> core.handles().movieInfoSetBackground().invoke(movieInfo(), core.hostColor(background)),
+                () -> EditorTimelineAccessCore.sameColor(
+                        core.colorValue(
+                                core.handles().movieInfoBackground().invoke(movieInfo()),
+                                "Editor animation scene background"),
+                        background));
+    }
+
+    @Override
+    public AnimationFrameIndexType frameIndexType() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.frameIndexType(
+                    core.handles().movieInfoFrameIndexType().invoke(movieInfo()));
+        });
+    }
+
+    @Override
+    public void setFrameIndexType(final AnimationFrameIndexType frameIndexType) {
+        Objects.requireNonNull(frameIndexType, "frameIndexType");
+        editSceneBasicData(
+                "Turboism: Set Scene Frame Index Type",
+                () -> core.handles()
+                        .movieInfoSetFrameIndexType()
+                        .invoke(movieInfo(), core.hostFrameIndexType(frameIndexType)),
+                () -> core.frameIndexType(
+                                core.handles().movieInfoFrameIndexType().invoke(movieInfo()))
+                        == frameIndexType);
+    }
+
+    @Override
+    public AnimationTargetVersion targetVersion() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.animationTargetVersion(
+                    core.handles().sceneSourceTargetVersion().invoke(sceneSource));
+        });
+    }
+
+    @Override
+    public void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        Objects.requireNonNull(targetVersion, "targetVersion");
+        editSceneBasicData(
+                "Turboism: Set Scene Target Version",
+                () -> core.handles()
+                        .sceneSourceSetTargetVersion()
+                        .invoke(sceneSource, core.hostAnimationTargetVersion(targetVersion)),
+                () -> core.animationTargetVersion(
+                                core.handles().sceneSourceTargetVersion().invoke(sceneSource))
+                        == targetVersion);
+    }
+
+    @Override
+    public boolean durationLock() {
+        return EditorHostThread.dispatch("Cubism animation scene read", () -> {
+            core.requireDurationLockAuthorization();
+            core.requireCurrent();
+            return core.flag(
+                    core.handles().movieInfoDurationLock().invoke(movieInfo()),
+                    "Editor animation scene duration lock");
+        });
+    }
+
+    @Override
+    public void setDurationLock(final boolean durationLock) {
+        EditorHostThread.dispatch("Cubism animation scene write", () -> {
+            core.requireDurationLockAuthorization();
+            core.requireCurrent();
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+            core.writeWithSceneBasicDataUndo(
+                    sceneDocument,
+                    sceneSource,
+                    "Turboism: Set Scene Duration Lock",
+                    () -> core.handles().movieInfoSetDurationLock().invoke(movieInfo(), durationLock),
+                    () -> core.flag(
+                                    core.handles().movieInfoDurationLock().invoke(movieInfo()),
+                                    "Editor animation scene duration lock")
+                            == durationLock);
             return null;
         });
     }
