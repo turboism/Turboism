@@ -357,13 +357,24 @@ public final class InstructionReplayBuffer {
         return entry;
     }
 
-    /** Records {@link MethodVisitor#visitInsn(int)}. */
+    /**
+     * Records {@link MethodVisitor#visitInsn(int)}.
+     *
+     * @param opcode JVM opcode
+     * @return recorded entry
+     */
     public Entry recordInsn(final int opcode) {
         return append(new Entry(
                 Entry.Kind.INSN, opcode, 0, 0, null, null, null, false, null, null, null, null, null, null, null));
     }
 
-    /** Records {@link MethodVisitor#visitIntInsn(int, int)}. */
+    /**
+     * Records {@link MethodVisitor#visitIntInsn(int, int)}.
+     *
+     * @param opcode JVM opcode
+     * @param operand integer operand
+     * @return recorded entry
+     */
     public Entry recordIntInsn(final int opcode, final int operand) {
         return append(new Entry(
                 Entry.Kind.INT_INSN,
@@ -383,7 +394,13 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitVarInsn(int, int)}. */
+    /**
+     * Records {@link MethodVisitor#visitVarInsn(int, int)}.
+     *
+     * @param opcode JVM opcode
+     * @param varIndex local variable slot index
+     * @return recorded entry
+     */
     public Entry recordVarInsn(final int opcode, final int varIndex) {
         return append(new Entry(
                 Entry.Kind.VAR_INSN,
@@ -403,7 +420,13 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitTypeInsn(int, String)}. */
+    /**
+     * Records {@link MethodVisitor#visitTypeInsn(int, String)}.
+     *
+     * @param opcode JVM opcode
+     * @param type internal name of the object or array class
+     * @return recorded entry
+     */
     public Entry recordTypeInsn(final int opcode, final String type) {
         return append(new Entry(
                 Entry.Kind.TYPE_INSN, opcode, 0, 0, type, null, null, false, null, null, null, null, null, null, null));
@@ -412,6 +435,12 @@ public final class InstructionReplayBuffer {
     /**
      * Records {@link MethodVisitor#visitFieldInsn(int, String, String, String)} for unmodified
      * original-instruction passthrough.
+     *
+     * @param opcode field instruction opcode
+     * @param owner internal name of the field's owner class
+     * @param name field name
+     * @param descriptor field type descriptor
+     * @return recorded entry
      */
     public Entry recordFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
         return append(new Entry(
@@ -435,6 +464,13 @@ public final class InstructionReplayBuffer {
     /**
      * Records {@link MethodVisitor#visitMethodInsn(int, String, String, String, boolean)} for
      * unmodified original-instruction passthrough.
+     *
+     * @param opcode method invocation opcode
+     * @param owner internal name of the method's owner class
+     * @param name method name
+     * @param descriptor method descriptor
+     * @param isInterface whether the owner class is an interface
+     * @return recorded entry
      */
     public Entry recordMethodInsn(
             final int opcode,
@@ -460,7 +496,15 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitInvokeDynamicInsn(String, String, Handle, Object...)}. */
+    /**
+     * Records {@link MethodVisitor#visitInvokeDynamicInsn(String, String, Handle, Object...)}.
+     *
+     * @param name invokedynamic method name
+     * @param descriptor invokedynamic method descriptor
+     * @param bootstrapMethodHandle bootstrap method handle
+     * @param bootstrapMethodArguments bootstrap method constant arguments
+     * @return recorded entry
+     */
     public Entry recordInvokeDynamicInsn(
             final String name,
             final String descriptor,
@@ -485,7 +529,13 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitJumpInsn(int, Label)}. */
+    /**
+     * Records {@link MethodVisitor#visitJumpInsn(int, Label)}.
+     *
+     * @param opcode jump opcode
+     * @param label target branch label
+     * @return recorded entry
+     */
     public Entry recordJumpInsn(final int opcode, final Label label) {
         return append(new Entry(
                 Entry.Kind.JUMP_INSN,
@@ -505,13 +555,27 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitLabel(Label)}. */
+    /**
+     * Records {@link MethodVisitor#visitLabel(Label)}.
+     *
+     * @param label visited bytecode label
+     * @return recorded entry
+     */
     public Entry recordLabel(final Label label) {
         return append(new Entry(
                 Entry.Kind.LABEL, -1, 0, 0, null, null, null, false, null, label, null, null, null, null, null));
     }
 
-    /** Records {@link MethodVisitor#visitFrame(int, int, Object[], int, Object[])}. */
+    /**
+     * Records {@link MethodVisitor#visitFrame(int, int, Object[], int, Object[])}.
+     *
+     * @param type stack map frame type
+     * @param numLocal number of local variables in the frame
+     * @param local local variable types array
+     * @param numStack number of operand stack elements in the frame
+     * @param stack operand stack types array
+     * @return recorded entry
+     */
     public Entry recordFrame(
             final int type, final int numLocal, final Object[] local, final int numStack, final Object[] stack) {
         final Object[] localCopy = local == null ? null : Arrays.copyOf(local, numLocal);
@@ -534,7 +598,12 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitLdcInsn(Object)}. */
+    /**
+     * Records {@link MethodVisitor#visitLdcInsn(Object)}.
+     *
+     * @param value constant pool value to load
+     * @return recorded entry
+     */
     public Entry recordLdcInsn(final Object value) {
         return append(new Entry(
                 Entry.Kind.LDC_INSN,
@@ -554,7 +623,13 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitIincInsn(int, int)}. */
+    /**
+     * Records {@link MethodVisitor#visitIincInsn(int, int)}.
+     *
+     * @param varIndex local variable slot index
+     * @param increment signed constant increment
+     * @return recorded entry
+     */
     public Entry recordIincInsn(final int varIndex, final int increment) {
         return append(new Entry(
                 Entry.Kind.IINC_INSN,
@@ -574,7 +649,15 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitTableSwitchInsn(int, int, Label, Label...)}. */
+    /**
+     * Records {@link MethodVisitor#visitTableSwitchInsn(int, int, Label, Label...)}.
+     *
+     * @param min minimum key value
+     * @param max maximum key value
+     * @param dflt default handler label
+     * @param labels handler labels for keys in {@code [min, max]}
+     * @return recorded entry
+     */
     public Entry recordTableSwitchInsn(final int min, final int max, final Label dflt, final Label... labels) {
         final Label[] copied = labels == null ? new Label[0] : labels.clone();
         return append(new Entry(
@@ -595,7 +678,14 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitLookupSwitchInsn(Label, int[], Label[])}. */
+    /**
+     * Records {@link MethodVisitor#visitLookupSwitchInsn(Label, int[], Label[])}.
+     *
+     * @param dflt default handler label
+     * @param keys sorted switch key values
+     * @param labels handler labels corresponding to {@code keys}
+     * @return recorded entry
+     */
     public Entry recordLookupSwitchInsn(final Label dflt, final int[] keys, final Label[] labels) {
         final int[] copiedKeys = keys == null ? new int[0] : keys.clone();
         final Label[] copiedLabels = labels == null ? new Label[0] : labels.clone();
@@ -617,7 +707,13 @@ public final class InstructionReplayBuffer {
                 copiedKeys));
     }
 
-    /** Records {@link MethodVisitor#visitMultiANewArrayInsn(String, int)}. */
+    /**
+     * Records {@link MethodVisitor#visitMultiANewArrayInsn(String, int)}.
+     *
+     * @param descriptor array type descriptor
+     * @param numDimensions number of array dimensions to allocate
+     * @return recorded entry
+     */
     public Entry recordMultiANewArrayInsn(final String descriptor, final int numDimensions) {
         return append(new Entry(
                 Entry.Kind.MULTI_ANEW_ARRAY,
@@ -637,7 +733,13 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitLineNumber(int, Label)}. */
+    /**
+     * Records {@link MethodVisitor#visitLineNumber(int, Label)}.
+     *
+     * @param line source line number
+     * @param start first instruction label for the line
+     * @return recorded entry
+     */
     public Entry recordLineNumber(final int line, final Label start) {
         return append(new Entry(
                 Entry.Kind.LINE_NUMBER,
@@ -657,7 +759,17 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitLocalVariable(String, String, String, Label, Label, int)}. */
+    /**
+     * Records {@link MethodVisitor#visitLocalVariable(String, String, String, Label, Label, int)}.
+     *
+     * @param name local variable name
+     * @param descriptor local variable type descriptor
+     * @param signature generic type signature, or {@code null}
+     * @param start scope start label
+     * @param end scope end label
+     * @param index local variable slot index
+     * @return recorded entry
+     */
     public Entry recordLocalVariable(
             final String name,
             final String descriptor,
@@ -683,7 +795,13 @@ public final class InstructionReplayBuffer {
                 null));
     }
 
-    /** Records {@link MethodVisitor#visitMaxs(int, int)}. */
+    /**
+     * Records {@link MethodVisitor#visitMaxs(int, int)}.
+     *
+     * @param maxStack maximum operand stack size
+     * @param maxLocals maximum number of local variable slots
+     * @return recorded entry
+     */
     public Entry recordMaxs(final int maxStack, final int maxLocals) {
         return append(new Entry(
                 Entry.Kind.MAXS,
