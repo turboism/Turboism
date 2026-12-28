@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -111,7 +112,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private final Map<MethodKey, List<String>> referenceShapes;
     private final Map<String, Integer> matchesByOwner = new ConcurrentHashMap<>();
     private final SoftSelectionAnchor softSelectionAnchor;
-    private final ActionTransformAnchors actionAnchors;
+    private final ActionLegacyAnchors actionLegacyAnchors;
+    private final ActionOffsetAnchors actionOffsetAnchors;
     private final String resolvedOverlayMethodName;
     private final String selectionViewOwner;
     private final String resolvedSelectionDrawMethodName;
@@ -148,6 +150,25 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             String sampleMethodName,
             String sampleMethodDesc,
             String offsetOwner,
+            String offsetFieldName,
+            String offsetFieldDesc,
+            String offsetGetterOwner,
+            String offsetGetterName,
+            String offsetGetterDesc) {}
+
+    private record ActionLegacyAnchors(
+            String owner,
+            String helperFieldOwner,
+            String helperFieldName,
+            String helperFieldDesc,
+            String helperCallOwner,
+            String helperCallName,
+            String helperCallDesc,
+            String sampleMethodName,
+            String sampleMethodDesc) {}
+
+    private record ActionOffsetAnchors(
+            String owner,
             String offsetFieldName,
             String offsetFieldDesc,
             String offsetGetterOwner,
@@ -311,7 +332,83 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         this.specsByOwner = Map.copyOf(specs);
         this.referenceShapes = Map.copyOf(shapes);
         this.softSelectionAnchor = Objects.requireNonNull(resolvedSoftAnchor);
-        this.actionAnchors = resolvedActionAnchors;
+        final Map<String, String> tableValues = TargetClassTable.values(CONTRACT_ID, target.version());
+        final String legacyOwner = tableValues.get("actionLegacyOwner");
+        if (legacyOwner != null) {
+            final String legacyHelperOwner = tableValues.get("actionLegacyHelperOwner");
+            final String legacyHelperFieldName = tableValues.get("actionLegacyHelperFieldName");
+            final String legacyHelperFieldDesc = tableValues.get("actionLegacyHelperFieldDesc");
+            final String legacyHelperMethodName = tableValues.get("actionLegacyHelperMethodName");
+            final String legacyHelperMethodDesc = tableValues.get("actionLegacyHelperMethodDesc");
+            final String legacySampleMethodName = tableValues.get("actionLegacySampleMethodName");
+            final String legacySampleMethodDesc = tableValues.get("actionLegacySampleMethodDesc");
+            if (legacyHelperOwner == null
+                    || legacyHelperFieldName == null
+                    || legacyHelperFieldDesc == null
+                    || legacyHelperMethodName == null
+                    || legacyHelperMethodDesc == null
+                    || legacySampleMethodName == null
+                    || legacySampleMethodDesc == null) {
+                throw new IllegalArgumentException(
+                        "missing legacy action helper table entries for " + target.version());
+            }
+            if (!legacyHelperOwner.equals(resolvedActionAnchors.helperFieldOwner())
+                    || !legacyHelperFieldName.equals(resolvedActionAnchors.helperFieldName())
+                    || !legacyHelperFieldDesc.equals(resolvedActionAnchors.helperFieldDesc())
+                    || !legacyHelperOwner.equals(resolvedActionAnchors.helperCallOwner())
+                    || !legacyHelperMethodName.equals(resolvedActionAnchors.helperCallName())
+                    || !legacyHelperMethodDesc.equals(resolvedActionAnchors.helperCallDesc())
+                    || !legacySampleMethodName.equals(resolvedActionAnchors.sampleMethodName())
+                    || !legacySampleMethodDesc.equals(resolvedActionAnchors.sampleMethodDesc())) {
+                throw new IllegalArgumentException(
+                        "legacy action anchor mismatch against target table for " + target.version());
+            }
+            this.actionLegacyAnchors = new ActionLegacyAnchors(
+                    legacyOwner,
+                    legacyHelperOwner,
+                    legacyHelperFieldName,
+                    legacyHelperFieldDesc,
+                    legacyHelperOwner,
+                    legacyHelperMethodName,
+                    legacyHelperMethodDesc,
+                    legacySampleMethodName,
+                    legacySampleMethodDesc);
+        } else {
+            this.actionLegacyAnchors = null;
+        }
+        final String offsetOwner = tableValues.get("actionOffsetOwner");
+        if (offsetOwner != null) {
+            final String offsetFieldName = tableValues.get("actionOffsetFieldName");
+            final String offsetFieldDesc = tableValues.get("actionOffsetFieldDesc");
+            final String offsetGetterOwner = tableValues.get("actionOffsetGetterOwner");
+            final String offsetGetterName = tableValues.get("actionOffsetGetterName");
+            final String offsetGetterDesc = tableValues.get("actionOffsetGetterDesc");
+            if (offsetFieldName == null
+                    || offsetFieldDesc == null
+                    || offsetGetterOwner == null
+                    || offsetGetterName == null
+                    || offsetGetterDesc == null) {
+                throw new IllegalArgumentException("missing offset action table entries for " + target.version());
+            }
+            if (!offsetOwner.equals(resolvedActionAnchors.offsetOwner())
+                    || !offsetFieldName.equals(resolvedActionAnchors.offsetFieldName())
+                    || !offsetFieldDesc.equals(resolvedActionAnchors.offsetFieldDesc())
+                    || !offsetGetterOwner.equals(resolvedActionAnchors.offsetGetterOwner())
+                    || !offsetGetterName.equals(resolvedActionAnchors.offsetGetterName())
+                    || !offsetGetterDesc.equals(resolvedActionAnchors.offsetGetterDesc())) {
+                throw new IllegalArgumentException(
+                        "offset action anchor mismatch against target table for " + target.version());
+            }
+            this.actionOffsetAnchors = new ActionOffsetAnchors(
+                    offsetOwner,
+                    offsetFieldName,
+                    offsetFieldDesc,
+                    offsetGetterOwner,
+                    offsetGetterName,
+                    offsetGetterDesc);
+        } else {
+            this.actionOffsetAnchors = null;
+        }
         this.resolvedOverlayMethodName = detectedOverlayMethod;
         this.selectionViewOwner = expectedSelectionOwner;
         this.resolvedSelectionDrawMethodName = Objects.requireNonNull(detectedSelectionMethod, "selectionDrawMethod");
@@ -738,16 +835,14 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 return new ActionLegacyTransformAdapter(
                         out,
                         classVersion,
-                        owner,
-                        actionAnchors,
+                        Objects.requireNonNull(actionLegacyAnchors, "actionLegacyAnchors"),
                         scratchAllocator(ownerBytes, methodName, desc, "actionLegacyTransform"));
             }
             if (WarpDeformEditTarget.ACTION_OFFSET_FLOATS_METHOD.equals(methodName)) {
                 return new ActionOffsetFloatsAdapter(
                         out,
                         classVersion,
-                        owner,
-                        actionAnchors,
+                        Objects.requireNonNull(actionOffsetAnchors, "actionOffsetAnchors"),
                         scratchAllocator(ownerBytes, methodName, desc, "actionOffsetFloats"));
             }
         }
@@ -2629,18 +2724,15 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         private final int lenLocal;
         private final int indexLocal;
 
-        private final String owner;
-        private final ActionTransformAnchors anchors;
+        private final ActionLegacyAnchors anchors;
 
         private ActionLegacyTransformAdapter(
                 final MethodVisitor out,
                 final int classVersion,
-                final String owner,
-                final ActionTransformAnchors anchors,
+                final ActionLegacyAnchors anchors,
                 final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
             this.classVersion = classVersion;
-            this.owner = owner;
             this.anchors = anchors;
             this.locals = locals;
             this.srcLocal = locals.allocateRef();
@@ -2692,7 +2784,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             mv.visitInsn(Opcodes.FALOAD);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitMethodInsn(
-                    Opcodes.INVOKESPECIAL, owner, anchors.sampleMethodName(), anchors.sampleMethodDesc(), false);
+                    Opcodes.INVOKESPECIAL,
+                    anchors.owner(),
+                    anchors.sampleMethodName(),
+                    anchors.sampleMethodDesc(),
+                    false);
             mv.visitInsn(Opcodes.FASTORE);
             mv.visitIincInsn(indexLocal, 1);
             mv.visitJumpInsn(Opcodes.GOTO, loopStart);
@@ -2720,18 +2816,15 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         private final int dyLocal;
         private final int indexLocal;
 
-        private final String owner;
-        private final ActionTransformAnchors anchors;
+        private final ActionOffsetAnchors anchors;
 
         private ActionOffsetFloatsAdapter(
                 final MethodVisitor out,
                 final int classVersion,
-                final String owner,
-                final ActionTransformAnchors anchors,
+                final ActionOffsetAnchors anchors,
                 final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
             this.classVersion = classVersion;
-            this.owner = owner;
             this.anchors = anchors;
             this.locals = locals;
             this.srcLocal = locals.allocateRef();
@@ -2752,8 +2845,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
             emitActiveSlotCheck(mv, classVersion, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitFieldInsn(
-                    Opcodes.GETFIELD, anchors.offsetOwner(), anchors.offsetFieldName(), anchors.offsetFieldDesc());
+            mv.visitFieldInsn(Opcodes.GETFIELD, anchors.owner(), anchors.offsetFieldName(), anchors.offsetFieldDesc());
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     anchors.offsetGetterOwner(),

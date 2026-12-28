@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.nio.file.Path;
@@ -71,7 +72,8 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
             "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;[Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONDY_NAME = "presetColorTypes";
 
-    private static final String POOL_ENTRY_OWNER = OptimizationRenderHostNames.poolEntryOwnerDefault();
+    private static final String POOL_ENTRY_OWNER =
+            TargetClassTable.value("optimization-render-host-names", "5.3.00", "poolEntryOwner");
     private static final String LEASE_OWNER = OptimizationRenderHostNames.LEASE_OWNER;
     private static final String HASH_SET_OWNER = "java/util/HashSet";
     private static final String ITERATOR_OWNER = "java/util/Iterator";

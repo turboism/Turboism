@@ -65,8 +65,10 @@ final class AsmVisitorContractCoverageTest {
             Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
 
     /** Contract-infrastructure helpers that scan or weave bytecode on behalf of contract-bound callers. */
-    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS =
-            Set.of("optimization/BufferedRandomAccessPatchScaffold.java", "optimization/DynamicLocalAllocator.java");
+    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS = Set.of(
+            "optimization/BufferedRandomAccessPatchScaffold.java",
+            "optimization/DynamicLocalAllocator.java",
+            "optimization/InstructionReplayBuffer.java");
 
     /**
      * Test-side contract bindings for companion {@code ClassWriter} bridges and static emitter
