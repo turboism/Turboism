@@ -389,6 +389,192 @@ class AstGrepIgnoreRatchetTest(unittest.TestCase):
             errors,
         )
 
+    def test_stale_missing_file_in_allowlist_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/DeletedFile.java"
+        self._write_manifest(
+            [
+                {
+                    "file": rel,
+                    "rule": "no-self-rescheduling-timer",
+                    "count": 1,
+                    "rationale": "stale deleted file",
+                }
+            ]
+        )
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("missing file", errors[0])
+        self.assertIn(rel, errors[0])
+
+    def test_unregistered_ignore_in_runtime_tooling_java_fails(self):
+        rel = "runtime/src/tooling/java/dev/turboism/tooling/ToolingProbe.java"
+        self._write(
+            rel,
+            "package dev.turboism.tooling;\n"
+            "// ast-grep-ignore: no-sleep-polling-loop (unregistered tooling bypass)\n"
+            "class ToolingProbe {}\n",
+        )
+        self._write_manifest([])
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("unregistered ast-grep-ignore", errors[0])
+        self.assertIn(rel, errors[0])
+
+
+class TimerRuleManifestAndConsistencyTest(unittest.TestCase):
+    def setUp(self):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_ast_grep
+
+        self.mod = check_ast_grep
+        self.tempdir = Path(tempfile.mkdtemp(prefix="ast-grep-timer-governance-"))
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        import shutil
+
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+    def _write(self, rel: str, content: str) -> None:
+        target = self.tempdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def _write_all_valid_timer_rules(self) -> None:
+        for rule_id in sorted(self.mod.TIMER_RULE_IDS):
+            self._write(
+                f"{self.mod.AST_GREP_RULES_DIR}/{rule_id}.yml",
+                f"id: {rule_id}\n"
+                "language: Java\n"
+                "severity: error\n"
+                "message: >-\n"
+                "  Disallowed timer construct.\n"
+                "files:\n"
+                "  - core/*/src/main/java/**/*.java\n"
+                "  - bootstrap/src/main/java/**/*.java\n"
+                "  - runtime/src/main/java/**/*.java\n"
+                "  - runtime/src/tooling/java/**/*.java\n"
+                "  - plugins/**/src/main/java/**/*.java\n"
+                "  - sdk/src/main/java/**/*.java\n"
+                "rule:\n"
+                "  pattern: Timer\n",
+            )
+
+    def _write_ignore_allowlist(self, entries: list[dict]) -> None:
+        self._write(
+            self.mod.IGNORE_ALLOWLIST_PATH,
+            json.dumps({"schemaVersion": 1, "entries": entries}, indent=2) + "\n",
+        )
+
+    def _write_timer_guardrail_allowlist(self, entries: dict[str, dict]) -> None:
+        self._write(
+            self.mod.TIMER_GUARDRAIL_ALLOWLIST_PATH,
+            json.dumps({"description": "test", "entries": entries}, indent=2) + "\n",
+        )
+
+    def test_valid_timer_rule_manifests_pass(self):
+        self._write_all_valid_timer_rules()
+        self.assertEqual(self.mod.check_timer_rule_manifests(self.tempdir), [])
+
+    def test_timer_rule_with_whole_file_ignores_fails(self):
+        self._write_all_valid_timer_rules()
+        self._write(
+            f"{self.mod.AST_GREP_RULES_DIR}/no-self-rescheduling-timer.yml",
+            "id: no-self-rescheduling-timer\n"
+            "language: Java\n"
+            "severity: error\n"
+            "files:\n"
+            "  - core/*/src/main/java/**/*.java\n"
+            "  - runtime/src/tooling/java/**/*.java\n"
+            "ignores:\n"
+            "  - runtime/src/main/java/dev/turboism/demo/Legacy.java\n"
+            "rule:\n"
+            "  pattern: Timer\n",
+        )
+        errors = self.mod.check_timer_rule_manifests(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("must not declare whole-file 'ignores:'", errors[0])
+        self.assertIn("no-self-rescheduling-timer", errors[0])
+
+    def test_timer_rule_missing_required_production_root_fails(self):
+        self._write_all_valid_timer_rules()
+        self._write(
+            f"{self.mod.AST_GREP_RULES_DIR}/no-java-util-timer.yml",
+            "id: no-java-util-timer\n"
+            "language: Java\n"
+            "severity: error\n"
+            "files:\n"
+            "  - core/*/src/main/java/**/*.java\n"
+            "  - runtime/src/main/java/**/*.java\n"
+            "rule:\n"
+            "  pattern: Timer\n",
+        )
+        errors = self.mod.check_timer_rule_manifests(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("runtime/src/tooling/java/**/*.java", errors[0])
+
+    def test_cross_manifest_consistency_passes_for_aligned_and_explicit_exception(self):
+        shared_file = "runtime/src/main/java/dev/turboism/demo/Shared.java"
+        ast_only_file = "sdk/src/main/java/dev/turboism/sdk/ui/ConditionalCanvasHint.java"
+        non_timer_file = "sdk/src/main/java/dev/turboism/sdk/cubism/CubismPlugin.java"
+        self._write_ignore_allowlist(
+            [
+                {
+                    "file": shared_file,
+                    "rule": "no-self-rescheduling-timer",
+                    "count": 1,
+                    "rationale": "bounded schedule",
+                },
+                {
+                    "file": ast_only_file,
+                    "rule": "no-self-rescheduling-timer",
+                    "count": 1,
+                    "rationale": "condition-bounded hint",
+                },
+                {
+                    "file": non_timer_file,
+                    "rule": "core-no-class-suppress-warnings",
+                    "count": 1,
+                    "rationale": "non-timer rule",
+                },
+            ]
+        )
+        self._write_timer_guardrail_allowlist(
+            {
+                shared_file: {
+                    "category": "runtime-infrastructure",
+                    "max_matches": 1,
+                    "rationale": "ok",
+                }
+            }
+        )
+        self.assertEqual(self.mod.check_timer_allowlist_consistency(self.tempdir), [])
+
+    def test_cross_manifest_consistency_rejects_orphaned_ast_timer_ignore(self):
+        orphan = "runtime/src/main/java/dev/turboism/demo/Orphan.java"
+        self._write_ignore_allowlist(
+            [
+                {
+                    "file": orphan,
+                    "rule": "no-self-rescheduling-timer",
+                    "count": 1,
+                    "rationale": "orphan",
+                }
+            ]
+        )
+        self._write_timer_guardrail_allowlist({})
+        errors = self.mod.check_timer_allowlist_consistency(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("orphaned AST timer ignore", errors[0])
+        self.assertIn(orphan, errors[0])
+
+    def test_cross_manifest_consistency_fails_closed_on_missing_timer_allowlist(self):
+        self._write_ignore_allowlist([])
+        errors = self.mod.check_timer_allowlist_consistency(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("missing timer guardrail allowlist", errors[0])
+
 
 class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
     def setUp(self):
