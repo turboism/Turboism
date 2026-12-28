@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
 import os
 import shutil
 import sys
@@ -34,6 +33,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from turboism_dev.hashing import sha256_file as compute_file_sha256
 from turboism_dev.json_io import read_json
 from turboism_dev.paths import repo_root
 
@@ -55,14 +55,6 @@ def default_cache_dir() -> Path:
     if xdg:
         return Path(xdg) / "turboism" / "test-corpus"
     return Path.home() / ".cache" / "turboism" / "test-corpus"
-
-
-def compute_file_sha256(path: Path | str) -> str:
-    hasher = hashlib.sha256()
-    with open(path, "rb") as f:
-        while chunk := f.read(65536):
-            hasher.update(chunk)
-    return hasher.hexdigest()
 
 
 def load_manifest(manifest_path: Path) -> dict[str, Any]:

@@ -4,15 +4,21 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import io
 import json
 import os
 import re
+import sys
 import tempfile
 import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_file as sha256
 
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 FORBIDDEN_CUBISM_JAR_LIST = (
@@ -42,14 +48,6 @@ def verify_no_forbidden_cubism_jars(names: Iterable[str], context: str) -> None:
     )
     if forbidden:
         raise ValueError(f"{context} contains forbidden Cubism JAR(s): {forbidden}")
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def verify_sidecar(artifact: Path) -> None:
