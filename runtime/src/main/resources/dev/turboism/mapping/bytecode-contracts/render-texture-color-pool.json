@@ -55,6 +55,10 @@
         "method": "b",
         "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture;"
       }, {
+        "owner": "com/live2d/graphics3d/rendering/b$a",
+        "method": "e",
+        "descriptor": "()Ljava/util/HashSet;"
+      }, {
         "owner": "com/live2d/graphics3d/texture/GRenderTexture",
         "method": "getUseStencilBuffer",
         "descriptor": "()Z"

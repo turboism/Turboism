@@ -9,11 +9,47 @@
   },
   "values": {
     "default": {
-      "hasExternalApp": "true"
+      "hasExternalApp": "true",
+      "hasConflictHints": "true",
+      "updaterOwner": "com/live2d/cubism/view/ay",
+      "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/az;Lcom/live2d/cubism/view/context/CEViewContext;)V"
     },
     "overrides": {
-      "5.0.00..5.0.06": {
-        "hasExternalApp": "false"
+      "5.0.00..5.0.02": {
+        "hasExternalApp": "false",
+        "hasConflictHints": "false",
+        "updaterOwner": "com/live2d/cubism/view/aj",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      },
+      "5.0.03..5.0.05": {
+        "hasExternalApp": "false",
+        "hasConflictHints": "false",
+        "updaterOwner": "com/live2d/cubism/view/ak",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      },
+      "5.0.06": {
+        "hasExternalApp": "false",
+        "hasConflictHints": "false",
+        "updaterOwner": "com/live2d/cubism/view/al",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      },
+      "5.1.00..5.1.03": {
+        "hasConflictHints": "false",
+        "updaterOwner": "com/live2d/cubism/view/ao",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      },
+      "5.2.00..5.2.02": {
+        "hasConflictHints": "false",
+        "updaterOwner": "com/live2d/cubism/view/at",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      },
+      "5.2.03": {
+        "hasConflictHints": "false",
+        "updaterOwner": "com/live2d/cubism/view/au",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      },
+      "5.3.00..5.3.03": {
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;)V"
       }
     }
   }

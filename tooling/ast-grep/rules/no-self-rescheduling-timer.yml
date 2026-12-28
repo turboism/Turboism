@@ -11,7 +11,7 @@ files:
   - sdk/src/main/java/**/*.java
 # Pre-existing scheduler infrastructure, bounded retry backoffs, deadline timers, and telemetry samplers outside migration scope.
 ignores:
-  - bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java
+  - bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java
   - plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java
   - runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java

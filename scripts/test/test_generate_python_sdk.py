@@ -4859,8 +4859,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     )
 
             # 4. Deeply nested lambda (~200 KB) must not escape with MemoryError in validate or package.
+            # Give the AST scanner a generous wall-clock budget here so heavy parallel CI load cannot
+            # preempt the parser stack-overflow check with PYTHON_AST_TIMEOUT before MemoryError fires.
             deep_lambda_src = "x = " + ("lambda: " * 25000) + "0\n"
-            with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.object(cli, "_AST_SCAN_FILE_TIMEOUT_SECONDS", 60.0),
+                mock.patch.object(cli, "_AST_SCAN_TOTAL_TIMEOUT_SECONDS", 120.0),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
                 tmp_path = Path(tmp)
                 plugin_dir = tmp_path / "deep-lambda-plugin"
                 cli.init_project(

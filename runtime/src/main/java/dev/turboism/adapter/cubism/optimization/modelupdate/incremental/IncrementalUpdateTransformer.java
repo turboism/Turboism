@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -10,9 +11,7 @@ import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -267,35 +266,6 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
 
     /* ------------------------------------------------------------------ helpers */
 
-    private record Pending(
-            int kind, int opcode, int operand, String owner, String name, String descriptor, boolean itf) {
-        static Pending insn(final int opcode) {
-            return new Pending(0, opcode, 0, null, null, null, false);
-        }
-
-        static Pending var(final int opcode, final int slot) {
-            return new Pending(1, opcode, slot, null, null, null, false);
-        }
-
-        static Pending method(
-                final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            return new Pending(2, opcode, 0, owner, name, descriptor, itf);
-        }
-
-        static Pending typeInsn(final int opcode, final String type) {
-            return new Pending(3, opcode, 0, type, null, null, false);
-        }
-
-        void replay(final MethodVisitor mv) {
-            switch (kind) {
-                case 0 -> mv.visitInsn(opcode);
-                case 1 -> mv.visitVarInsn(opcode, operand);
-                case 2 -> mv.visitMethodInsn(opcode, owner, name, descriptor, itf);
-                default -> mv.visitTypeInsn(opcode, owner);
-            }
-        }
-    }
-
     private static void pushInt(final MethodVisitor mv, final int value) {
         if (value <= 5) {
             mv.visitInsn(Opcodes.ICONST_0 + value);
@@ -451,7 +421,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
      */
     private final class MarkDirtyVisitor extends MethodVisitor {
         private final int classVersion;
-        private final Deque<Pending> pending = new ArrayDeque<>(8);
+        private final InstructionReplayBuffer pending = new InstructionReplayBuffer(8);
         private final int modelSlot;
         private int rewritten;
 
@@ -463,27 +433,29 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
 
         private boolean matches() {
             if (pending.size() != 3) return false;
-            final Pending[] p = pending.toArray(new Pending[0]);
-            return p[0].kind == 1
-                    && p[0].opcode == Opcodes.ALOAD
-                    && p[1].kind == 0
-                    && p[1].opcode == Opcodes.ICONST_1
-                    && p[2].kind == 2
-                    && p[2].opcode == Opcodes.INVOKEVIRTUAL
-                    && p[2].owner.equals(target.deformerBinary())
-                    && p[2].name.equals("setDirtyDeformedForm")
-                    && p[2].descriptor.equals("(Z)V");
+            final InstructionReplayBuffer.Entry p0 = pending.get(0);
+            final InstructionReplayBuffer.Entry p1 = pending.get(1);
+            final InstructionReplayBuffer.Entry p2 = pending.get(2);
+            return p0.isVarInsn()
+                    && p0.opcode() == Opcodes.ALOAD
+                    && p1.isInsn()
+                    && p1.opcode() == Opcodes.ICONST_1
+                    && p2.isMethodInsn()
+                    && p2.opcode() == Opcodes.INVOKEVIRTUAL
+                    && target.deformerBinary().equals(p2.owner())
+                    && "setDirtyDeformedForm".equals(p2.name())
+                    && "(Z)V".equals(p2.descriptor());
         }
 
         private boolean prefix() {
-            if (pending.size() >= 3) return false;
-            final Pending[] p = pending.toArray(new Pending[0]);
-            for (int i = 0; i < p.length; i++) {
-                final Pending x = p[i];
+            final int size = pending.size();
+            if (size >= 3) return false;
+            for (int i = 0; i < size; i++) {
+                final InstructionReplayBuffer.Entry x = pending.get(i);
                 final boolean ok =
                         switch (i) {
-                            case 0 -> x.kind == 1 && x.opcode == Opcodes.ALOAD;
-                            case 1 -> x.kind == 0 && x.opcode == Opcodes.ICONST_1;
+                            case 0 -> x.isVarInsn() && x.opcode() == Opcodes.ALOAD;
+                            case 1 -> x.isInsn() && x.opcode() == Opcodes.ICONST_1;
                             default -> true;
                         };
                 if (!ok) return false;
@@ -491,38 +463,40 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             return true;
         }
 
-        private void offer(final Pending insn) {
-            pending.addLast(insn);
+        private void drain() {
             while (!pending.isEmpty()) {
                 if (pending.size() == 3 && matches()) {
-                    emitReplacement(pending.peekFirst().operand);
+                    emitReplacement(pending.peekFirst().operand());
                     pending.clear();
                     rewritten++;
                     return;
                 }
                 if (prefix()) return;
-                pending.removeFirst().replay(mv);
+                pending.replayFirst(mv);
             }
         }
 
         private void flush() {
-            while (!pending.isEmpty()) pending.removeFirst().replay(mv);
+            pending.replayAndClear(mv);
         }
 
         @Override
         public void visitVarInsn(final int opcode, final int slot) {
-            offer(Pending.var(opcode, slot));
+            pending.recordVarInsn(opcode, slot);
+            drain();
         }
 
         @Override
         public void visitInsn(final int opcode) {
-            offer(Pending.insn(opcode));
+            pending.recordInsn(opcode);
+            drain();
         }
 
         @Override
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            offer(Pending.method(opcode, owner, name, descriptor, itf));
+            pending.recordMethodInsn(opcode, owner, name, descriptor, itf);
+            drain();
         }
 
         @Override
@@ -659,7 +633,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
      */
     private final class DeformVisitor extends MethodVisitor {
         private final int classVersion;
-        private final Deque<Pending> pending = new ArrayDeque<>(8);
+        private final InstructionReplayBuffer pending = new InstructionReplayBuffer(8);
         private final int meshSlot;
         private int rewritten;
 
@@ -680,72 +654,79 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             meshSlot = mesh;
         }
 
-        private boolean matchAt(final Pending[] p, final int i) {
-            final Pending x = p[i];
+        private boolean matchAt(final int i) {
+            final InstructionReplayBuffer.Entry x = pending.get(i);
             return switch (i) {
-                case 0, 1, 3 -> x.kind == 1 && x.opcode == Opcodes.ALOAD;
+                case 0, 1, 3 -> x.isVarInsn() && x.opcode() == Opcodes.ALOAD;
                 case 2 ->
-                    x.kind == 2
-                            && x.opcode == Opcodes.INVOKEVIRTUAL
-                            && x.owner.equals(target.deformerBinary())
-                            && x.name.equals("getCreateLocalToCanvasTransform")
-                            && x.descriptor.equals(OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR);
+                    x.isMethodInsn()
+                            && x.opcode() == Opcodes.INVOKEVIRTUAL
+                            && target.deformerBinary().equals(x.owner())
+                            && "getCreateLocalToCanvasTransform".equals(x.name())
+                            && OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR.equals(x.descriptor());
                 case 4 ->
-                    x.kind == 3
-                            && x.opcode == Opcodes.CHECKCAST
-                            && x.owner.equals("com/live2d/cubism/doc/model/ACForm");
+                    x.isTypeInsn()
+                            && x.opcode() == Opcodes.CHECKCAST
+                            && "com/live2d/cubism/doc/model/ACForm".equals(x.owner());
                 default ->
-                    x.kind == 2
-                            && x.opcode == Opcodes.INVOKEVIRTUAL
-                            && x.owner.equals(target.meshFormBinary())
-                            && x.name.equals("transform")
-                            && x.descriptor.equals(OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR2
-                                    + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;");
+                    x.isMethodInsn()
+                            && x.opcode() == Opcodes.INVOKEVIRTUAL
+                            && target.meshFormBinary().equals(x.owner())
+                            && "transform".equals(x.name())
+                            && (OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR2
+                                            + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;")
+                                    .equals(x.descriptor());
             };
         }
 
-        private void offer(final Pending insn) {
-            pending.addLast(insn);
+        private void drain() {
             while (!pending.isEmpty()) {
-                final Pending[] p = pending.toArray(new Pending[0]);
-                boolean prefix = p.length <= 6;
-                for (int i = 0; prefix && i < p.length; i++) {
-                    prefix = matchAt(p, i);
+                final int size = pending.size();
+                boolean prefix = size <= 6;
+                for (int i = 0; prefix && i < size; i++) {
+                    prefix = matchAt(i);
                 }
-                if (prefix && p.length == 6) {
-                    emitReplacement(p[0].operand, p[1].operand, p[3].operand);
+                if (prefix && size == 6) {
+                    emitReplacement(
+                            pending.get(0).operand(),
+                            pending.get(1).operand(),
+                            pending.get(3).operand());
                     pending.clear();
                     rewritten++;
                     return;
                 }
                 if (prefix) return;
-                pending.removeFirst().replay(mv);
+                pending.replayFirst(mv);
             }
         }
 
         private void flush() {
-            while (!pending.isEmpty()) pending.removeFirst().replay(mv);
+            pending.replayAndClear(mv);
         }
 
         @Override
         public void visitVarInsn(final int opcode, final int slot) {
-            offer(Pending.var(opcode, slot));
+            pending.recordVarInsn(opcode, slot);
+            drain();
         }
 
         @Override
         public void visitInsn(final int opcode) {
-            offer(Pending.insn(opcode));
+            pending.recordInsn(opcode);
+            drain();
         }
 
         @Override
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            offer(Pending.method(opcode, owner, name, descriptor, itf));
+            pending.recordMethodInsn(opcode, owner, name, descriptor, itf);
+            drain();
         }
 
         @Override
         public void visitTypeInsn(final int opcode, final String type) {
-            offer(Pending.typeInsn(opcode, type));
+            pending.recordTypeInsn(opcode, type);
+            drain();
         }
 
         @Override

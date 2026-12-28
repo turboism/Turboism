@@ -93442,6 +93442,666 @@
     },
     "turboism.cubism.textureatlas": {
       "classes": {
+        "ArtMeshTexelDensity": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "art_mesh_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "atlas_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "canvas_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "effective_texels_per_canvas_unit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "evaluated_triangle_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "heat": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "native_texels_per_canvas_unit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "status": {
+              "annotation": "TexelDensityStatus",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "texture_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "texture_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "uv_pixel_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TexelDensityAnalyzer": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "COLOR_BALANCED_HEX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 5,
+              "value": "#4CB86A"
+            },
+            "COLOR_OVER_SAMPLED_HEX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 6,
+              "value": "#E5683B"
+            },
+            "COLOR_UNDER_SAMPLED_HEX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 4,
+              "value": "#3D7BE0"
+            },
+            "DEFAULT_MAX_OUTLIERS": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 20
+            },
+            "DEFAULT_REFERENCE_DENSITY": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 0,
+              "value": 1.0
+            },
+            "OVER_SAMPLED_RATIO_THRESHOLD": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 2,
+              "value": 2.0
+            },
+            "UNDER_SAMPLED_RATIO_THRESHOLD": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 1,
+              "value": 0.5
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "analyze": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "list[TextureAtlasEditorPage]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_pages"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "list[TextureAtlasEditorPage]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_pages"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "custom_reference_density"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_median_reference"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_outliers"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ],
+            "analyze_with_scale_map": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "dict[str, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_scales_by_texture_id"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "custom_reference_density"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_median_reference"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_outliers"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ],
+            "classify": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texels_per_canvas_unit"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference_density"
+                  }
+                ],
+                "return_annotation": "TexelDensityStatus"
+              }
+            ],
+            "compute_heat": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texels_per_canvas_unit"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference_density"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
+            "heat_to_rgb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "heat"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "measure_mesh": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.FloatSequence",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.FloatSequence",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.IntSequence",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "indices"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_height"
+                  }
+                ],
+                "return_annotation": "TexelDensityAnalyzer.MeshMeasurement"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "indices"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_height"
+                  }
+                ],
+                "return_annotation": "TexelDensityAnalyzer.MeshMeasurement"
+              }
+            ],
+            "summarize": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[TexelDensityAnalyzer.MeshSample]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "samples"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "custom_reference_density"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_median_reference"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_outliers"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ]
+          }
+        },
+        "TexelDensityAnalyzer.MeshMeasurement": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "canvas_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "evaluated_triangle_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "native_texels_per_canvas_unit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "uv_pixel_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "TexelDensityAnalyzer.MeshSample": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "art_mesh_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "atlas_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "indices": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "positions": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "texture_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "texture_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "uvs": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TexelDensityStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BALANCED": {
+              "annotation": "TexelDensityStatus",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus",
+                "BALANCED"
+              ]
+            },
+            "OVER_SAMPLED": {
+              "annotation": "TexelDensityStatus",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus",
+                "OVER_SAMPLED"
+              ]
+            },
+            "UNDER_SAMPLED": {
+              "annotation": "TexelDensityStatus",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus",
+                "UNDER_SAMPLED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "TexelDensitySummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "balanced_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "entries": {
+              "annotation": "list[ArtMeshTexelDensity]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "evaluated_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "max": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "median": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "min": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "outliers": {
+              "annotation": "list[ArtMeshTexelDensity]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "over_sampled_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "reference_density": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "under_sampled_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference_density"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ]
+          }
+        },
         "TextureAtlasAutoLayoutOptions": {
           "bases": [
             "SdkRecord"
@@ -96052,17 +96712,29 @@
         }
       },
       "constants": {
+        "MeshMeasurement": {
+          "annotation": null
+        },
+        "MeshSample": {
+          "annotation": null
+        },
         "Reason": {
           "annotation": null
         }
       },
       "exports": [
+        "ArtMeshTexelDensity",
         "ClosableSdkObject",
+        "MeshMeasurement",
+        "MeshSample",
         "Reason",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "TexelDensityAnalyzer",
+        "TexelDensityStatus",
+        "TexelDensitySummary",
         "TextureAtlasAutoLayoutOptions",
         "TextureAtlasEditorItem",
         "TextureAtlasEditorPage",

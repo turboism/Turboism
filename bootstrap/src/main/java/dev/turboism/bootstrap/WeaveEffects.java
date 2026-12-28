@@ -6,13 +6,13 @@ package dev.turboism.bootstrap;
  *
  * @param <T> the target/profile type the owning hook installs with
  */
-interface WeaveEffects<T> {
+public interface WeaveEffects<T> {
 
     /**
      * @param <T> the target/profile type the hook installs with
      * @return the no-op side effects of a hook that owns none
      */
-    static <T> WeaveEffects<T> none() {
+    public static <T> WeaveEffects<T> none() {
         return new WeaveEffects<T>() {};
     }
 
@@ -23,7 +23,7 @@ interface WeaveEffects<T> {
      * @param hook the installed handle, so the effect can read the bound contract and the launch facts
      * @throws Exception when publishing fails and the installation must be rolled back
      */
-    default void confirmed(final VerifiedInstall<T> hook) throws Exception {}
+    public default void confirmed(final VerifiedInstall<T> hook) throws Exception {}
 
     /**
      * Runs before the restoration capture, so a claim about our own bytes is withdrawn before those
@@ -32,5 +32,5 @@ interface WeaveEffects<T> {
      *
      * @param hook the handle that is closing
      */
-    default void withdrawn(final VerifiedInstall<T> hook) {}
+    public default void withdrawn(final VerifiedInstall<T> hook) {}
 }
