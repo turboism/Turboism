@@ -103,6 +103,7 @@ class HostSessionCompositionApiTest {
                         "temporaryDeformCoordinator():dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator",
                         "paletteAppearanceCoordinator():dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator",
                         "partsTreeCustomObjects():dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator",
+                        "deformerTreeCustomObjects():dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator",
                         "mirrorRelations():dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator",
                         "editorUiLifecycle():dev.turboism.ui.host.EditorUiHostLifecycle",
                         "editorUiContributions():dev.turboism.ui.contribution.EditorUiContributionAuthority",

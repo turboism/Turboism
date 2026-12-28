@@ -1,0 +1,72 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.view.palette.deformer.deformerHandler" ],
+  "values": {
+    "default": {
+      "deformerPanelOwner": "@cubism.view.palette.deformer.deformerHandler",
+      "deformerTreeTablePrefix": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/",
+      "buildTreeMethod": "y",
+      "buildTreeDesc": "()L@{cubism.view.palette.deformer.CDeformerTreeTable.a};",
+      "attachTableMethod": "c",
+      "attachTableDesc": "(Z)V",
+      "treeCellRendererClass": "@cubism.view.palette.deformer.CDeformerTreeTable.b",
+      "treeNodeBaseClass": "@ui.treeTable.c",
+      "nodeGetUserObjectMethod": "i",
+      "nodeSetUserObjectMethod": "a",
+      "nodeSetGuidMethod": "b",
+      "nodeGetChildrenMethod": "l",
+      "nodeSetChildrenMethod": "a",
+      "nodeSetNameMethod": "a",
+      "nodeSetVisibleMethod": "a",
+      "nodeSetLockedMethod": "b",
+      "nodeSetIdMethod": "c"
+    },
+    "overrides": {
+      "5.0.00..5.0.06": {
+        "buildTreeMethod": "w",
+        "attachTableMethod": "d",
+        "nodeGetUserObjectMethod": "h",
+        "nodeSetUserObjectMethod": "b",
+        "nodeSetGuidMethod": "c",
+        "nodeGetChildrenMethod": "k",
+        "nodeSetIdMethod": "d"
+      },
+      "5.1.00..5.1.01": {
+        "buildTreeMethod": "w",
+        "attachTableMethod": "d",
+        "nodeSetUserObjectMethod": "b",
+        "nodeSetGuidMethod": "c",
+        "nodeSetIdMethod": "d"
+      },
+      "5.1.02..5.1.03": {
+        "buildTreeMethod": "w",
+        "attachTableMethod": "d",
+        "nodeGetUserObjectMethod": "j",
+        "nodeSetUserObjectMethod": "b",
+        "nodeSetGuidMethod": "c",
+        "nodeGetChildrenMethod": "m",
+        "nodeSetIdMethod": "d"
+      },
+      "5.2.00..5.2.02": {
+        "buildTreeMethod": "w",
+        "nodeGetUserObjectMethod": "h",
+        "nodeSetUserObjectMethod": "b",
+        "nodeSetGuidMethod": "c",
+        "nodeGetChildrenMethod": "k",
+        "nodeSetIdMethod": "d"
+      },
+      "5.2.03": {
+        "buildTreeMethod": "x",
+        "nodeGetUserObjectMethod": "h",
+        "nodeSetUserObjectMethod": "b",
+        "nodeSetGuidMethod": "c",
+        "nodeGetChildrenMethod": "k",
+        "nodeSetIdMethod": "d"
+      },
+      "5.3.03": {
+        "buildTreeMethod": "x"
+      }
+    }
+  }
+}

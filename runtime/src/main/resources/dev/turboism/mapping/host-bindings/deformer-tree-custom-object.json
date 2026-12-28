@@ -1,0 +1,192 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "appCtrl": {
+      "default": "@cubism.CEAppCtrl"
+    },
+    "deformerPanel": {
+      "default": "@cubism.view.palette.deformer.deformerHandler"
+    },
+    "modelSource": {
+      "default": "@cubism.doc.model.CModelSource"
+    },
+    "model": {
+      "default": "@cubism.doc.model.CModel"
+    },
+    "controllableSource": {
+      "default": "@cubism.doc.model.ACParameterControllableSource"
+    },
+    "deformerGuid": {
+      "default": "@type.CDeformerGuid"
+    },
+    "completePack": {
+      "default": "@cubism.pack.CECompletePack"
+    },
+    "treeTable": {
+      "default": "@ui.treeTable.CTreeTable"
+    },
+    "treeNodeBase": {
+      "default": "@ui.treeTable.c"
+    },
+    "textField": {
+      "default": "@ui.control.CTextField"
+    },
+    "guid": {
+      "default": "@type.Guid"
+    },
+    "mainFrameCtrl": {
+      "default": "@cubism.view.CEMainFrameCtrl",
+      "optional": true
+    },
+    "inspectorPalette": {
+      "default": "@cubism.view.palette.inspector.CEPaletteCtrl_Inspector",
+      "optional": true
+    },
+    "inspectorViewCtrl": {
+      "default": "@cubism.view.palette.inspector.CEPaletteCtrl_Inspector.ViewCtrlInspector",
+      "optional": true
+    },
+    "inspectorCtrl": {
+      "default": "@cubism.view.palette.inspector.d",
+      "optional": true
+    },
+    "inspectorContainer": {
+      "default": "@inspector.b",
+      "optional": true
+    },
+    "scrollPane": {
+      "default": "@ui.container.CScrollPane",
+      "optional": true
+    },
+    "widget": {
+      "default": "@ui.CWidget",
+      "optional": true
+    }
+  },
+  "bindings": {
+    "appCtrlGetCompletePack": {
+      "owner": "@class:appCtrl",
+      "kind": "virtual",
+      "member": "getCompletePack",
+      "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;"
+    },
+    "searchFieldGetText": {
+      "owner": "@class:textField",
+      "kind": "virtual",
+      "member": "getText",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "guidGetUuidString": {
+      "owner": "@class:guid",
+      "kind": "virtual",
+      "member": "getUuidString",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "packUpdateDeformerPalette": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "updateDeformerPalette",
+      "descriptor": "(Z)V"
+    },
+    "packUpdateInspector": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "updateInspector",
+      "descriptor": "(I)V",
+      "optional": true
+    },
+    "nodeGetUserObject": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/lang/Object;",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "member": "h"
+        },
+        "5.1.02..5.1.03": {
+          "member": "j"
+        },
+        "5.2.00..5.2.03": {
+          "member": "h"
+        }
+      }
+    },
+    "nodeSetUserObject": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "b"
+        }
+      }
+    },
+    "nodeSetGuid": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "c"
+        }
+      }
+    },
+    "nodeGetChildren": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()Ljava/util/List;",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "member": "k"
+        },
+        "5.1.02..5.1.03": {
+          "member": "m"
+        },
+        "5.2.00..5.2.03": {
+          "member": "k"
+        }
+      }
+    },
+    "nodeSetChildren": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "nodeSetName": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "nodeSetVisible": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/Boolean;)V"
+    },
+    "nodeSetLocked": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/lang/Boolean;)V"
+    },
+    "nodeSetId": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "d"
+        }
+      }
+    }
+  }
+}

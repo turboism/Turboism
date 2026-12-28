@@ -433,6 +433,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`clip-mask-picker.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`deformer-color.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`deformer-tree-custom-object.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`editor-model-statistics.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-clone-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |

@@ -1,0 +1,92 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.virtual-bone-deformer",
+  "name": "Virtual Bone Deformer",
+  "version": "0.70.19",
+  "description": "Spine 2D-style virtual bone deformer with FK/2-Bone IK/Transform constraints, 4-DOF skeletal physics, LBS/DQS WarpDeformer baking, Parts tree custom nodes, canvas overlay, and isolated-copy export baking.",
+  "entrypoints": [ "dev.turboism.plugin.virtualbonedeformer.VirtualBoneDeformerPlugin" ],
+  "turboismApi": "[0.70.19,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register virtual bone creation, editing, binding, baking, and reset actions."
+  }, {
+    "id": "turboism.ui.context-menu.contribute",
+    "scope": "application",
+    "reason": "Add Virtual Bone Deformer entry points to Parts, Deformer, and Workspace object context menus."
+  }, {
+    "id": "turboism.ui.panel.contribute",
+    "scope": "application",
+    "reason": "Register synthetic Virtual Bone custom objects and Inspector views inside the Cubism Parts tree."
+  }, {
+    "id": "turboism.ui.overlay.contribute",
+    "scope": "application",
+    "reason": "Render virtual bones, joints, IK targets, and manipulation handles on the modeling canvas."
+  }, {
+    "id": "turboism.ui.status.notify",
+    "scope": "application",
+    "reason": "Report bone rig creation, baking, compilation, and export status feedback."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Read WarpDeformer grids, RotationDeformer chains, ArtMeshes, Parts, and parameters."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Bake virtual bone deformations into WarpDeformer keyforms or compile to native RotationDeformer, Glue Skinning, and PhysicsSettings."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Observe editor startup and parameter changes to evaluate virtual bone rigs in an event-driven manner."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Receive project-document lifecycle events that identify the active document for sidecar loading."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Synchronize canvas overlay highlight and manipulation handles with editor selection changes."
+  }, {
+    "id": "turboism.cubism.export.observe",
+    "scope": "application",
+    "reason": "Observe export lifecycle phases for isolated-copy baking coordination."
+  }, {
+    "id": "turboism.cubism.export.intercept",
+    "scope": "application",
+    "reason": "Hook pre-export lifecycle to bake virtual bone motion on an isolated copy without polluting the source .cmo3 document."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to document, parameter, selection, and export lifecycle events."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Load per-model virtual bone rig sidecar JSON from plugin storage when enabled."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Persist per-model virtual bone rig sidecar JSON in plugin storage without modifying .cmo3 files."
+  } ],
+  "capabilities": [ "ui.context-menu.contribute", "ui.overlay.contribute", "ui.status.notify", "cubism.model.read", "cubism.model.write", "cubism.model.observe", "file.read", "file.write" ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "bone", "ik", "physics", "skinning", "deformer", "parts-tree" ],
+  "category": "modeling"
+}

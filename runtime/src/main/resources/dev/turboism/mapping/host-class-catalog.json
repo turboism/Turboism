@@ -2387,6 +2387,9 @@
     "cubism.view.palette.deformer.CDeformerTreeTable.a": {
       "default": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a"
     },
+    "cubism.view.palette.deformer.CDeformerTreeTable.b": {
+      "default": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/b"
+    },
     "cubism.view.palette.deformer.CEPaletteCtrl_Deformer.ViewCtrlDeformer": {
       "default": "com/live2d/cubism/view/palette/deformer/CEPaletteCtrl_Deformer$ViewCtrlDeformer"
     },

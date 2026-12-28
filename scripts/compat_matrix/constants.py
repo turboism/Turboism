@@ -241,6 +241,7 @@ TASK_PLUGIN_ALIASES = {
     "project-work-time": "project-work-time",
     "recent-project-board": "recent-project-board",
     "texture-atlas-stats": "texture-atlas-stats",
+    "virtual-bone-deformer": "virtual-bone-deformer",
     "warp-row-column-deform": "warp-row-column-deform",
 }
 

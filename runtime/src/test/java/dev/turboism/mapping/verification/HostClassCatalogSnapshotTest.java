@@ -52,10 +52,8 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                75,
-                tableNames.size(),
-                "Expected 75 target-classes tables (78 prior minus deleted orphan tables"
-                        + " automesh-funnel, motion-import, temporary-motion-sync)");
+                76, tableNames.size(), "Expected 76 target-classes tables (75 on main + deformer-tree-custom-object)");
+        assertTrue(tableNames.contains("deformer-tree-custom-object"), "Expected deformer-tree-custom-object table");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
@@ -102,7 +100,8 @@ class HostClassCatalogSnapshotTest {
                     && !"deformer-color".equals(name)
                     && !"mirror-sync".equals(name)
                     && !"external-app-callback".equals(name)
-                    && !"temporary-motion-sync".equals(name)) {
+                    && !"temporary-motion-sync".equals(name)
+                    && !"deformer-tree-custom-object".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }
