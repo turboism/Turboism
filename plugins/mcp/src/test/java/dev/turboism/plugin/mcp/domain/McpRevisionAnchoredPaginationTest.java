@@ -807,6 +807,8 @@ final class McpRevisionAnchoredPaginationTest {
                 new ParameterDefinition(new ParameterId(id), name, 0.0F, 0.0F, 10.0F, ParameterType.NORMAL, false);
             case "groupId" -> Optional.empty();
             case "combined" -> false;
+            case "decimalPlaces" -> java.util.OptionalInt.empty();
+            case "snapEpsilon", "interpolationEpsilon", "description" -> Optional.empty();
             case "ui" ->
                 proxy(dev.turboism.sdk.ui.appearance.model.ParameterAppearance.class, (u, ua) -> switch (u) {
                     case "parameterPaletteEntry" -> Optional.empty();

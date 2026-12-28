@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: parameter, lock, palette, safety
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -42,7 +42,7 @@ interface: embedded
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.67.0,)`。
+- **SDK API 范围：** `[0.70.4,)`。
 - **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `embedded`。
 - **插件依赖项：** 未声明。
@@ -91,6 +91,7 @@ interface: embedded
 | 权限 | 范围 | 请求原因 |
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | 覆盖参数与参数组面板行前置动作以显示原生锁定图标。 |
+| `turboism.cubism.project.read` | `application` | 监听活动文档生命周期事件，在切换或保存模型时同步参数锁定状态。 |
 | `turboism.cubism.model.read` | `application` | 读取活动模型参数 ID 与原生模型 GUID。 |
 | `turboism.cubism.model.observe` | `application` | 监听模型打开/创建/关闭生命周期事件以管理锁定持久化。 |
 | `turboism.cubism.model.intercept` | `application` | 在参数修改到达宿主前进行拦截，阻止已锁定参数被修改。 |

@@ -279,6 +279,12 @@ public enum CubismOperation {
     SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting"),
     /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
     MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources"),
+    /** Changes a parameter's decimal precision. */
+    SET_PARAMETER_DECIMAL_PLACES("cubism.model.parameter.set-decimal-places"),
+    /** Changes a parameter's description text. */
+    SET_PARAMETER_DESCRIPTION("cubism.model.parameter.set-description"),
+    /** Changes a parameter group's description text. */
+    SET_PARAMETER_GROUP_DESCRIPTION("cubism.model.parameter-group.set-description"),
     /** Changes ArtPath curve subdivision density (divNum). */
     SET_ART_PATH_DIV_NUM("cubism.model.art-path.set-div-num");
 
