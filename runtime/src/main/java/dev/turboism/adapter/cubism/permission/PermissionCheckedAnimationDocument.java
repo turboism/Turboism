@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.List;
 import java.util.Objects;
@@ -156,5 +157,35 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
         final String subject = groupGuid != null && !groupGuid.isBlank() ? groupGuid : delegate.animationName();
         facade.runSemanticConfirmed(
                 CubismOperation.MANAGE_ANIMATION_RESOURCES, subject, () -> delegate.removeResourceGroup(groupGuid));
+    }
+
+    @Override
+    public AnimationTargetVersion targetVersion() {
+        facade.requireModelRead("model.animationDocument.targetVersion");
+        return delegate.targetVersion();
+    }
+
+    @Override
+    public void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        facade.requireModelWrite("model.animationDocument.setTargetVersion");
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                delegate.animationName(),
+                () -> delegate.setTargetVersion(targetVersion));
+    }
+
+    @Override
+    public boolean smoothCurveLegacyMode() {
+        facade.requireModelRead("model.animationDocument.smoothCurveLegacyMode");
+        return delegate.smoothCurveLegacyMode();
+    }
+
+    @Override
+    public void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
+        facade.requireModelWrite("model.animationDocument.setSmoothCurveLegacyMode");
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                delegate.animationName(),
+                () -> delegate.setSmoothCurveLegacyMode(smoothCurveLegacyMode));
     }
 }

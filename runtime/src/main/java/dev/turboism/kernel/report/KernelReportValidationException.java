@@ -12,13 +12,27 @@ import java.util.Objects;
  */
 public final class KernelReportValidationException extends RuntimeException {
 
+    /** Machine-readable identifier of the violated report contract rule. */
     private final String code;
 
+    /**
+     * Creates a validation exception with a machine-readable violation code and detail message.
+     *
+     * @param code non-blank machine-readable violation code
+     * @param message human-readable explanation of the contract violation
+     */
     public KernelReportValidationException(final String code, final String message) {
         super(Objects.requireNonNull(message, "message"));
         this.code = requireCode(code);
     }
 
+    /**
+     * Creates a validation exception with a machine-readable violation code, detail message, and cause.
+     *
+     * @param code non-blank machine-readable violation code
+     * @param message human-readable explanation of the contract violation
+     * @param cause underlying exception that triggered the validation failure, or {@code null}
+     */
     public KernelReportValidationException(final String code, final String message, final Throwable cause) {
         super(Objects.requireNonNull(message, "message"), cause);
         this.code = requireCode(code);

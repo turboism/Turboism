@@ -15,6 +15,7 @@ public final class MappingReviewValidator extends AbstractJsonValidator {
     private static final Set<String> FIELDS = Set.of("decision", "candidateSha256", "reviewer", "reviewedAt");
     private static final Set<String> DECISIONS = Set.of("PENDING", "APPROVED", "REJECTED");
 
+    /** Creates a validator for mapping-update human review decision documents. */
     public MappingReviewValidator() {
         super("turboism.mapping.update.review", "MAPPING_UPDATE_REVIEW", 1, FIELDS);
     }

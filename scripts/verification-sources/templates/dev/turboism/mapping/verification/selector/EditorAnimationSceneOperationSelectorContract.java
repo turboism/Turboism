@@ -51,6 +51,10 @@ public final class EditorAnimationSceneOperationSelectorContract {
             "cubism.editor-model.scene-source.loop-motion-edit-assist",
             "cubism.editor-model.scene-source.set-loop-motion-edit-assist");
 
+    /** Optional 5.3+ extension aliases for scene duration lock; absent on 5.0-5.2. */
+    public static final Set<String> DURATION_LOCK_EXTENSION_ALIASES =
+            Set.of("cubism.editor-model.movie-info.duration-lock", "cubism.editor-model.movie-info.set-duration-lock");
+
     /** Record aliases consumed by playhead read + seek. */
     public static final Set<String> PLAYBACK_RECORD_ALIASES = Set.of(
             "cubism.editor-model.scene-source.scene-instances",
@@ -98,7 +102,36 @@ public final class EditorAnimationSceneOperationSelectorContract {
             "cubism.editor-model.movie-info.set-height",
             "cubism.editor-model.movie-info.set-loop-motion",
             "cubism.editor-model.movie-info.set-workspace-start",
-            "cubism.editor-model.movie-info.set-workspace-end");
+            "cubism.editor-model.movie-info.set-workspace-end",
+            "cubism.editor-model.movie-info.fade-in-msec",
+            "cubism.editor-model.movie-info.set-fade-in-msec",
+            "cubism.editor-model.movie-info.fade-out-msec",
+            "cubism.editor-model.movie-info.set-fade-out-msec",
+            "cubism.editor-model.movie-info.bezier-restricted",
+            "cubism.editor-model.movie-info.set-bezier-restricted",
+            "cubism.editor-model.movie-info.background",
+            "cubism.editor-model.movie-info.set-background",
+            "cubism.editor-model.movie-info.frame-index-type",
+            "cubism.editor-model.movie-info.set-frame-index-type",
+            "cubism.editor-model.scene-source.target-version",
+            "cubism.editor-model.scene-source.set-target-version",
+            "cubism.editor-model.animation.target-version",
+            "cubism.editor-model.animation.set-target-version",
+            "cubism.editor-model.animation.smooth-curve-legacy-mode",
+            "cubism.editor-model.animation.set-smooth-curve-legacy-mode",
+            "cubism.editor-model.anim-target-version.unselected",
+            "cubism.editor-model.anim-target-version.for-movie",
+            "cubism.editor-model.anim-target-version.for-unity-sdk",
+            "cubism.editor-model.anim-target-version.for-sdk",
+            "cubism.editor-model.anim-target-version.for-ae-plugin",
+            "cubism.editor-model.frame-index-type.zero-index",
+            "cubism.editor-model.frame-index-type.one-index",
+            "cubism.editor-model.color.class",
+            "cubism.editor-model.color.create",
+            "cubism.editor-model.color.red",
+            "cubism.editor-model.color.green",
+            "cubism.editor-model.color.blue",
+            "cubism.editor-model.color.alpha");
 
     /** Record aliases consumed by evaluated recording + baking. */
     public static final Set<String> EVAL_RECORD_ALIASES = Set.of(
