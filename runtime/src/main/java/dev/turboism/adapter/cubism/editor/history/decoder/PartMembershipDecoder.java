@@ -69,10 +69,11 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final PartMembershipVariant variant) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object rawPart = resolver.invoke(variant.partAlias(), entry);
-        final Object rawChild = resolver.invoke(variant.childAlias(), entry);
-        resolver.invoke(variant.indexAlias(), entry);
-        final Object rawIsAdd = resolver.invoke(variant.isAddAlias(), entry);
+        final HistoryDecoderCallSites handles = context.handles();
+        final Object rawPart = handles.invoke(variant.partAlias(), entry);
+        final Object rawChild = handles.invoke(variant.childAlias(), entry);
+        handles.invoke(variant.indexAlias(), entry);
+        final Object rawIsAdd = handles.invoke(variant.isAddAlias(), entry);
         if (!(rawIsAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.part-membership-shape-invalid");
         }
@@ -108,13 +109,15 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
 
     private static Optional<PartMembershipVariant> matchVariant(
             final VerifiedMemberResolver resolver, final Object entry) {
-        for (final PartMembershipVariant variant : VARIANTS) {
-            if (NativeHistoryDecoderRegistry.authorized(resolver, variant.requiredAliases())
-                    && resolver.isExactInstance(variant.classAlias(), entry)) {
-                return Optional.of(variant);
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            for (final PartMembershipVariant variant : VARIANTS) {
+                if (NativeHistoryDecoderRegistry.authorized(resolver, variant.requiredAliases())
+                        && handles.isExactInstance(variant.classAlias(), entry)) {
+                    return Optional.of(variant);
+                }
             }
-        }
-        return Optional.empty();
+            return Optional.empty();
+        });
     }
 
     private record PartMembershipVariant(

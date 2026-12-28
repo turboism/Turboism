@@ -214,7 +214,7 @@ final class ProjectedTrackEffectsSupport {
             final Object attrIdList = encodeEffectParameterIds(effect.targetParameterIds());
             final Object nativeSyncGuid = syncUuid == null
                     ? null
-                    : core.resolver.construct("cubism.editor-model.track-guid.from-uuid", syncUuid);
+                    : core.handles().construct("cubism.editor-model.track-guid.from-uuid", syncUuid);
             core.write(
                     sceneDocument,
                     nativeEffect,
@@ -411,8 +411,8 @@ final class ProjectedTrackEffectsSupport {
     private Object encodeEffectParameterIds(final List<ParameterId> parameterIds) {
         final List<Object> list = newNativeList(core, "Editor animation effect parameter attribute ids");
         for (final ParameterId parameterId : parameterIds) {
-            final Object attrId =
-                    core.resolver.construct("cubism.editor-model.attr-id.create", "live2dParam_" + parameterId.value());
+            final Object attrId = core.handles()
+                    .construct("cubism.editor-model.attr-id.create", "live2dParam_" + parameterId.value());
             list.add(attrId);
         }
         return list;

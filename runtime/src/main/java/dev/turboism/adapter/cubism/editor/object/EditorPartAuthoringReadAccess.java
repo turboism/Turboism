@@ -20,6 +20,7 @@ import java.util.Set;
 public final class EditorPartAuthoringReadAccess {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final EditorAuthoringGridReader gridReader;
 
     /**
@@ -29,6 +30,7 @@ public final class EditorPartAuthoringReadAccess {
      */
     public EditorPartAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.gridReader = new EditorAuthoringGridReader(this.resolver);
     }
 
@@ -50,7 +52,7 @@ public final class EditorPartAuthoringReadAccess {
         final String sourceGuid =
                 gridReader.guid(gridReader.invoke("cubism.editor-model.art-mesh-source.guid", source));
         final boolean useOffscreen = resolver.hasAlias("cubism.editor-model.part-source.use-offscreen")
-                && Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.part-source.use-offscreen", source));
+                && Boolean.TRUE.equals(callSites.invoke("cubism.editor-model.part-source.use-offscreen", source));
 
         final var parsedGrid = gridReader.readGrid(source, Axis::new, "duplicate native grid binding");
         final var nativeForms = gridReader.list(gridReader.invoke("cubism.editor-model.part-source.keyforms", source));
@@ -62,7 +64,7 @@ public final class EditorPartAuthoringReadAccess {
                 (formGuid, form) -> {
                     final float opacity =
                             gridReader.number(gridReader.invoke("cubism.editor-model.part-form.opacity", form));
-                    final Object orderObj = resolver.invoke("cubism.editor-model.part-form.draw-order", form);
+                    final Object orderObj = callSites.invoke("cubism.editor-model.part-form.draw-order", form);
                     final Optional<Integer> drawOrder =
                             orderObj instanceof Integer value ? Optional.of(value) : Optional.empty();
                     final Optional<Color> multiplyColor =

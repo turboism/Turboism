@@ -45,7 +45,7 @@ import javax.swing.undo.UndoableEdit;
  *       {@link SwingUndoDomainClassifier}.</li>
  * </ul>
  */
-public final class SwingUndoDecoderRegistry {
+public final class SwingUndoDecoderRegistry implements AutoCloseable {
 
     static final int MAX_DEPTH = 4;
     static final int MAX_CHILDREN = 64;
@@ -91,6 +91,8 @@ public final class SwingUndoDecoderRegistry {
 
     private record Tier2Route(Set<String> requiredAliases, Tier2Handler handler) {}
 
+    private record Tier2Binding(Map<String, Tier2Route> routes, HistoryDecoderCallSites handles) {}
+
     private final SwingPhysicsUndoDecoder physics = new SwingPhysicsUndoDecoder();
     private final SwingTemplateUndoDecoder template = new SwingTemplateUndoDecoder();
     private final SwingSceneBlendingUndoDecoder sceneBlending = new SwingSceneBlendingUndoDecoder();
@@ -104,7 +106,7 @@ public final class SwingUndoDecoderRegistry {
     private final SwingLegacyUiUndoDecoder legacyUi = new SwingLegacyUiUndoDecoder();
     private final NativeHistoryDecoderRegistry nativeDecoders;
     private final Supplier<Optional<VerifiedMemberResolver>> nativeResolver;
-    private final Map<VerifiedMemberResolver, Map<String, Tier2Route>> tier2DispatchCache = new WeakHashMap<>();
+    private final Map<VerifiedMemberResolver, Tier2Binding> tier2DispatchCache = new WeakHashMap<>();
 
     /** Creates a Swing decoder registry without native bridge delegation. */
     public SwingUndoDecoderRegistry() {
@@ -188,8 +190,27 @@ public final class SwingUndoDecoderRegistry {
     public SwingDecodeResult decode(final VerifiedMemberResolver resolver, final Object edit) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(edit, "edit");
+        final Tier2Binding binding = tier2Binding(resolver);
         final DecodeBudget budget = new DecodeBudget();
-        return decodeInternal(resolver, edit, budget, 0);
+        return HistoryDecoderCallSites.runWithScope(
+                resolver, binding.handles(), ignored -> decodeInternal(resolver, edit, budget, 0));
+    }
+
+    @Override
+    public void close() {
+        final List<HistoryDecoderCallSites> toClose;
+        synchronized (tier2DispatchCache) {
+            toClose = new ArrayList<>(tier2DispatchCache.size());
+            for (final Tier2Binding binding : tier2DispatchCache.values()) {
+                if (binding != null && binding.handles() != null) {
+                    toClose.add(binding.handles());
+                }
+            }
+            tier2DispatchCache.clear();
+        }
+        for (final HistoryDecoderCallSites handles : toClose) {
+            handles.close();
+        }
     }
 
     private SwingDecodeResult decodeInternal(
@@ -290,16 +311,23 @@ public final class SwingUndoDecoderRegistry {
     }
 
     private Map<String, Tier2Route> tier2DispatchTable(final VerifiedMemberResolver resolver) {
+        return tier2Binding(resolver).routes();
+    }
+
+    private Tier2Binding tier2Binding(final VerifiedMemberResolver resolver) {
         synchronized (tier2DispatchCache) {
-            final Map<String, Tier2Route> cached = tier2DispatchCache.get(resolver);
-            if (cached != null) {
+            final Tier2Binding cached = tier2DispatchCache.get(resolver);
+            if (cached != null && !cached.handles().isClosed()) {
                 return cached;
             }
         }
-        final Map<String, Tier2Route> built = buildTier2DispatchTable(resolver);
+        final Map<String, Tier2Route> builtRoutes = buildTier2DispatchTable(resolver);
+        final HistoryDecoderCallSites builtHandles = HistoryDecoderCallSites.open(resolver);
+        final Tier2Binding built = new Tier2Binding(builtRoutes, builtHandles);
         synchronized (tier2DispatchCache) {
-            final Map<String, Tier2Route> existing = tier2DispatchCache.get(resolver);
-            if (existing != null) {
+            final Tier2Binding existing = tier2DispatchCache.get(resolver);
+            if (existing != null && !existing.handles().isClosed()) {
+                builtHandles.close();
                 return existing;
             }
             tier2DispatchCache.put(resolver, built);

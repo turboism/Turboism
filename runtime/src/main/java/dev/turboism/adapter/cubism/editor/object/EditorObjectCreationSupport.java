@@ -88,7 +88,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         } else {
             attachmentParent = parentSource;
         }
-        final Object created = resolver.construct("cubism.editor-model.art-path-source.create", modelSource);
+        final Object created = handles().construct("cubism.editor-model.art-path-source.create", modelSource);
         if (!handles().artPathSourceClass().isInstance(created)) {
             throw unavailable("Editor ArtPath source construction is invalid.");
         }
@@ -118,9 +118,10 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
 
     void initializeArtPath(final Object source, final ArtPathGeometry geometry, final Object modelSource) {
         if (geometry.brushGuid().isPresent()) {
-            final Object brushGuid = resolver.construct(
-                    "cubism.editor-model.art-path-brush-guid.create",
-                    geometry.brushGuid().orElseThrow());
+            final Object brushGuid = handles()
+                    .construct(
+                            "cubism.editor-model.art-path-brush-guid.create",
+                            geometry.brushGuid().orElseThrow());
             handles().artPathSourceSetBrushGuid().invoke(source, brushGuid);
         }
         if (geometry.curveType().isPresent()) {
@@ -141,20 +142,22 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                     .invokeStatic(geometry.lineAlignment().orElseThrow().name());
             handles().artPathSourceSetLineAlignment().invoke(source, nativeAlignment);
         }
-        final Object form = resolver.construct(
-                "cubism.editor-model.art-path-form.create",
-                source,
-                null,
-                handles().coordTypeCanvas().invokeStatic());
+        final Object form = handles()
+                .construct(
+                        "cubism.editor-model.art-path-form.create",
+                        source,
+                        null,
+                        handles().coordTypeCanvas().invokeStatic());
         final Object drawableGuid = handles().artMeshSourceGuid().invoke(source);
-        final Object nativePoints = resolver.construct("cubism.editor-model.c-array-list.create");
+        final Object nativePoints = handles().construct("cubism.editor-model.c-array-list.create");
         for (ArtPathPoint point : geometry.controlPoints()) {
-            final Object nativePoint = resolver.construct("cubism.editor-model.art-path-point.create", drawableGuid);
+            final Object nativePoint = handles().construct("cubism.editor-model.art-path-point.create", drawableGuid);
             final Object curvePos = handles().artPathPointCurvePosition().invoke(nativePoint);
-            final Object vec = resolver.construct(
-                    "cubism.editor-model.vector.create",
-                    Float.valueOf(point.position().x()),
-                    Float.valueOf(point.position().y()));
+            final Object vec = handles()
+                    .construct(
+                            "cubism.editor-model.vector.create",
+                            Float.valueOf(point.position().x()),
+                            Float.valueOf(point.position().y()));
             handles().splineCurvePointSetPoint().invoke(curvePos, vec);
             handles().artPathPointSetWidth().invoke(nativePoint, Float.valueOf(point.width()));
             handles().artPathPointSetOpacity().invoke(nativePoint, Float.valueOf(point.opacity()));
@@ -223,7 +226,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
     }
 
     void initializePart(final Object source, final Object modelSource) {
-        final Object form = resolver.construct("cubism.editor-model.part-form.create", source, null);
+        final Object form = handles().construct("cubism.editor-model.part-form.create", source, null);
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.part-source.keyforms");
     }
 
@@ -242,7 +245,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         if (EditorReviewedGeneration.admits(resolver)) {
             // The source plane can differ from the folded neutral form. Mesh editing
             // requires the original source topology, not its projected keyform.
-            final Object extension = resolver.construct("cubism.editor-model.editable-mesh-extension.create", source);
+            final Object extension = handles().construct("cubism.editor-model.editable-mesh-extension.create", source);
             if (!handles().editableMeshExtensionClass().isInstance(extension)
                     || handles().editableMeshExtensionOwner().invoke(extension) != source
                     || !Boolean.FALSE.equals(
@@ -258,11 +261,12 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                             handles().coordTypeCanvas().invokeStatic());
             handles().parameterControllableSourceAddExtension().invoke(source, extension, Integer.valueOf(-1));
         }
-        final Object form = resolver.construct(
-                "cubism.editor-model.art-mesh-form.create",
-                source,
-                null,
-                handles().coordTypeCanvas().invokeStatic());
+        final Object form = handles()
+                .construct(
+                        "cubism.editor-model.art-mesh-form.create",
+                        source,
+                        null,
+                        handles().coordTypeCanvas().invokeStatic());
         handles().artMeshFormSetPositions().invoke(form, flatten(defaultPositions));
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.art-mesh-source.keyforms");
         return form;
@@ -273,22 +277,24 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         handles().warpSourceSetCol().invoke(source, Integer.valueOf(grid.columns()));
         handles().warpSourceSetQuadTransform().invoke(source, Boolean.valueOf(grid.quadTransform()));
         NativeWarpBezierBridge.attachDefaultBezierExtensions(source, grid.columns(), grid.rows());
-        final Object form = resolver.construct(
-                "cubism.editor-model.warp-form.create",
-                source,
-                null,
-                handles().coordTypeCanvas().invokeStatic());
+        final Object form = handles()
+                .construct(
+                        "cubism.editor-model.warp-form.create",
+                        source,
+                        null,
+                        handles().coordTypeCanvas().invokeStatic());
         handles().warpFormSetPositions().invoke(form, flatten(grid.controlPoints()));
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.warp-source.keyforms");
     }
 
     void initializeRotation(final Object source, final Object modelSource, final RotationDeformerForm requestedForm) {
         final RotationDeformerForm checkedForm = Objects.requireNonNull(requestedForm, "form");
-        final Object form = resolver.construct(
-                "cubism.editor-model.rotation-form.create",
-                source,
-                null,
-                handles().coordTypeCanvas().invokeStatic());
+        final Object form = handles()
+                .construct(
+                        "cubism.editor-model.rotation-form.create",
+                        source,
+                        null,
+                        handles().coordTypeCanvas().invokeStatic());
         handles().rotationFormSetAngle().invoke(form, Float.valueOf(checkedForm.angle()));
         handles().rotationFormSetOriginX().invoke(form, Float.valueOf(checkedForm.originX()));
         handles().rotationFormSetOriginY().invoke(form, Float.valueOf(checkedForm.originY()));
@@ -301,11 +307,11 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
     @Override
     void initializeKeyformSource(
             final Object source, final Object form, final Object modelSource, final String keyformsAlias) {
-        final Object formGuid = resolver.construct("cubism.editor-model.form-guid.create");
+        final Object formGuid = handles().construct("cubism.editor-model.form-guid.create");
         handles().formSetGuid().invoke(form, formGuid);
         final Object keyforms = handles().keyformsSite(keyformsAlias).invoke(source);
         handles().cArrayListAdd().invoke(keyforms, form);
-        final Object keyformGrid = resolver.construct("cubism.editor-model.keyform-grid-source.create", source);
+        final Object keyformGrid = handles().construct("cubism.editor-model.keyform-grid-source.create", source);
         handles()
                 .keyformGridSourceImportCubism21()
                 .invoke(keyformGrid, modelSource, List.of(), List.of(formGuid), null);
@@ -361,7 +367,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         final String name = requireName(requestedName);
         requireEditAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final Object created = resolver.construct("cubism.editor-model.warp-source.create", modelSource);
+        final Object created = handles().construct("cubism.editor-model.warp-source.create", modelSource);
         if (!handles().warpSourceClass().isInstance(created)) {
             throw unavailable("Editor Warp Deformer source construction is invalid.");
         }
@@ -441,7 +447,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         final String name = requireName(requestedName);
         requireEditAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final Object created = resolver.construct("cubism.editor-model.rotation-source.create", modelSource);
+        final Object created = handles().construct("cubism.editor-model.rotation-source.create", modelSource);
         if (!handles().rotationSourceClass().isInstance(created)) {
             throw unavailable("Editor Rotation Deformer source construction is invalid.");
         }

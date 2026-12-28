@@ -320,10 +320,10 @@ abstract class ParameterControllerHostSupport {
         final ParameterControllerAssessorMode mode = resolveAssessorMode(ownerKind, targetKind, tracking.mode());
         return switch (mode) {
             case SINGLE_POINT_POSITION ->
-                resolver.construct(ALIAS_PC_SINGLE_ASSESSOR_CREATE, ownerMarker, targetMarker);
-            case DIRECTION -> resolver.construct(ALIAS_PC_DIRECTION_ASSESSOR_CREATE, ownerMarker, targetMarker);
+                handles().paramCtrlSingleAssessorCreate().construct(ownerMarker, targetMarker);
+            case DIRECTION -> handles().paramCtrlDirectionAssessorCreate().construct(ownerMarker, targetMarker);
             case AIM -> {
-                final Object assessor = resolver.construct(ALIAS_PC_AIM_ASSESSOR_CREATE, ownerMarker, targetMarker);
+                final Object assessor = handles().paramCtrlAimAssessorCreate().construct(ownerMarker, targetMarker);
                 handles()
                         .paramCtrlAimAssessorSetEnablePreStartContact()
                         .invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
@@ -333,7 +333,7 @@ abstract class ParameterControllerHostSupport {
                 yield assessor;
             }
             case AREA_POSITION -> {
-                final Object assessor = resolver.construct(ALIAS_PC_AREA_ASSESSOR_CREATE, ownerMarker, targetMarker);
+                final Object assessor = handles().paramCtrlAreaAssessorCreate().construct(ownerMarker, targetMarker);
                 handles()
                         .paramCtrlAreaAssessorSetEnablePreStartContact()
                         .invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
@@ -491,7 +491,7 @@ abstract class ParameterControllerHostSupport {
         }
         for (final String existing : currentIds) {
             if (!desiredIds.contains(existing)) {
-                final Object nativeId = resolver.construct(ALIAS_PARAMETER_ID_CREATE, existing);
+                final Object nativeId = handles().parameterIdCreate().construct(existing);
                 final Object undo =
                         handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.FALSE);
                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
@@ -499,7 +499,7 @@ abstract class ParameterControllerHostSupport {
         }
         for (final ParameterId id : desired) {
             if (!currentIds.contains(id.value())) {
-                final Object nativeId = resolver.construct(ALIAS_PARAMETER_ID_CREATE, id.value());
+                final Object nativeId = handles().parameterIdCreate().construct(id.value());
                 final Object undo =
                         handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.TRUE);
                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
@@ -522,7 +522,7 @@ abstract class ParameterControllerHostSupport {
             if (attr == null) continue;
             final String attrId = idValue(resolver, handles().attrId().invoke(attr));
             if (attrId != null && attrId.contains(markerGuid)) {
-                final Object attrUndo = resolver.construct(ALIAS_SIMPLE_UNDO_CREATE, transactionLabel, attr, null);
+                final Object attrUndo = handles().simpleUndoCreate().construct(transactionLabel, attr, null);
                 admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
                 handles().attrSetValueAuto().invoke(attr, 0, Double.valueOf(weight));
                 return;
@@ -767,33 +767,35 @@ abstract class ParameterControllerHostSupport {
     }
 
     Object createHostTriangle(final VerifiedMemberResolver resolver, final ParameterControllerTrianglePoint triangle) {
-        return resolver.construct(
-                ALIAS_TRIANGLE_CREATE,
-                Integer.valueOf(triangle.vertexIndex1()),
-                Double.valueOf(triangle.weight1()),
-                Integer.valueOf(triangle.vertexIndex2()),
-                Double.valueOf(triangle.weight2()),
-                Integer.valueOf(triangle.vertexIndex3()),
-                Double.valueOf(triangle.weight3()));
+        return handles()
+                .pointInTriangleCreate()
+                .construct(
+                        Integer.valueOf(triangle.vertexIndex1()),
+                        Double.valueOf(triangle.weight1()),
+                        Integer.valueOf(triangle.vertexIndex2()),
+                        Double.valueOf(triangle.weight2()),
+                        Integer.valueOf(triangle.vertexIndex3()),
+                        Double.valueOf(triangle.weight3()));
     }
 
     Object createHostPoint(final VerifiedMemberResolver resolver, final ParameterControllers.PointSpec spec) {
         if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
-            final Object point = resolver.construct(ALIAS_ART_MESH_POINT_CREATE);
+            final Object point = handles().artMeshParamCtrlPointCreate().construct();
             applyPointSpecToHostPoint(resolver, point, spec);
             return point;
         }
-        final Object vec = resolver.construct(
-                ALIAS_VECTOR2_CREATE,
-                Float.valueOf(spec.canvasPosition().x()),
-                Float.valueOf(spec.canvasPosition().y()));
-        return resolver.construct(ALIAS_INSTANT_DRAG_POINT_CREATE, vec);
+        final Object vec = handles()
+                .vector2Create()
+                .construct(
+                        Float.valueOf(spec.canvasPosition().x()),
+                        Float.valueOf(spec.canvasPosition().y()));
+        return handles().instantDragEditPointCreate().construct(vec);
     }
 
     void applyPointSpecToHostPoint(
             final VerifiedMemberResolver resolver, final Object point, final ParameterControllers.PointSpec spec) {
         if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
-            final Object drawableIdObj = resolver.construct(ALIAS_DRAWABLE_ID_CREATE, spec.drawableId());
+            final Object drawableIdObj = handles().drawableIdCreate().construct(spec.drawableId());
             handles().artMeshParamCtrlPointSetOwnerArtMeshId().invoke(point, drawableIdObj);
             handles().artMeshParamCtrlPointSetTriangle().invoke(point, createHostTriangle(resolver, spec.triangle()));
             if (spec.canvasPosition() != null) {

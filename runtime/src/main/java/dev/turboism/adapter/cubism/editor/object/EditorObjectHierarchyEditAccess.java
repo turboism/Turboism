@@ -193,7 +193,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         } else {
             attachmentParent = parentSource;
         }
-        final Object created = resolver.construct("cubism.editor-model.part-source.create", modelSource);
+        final Object created = handles().construct("cubism.editor-model.part-source.create", modelSource);
         if (!handles().partSourceClass().isInstance(created)) {
             throw unavailable("Editor Part source construction is invalid.");
         }
@@ -294,8 +294,8 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         } else {
             encoded = null;
         }
-        final Object created = resolver.construct(
-                "cubism.editor-model.glue-source.create", modelSource, drawableASource, drawableBSource);
+        final Object created = handles()
+                .construct("cubism.editor-model.glue-source.create", modelSource, drawableASource, drawableBSource);
         if (!handles().glueSourceClass().isInstance(created)) {
             throw unavailable("Editor Glue source construction is invalid.");
         }
@@ -372,7 +372,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             reserved.add(objectId(source));
         final List<CreatedSource> created = new ArrayList<>();
         for (String name : names) {
-            final Object source = resolver.construct("cubism.editor-model.part-source.create", modelSource);
+            final Object source = handles().construct("cubism.editor-model.part-source.create", modelSource);
             if (!handles().partSourceClass().isInstance(source))
                 throw unavailable("Editor Part source construction is invalid.");
             final String id = nextObjectId(reserved, "Part", name);
@@ -442,7 +442,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         final var created = new ArrayList<CreatedSource>();
         for (int index = 0; index < requests.size(); index++) {
             var request = requests.get(index);
-            Object mesh = resolver.construct("cubism.editor-model.art-mesh-source.create", modelSource);
+            Object mesh = handles().construct("cubism.editor-model.art-mesh-source.create", modelSource);
             if (!handles().artMeshSourceClass().isInstance(mesh))
                 throw unavailable("Editor ArtMesh source construction is invalid.");
             String id = nextObjectId(reserved, "ArtMesh", names.get(index));
@@ -555,7 +555,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         } else {
             attachmentParent = parentSource;
         }
-        final Object created = resolver.construct("cubism.editor-model.art-mesh-source.create", modelSource);
+        final Object created = handles().construct("cubism.editor-model.art-mesh-source.create", modelSource);
         if (!handles().artMeshSourceClass().isInstance(created)) {
             throw unavailable("Editor ArtMesh source construction is invalid.");
         }
@@ -655,7 +655,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             systemGroup = findModelImageGroupByName(textureManager, HIT_TEST_SYSTEM_GROUP_NAME);
             if (systemGroup == null) {
                 systemGroup =
-                        resolver.construct("cubism.editor-model.model-image-group.create", HIT_TEST_SYSTEM_GROUP_NAME);
+                        handles().construct("cubism.editor-model.model-image-group.create", HIT_TEST_SYSTEM_GROUP_NAME);
                 if (!handles().modelImageGroupClass().isInstance(systemGroup)) {
                     throw unavailable("Editor System model-image group construction is invalid.");
                 }
@@ -664,7 +664,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             emptyModelImage = buildEmptyHitTestModelImage(modelSource, emptyGuid);
         }
 
-        final Object created = resolver.construct("cubism.editor-model.art-mesh-source.create", modelSource);
+        final Object created = handles().construct("cubism.editor-model.art-mesh-source.create", modelSource);
         if (!handles().artMeshSourceClass().isInstance(created)) {
             throw unavailable("Editor ArtMesh source construction is invalid.");
         }
@@ -675,12 +675,13 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         handles().drawableFormSetOpacity().invoke(defaultForm, Float.valueOf(checked.effectiveOpacity()));
 
         final Object textureInputExtension =
-                resolver.construct("cubism.editor-model.texture-input-extension.create", created);
+                handles().construct("cubism.editor-model.texture-input-extension.create", created);
         if (!handles().textureInputExtensionClass().isInstance(textureInputExtension)) {
             throw unavailable("Editor texture-input extension construction is invalid.");
         }
-        final Object textureInput = resolver.construct(
-                "cubism.editor-model.texture-input-model-image.create", textureInputExtension, emptyModelImage);
+        final Object textureInput = handles()
+                .construct(
+                        "cubism.editor-model.texture-input-model-image.create", textureInputExtension, emptyModelImage);
         handles().textureInputExtensionAddInput().invoke(textureInputExtension, textureInput);
         handles().textureInputExtensionSetCurrentInput().invoke(textureInputExtension, textureInput);
         handles()
@@ -874,14 +875,18 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
 
     Object buildEmptyHitTestModelImage(final Object modelSource, final Object emptyGuid) {
         final Object colorType = handles().imageColorTypeIntArgb().readStatic();
-        final Object resource = resolver.construct(
-                "cubism.editor-model.image-resource.create", EMPTY_HIT_TEST_PNG_16X16.clone(), colorType, Boolean.TRUE);
+        final Object resource = handles()
+                .construct(
+                        "cubism.editor-model.image-resource.create",
+                        EMPTY_HIT_TEST_PNG_16X16.clone(),
+                        colorType,
+                        Boolean.TRUE);
         final Object decoded = handles().imageResourceImage().invoke(resource);
         if (decoded == null) {
             throw new IllegalStateException("Cubism empty hit-test image decode produced no image.");
         }
-        final Object modelImage = resolver.construct(
-                "cubism.editor-model.model-image.create", modelSource, HIT_TEST_EMPTY_IMAGE_NAME, emptyGuid);
+        final Object modelImage = handles()
+                .construct("cubism.editor-model.model-image.create", modelSource, HIT_TEST_EMPTY_IMAGE_NAME, emptyGuid);
         if (!handles().modelImageClass().isInstance(modelImage)) {
             throw unavailable("Editor empty model-image construction is invalid.");
         }
@@ -890,41 +895,44 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         final Object transformOutput =
                 handles().modelImageFilterEnvOutputTransform().invoke(companion);
         final Object filter = handles().modelImageInputFilter().invoke(modelImage);
-        final Object imageValue = resolver.construct(
-                "cubism.editor-model.filter-value.create",
-                FILTER_VALUE_IMAGE_NAME,
-                handles().filterValueId().invoke(imageOutput),
-                null);
+        final Object imageValue = handles()
+                .construct(
+                        "cubism.editor-model.filter-value.create",
+                        FILTER_VALUE_IMAGE_NAME,
+                        handles().filterValueId().invoke(imageOutput),
+                        null);
         final Object imageInstance = handles()
                 .filterSetAddFilter()
-                .invoke(filter, resolver.construct("cubism.editor-model.empty-filter.create", imageValue), null);
+                .invoke(filter, handles().construct("cubism.editor-model.empty-filter.create", imageValue), null);
         handles()
                 .filterInstanceSetInput()
                 .invoke(
                         imageInstance,
                         imageValue,
-                        resolver.construct("cubism.editor-model.const-value-connector.create", resource));
+                        handles().construct("cubism.editor-model.const-value-connector.create", resource));
         handles().filterSetConnectEnvOutput().invoke(filter, imageInstance, imageValue, imageOutput);
-        final Object transformValue = resolver.construct(
-                "cubism.editor-model.filter-value.create",
-                FILTER_VALUE_TRANSFORM_NAME,
-                handles().filterValueId().invoke(transformOutput),
-                null);
+        final Object transformValue = handles()
+                .construct(
+                        "cubism.editor-model.filter-value.create",
+                        FILTER_VALUE_TRANSFORM_NAME,
+                        handles().filterValueId().invoke(transformOutput),
+                        null);
         final Object transformInstance = handles()
                 .filterSetAddFilter()
-                .invoke(filter, resolver.construct("cubism.editor-model.empty-filter.create", transformValue), null);
+                .invoke(filter, handles().construct("cubism.editor-model.empty-filter.create", transformValue), null);
         handles()
                 .filterInstanceSetInput()
                 .invoke(
                         transformInstance,
                         transformValue,
-                        resolver.construct(
-                                "cubism.editor-model.const-value-connector.create",
-                                resolver.construct("cubism.editor-model.caffine.create")));
+                        handles()
+                                .construct(
+                                        "cubism.editor-model.const-value-connector.create",
+                                        handles().construct("cubism.editor-model.caffine.create")));
         handles().filterSetConnectEnvOutput().invoke(filter, transformInstance, transformValue, transformOutput);
         handles()
                 .filterSetVerify()
-                .invoke(filter, Boolean.TRUE, resolver.construct("cubism.editor-model.verify-collector.create"));
+                .invoke(filter, Boolean.TRUE, handles().construct("cubism.editor-model.verify-collector.create"));
         return modelImage;
     }
 
@@ -946,24 +954,26 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                         final int groupIndex = iterableSize(
                                 handles().textureManagerModelImageGroups().invoke(textureManager),
                                 "Model image groups");
-                        final Object groupUndo = resolver.construct(
-                                "cubism.editor-model.undo-add-remove-model-image-group.create",
-                                modelSource,
-                                systemGroup,
-                                Integer.valueOf(groupIndex),
-                                Boolean.TRUE);
+                        final Object groupUndo = handles()
+                                .construct(
+                                        "cubism.editor-model.undo-add-remove-model-image-group.create",
+                                        modelSource,
+                                        systemGroup,
+                                        Integer.valueOf(groupIndex),
+                                        Boolean.TRUE);
                         undoables[0] = groupUndo;
                         handles().textureAtlasUndoForceRedo().invoke(groupUndo);
                         requireUndoAccepted(edit, groupUndo, "Hit-Test System group creation");
                     }
                     final int imageIndex = iterableSize(
                             handles().modelImageGroupModelImages().invoke(systemGroup), "System group model images");
-                    final Object imageUndo = resolver.construct(
-                            "cubism.editor-model.undo-add-remove-model-image.create",
-                            systemGroup,
-                            emptyModelImage,
-                            Integer.valueOf(imageIndex),
-                            Boolean.TRUE);
+                    final Object imageUndo = handles()
+                            .construct(
+                                    "cubism.editor-model.undo-add-remove-model-image.create",
+                                    systemGroup,
+                                    emptyModelImage,
+                                    Integer.valueOf(imageIndex),
+                                    Boolean.TRUE);
                     undoables[1] = imageUndo;
                     handles().textureAtlasUndoForceRedo().invoke(imageUndo);
                     requireUndoAccepted(edit, imageUndo, "Hit-Test empty model image creation");

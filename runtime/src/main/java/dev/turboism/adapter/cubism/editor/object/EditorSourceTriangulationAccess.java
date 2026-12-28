@@ -12,6 +12,7 @@ import java.util.Objects;
 /** No source, document, selection, evaluator or Undo object is passed to this engine. */
 public final class EditorSourceTriangulationAccess {
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
 
     /**
      * Creates a new editor source triangulation access instance.
@@ -20,6 +21,7 @@ public final class EditorSourceTriangulationAccess {
      */
     public EditorSourceTriangulationAccess(VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver);
+        this.callSites = EditorObjectCallSites.open(this.resolver);
     }
 
     /**
@@ -44,24 +46,24 @@ public final class EditorSourceTriangulationAccess {
         }
         final int[] indices =
                 geometry.triangleIndices().stream().mapToInt(Integer::intValue).toArray();
-        final Object mesh = resolver.construct("cubism.editor-model.editable-mesh.create");
-        if (!resolver.isInstance("cubism.editor-model.editable-mesh.class", mesh)) {
+        final Object mesh = callSites.construct("cubism.editor-model.editable-mesh.create");
+        if (!callSites.isInstance("cubism.editor-model.editable-mesh.class", mesh)) {
             throw new IllegalStateException("Native source triangulator construction failed.");
         }
-        resolver.invoke(
+        callSites.invoke(
                 "cubism.editor-model.editable-mesh.init-by-indices",
                 mesh,
                 xy,
                 indices,
-                resolver.invokeStatic("cubism.editor-model.coord-type.canvas"));
-        final Object result = resolver.invokeStatic(
+                callSites.invokeStatic("cubism.editor-model.coord-type.canvas"));
+        final Object result = callSites.invokeStatic(
                 "cubism.editor-model.editable-mesh.gl-indices-default",
                 mesh,
                 null,
                 Boolean.FALSE,
                 Integer.valueOf(3),
                 null);
-        final Object positions = resolver.invoke("cubism.editor-model.editable-mesh.gl-positions", mesh);
+        final Object positions = callSites.invoke("cubism.editor-model.editable-mesh.gl-positions", mesh);
         if (!(result instanceof int[] output) || !(positions instanceof float[] points) || points.length % 2 != 0) {
             throw new IllegalStateException("Native source triangulator returned invalid arrays.");
         }

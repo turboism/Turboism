@@ -687,11 +687,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         if (handler == null || !handles().artMeshHandlerClass().isInstance(handler)) {
             throw unavailable("Editor ArtMesh handler is unavailable.");
         }
-        final Object startVec = resolver.construct(
-                "cubism.editor-model.vector.create", Float.valueOf(startPoint.x()), Float.valueOf(startPoint.y()));
-        final Object endVec = resolver.construct(
-                "cubism.editor-model.vector.create", Float.valueOf(endPoint.x()), Float.valueOf(endPoint.y()));
-        final Object nativeParam = resolver.construct("cubism.editor-model.line-info-pick-param.create");
+        final Object startVec = handles()
+                .construct(
+                        "cubism.editor-model.vector.create",
+                        Float.valueOf(startPoint.x()),
+                        Float.valueOf(startPoint.y()));
+        final Object endVec = handles()
+                .construct(
+                        "cubism.editor-model.vector.create", Float.valueOf(endPoint.x()), Float.valueOf(endPoint.y()));
+        final Object nativeParam = handles().construct("cubism.editor-model.line-info-pick-param.create");
         if (nativeParam == null || !handles().lineInfoPickParamClass().isInstance(nativeParam)) {
             throw unavailable("Editor LineInfoPickParam construction is invalid.");
         }
@@ -737,12 +741,13 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
     }
 
     public Object buildNativeArtPathPoint(final Object drawableGuid, final ArtPathPoint point) {
-        final Object nativePoint = resolver.construct("cubism.editor-model.art-path-point.create", drawableGuid);
+        final Object nativePoint = handles().construct("cubism.editor-model.art-path-point.create", drawableGuid);
         final Object curvePos = handles().artPathPointCurvePosition().invoke(nativePoint);
-        final Object vec = resolver.construct(
-                "cubism.editor-model.vector.create",
-                Float.valueOf(point.position().x()),
-                Float.valueOf(point.position().y()));
+        final Object vec = handles()
+                .construct(
+                        "cubism.editor-model.vector.create",
+                        Float.valueOf(point.position().x()),
+                        Float.valueOf(point.position().y()));
         handles().splineCurvePointSetPoint().invoke(curvePos, vec);
         handles().artPathPointSetWidth().invoke(nativePoint, Float.valueOf(point.width()));
         handles().artPathPointSetOpacity().invoke(nativePoint, Float.valueOf(point.opacity()));
