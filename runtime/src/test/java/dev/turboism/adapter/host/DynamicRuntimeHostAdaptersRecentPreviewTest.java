@@ -6,10 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
-import dev.turboism.adapter.cubism.RecentFileAdapter;
-import dev.turboism.adapter.cubism.RecentPreviewContributionAdapter;
-import dev.turboism.adapter.cubism.ScreenshotCaptureAdapter;
 import dev.turboism.adapter.cubism.backup.AutoBackupAdapter;
+import dev.turboism.adapter.cubism.workspace.RecentFileAdapter;
+import dev.turboism.adapter.cubism.workspace.RecentPreviewContributionAdapter;
+import dev.turboism.adapter.cubism.workspace.ScreenshotCaptureAdapter;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer;

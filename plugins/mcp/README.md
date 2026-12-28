@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.41` |
+| Version | `0.68.42` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 223 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 224 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -63,9 +63,9 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 1. Install and enable the plugin through Turboism's official release packaging and **Plugin Management**.
 2. Open **Turboism → MCP Connection**. This window shows the current local address and bounded process-local connection/request history.
-3. Copy the **Stdio client config** line into a local MCP client (recommended), the HTTP **Address** into a direct-HTTP client, or the **Agent prompt** into an agent that should configure the client itself. The default is `http://127.0.0.1:43123/mcp`. Stdio clients never see the token; direct-HTTP clients must send `Authorization: Bearer <token>` (contents of `mcp.token` in the plugin state directory) for mutating tool calls and session close.
+3. Copy the **Stdio client config** line into a local MCP client (recommended), the HTTP **Address** into a direct-HTTP client, or the **Agent prompt** into an agent that should configure the client itself. The preferred default is `http://127.0.0.1:43123/mcp`; if that port is already occupied (for example, when running multiple Cubism instances), the server automatically falls back to the next free consecutive loopback port (controlled by Plugin Settings or `-Dturboism.mcp.autoPortFallback=true|false` and `-Dturboism.mcp.maxPortProbeCount=64`). Stdio clients never see the token; direct-HTTP clients must send `Authorization: Bearer <token>` (contents of `mcp.token` in the plugin state directory) for mutating tool calls and session close.
 4. Keep the window open when diagnosing a client connection; use **Refresh** to load the newest history entries.
-5. Programmatic local consumers may still read the owner-protected `mcp-connection.json` from the per-user plugin state directory.
+5. Programmatic local consumers may inspect per-instance discovery records under `instances/<instanceId>.json` or read the owner-protected `mcp-connection.json` from the per-user plugin state directory. When multiple Cubism instances run simultaneously, `TurboismMcpBridge` supports `--list-instances`, `--instance <id|pid>` (`TURBOISM_MCP_INSTANCE`), `--project <name|path|documentId>` (`TURBOISM_MCP_PROJECT`), and `--endpoint <loopback-url>` (`TURBOISM_MCP_ENDPOINT`), defaulting to the most recently active live instance.
 6. Complete `initialize`, retain `MCP-Session-Id`, send `notifications/initialized`, and include the negotiated protocol version on later requests.
 
 Turboism binds the transport to loopback, rejects unsafe connection-file paths, verifies owner and file type, avoids following symbolic links, and uses owner-only permissions where the platform exposes them. The visible history never includes MCP session IDs and is discarded when the process exits.
@@ -339,8 +339,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.apply_auto_mesh_preset` | Applies a named native `MeshGeneratePreset` to an ArtMesh's persisted `MeshGenerateSetting` in one native Undo step. |
 | `turboism.authoring.meshes.algorithms_inspect` | Lists registered AutoMesh algorithms from `AutoMeshAlgorithmRegistry` along with their parameters, presets, and active selection. |
 | `turboism.authoring.meshes.algorithms_configure` | Selects a registered AutoMesh algorithm, selects a preset, or updates algorithm parameter values in session. |
-| `turboism.authoring.meshes.edit_snapshot` | Reads point and edge topology for an explicit `artMeshId` or the active `MeshEditService` session. |
+| `turboism.authoring.meshes.edit_snapshot` | Reads point and edge topology or paginated `vertices`/`triangles`/`outline` sections with an optimistic concurrency `state` token for an explicit `artMeshId`, or reads the active `MeshEditService` session when `artMeshId` is omitted. |
 | `turboism.authoring.meshes.edit_points_edges` | Applies `add_points`, `move_points`, `delete_points`, `add_edges`, or `delete_edges` to an ArtMesh or active mesh-edit session with native Undo. |
+| `turboism.authoring.meshes.topology_edit` | Applies rig-preserving local mesh topology edits (`knife`, `subdivide`, `merge`, `connect`, `delete_with_fill`, `local_retriangulate`) with optimistic `expectedState`, `dryRun` preview, multi-shape convexity checks across rest/ordinary/morph keyforms, Glue binding migration, and single-Undo transactional commit. |
 | `turboism.authoring.skinning.inspect` | Lists ArtMesh identities, parent-first connected rotation-chain candidates, and existing Glue identities for Skinning workflows. |
 | `turboism.authoring.skinning.apply` | Applies native Skinning to a single ArtMesh along a connected Rotation Deformer chain with native Undo. |
 | `turboism.authoring.skinning.apply_from_deform_path` | Generates a Rotation Deformer chain and applies native Skinning from an ArtMesh Deform Path with native Undo. |
@@ -566,7 +567,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 223 typed tool workflows. |
+| `mcp.tools` | Publishes 224 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -647,6 +648,11 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.42
+
+- Add automatic consecutive loopback port fallback (`autoPortFallback`, default `true`) and per-instance discovery registry under `instances/<instanceId>.json` with ownership-verified cleanup so multiple Cubism Editor instances can run MCP concurrently.
+- Extend `TurboismMcpBridge` with `--list-instances`, `--instance`, `--project`, and `--endpoint` targeting (plus `TURBOISM_MCP_*` environment variables), dual-directory `WatchService` discovery, and automatic ACP instance pinning.
 
 ### 0.68.41
 
