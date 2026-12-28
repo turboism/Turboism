@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 224 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 233 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -221,7 +221,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | 读取操作效果、版本支持、事务资格和 SDK 覆盖账本。 |
 | `turboism.editor_commands.execute` | 执行可发现的直接与已验证类型化非文件 Editor 命令（如 `canvas_settings`、`external_app_settings`、`grid_settings`、`resize_model`、`modeling_reflection`、`new_animation` 及已验证的 Wave 1/2 建模与动画命令，动态列于 `turboism://host/editor-commands`）。 |
 | `turboism.physics.presets` | 列出、编辑、应用和重置物理预设，并导入或导出预设 XML。 |
-| `turboism.physics.simulate` | 模拟物理扫描、校准输出倍率并交换 `.physics3.json`。 |
+| `turboism.physics.simulate` | 模拟物理扫描、执行 60Hz 瞬态与释放响应审计（`audit_transient`、`audit_release_response`）、校准输出倍率并交换 `.physics3.json`。 |
 | `turboism.physics.window` | 控制物理模拟器窗口、光标追踪、播放列表与场景分组。 |
 | `turboism.animation.read` | 在 Cubism 5.0.00–5.3.05 中读取活动 `.can3` 动画场景、轨道、属性、关键帧、标记与用户数据事件。 |
 | `turboism.animation.scene.write` | 修改动画场景与轨道，包括 `addTrack`、`addChildTrack`、`setTrackUserDataEvent` 与 `removeTrackUserDataEvent`。 |
@@ -263,6 +263,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.templates.apply` | 在独立原生 Undo 组中将 Cubism 模型模板应用到当前建模文档（需 Cubism `5.1.00+`）。 |
 | `turboism.external_app.read` | 读取 Cubism `5.1.00+` 外部应用 WebSocket 服务器状态、活动会话与已授权客户端摘要（令牌脱敏）。 |
 | `turboism.external_app.write` | 启停或重启 Cubism `5.1.00+` 外部应用 WebSocket 服务器并管理客户端授权条目（`set_auth`、`revoke_auth`、`save_auth`、`clear_old_auth`、`reset_auth`）。 |
+| `turboism.plugins.list` | 列出已安装插件的运行状态、活动世代、`hotReloadSafe` 标志及路径脱敏的诊断信息。 |
+| `turboism.plugins.details` | 读取指定 `pluginId` 的完整元数据、权限、能力、依赖及脱敏诊断。 |
+| `turboism.plugins.dev_contract` | 返回机器可读的宿主插件开发契约（SDK/宿主版本、权限 ID、服务类型、热重载前置条件）。 |
+| `turboism.plugins.inspect_package` | 通过 `turboism.files.grant` 签发的 `READ` `grantId` 执行零执行离线 JAR/ZIP 包预检（不落盘解压）。 |
+| `turboism.plugins.hot_reload` | 对用户授权的 `.jar`/`.zip` 包执行受控热重载（`EXTERNAL_SIDE_EFFECT`，需 Bearer 且只读模式禁止，拒绝核心/自身/不安全插件）。 |
+| `turboism.plugins.set_enabled` | 在运行时切换非核心、非自身插件的启用状态（`EXTERNAL_SIDE_EFFECT`，需 Bearer 且只读模式禁止）。 |
 | `turboism.ow.hit_areas` | 在 OWViewer 中列出、检查、创建、重命名、重绑与删除绑定到模型 Drawable ID 的原生 HitArea 条目。 |
 | `turboism.ow.motions` | 在 OWViewer 中管理、导入（经文件授权）、分组、配置淡入淡出/循环/音频设置、删除与预览 `.motion3.json` 动作及 UserData 事件。 |
 | `turboism.ow.user_data` | 在 OWViewer 中列出已加载的 `.userdata3.json` 条目、经授权导入或卸载 UserData。 |
@@ -294,6 +300,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | 带原生 Undo 重塑曲面变形器的贝塞尔/转换分割网格并保持子对象形变。 |
 | `turboism.deformer.original_shape` | 带原生 Undo 重置或恢复变形器的原始未变形形态。 |
 | `turboism.deformer.add_rotation_parameter` | 带原生 Undo 为旋转变形器创建并绑定旋转参数。 |
+| `turboism.rig.rotation_chain.solve_preview` | 以零 Undo 污染的试运行模式求解 2D 旋转变形器链的 IK（1 骨/2 骨）或父级优先 FK 姿态，并返回求解后的角度、画布坐标与残差。 |
+| `turboism.rig.rotation_chain.apply_pose` | 在单个原生 Undo 分组（或加入外层事务/草稿）中原子应用 2D 旋转变形器链的 IK/FK 姿态，并支持可选的 CAS 快照校验。 |
 | `turboism.deformer.validate_containment` | 检查子 ArtMesh 和变形器是否完全位于其父级曲面变形器边界之内。 |
 | `turboism.deformer.delete_and_reflect` | 在单次原生 Undo 步骤中删除变形器并将其当前形变反映到子对象上。 |
 | `turboism.draft.reset_from_baseline` | 将已打开的会话独占草稿的所有暂存步骤清空或原子替换回其固定的 `baseState`，不修改 Cubism 状态或 Undo 历史。 |
@@ -342,6 +350,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | 在显式画布坐标上对可见 ArtMesh 和变形器执行命中测试，不修改选区或状态。 |
 | `turboism.validation.check` | 无需预先获取快照令牌，直接对最多 64 个活动模型对象执行曲面雅可比折叠检查、ArtMesh 拓扑/重叠检查与关键形斜率连续性检查。 |
 | `turboism.validation.interval_scan` | 只读无光栅化自适应区间扫描工具，沿参数路径或动画时间轴检测中间姿态的 ArtMesh 翻转、退化、边拉伸与追踪顶点轨迹偏差。 |
+| `turboism.validation.vts_audit` | 只读确定性 60Hz VTube Studio（`.vtube.json`）闭环面捕审计工具，检查点头口型泄漏、16 种极端单眼闭合姿态的眼白溢出、视线极性、快速眨眼与说话响应及俯仰/眉毛增益（G-VTS1..G-VTS5）。 |
 | `turboism.shape.copy` | 不打开对话框也不修改系统剪贴板，将显式指定模型对象 ID 的当前插值形状复制到无头会话快照中。 |
 | `turboism.shape.blend_paste` | 在单次原子原生 Undo 事务中，将已复制的形状会话以混合粘贴方式应用到单个或多个目标对象。 |
 | `turboism.shape.mapped_paste` | 在单次原子原生 Undo 事务中执行显式源到目标的多对象映射形状粘贴（Cubism `5.2.00+`；`5.3.00+` 支持 `CPart` 与 `CAlias`）。 |
@@ -410,6 +419,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/runtime-diagnostics` | 最近的、有界且已净化的 MCP 运行时结果。 |
 | `turboism://host/editor-commands` | 当前可用的受支持 Editor 命令和类型化请求架构。 |
 | `turboism://external-app/status` | Cubism 5.1.00+ 外部应用程序 WebSocket 服务器实时状态、活动会话与已授权客户端摘要（令牌已脱敏）。 |
+| `turboism://plugins/catalog` | 已安装插件目录实时快照（路径脱敏，由 `PluginLifecycleEvent` 事件驱动推送更新）。 |
+| `turboism://plugins/dev-contract` | 机器可读的宿主插件开发契约（SDK/宿主版本、权限 ID、服务类型与热重载前置条件）。 |
 | `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
 | `turboism://guides/advanced-rigging-reference` | 内置 Live2D 进阶绑定指南，涵盖变形器规划、反转蒙版、头部精修、胸部与衣物物理、胶水辅助、面部微动与验证（`text/markdown`）。 |
 | `turboism://guides/face-head-refinement-reference` | 内置面部与头部精修指南，涵盖原画图层栈、下巴线反转蒙版、姿态阴影交接、鼻梁对齐、四角纠偏、闭眼检查、高密度口型网格与眼部件镜像（`text/markdown`）。 |
@@ -450,7 +461,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 224 个类型化工具工作流。 |
+| `mcp.tools` | 发布 233 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -483,6 +494,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.process.run` | `application` | 允许类型化的外部应用程序设置命令。 |
 | `turboism.mcp.connection.publish` | `application` | 通过进程内运行时交换，将当前回环端点发布给已获权限批准的自动化插件。 |
 | `turboism.action.register` | `application` | 注册打开本地 MCP 连接窗口的操作。 |
+| `turboism.plugin.lifecycle.observe` | `application` | 订阅 `PluginLifecycleEvent`，在无轮询的情况下推送 `turboism://plugins/catalog` 的 `notifications/resources/updated` 更新通知。 |
+| `turboism.plugin.catalog.read` | `application` | 读取已安装插件目录、插件详细元数据与机器可读的宿主插件开发契约（不暴露宿主路径）。 |
+| `turboism.plugin.package.inspect` | `application` | 通过用户授权文件句柄执行零执行离线 JAR/ZIP 插件包预检。 |
+| `turboism.plugin.dev.reload` | `application` | 通过用户授权文件句柄对非核心、非自身开发插件执行受控热重载与启停切换。 |
 | `turboism.config.plugin.read` | `application` | 读取 MCP 服务器偏好设置。 |
 | `turboism.config.plugin.write` | `application` | 保存 MCP 服务器偏好设置变更。 |
 | `turboism.ui.settings.contribute` | `application` | 向插件设置添加 MCP 服务器控制项。 |

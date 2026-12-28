@@ -5,20 +5,21 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import struct
-import subprocess
 import json
 import math
 import os
 import re
 import signal
+import struct
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 PROTOCOL_VERSION = "2025-11-25"
 
@@ -735,7 +736,7 @@ class NativeEditingProxy(NativeObservationProxy):
         span = max(r["x"] for r in points) - min(r["x"] for r in points)
         changed = []
         expected = json.loads(json.dumps(rows))
-        for index, (old, new) in enumerate(zip(points, edit["positions"])):
+        for index, (old, new) in enumerate(zip(points, edit["positions"], strict=False)):
             require(isinstance(new, dict) and set(new) == {"x", "y"}, "Edit point fields rejected")
             x, y = finite_number(new["x"], "edit x"), finite_number(new["y"], "edit y")
             require(stored_rows_equal([{"y": old["y"]}], [{"y": y}]), "Only x may change")
@@ -953,7 +954,7 @@ def validate_native_editor(home, task_id, client, samples):
                 and stored_rows_equal(
                     a["rows"], expected_mesh if a["kind"] == "art_mesh" else b["rows"]
                 )
-                for a, b in zip(actual, samples)
+                for a, b in zip(actual, samples, strict=False)
             ),
             "Mesh or non-target stored forms differ",
         )
@@ -1269,7 +1270,9 @@ def capture_head_candidate_authoring(client, state_root, expected_state):
         snapshots = [
             read_stored_object(client, c["kind"], c["objectId"], expected_state) for c in candidates
         ]
-        objects = [summarize_head_candidate(c, s) for c, s in zip(candidates, snapshots)]
+        objects = [
+            summarize_head_candidate(c, s) for c, s in zip(candidates, snapshots, strict=False)
+        ]
         require(
             before == tool_call(client, "turboism.render.state", {}),
             "Head candidate reads changed state or pose",
@@ -2674,8 +2677,8 @@ def bounded_head_edit(snapshot):
         require(math.isfinite(value), "Nonfinite head edit")
         try:
             return struct.unpack("!f", struct.pack("!f", value))[0]
-        except (OverflowError, struct.error):
-            raise ValidationFailure("Unrepresentable head edit")
+        except (OverflowError, struct.error) as exc:
+            raise ValidationFailure("Unrepresentable head edit") from exc
 
     if snapshot["kind"] == "rotation_deformer":
         forms = [
@@ -2729,7 +2732,7 @@ def ordinary_poses(
 ) -> list[dict[str, Any]]:
     require(len(samples) == len(targets) and bool(samples), "Ordinary pose targets missing")
     poses = []
-    for sample, target in zip(samples, targets):
+    for sample, target in zip(samples, targets, strict=False):
         axes = {row["parameterGuid"]: row for row in sample["rows"] if row.get("kind") == "axis"}
         values = []
         coordinates = target["edits"][0]["coordinates"]
@@ -2784,7 +2787,8 @@ def head_combination_poses(parameters):
                 {
                     "label": label,
                     "values": [
-                        {"parameterId": k, "value": v} for k, v in zip(HEAD_POSE_IDS, values)
+                        {"parameterId": k, "value": v}
+                        for k, v in zip(HEAD_POSE_IDS, values, strict=False)
                     ],
                 }
             )
@@ -2945,7 +2949,7 @@ def validate_ordinary_pose_capture(
         baseline = {x["id"]: x["value"] for x in initial["parameters"]}
         target_ids = {value["parameterId"] for pose in poses for value in pose["values"]}
         seen_captures = set()
-        for index, (pose, frame) in enumerate(zip(poses, frames)):
+        for index, (pose, frame) in enumerate(zip(poses, frames, strict=False)):
             require(
                 frame.get("index") == index
                 and frame.get("label") == pose["label"]
@@ -3088,7 +3092,7 @@ def validate_native_geometry_rollback(
                 "sourceGuid": item["sourceGuid"],
                 "formGuid": plan["edits"][0]["formGuid"],
             }
-            for item, plan in zip(samples, plans)
+            for item, plan in zip(samples, plans, strict=False)
         ],
     }
     publish_atomic(state_root / "mcp-geometry-rollback-request.json", json.dumps(request))
@@ -3205,7 +3209,7 @@ def validate_native_geometry_persistence(
                 "sourceGuid": item["sourceGuid"],
                 "formGuid": plan["edits"][0]["formGuid"],
             }
-            for item, plan in zip(samples, plans)
+            for item, plan in zip(samples, plans, strict=False)
         ],
     }
     publish_atomic(state_root / "mcp-geometry-persistence-request.json", json.dumps(request))
@@ -3304,7 +3308,10 @@ def validate_ordinary_geometry(
     def equal_rows(actual, expected, message):
         require(
             len(actual) == len(expected)
-            and all(stored_rows_equal(a["rows"], b["rows"]) for a, b in zip(actual, expected)),
+            and all(
+                stored_rows_equal(a["rows"], b["rows"])
+                for a, b in zip(actual, expected, strict=False)
+            ),
             message,
         )
 
@@ -3430,7 +3437,8 @@ def validate_ordinary_geometry(
         current = reread(current)
         plans = [planner(item) for item in current]
         expected = [
-            {**sample, "rows": expected_rows} for sample, (_, expected_rows) in zip(current, plans)
+            {**sample, "rows": expected_rows}
+            for sample, (_, expected_rows) in zip(current, plans, strict=False)
         ]
         operation = task_id + "-ordinary-three-kinds"
         binding = state()
@@ -3490,7 +3498,7 @@ def validate_ordinary_geometry(
                 "afterSha256": b["sha256"],
                 "changed": a["sha256"] != b["sha256"],
             }
-            for a, b in zip(before_frames, after_frames)
+            for a, b in zip(before_frames, after_frames, strict=False)
         ]
         require(
             any(x["changed"] for x in evidence["poseImageChanges"]),
@@ -4273,7 +4281,7 @@ def validate_authorized_fresh_model_open(
             read_stored_object(client, item["kind"], item["objectId"], loaded_state)
             for item in samples
         ]
-        for before, observed in zip(samples, after):
+        for before, observed in zip(samples, after, strict=False):
             require(
                 before["sourceGuid"] == observed["sourceGuid"]
                 and stored_rows_equal(before["rows"], observed["rows"]),
@@ -4472,7 +4480,7 @@ def validate_production_save_open(
             len(actual) == len(expected)
             and all(
                 a["sourceGuid"] == b["sourceGuid"] and stored_rows_equal(a["rows"], b["rows"])
-                for a, b in zip(actual, expected)
+                for a, b in zip(actual, expected, strict=False)
             ),
             message,
         )
@@ -4577,10 +4585,15 @@ def validate_production_save_open(
             "Production persistence geometry write unconfirmed",
         )
         modified = reread(prepared)
-        expected = [{**sample, "rows": rows} for sample, (_, rows) in zip(prepared, edits)]
+        expected = [
+            {**sample, "rows": rows} for sample, (_, rows) in zip(prepared, edits, strict=False)
+        ]
         equal(modified, expected, "Geometry differs from planned complete rows")
         require(
-            all(not stored_rows_equal(a["rows"], b["rows"]) for a, b in zip(modified, prepared)),
+            all(
+                not stored_rows_equal(a["rows"], b["rows"])
+                for a, b in zip(modified, prepared, strict=False)
+            ),
             "Every primitive must contain an actual geometry edit",
         )
         evidence["modified"] = modified
@@ -4592,7 +4605,9 @@ def validate_production_save_open(
             any(
                 a["sha256"] != b["sha256"]
                 for a, b in zip(
-                    evidence["renderBefore"]["frames"], evidence["renderModified"]["frames"]
+                    evidence["renderBefore"]["frames"],
+                    evidence["renderModified"]["frames"],
+                    strict=False,
                 )
             ),
             "Modified geometry has no rendered difference",

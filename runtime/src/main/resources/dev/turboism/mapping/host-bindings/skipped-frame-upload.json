@@ -4,22 +4,22 @@
   "supportedSince": "5.0.00",
   "classes": {
     "bufferBase": {
-      "default": "com/live2d/graphics3d/mesh/a/a"
+      "default": "@graphics3d.mesh.a.a"
     },
     "floatBuffer": {
-      "default": "com/live2d/graphics3d/mesh/a/b"
+      "default": "@graphics3d.mesh.a.b"
     },
     "indexBuffer": {
-      "default": "com/live2d/graphics3d/mesh/a/c"
+      "default": "@graphics3d.mesh.a.c"
     },
     "sizeHelper": {
-      "default": "com/live2d/graphics3d/shader/A",
+      "default": "@graphics3d.shader.A",
       "overrides": {
         "5.0.00..5.1.03": {
-          "default": "com/live2d/graphics3d/shader/w"
+          "default": "@graphics3d.shader.w"
         },
         "5.2.00..5.2.03": {
-          "default": "com/live2d/graphics3d/shader/y"
+          "default": "@graphics3d.shader.y"
         }
       }
     },

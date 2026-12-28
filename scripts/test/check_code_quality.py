@@ -51,9 +51,8 @@ if _SCRIPTS_DIR not in sys.path:
 _SDK_API_DIR = str(Path(__file__).resolve().parents[1] / "sdk-api")
 if _SDK_API_DIR not in sys.path:
     sys.path.insert(0, _SDK_API_DIR)
-from sdk_api_compat_bridge import resolve_python_runtime_files
+from sdk_api_compat_bridge import resolve_python_plugin_cli_files, resolve_python_runtime_files
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
-
 
 PRODUCTION_ROOTS = (
     "sdk/src/main/java",
@@ -233,6 +232,12 @@ ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
 ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
     r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor)\s*\("
 )
+ADAPTER_LEGACY_REFLECT_FACADE_PATTERN = re.compile(r"\b(?:ReflectAccess|ReflectHandles)\s*\.")
+ADAPTER_CLASS_FOR_NAME_PATTERN = re.compile(r"\bClass\.forName\s*\(")
+ADAPTER_METHOD_DECL_PATTERN = re.compile(r"\bMethod\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+ADAPTER_CTOR_DECL_PATTERN = re.compile(
+    r"\bConstructor\s*(?:<[^>;]*>)?\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
 ADAPTER_CLASS_VALUE_PATTERN = re.compile(r"\bClassValue\b")
 ADAPTER_SYS_PROPERTIES_PATTERN = re.compile(r"\bSystem\.getProperties\s*\(")
 ADAPTER_CUSTOM_CLASSLOADER_PATTERN = re.compile(r"\bextends\s+ClassLoader\b")
@@ -243,6 +248,9 @@ ADAPTER_WEAK_REFLECTION_CACHE_PATTERN = re.compile(
 )
 
 PYTHON_RUNTIME_PATH = "scripts/python_sdk_template/_runtime.py"
+PYTHON_PLUGIN_CLI_PATH = "scripts/python_sdk_template/plugin_cli.py"
+PYTHON_SDK_GENERATOR_PATH = "scripts/generate_python_sdk.py"
+PYTHON_SDK_GENERATOR_PKG_DIR = "scripts/python_sdk_gen"
 
 # Obfuscated Cubism/Noids class/method/field names and version-dependent host mappings must be
 # externalized into JSON (target-classes/*.json, host-symbols.json, or scripts/verification-sources/)
@@ -275,6 +283,104 @@ HOST_STATIC_SHORT_CLASS_CONST_PATTERN = re.compile(
     r"\s*=\s*\"([a-zA-Z]{1,2}(?:[/.][a-zA-Z]{1,2})+(?:\$[a-zA-Z0-9_]+)?)\"\s*;"
 )
 HOST_SHORT_MEMBER_LITERAL_EXPR = re.compile(r'^"([a-zA-Z]{1,2})"$')
+HOST_STATIC_MEMBER_STRING_CONST_PATTERN = re.compile(
+    r'\b(?:static\s+final|final\s+static)\s+String\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([^"\\]+)"\s*;'
+)
+HOST_STANDARD_LIBRARY_MEMBER_NAMES = frozenset(
+    {
+        # Standard JDK / Collections / Swing / AWT / Reflection / Kotlin stdlib
+        "add",
+        "put",
+        "remove",
+        "get",
+        "equals",
+        "hashCode",
+        "invoke",
+        "call",
+        "setAccessible",
+        "repaint",
+        "updateUI",
+        "getJMenuBar",
+        "getSelectedIndex",
+        "getSelectedItem",
+        "getWidth",
+        "getHeight",
+        "getName",
+        "getType",
+        "getSetter",
+        "getFirst",
+        "getSecond",
+        "getValue",
+        "isVisible",
+        "setEnabled",
+        "setSelected",
+        "setModel",
+        "dispose",
+        "valueOf",
+        "checkNotNullParameter",
+        "invokeCleaner",
+        "_value",
+        "lock",
+        "ENABLED",
+        "theUnsafe",
+        "INSTANCE",
+        "Companion",
+        # FlatLaf UI theme integration
+        "registerCustomDefaultsSource",
+        # JOGL OpenGL bindings
+        "getGL",
+        "isGL2GL3",
+        "glBindBuffer",
+        "glBufferData",
+        "glDeleteBuffers",
+        "glGenBuffers",
+        "glGetIntegerv",
+        "glMapBuffer",
+        "glReadPixels",
+        "glUnmapBuffer",
+        "readPixelsToBufferedImage",
+        # Log4j2 logging integration
+        "getContext",
+        "getConfiguration",
+        "getRootLogger",
+        "getAppenders",
+        "removeAppender",
+        "updateLoggers",
+        "getLogger",
+        "setLevel",
+        "getLevel",
+        "ALL",
+        # JSONIC / serializer protocol conventions
+        "prototype",
+        "customValueOf",
+        # JDOM XML factory/output integration
+        "element",
+        "attribute",
+        "text",
+        "cdata",
+        "addContent",
+        "setAttribute",
+        "getAttributeValue",
+        "getPrettyFormat",
+        "setIndent",
+        "setFormat",
+        "output",
+        "processingInstruction",
+        # Non-obfuscated public interop/plugin/shared helpers already audited
+        "width",
+        "height",
+        "image",
+        "getIndex",
+        "getClippingMasks",
+        "addUndoRedoListener",
+        "setWeight",
+        "updateMeshData",
+        "getPositionsBuffer",
+        "updateTexture",
+        "getDrawable",
+        "getImage",
+    }
+)
 HOST_STRING_LITERAL_EXPR = re.compile(r'^"([^"\\]+)"$')
 HOST_SIMPLE_IDENT_EXPR = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)$")
 HOST_REFLECT_ACCESS_MEMBER_METHODS = (
@@ -321,7 +427,23 @@ HOST_REFLECT_HANDLES_MEMBER_METHODS = (
     "optionalDeclaredFieldSetterUp",
     "publicMethodByNameAndArity",
 )
-HOST_REFLECT_HANDLES_CLASS_METHODS = ("declaredZeroArgByReturnTypeName",)
+HOST_HANDLE_BINDER_MEMBER_METHODS = tuple(
+    dict.fromkeys(
+        HOST_REFLECT_ACCESS_MEMBER_METHODS
+        + HOST_REFLECT_HANDLES_MEMBER_METHODS
+        + (
+            "declaredMethodMember",
+            "optionalDeclaredMethodMember",
+            "virtual",
+            "staticCall",
+            "getter",
+            "setter",
+            "field",
+        )
+    )
+)
+HOST_REFLECT_HANDLES_CLASS_METHODS = ("declaredZeroArgByReturnTypeName", "load")
+HOST_HANDLE_BINDER_DESCRIPTOR_METHODS = ("construct",)
 HOST_CLASS_CACHE_LOAD_METHODS = ("load", "optionalLoad")
 HOST_REFLECTION_ARG0_CALL_PATTERN = re.compile(
     r"\b(?:getDeclaredMethod|getMethod|getDeclaredField|getField)\s*\("
@@ -329,9 +451,16 @@ HOST_REFLECTION_ARG0_CALL_PATTERN = re.compile(
 HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
     r"\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle"
     r"|HostHandles\.(?:virtual|staticCall|getter|setter|field)"
+    r"|HostHandleBinder\.(?:" + "|".join(HOST_HANDLE_BINDER_MEMBER_METHODS) + r")"
     r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
     r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r")"
     r"|tryOptional(?:Virtual|Static|Getter|Setter|Field|Interface|MethodReturnType))\s*\("
+)
+HOST_STRICT_BINDER_ARG1_CALL_PATTERN = re.compile(
+    r"\b(?:HostHandles\.(?:virtual|staticCall|getter|setter|field)"
+    r"|HostHandleBinder\.(?:" + "|".join(HOST_HANDLE_BINDER_MEMBER_METHODS) + r")"
+    r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
+    r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r"))\s*\("
 )
 HOST_ASM_MEMBER_CALL_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)\s*\("
@@ -342,12 +471,16 @@ HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(
     r"|(?<!HostHandles)\.\s*(?:" + "|".join(HOST_CLASS_CACHE_LOAD_METHODS) + r"))\s*\("
 )
 HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
-    r"\b(?:HostHandles\.load|tryOptionalLoad"
-    r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS) + r"))\s*\("
+    r"\b(?:HostHandles\.load|HostClassCache\.(?:"
+    + "|".join(HOST_CLASS_CACHE_LOAD_METHODS)
+    + r")|tryOptionalLoad"
+    r"|(?:HostHandleBinder|ReflectHandles)\.(?:"
+    + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS)
+    + r"))\s*\("
 )
 HOST_EXTERNALIZED_API_PATTERN = re.compile(
     r"\b(?:TargetClassTable|HostSymbols|VerifiedMemberResolver|CubismVersion"
-    r"|ReviewedReleaseTable|HostHandles|ReflectAccess|ReflectHandles|HostClassCache)\b"
+    r"|ReviewedReleaseTable|HostHandles|HostHandleBinder|ReflectAccess|ReflectHandles|HostClassCache)\b"
 )
 HOST_ASM_VISITOR_CONTEXT_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|visitMethod|visitField|MethodInsnNode|FieldInsnNode|MethodNode|FieldNode)\b"
@@ -526,7 +659,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 2671,
     "ui": 450,
     "core": 279,
-    "exportsettings": 471,
+    "exportsettings": 462,
     "pluginmanagement": 228,
     "update": 182,
     "config": 95,
@@ -1570,6 +1703,10 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                 line = code_without_comments.count("\n", 0, lit_match.start()) + 1
                 hits.append((line, f"obfuscated short host descriptor {desc_match.group(0)!r}"))
 
+    all_member_consts: dict[str, str] = {}
+    for const_match in HOST_STATIC_MEMBER_STRING_CONST_PATTERN.finditer(code_without_comments):
+        all_member_consts[const_match.group(1)] = const_match.group(2)
+
     for pattern, arg_idx in (
         (HOST_REFLECTION_ARG0_CALL_PATTERN, 0),
         (HOST_REFLECTION_ARG1_CALL_PATTERN, 1),
@@ -1589,6 +1726,42 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                             ),
                         )
                     )
+
+    for call_match in HOST_STRICT_BINDER_ARG1_CALL_PATTERN.finditer(code_without_comments):
+        args = _split_call_args(code_without_comments, call_match.end() - 1)
+        if len(args) <= 1:
+            continue
+        expr = args[1].strip()
+        lit = HOST_STRING_LITERAL_EXPR.fullmatch(expr)
+        const_name: str | None = None
+        val: str | None = None
+        if lit:
+            val = lit.group(1)
+        else:
+            ident = HOST_SIMPLE_IDENT_EXPR.fullmatch(expr)
+            if ident and ident.group(1) in all_member_consts:
+                const_name = ident.group(1)
+                val = all_member_consts[const_name]
+        if val is None or len(val) <= 2:
+            continue
+        if "$" in val:
+            line = code_without_comments.count("\n", 0, call_match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    _format_member_hit("hardcoded Kotlin synthetic host member", val, const_name),
+                )
+            )
+        elif val not in HOST_STANDARD_LIBRARY_MEMBER_NAMES and re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*", val
+        ):
+            line = code_without_comments.count("\n", 0, call_match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    _format_member_hit("hardcoded host reflection member", val, const_name),
+                )
+            )
 
     for call_match in HOST_ASM_MEMBER_CALL_PATTERN.finditer(code_without_comments):
         args = _split_call_args(code_without_comments, call_match.end() - 1)
@@ -1748,7 +1921,19 @@ def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
         (
             ADAPTER_DIRECT_REFLECTION_PATTERN,
             lambda m: (
-                f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.ReflectAccess or ReflectHandles)"
+                f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.HostHandleBinder or VerifiedMemberResolver)"
+            ),
+        ),
+        (
+            ADAPTER_LEGACY_REFLECT_FACADE_PATTERN,
+            lambda m: (
+                f"legacy reflection facade '{m.group(0).strip()}' (use dev.turboism.core.reflect.HostHandleBinder)"
+            ),
+        ),
+        (
+            ADAPTER_CLASS_FOR_NAME_PATTERN,
+            lambda m: (
+                "direct Class.forName(...) call (use dev.turboism.core.reflect.HostClassCache)"
             ),
         ),
         (
@@ -1780,6 +1965,34 @@ def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
         for match in pattern.finditer(code):
             line = code.count("\n", 0, match.start()) + 1
             hits.append((line, describe(match)))
+    method_vars = {m.group(1) for m in ADAPTER_METHOD_DECL_PATTERN.finditer(code)}
+    if method_vars:
+        invoke_pat = re.compile(
+            r"\b(?:" + "|".join(re.escape(v) for v in sorted(method_vars)) + r")\s*\.\s*invoke\s*\("
+        )
+        for match in invoke_pat.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    "direct Method.invoke(...) call (use dev.turboism.core.reflect.HostHandleBinder.invokeMethod or a bound MethodHandle)",
+                )
+            )
+    ctor_vars = {m.group(1) for m in ADAPTER_CTOR_DECL_PATTERN.finditer(code)}
+    if ctor_vars:
+        ctor_pat = re.compile(
+            r"\b(?:"
+            + "|".join(re.escape(v) for v in sorted(ctor_vars))
+            + r")\s*\.\s*newInstance\s*\("
+        )
+        for match in ctor_pat.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            hits.append(
+                (
+                    line,
+                    "direct Constructor.newInstance(...) call (use dev.turboism.core.reflect.HostHandleBinder.newInstance or a bound MethodHandle)",
+                )
+            )
     hits.sort(key=lambda item: (item[0], item[1]))
     return hits
 
@@ -1931,17 +2144,13 @@ def _check_stale_doclint_relaxations(
     return failures
 
 
-def check_python_runtime_docstrings(root: Path) -> list[str]:
-    """Require non-empty docstrings on every public class and non-underscore function/method in _runtime*.py."""
-    runtime_file = root / PYTHON_RUNTIME_PATH
-    if not runtime_file.is_file():
-        return []
+def _is_split_submodule_facade(entry_file: Path, rel_label: str) -> bool:
     try:
-        entry_source = runtime_file.read_text(encoding="utf-8")
-        entry_tree = ast.parse(entry_source, filename=str(runtime_file))
+        entry_source = entry_file.read_text(encoding="utf-8")
+        entry_tree = ast.parse(entry_source, filename=str(entry_file))
     except (OSError, SyntaxError) as error:
-        raise QualityToolError(f"failed to parse {PYTHON_RUNTIME_PATH}: {error}") from error
-    is_split_facade = any(
+        raise QualityToolError(f"failed to parse {rel_label}: {error}") from error
+    return any(
         (
             isinstance(node, ast.Assign)
             and any(isinstance(t, ast.Name) and t.id == "_SUBMODULES" for t in node.targets)
@@ -1953,15 +2162,51 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
         )
         for node in entry_tree.body
     )
-    has_siblings = any(p.is_file() for p in runtime_file.parent.glob("_runtime_*.py"))
-    try:
-        runtime_files = resolve_python_runtime_files(
-            runtime_file, require_submodules=(is_split_facade or has_siblings)
+
+
+def check_python_runtime_docstrings(root: Path) -> list[str]:
+    """Require non-empty docstrings on every public class and non-underscore function/method in Python SDK runtime, CLI, and generator modules."""
+    candidate_files: list[Path] = []
+
+    runtime_file = root / PYTHON_RUNTIME_PATH
+    if runtime_file.is_file():
+        is_split_facade = _is_split_submodule_facade(runtime_file, PYTHON_RUNTIME_PATH)
+        has_siblings = any(p.is_file() for p in runtime_file.parent.glob("_runtime_*.py"))
+        try:
+            candidate_files.extend(
+                resolve_python_runtime_files(
+                    runtime_file, require_submodules=(is_split_facade or has_siblings)
+                )
+            )
+        except (FileNotFoundError, ValueError) as error:
+            raise QualityToolError(str(error)) from error
+
+    plugin_cli_file = root / PYTHON_PLUGIN_CLI_PATH
+    if plugin_cli_file.is_file():
+        is_split_cli_facade = _is_split_submodule_facade(plugin_cli_file, PYTHON_PLUGIN_CLI_PATH)
+        has_cli_siblings = any(
+            p.is_file() and p.name != "_plugin_cli_data.py"
+            for p in plugin_cli_file.parent.glob("_plugin_cli_*.py")
         )
-    except (FileNotFoundError, ValueError) as error:
-        raise QualityToolError(str(error)) from error
+        try:
+            candidate_files.extend(
+                resolve_python_plugin_cli_files(
+                    plugin_cli_file, require_submodules=(is_split_cli_facade or has_cli_siblings)
+                )
+            )
+        except (FileNotFoundError, ValueError) as error:
+            raise QualityToolError(str(error)) from error
+
+    generator_file = root / PYTHON_SDK_GENERATOR_PATH
+    if generator_file.is_file():
+        candidate_files.append(generator_file)
+
+    generator_pkg_dir = root / PYTHON_SDK_GENERATOR_PKG_DIR
+    if generator_pkg_dir.is_dir():
+        candidate_files.extend(sorted(p for p in generator_pkg_dir.rglob("*.py") if p.is_file()))
+
     failures: list[str] = []
-    for candidate in runtime_files:
+    for candidate in candidate_files:
         rel_path = candidate.relative_to(root).as_posix()
         try:
             source = candidate.read_text(encoding="utf-8")

@@ -318,7 +318,31 @@ public enum CubismOperation {
     /** Removes a Deform Path extension from a target modeling object. */
     DELETE_DEFORM_PATH("cubism.model.deform-path.delete"),
     /** Mirrors a Warp Deformer's grid control points across its axis. */
-    MIRROR_WARP_DEFORMER("cubism.model.warp-deformer.mirror");
+    MIRROR_WARP_DEFORMER("cubism.model.warp-deformer.mirror"),
+    /** Duplicates one native object into its mirrored counterpart across a mirror axis. */
+    DUPLICATE_MIRRORED_OBJECT("cubism.model.mirror-relation.duplicate-mirrored"),
+    /** Executes a one-shot full synchronization across a mirror relation. */
+    SYNC_MIRROR_RELATION("cubism.model.mirror-relation.sync-now"),
+    /** Activates live bidirectional synchronization for a mirror relation. */
+    ACTIVATE_MIRROR_RELATION("cubism.model.mirror-relation.activate"),
+    /** Updates configuration of an active mirror relation. */
+    UPDATE_MIRROR_RELATION("cubism.model.mirror-relation.update"),
+    /** Changes ArtPath curve subdivision density (divNum). */
+    SET_ART_PATH_DIV_NUM("cubism.model.art-path.set-div-num"),
+    /** Opens, closes, saves, imports, creates, updates, deletes, or previews Cubism Viewer (OW) expressions or poses. */
+    MANAGE_OW_EXPRESSION_POSE("cubism.ow.expression-pose.manage"),
+    /** Creates, renames, deletes, saves, resets, or imports MotionSync presets or OW audio playback state. */
+    MANAGE_MOTION_SYNC_PRESETS("cubism.ow.motion-sync.manage-presets"),
+    /** Creates, renames, binds, or deletes Cubism Viewer (OW) hit areas. */
+    MANAGE_OW_HIT_AREAS("cubism.ow.hit-area.manage"),
+    /** Imports, assigns, updates, binds audio, deletes, or previews Cubism Viewer (OW) motions. */
+    MANAGE_OW_MOTIONS("cubism.ow.motion.manage"),
+    /** Imports or unloads Cubism Viewer (OW) user data. */
+    MANAGE_OW_USER_DATA("cubism.ow.user-data.manage"),
+    /** Saves or updates dirty state for a Cubism Viewer (OW) project. */
+    UPDATE_OW_PROJECT("cubism.ow.project.update"),
+    /** Applies physics or updates model, part, or texture settings in Cubism Viewer (OW). */
+    UPDATE_OW_MODEL_SETTINGS("cubism.ow.model-settings.update");
 
     private final String id;
 

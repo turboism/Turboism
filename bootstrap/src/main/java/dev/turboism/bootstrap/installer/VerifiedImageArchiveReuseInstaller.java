@@ -18,6 +18,7 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostClassCache;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -96,7 +97,8 @@ public final class VerifiedImageArchiveReuseInstaller implements VerifiedHookIns
     }
 
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
-        return Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
+        return HostClassCache.load(
+                context.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(internalName), false);
     }
 
     private static List<WeaveTarget> targets(
@@ -104,8 +106,8 @@ public final class VerifiedImageArchiveReuseInstaller implements VerifiedHookIns
         final Class<?> target = source.load(ImageArchiveReuseTarget.RESOURCE_OWNER);
         // The callback writes the image class's own fields, so it must come from the same loader. The
         // hand-rolled protocol pinned the loader only, and the bridge re-checks both names.
-        final Class<?> image = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(ImageArchiveReuseTarget.IMAGE_OWNER), false, source.loader());
+        final Class<?> image = HostClassCache.load(
+                source.loader(), VerifiedHookInstallerSupport.toBinaryName(ImageArchiveReuseTarget.IMAGE_OWNER), false);
         if (image.getClassLoader() != source.loader()) {
             throw new IllegalArgumentException("image archive host loader or source mismatch");
         }

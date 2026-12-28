@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Field;
@@ -22,17 +25,17 @@ public final class NativeMeshEdgeLookup {
     private static final ReflectCaches.PerClassCache<Access> ACCESS = ReflectCaches.perClass(type -> {
         try {
             ClassLoader loader = type.getClassLoader();
-            Class<?> list = Class.forName(LIST, false, loader), edge = Class.forName(EDGE, false, loader);
+            Class<?> list = HostClassCache.load(loader, LIST, false), edge = HostClassCache.load(loader, EDGE, false);
             if (!MESH.equals(type.getName()) || list.getClassLoader() != loader || edge.getClassLoader() != loader)
                 throw new IllegalArgumentException("native loader identity");
-            Field edges = ReflectAccess.declaredField(type, "_edges"),
-                    indices = ReflectAccess.declaredField(type, "cached_indices");
+            Field edges = HostHandleBinder.declaredField(type, hostSymbol("editableMesh.edgesField")),
+                    indices = HostHandleBinder.declaredField(type, hostSymbol("editableMesh.cachedIndicesField"));
             if (edges.getType() != list || indices.getType() != int[].class)
                 throw new IllegalArgumentException("native field identity");
-            ReflectAccess.open(edges);
-            ReflectAccess.open(indices);
-            Method first = ReflectAccess.declaredMethod(edge, "getIndex1"),
-                    second = ReflectAccess.declaredMethod(edge, "getIndex2");
+            HostHandleBinder.open(edges);
+            HostHandleBinder.open(indices);
+            Method first = HostHandleBinder.declaredMethodMember(edge, hostSymbol("meshEdge.getIndex1")),
+                    second = HostHandleBinder.declaredMethodMember(edge, hostSymbol("meshEdge.getIndex2"));
             if (first.getReturnType() != int.class || second.getReturnType() != int.class)
                 throw new IllegalArgumentException("native endpoint identity");
             return new Access(list, edge, edges, indices, first, second);
@@ -75,7 +78,7 @@ public final class NativeMeshEdgeLookup {
 
         private static int endpoint(Method getter, Object edge) throws ReflectiveOperationException {
             try {
-                return (int) getter.invoke(edge);
+                return (int) HostHandleBinder.invokeMethod(getter, edge);
             } catch (InvocationTargetException failure) {
                 FatalErrors.rethrowIfFatal(failure.getCause());
                 throw failure;

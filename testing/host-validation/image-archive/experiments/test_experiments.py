@@ -1,10 +1,10 @@
 """Offline regression tests for the frozen experiment builder's admission checks."""
 
 import importlib.util
-from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 MODULE_PATH = Path(__file__).with_name("build_experiments.py")
 spec = importlib.util.spec_from_file_location("texture_experiment_builder", MODULE_PATH)

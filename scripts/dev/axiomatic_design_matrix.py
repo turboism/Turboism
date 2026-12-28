@@ -578,7 +578,7 @@ def validate_repository_matrix(
                         else:
                             upper_hyp += 1
 
-    pair_labels = [f"{fr}/{dp}" for fr, dp in zip(ordered_frs, ordered_dps)]
+    pair_labels = [f"{fr}/{dp}" for fr, dp in zip(ordered_frs, ordered_dps, strict=False)]
     obs_class, overall_class, obs_sccs, pot_sccs, counts = classify_square_grid(
         square_grid, pair_labels
     )

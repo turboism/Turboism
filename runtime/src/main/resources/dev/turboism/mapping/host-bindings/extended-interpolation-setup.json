@@ -2,17 +2,17 @@
   "format": "turboism.host-bindings/v1",
   "schemaVersion": 1,
   "classes": {
-    "extension": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
-    "controllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
-    "modelSource": "com/live2d/cubism/doc/model/CModelSource",
-    "guid": "com/live2d/type/Guid",
-    "deformerGuid": "com/live2d/type/CDeformerGuid",
-    "deformerGuidCompanion": "com/live2d/type/CDeformerGuid$a",
-    "form": "com/live2d/cubism/doc/model/ACForm",
-    "keyformGrid": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource",
-    "keyformBinding": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource",
-    "extInterpType": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
-    "morphTargetSet": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+    "extension": "@cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "guid": "@type.Guid",
+    "deformerGuid": "@type.CDeformerGuid",
+    "deformerGuidCompanion": "@type.CDeformerGuid.a",
+    "form": "@cubism.doc.model.ACForm",
+    "keyformGrid": "@cubism.doc.model.interpolator.KeyformGridSource",
+    "keyformBinding": "@cubism.doc.model.interpolator.KeyformBindingSource",
+    "extInterpType": "@cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType",
+    "morphTargetSet": "@cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet"
   },
   "bindings": {
     "linearTypeField": {

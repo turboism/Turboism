@@ -305,6 +305,7 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.parameter-source.parent-group-guid",
             "cubism.editor-model.parameter-source.decimal-places",
             "cubism.editor-model.parameter-source.snap-epsilon",
+            "cubism.editor-model.parameter-source.param-type",
             "cubism.editor-model.id.value",
             "cubism.editor-model.guid.value");
 
@@ -334,7 +335,9 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.basic-data.locked",
             "cubism.editor-history.semantic.basic-data.label-color",
             "cubism.editor-history.semantic.basic-data.affecter.class",
+            "cubism.editor-history.semantic.basic-data.affecter.id",
             "cubism.editor-history.semantic.basic-data.deformer.class",
+            "cubism.editor-history.semantic.basic-data.deformer.id",
             "cubism.editor-history.semantic.basic-data.drawable.class",
             "cubism.editor-history.semantic.basic-data.drawable.id",
             "cubism.editor-history.semantic.basic-data.drawable.clip-guid-list",
@@ -603,11 +606,16 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.track-form-animation.class",
             "cubism.editor-history.semantic.track-form-animation.original",
             "cubism.editor-history.semantic.track-form-animation.form-animation-set",
+            "cubism.editor-history.semantic.track-form-animation.form-edit-effect",
             "cubism.editor-model.track-source.class",
             "cubism.editor-model.track-source.guid",
             "cubism.editor-model.track-source.name",
             "cubism.editor-model.track-model.class",
             "cubism.editor-model.track-model.form-animation-set",
+            "cubism.editor-model.track-model.form-edit",
+            "cubism.editor-model.effect-form-edit.apply-edit-result",
+            "cubism.editor-model.effect-form-edit.local-form-animation",
+            "cubism.editor-model.effect-form-edit.flatten-view",
             "cubism.editor-model.form-animation-set.form-map",
             "cubism.editor-model.form-key-forms.keyframes",
             "cubism.editor-model.guid.value");
@@ -653,8 +661,12 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.art-mesh-topology.original",
             "cubism.editor-history.semantic.art-mesh-topology.positions",
             "cubism.editor-history.semantic.art-mesh-topology.indices",
+            "cubism.editor-history.semantic.art-mesh-topology.uvs",
+            "cubism.editor-history.semantic.art-mesh-topology.culling",
             "cubism.editor-model.art-mesh-source.positions",
             "cubism.editor-model.art-mesh-source.indices",
+            "cubism.editor-model.art-mesh-source.uvs",
+            "cubism.editor-model.art-mesh-source.culling",
             "cubism.editor-model.parameter-controllable-source.id",
             "cubism.editor-model.parameter-controllable-source.local-name",
             "cubism.editor-model.id.value");
@@ -1147,6 +1159,28 @@ public final class EditorHistorySemanticSelectorContract {
     public static final Set<String> TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.temporary-handler-binder.class",
             "cubism.editor-model.temporary-handler-binder.ref-points");
+
+    /** Required selector aliases for decoding warp deformer Bezier extension ({@code CWarpDeformerBezierExtension}) domain history targets. */
+    public static final Set<String> WARP_BEZIER_EXTENSION_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.warp-bezier-extension.class",
+            "cubism.editor-model.warp-bezier-extension.edit-level",
+            "cubism.editor-model.warp-bezier-extension.bezier-col",
+            "cubism.editor-model.warp-bezier-extension.bezier-row",
+            "cubism.editor-model.editable-mesh-extension.owner",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding auto mesh generation settings ({@code MeshGenerateSetting}) domain history targets. */
+    public static final Set<String> MESH_GENERATE_SETTING_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.mesh-generate-setting.class",
+            "cubism.editor-model.mesh-generate-setting.outer-density",
+            "cubism.editor-model.mesh-generate-setting.inner-density",
+            "cubism.editor-model.mesh-generate-setting.margin",
+            "cubism.editor-model.mesh-generate-setting.inner-margin",
+            "cubism.editor-model.mesh-generate-setting.min-margin",
+            "cubism.editor-model.mesh-generate-setting.density-scale",
+            "cubism.editor-model.mesh-generate-setting.min-bounds-pt",
+            "cubism.editor-model.mesh-generate-setting.threshold-alpha");
 
     /** Required selector aliases for decoding texture atlas, model image, and PSD wrapper domain targets. */
     public static final Set<String> TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES = Set.of(

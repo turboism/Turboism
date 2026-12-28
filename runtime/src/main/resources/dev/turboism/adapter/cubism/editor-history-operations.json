@@ -150,7 +150,7 @@
     "targetType": "ART_PATH",
     "changeOperation": "SET",
     "property": "divNum",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "SET_ART_PATH_DIV_NUM"
   }, {
     "targetType": "ART_PATH",
     "changeOperation": "SET",
@@ -690,7 +690,7 @@
     "targetType": "PARAMETER",
     "changeOperation": "SET",
     "property": "description",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
+    "operation": "SET_PARAMETER_DESCRIPTION"
   }, {
     "targetType": "PARAMETER",
     "changeOperation": "SET",
@@ -725,7 +725,7 @@
     "targetType": "PARAMETER",
     "changeOperation": "SET",
     "property": "decimalPlaces",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
+    "operation": "SET_PARAMETER_DECIMAL_PLACES"
   }, {
     "targetType": "PARAMETER",
     "changeOperation": "SET",
@@ -745,7 +745,7 @@
     "targetType": "PARAMETER_GROUP",
     "changeOperation": "SET",
     "property": "description",
-    "operation": "MANAGE_PARAMETER_GROUPS"
+    "operation": "SET_PARAMETER_GROUP_DESCRIPTION"
   }, {
     "targetType": "PARAMETER_GROUP",
     "changeOperation": "SET",
@@ -1319,6 +1319,30 @@
     "changeOperation": "REMOVE",
     "operation": "UPDATE_BLEND_SHAPE_BINDING"
   }, {
+    "targetType": "DRAWABLE_MORPH_TARGET",
+    "changeOperation": "ADD",
+    "operation": "CREATE_DRAWABLE_MORPH_KEYFORM"
+  }, {
+    "targetType": "DRAWABLE_MORPH_TARGET",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "WARP_MORPH_TARGET",
+    "changeOperation": "ADD",
+    "operation": "CREATE_WARP_MORPH_KEYFORM"
+  }, {
+    "targetType": "WARP_MORPH_TARGET",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "ROTATION_MORPH_TARGET",
+    "changeOperation": "ADD",
+    "operation": "CREATE_ROTATION_MORPH_KEYFORM"
+  }, {
+    "targetType": "ROTATION_MORPH_TARGET",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
     "targetType": "BLEND_SHAPE_BINDING",
     "changeOperation": "ADD",
     "operation": "UPDATE_BLEND_SHAPE_BINDING"
@@ -1369,11 +1393,11 @@
   }, {
     "targetType": "DEFORM_PATH",
     "changeOperation": "ADD",
-    "operation": "UPDATE_DEFORMER_PROPERTIES"
+    "operation": "CREATE_DEFORM_PATH"
   }, {
     "targetType": "DEFORM_PATH",
     "changeOperation": "REMOVE",
-    "operation": "UPDATE_DEFORMER_PROPERTIES"
+    "operation": "DELETE_DEFORM_PATH"
   }, {
     "targetType": "AUTO_YURE",
     "changeOperation": "ADD",
@@ -1388,6 +1412,30 @@
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "targetType": "ROTATE_3D",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "EXTENDED_INTERPOLATION",
+    "changeOperation": "ADD",
+    "operation": "SET_PARAMETER_INTERPOLATION"
+  }, {
+    "targetType": "EXTENDED_INTERPOLATION",
+    "changeOperation": "REMOVE",
+    "operation": "SET_PARAMETER_INTERPOLATION"
+  }, {
+    "targetType": "ART_PATH_BINDING",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH_BINDING",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "WARP_BEZIER_EXTENSION",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_BEZIER_EXTENSION",
     "changeOperation": "REMOVE",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   } ]

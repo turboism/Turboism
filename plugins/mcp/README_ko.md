@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.42` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 224 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 233 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -221,7 +221,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | 작업 효과, 버전 지원, 트랜잭션 적격성 및 SDK 커버리지를 읽습니다. |
 | `turboism.editor_commands.execute` | 검색 가능한 직접 및 검증된 타입화 비파일 Editor 명령을 실행합니다(`turboism://host/editor-commands`에 동적 나열). |
 | `turboism.physics.presets` | 물리 프리셋을 나열, 편집, 적용, 초기화하고 프리셋 XML을 가져오거나 내보냅니다. |
-| `turboism.physics.simulate` | 물리 스윕을 시뮬레이션하고 출력 스케일을 보정하며 `.physics3.json`을 교환합니다. |
+| `turboism.physics.simulate` | 물리 스윕을 시뮬레이션하고 60Hz 과도/릴리스 응답 감사(`audit_transient`, `audit_release_response`), 출력 스케일 보정 및 `.physics3.json` 교환을 수행합니다. |
 | `turboism.physics.window` | 물리 시뮬레이터 창, 커서 추적, 재생 목록 및 씬 그룹을 제어합니다. |
 | `turboism.animation.read` | Cubism 5.0.00–5.3.05 전반에서 활성 `.can3` 애니메이션 씬, 트랙, 속성, 키프레임, 마커 및 사용자 데이터 이벤트를 읽습니다. |
 | `turboism.animation.scene.write` | `addTrack`, `addChildTrack`, `setTrackUserDataEvent`, `removeTrackUserDataEvent` 등 애니메이션 씬과 트랙을 변경합니다. |
@@ -263,6 +263,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.templates.apply` | 단일 네이티브 Undo 그룹으로 Cubism 모델 템플릿을 활성 모델링 문서에 적용합니다(Cubism `5.1.00+`). |
 | `turboism.external_app.read` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버 상태, 활성 세션 및 승인된 클라이언트 항목을 조회합니다(토큰 마스킹됨). |
 | `turboism.external_app.write` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버를 시작·중지·재시작하고 클라이언트 승인 항목을 관리합니다. |
+| `turboism.plugins.list` | 설치된 플러그인의 런타임 상태, 활성 세대, `hotReloadSafe` 플래그 및 경로가 가려진 진단을 조회합니다. |
+| `turboism.plugins.details` | 지정한 `pluginId`의 상세 메타데이터, 권한, 기능, 의존성 및 경로가 가려진 진단을 조회합니다. |
+| `turboism.plugins.dev_contract` | 기계 판독 가능한 호스트 플러그인 개발 계약(SDK/호스트 버전, 권한 ID, 서비스 유형, 핫 리로드 전제 조건)을 반환합니다. |
+| `turboism.plugins.inspect_package` | `turboism.files.grant`의 `READ` `grantId`를 사용해 JAR/ZIP 패키지를 무실행·비압축해제 오프라인 사전 검사합니다. |
+| `turboism.plugins.hot_reload` | 사용자 승인 `.jar`/`.zip` 패키지에 대해 제어된 핫 리로드를 수행합니다(`EXTERNAL_SIDE_EFFECT`, Bearer 필수·읽기 전용 모드 차단, 코어/자기 자신/비안전 플러그인 거부). |
+| `turboism.plugins.set_enabled` | 코어 및 자기 자신을 제외한 플러그인의 활성화 상태를 런타임에서 전환합니다(`EXTERNAL_SIDE_EFFECT`, Bearer 필수·읽기 전용 모드 차단). |
 | `turboism.ow.hit_areas` | OWViewer에서 네이티브 HitArea 항목을 조회·검사·생성·이름 변경·재바인딩·삭제합니다. |
 | `turboism.ow.motions` | OWViewer에서 `.motion3.json` 모션과 UserData 이벤트를 조회·가져오기(파일 권한)·그룹화·설정·미리보기합니다. |
 | `turboism.ow.user_data` | OWViewer에서 `.userdata3.json` 항목을 조회하거나 권한을 통해 가져오기/언로드합니다. |
@@ -294,6 +300,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | 네이티브 Undo와 함께 자식 변형을 보존하면서 Warp 디포머의 베지어/변환 분할 그리드를 재구성합니다. |
 | `turboism.deformer.original_shape` | 네이티브 Undo와 함께 디포머의 원래 변형 전 형태로 초기화하거나 복원합니다. |
 | `turboism.deformer.add_rotation_parameter` | 네이티브 Undo와 함께 Rotation 디포머에 회전 파라미터를 생성하고 바인딩합니다. |
+| `turboism.rig.rotation_chain.solve_preview` | 2D Rotation 디포머 체인의 IK(1본/2본) 또는 부모 우선 FK 포즈를 Undo 오염 없는 드라이런으로 평가하고 계산된 각도, 캔버스 위치, 잔차를 반환합니다. |
+| `turboism.rig.rotation_chain.apply_pose` | 2D Rotation 디포머 체인의 IK/FK 포즈를 단일 네이티브 Undo 그룹(또는 진행 중인 트랜잭션/드래프트 참여)으로 원자적으로 적용하며 선택적 CAS 스냅샷 검증을 지원합니다. |
 | `turboism.deformer.validate_containment` | 자식 ArtMesh와 디포머가 부모 Warp 디포머 경계 내부에 있는지 검사합니다. |
 | `turboism.deformer.delete_and_reflect` | 단일 네이티브 Undo 단계에서 현재 변형을 자식 객체에 반영하면서 디포머를 삭제합니다. |
 | `turboism.draft.reset_from_baseline` | Cubism 상태나 Undo 히스토리를 변경하지 않고 열린 세션 소유 드래프트의 스테이징 단계를 고정된 `baseState` 기준으로 초기화하거나 원자적으로 교체합니다. |
@@ -342,6 +350,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | 선택이나 상태를 변경하지 않고 명시적 캔버스 좌표에서 표시 중인 ArtMesh와 디포머를 히트 테스트합니다. |
 | `turboism.validation.check` | 사전 스냅샷 토큰 없이 최대 64개 활성 모델 객체에 대해 직접 워프 야코비안 접힘 검사, ArtMesh 토폴로지/겹침 검사 및 키폼 기울기 연속성 검사를 실행합니다. |
 | `turboism.validation.interval_scan` | 파라미터 경로 또는 애니메이션 타임라인을 따라 중간 포즈의 ArtMesh 뒤집힘, 퇴화, 엣지 스트레치 및 추적 정점 궤적 편차를 래스터화 없이 적응형 이분 스캔하는 읽기 전용 도구입니다. |
+| `turboism.validation.vts_audit` | `.vtube.json` 기반 결정론적 60Hz VTube Studio 폐루프 얼굴 추적 감사(끄덕임 입 열림 누설, 16가지 극단 포즈 단안 흰자 누설, 시선 극성, 고속 눈 깜빡임/발화 응답, 피치/눈썹 게인 G-VTS1..G-VTS5)를 실행하는 읽기 전용 도구입니다. |
 | `turboism.shape.copy` | 대화 상자를 열거나 시스템 클립보드를 변경하지 않고 지정된 모델 객체 ID의 현재 보간된 셰이프를 헤드리스 세션 스냅샷으로 복사합니다. |
 | `turboism.shape.blend_paste` | 복사된 셰이프 세션에서 단일 또는 다중 대상 블렌드 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다. |
 | `turboism.shape.mapped_paste` | 명시적 원본-대상 매핑 기반의 다중 객체 셰이프 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다(Cubism `5.2.00+`, `5.3.00+`에서는 `CPart` 및 `CAlias` 포함). |
@@ -449,6 +458,8 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `turboism://environment/runtime-diagnostics` | 최근 유계·정제된 MCP 런타임 결과. |
 | `turboism://host/editor-commands` | 현재 사용 가능한 지원 Editor 명령과 타입화 요청 스키마. |
 | `turboism://external-app/status` | Cubism 5.1.00+ 외부 애플리케이션 WebSocket 서버 실시간 상태, 활성 세션 및 승인된 클라이언트 요약(토큰 마스킹됨). |
+| `turboism://plugins/catalog` | 설치된 플러그인 카탈로그 실시간 스냅샷(경로 마스킹, `PluginLifecycleEvent` 기반 자동 알림). |
+| `turboism://plugins/dev-contract` | 기계 판독 가능한 호스트 플러그인 개발 계약(SDK/호스트 버전, 권한 ID, 서비스 유형, 핫 리로드 전제 조건). |
 | `turboism://guides/modeling-reference` | 번들 Live2D Cubism 리깅 계층, 명명 규칙, 얼굴/머리/몸 워크플로우, 물리 규칙 및 MCP 실행 가이드(`text/markdown`). |
 | `turboism://guides/advanced-rigging-reference` | 디포머 계획, 반전 마스크, 머리 정밀 보정, 의상 물리, Glue 도우미 및 검증을 다루는 고급 리깅 가이드(`text/markdown`). |
 | `turboism://guides/face-head-refinement-reference` | 아트워크 레이어, 턱선 반전 마스크, 포즈 기반 그림자, 눈·입 정밀 보정 가이드(`text/markdown`). |
@@ -487,7 +498,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 224개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 233개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -520,6 +531,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `turboism.process.run` | `application` | 타입화된 외부 앱 설정 명령을 허용합니다. |
 | `turboism.mcp.connection.publish` | `application` | 권한이 승인된 자동화 플러그인에 프로세스 내 런타임 교환을 통해 루프백 엔드포인트를 게시합니다. |
 | `turboism.action.register` | `application` | 로컬 MCP 연결 창을 여는 액션을 등록합니다. |
+| `turboism.plugin.lifecycle.observe` | `application` | `PluginLifecycleEvent`를 구독하여 폴링 없이 `turboism://plugins/catalog`의 `notifications/resources/updated` 알림을 푸시합니다. |
+| `turboism.plugin.catalog.read` | `application` | 호스트 경로를 노출하지 않고 설치된 플러그인 카탈로그, 상세 메타데이터 및 기계 판독 가능한 호스트 개발 계약을 조회합니다. |
+| `turboism.plugin.package.inspect` | `application` | 사용자 승인 파일 그랜트를 통해 JAR/ZIP 플러그인 패키지의 무실행 오프라인 사전 검사를 수행합니다. |
+| `turboism.plugin.dev.reload` | `application` | 사용자 승인 파일 그랜트를 통해 코어 및 자기 자신을 제외한 개발 플러그인의 제어된 핫 리로드와 활성화 전환을 수행합니다. |
 | `turboism.config.plugin.read` | `application` | MCP 서버 환경설정을 읽습니다. |
 | `turboism.config.plugin.write` | `application` | MCP 서버 환경설정 변경 사항을 저장합니다. |
 | `turboism.ui.settings.contribute` | `application` | 플러그인 설정에 MCP 서버 제어 항목을 추가합니다. |

@@ -12,21 +12,21 @@ resolution, javac, META-INF staging, packaging and the packaged descriptor requi
 proven without a Cubism host or an SDK jar from a real build.
 """
 
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = ROOT / "scripts/preview"
 sys.path.insert(0, str(PREVIEW))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_validation_evidence as evidence
-import test_host_validation_probe_wrappers as wrappers
 import test_cubism_host_validation_result as runner_tests
+import test_host_validation_probe_wrappers as wrappers
 
 RUNNER = (PREVIEW / "run-cubism-host-validation.sh").read_text(encoding="utf-8")
 COUNT_BODY = (

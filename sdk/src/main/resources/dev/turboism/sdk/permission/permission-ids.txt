@@ -51,6 +51,7 @@ turboism.cubism.mesh-edit.intercept
 turboism.cubism.psd-replace.intercept
 turboism.cubism.animation-resource.intercept
 turboism.cubism.parameter-structure.intercept
+turboism.cubism.ow-viewer.intercept
 turboism.cubism.backup.observe
 turboism.cubism.backup.intercept
 turboism.cubism.export.observe
@@ -62,6 +63,9 @@ turboism.performance.sample.observe
 turboism.action.invocation.observe
 turboism.action.invocation.intercept
 turboism.plugin.lifecycle.observe
+turboism.plugin.catalog.read
+turboism.plugin.package.inspect
+turboism.plugin.dev.reload
 turboism.cubism.recent-file.read
 turboism.ui.recent-preview.contribute
 turboism.ui.recent-preview.manage
@@ -75,6 +79,7 @@ turboism.network.fetch
 turboism.cubism.external-app-link.intercept
 turboism.cubism.shape-copy-paste.intercept
 turboism.cubism.animation-parameter-bookmark.intercept
+turboism.cubism.mirror-relation.intercept
 turboism.process.run
 turboism.mcp.connection.read
 turboism.mcp.connection.publish

@@ -247,6 +247,137 @@ class EditorTimelineKeyframeBatchTest {
         assertTrue(cLocked.readOnlyReason().isPresent());
     }
 
+    @Test
+    void applyKeyframeBatchSupportsSetForceFixSmoothHandleWithPreflightValidation() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr = host.createAttr("attr-f", host.track1, true, true);
+        final FakeAttr intAttr = host.createAttr("attr-i", host.track1, true, false);
+        intAttr.scalarValues.put(0, 1.0);
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(stubTrack(
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core, host, floatAttr, host.track1, AnimationAttributeKind.FLOAT, true, true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        intAttr,
+                                        host.track1,
+                                        AnimationAttributeKind.INTEGER,
+                                        true,
+                                        true)))));
+
+        // Missing frame fails preflight before ACEditMode begins
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.applyKeyframeBatch(
+                        List.of(new AnimationKeyframeBatchOperation.SetForceFixSmoothHandle("attr-f", 12, true))));
+        assertTrue(host.events.isEmpty());
+
+        // Non-FLOAT attribute fails preflight before ACEditMode begins
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.applyKeyframeBatch(
+                        List.of(new AnimationKeyframeBatchOperation.SetForceFixSmoothHandle("attr-i", 0, true))));
+        assertTrue(host.events.isEmpty());
+
+        // Creating a scalar keyframe then locking its smooth handle in the same batch succeeds in 1 Undo group
+        final var result = scene.applyKeyframeBatch(List.of(
+                new AnimationKeyframeBatchOperation.SetScalar(
+                        "attr-f", 12, 0.5, Optional.of(AnimationCurveType.SMOOTH)),
+                new AnimationKeyframeBatchOperation.SetForceFixSmoothHandle("attr-f", 12, true)));
+        assertEquals(2, result.appliedOperations());
+        assertTrue(floatAttr.sequence.point(12).forceFixSmoothHandle());
+        assertTrue(floatAttr.sequence.forceUpdateCalls > 0);
+    }
+
+    @Test
+    void closeLoopAtomicallyClosesFloatBezierAndPointInSingleUndoAndFailsFastOnOther() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr = host.createAttr("attr-loop-f", host.track1, true, true);
+        floatAttr.setValueAuto(0, 0.0);
+        floatAttr.setValueAuto(30, 12.0);
+        floatAttr.setValueAuto(60, 4.0);
+        floatAttr.sequence.setCurveType(0, FakeCurveType.BEZIER);
+        floatAttr.sequence.setCurveType(30, FakeCurveType.BEZIER);
+        floatAttr.sequence.point(0).next().setPos(10.0f);
+        floatAttr.sequence.point(0).next().setValue(10.0);
+        floatAttr.sequence.point(60).prev().setPos(50.0f);
+        floatAttr.sequence.point(60).prev().setValue(-2.0);
+
+        final FakeAttr pointAttr = host.createAttr("attr-loop-p", host.track1, true, false);
+        pointAttr.setPointAuto(0, 2.0f, -4.0f);
+        pointAttr.setPointAuto(60, 8.0f, 6.0f);
+
+        final FakeAttr otherAttr = host.createAttr("attr-loop-other", host.track1, true, false);
+        otherAttr.setValueAuto(0, 1.0);
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(stubTrack(
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core, host, floatAttr, host.track1, AnimationAttributeKind.FLOAT, true, true),
+                                projectedAttr(
+                                        core, host, pointAttr, host.track1, AnimationAttributeKind.POINT, true, true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        otherAttr,
+                                        host.track1,
+                                        AnimationAttributeKind.OTHER,
+                                        true,
+                                        true)))));
+
+        // Fail-fast on OTHER attribute before opening Undo transaction
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.applyKeyframeBatch(List.of(new AnimationKeyframeBatchOperation.CloseLoop(
+                        "attr-loop-other",
+                        0,
+                        60,
+                        dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE,
+                        true))));
+        assertFalse(host.events.stream().anyMatch(e -> e.startsWith("begin:")));
+
+        // Execute atomic CloseLoop on FLOAT + POINT in one Undo transaction
+        final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(List.of(
+                new AnimationKeyframeBatchOperation.CloseLoop(
+                        "attr-loop-f",
+                        0,
+                        60,
+                        dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE,
+                        true),
+                new AnimationKeyframeBatchOperation.CloseLoop(
+                        "attr-loop-p",
+                        0,
+                        60,
+                        dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE,
+                        false)));
+
+        assertEquals(2, result.appliedOperations());
+        assertEquals(2, result.affectedAttributes());
+        assertEquals(
+                1L, host.events.stream().filter(e -> e.startsWith("begin:")).count());
+        assertEquals(1L, host.events.stream().filter("end:false"::equals).count());
+        assertEquals(2.0, floatAttr.scalarValues.get(0), 1e-4);
+        assertEquals(2.0, floatAttr.scalarValues.get(60), 1e-4);
+        assertEquals(5.0f, pointAttr.pointValues.get(0).x(), 1e-4f);
+        assertEquals(1.0f, pointAttr.pointValues.get(0).y(), 1e-4f);
+        assertEquals(5.0f, pointAttr.pointValues.get(60).x(), 1e-4f);
+        assertEquals(1.0f, pointAttr.pointValues.get(60).y(), 1e-4f);
+    }
+
     private static ProjectedScene scene(
             final EditorTimelineAccessCore core, final FakeHost host, final List<AnimationTrack> tracks) {
         return new ProjectedScene(
@@ -496,6 +627,16 @@ class EditorTimelineKeyframeBatchTest {
                 FakeBezierPoint.class,
                 "next",
                 "()" + EditorTestFixtures.type(FakeCtrlPoint.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-point.force-fix-smooth-handle",
+                FakeBezierPoint.class,
+                "forceFixSmoothHandle",
+                "()Z"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-point.set-force-fix-smooth-handle",
+                FakeBezierPoint.class,
+                "setForceFixSmoothHandle",
+                "(Z)V"));
         selectors.add(StaticSelector.classSelector(
                 "cubism.editor-model.bezier-ctrl-point.class", EditorTestFixtures.internal(FakeCtrlPoint.class)));
         selectors.add(EditorTestFixtures.method(
@@ -608,6 +749,7 @@ class EditorTimelineKeyframeBatchTest {
     public static final class FakeBezierPoint {
         final FakeCtrlPoint prev = new FakeCtrlPoint();
         final FakeCtrlPoint next = new FakeCtrlPoint();
+        boolean forceFixSmoothHandle;
 
         public FakeCtrlPoint prev() {
             return prev;
@@ -615,6 +757,14 @@ class EditorTimelineKeyframeBatchTest {
 
         public FakeCtrlPoint next() {
             return next;
+        }
+
+        public boolean forceFixSmoothHandle() {
+            return forceFixSmoothHandle;
+        }
+
+        public void setForceFixSmoothHandle(final boolean value) {
+            this.forceFixSmoothHandle = value;
         }
     }
 

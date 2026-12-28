@@ -6,6 +6,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.fullDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostId;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.partialDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
@@ -193,9 +194,7 @@ final class SwingMovieEditorUndoDecoder {
         if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<Object> scene = readField(resolver, SCENE_TARGET, edit);
-        final HistoryTarget target =
-                new HistoryTarget("MOVIE_SCENE", scene.flatMap(s -> optionalText(s, MAX_ID_LENGTH)), Optional.empty());
+        final HistoryTarget target = new HistoryTarget("MOVIE_SCENE", Optional.empty(), Optional.empty());
         final Optional<Object> b1 = readField(resolver, SCENE_BEFORE_1, edit);
         final Optional<Object> b2 = readField(resolver, SCENE_BEFORE_2, edit);
         final Optional<Object> b3 = readField(resolver, SCENE_BEFORE_3, edit);
@@ -302,7 +301,7 @@ final class SwingMovieEditorUndoDecoder {
             final VerifiedMemberResolver resolver, final String type, final Optional<Object> track) {
         final Optional<String> id = track.flatMap(
                         t -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS, t))
-                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                .flatMap(v -> optionalHostId(resolver, v, MAX_ID_LENGTH));
         final Optional<String> name = track.flatMap(
                         t -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS, t))
                 .flatMap(v -> optionalText(v, MAX_ID_LENGTH));

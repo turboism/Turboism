@@ -1,0 +1,18 @@
+{
+  "format": "turboism.bytecode.contract.shapes",
+  "schemaVersion": 1,
+  "contractId": "parameter-value",
+  "methods": {
+    "setValue": {
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "var:25:1", "var:23:2", "call:183:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9z:Yw==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "var:25:0", "var:25:1", "var:23:2", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9z:Yg==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "op:177" ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "field:178:Y29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5n:SU5TVEFOQ0U=:TGNvbS9saXZlMmQvY3ViaXNtL3NldHRpbmcvQXBwU2V0dGluZzs=", "call:182:Y29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5n:Z2V0UGFyYW0=:KClMY29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5nJGM7:false", "call:182:Y29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5nJGM=:Yg==:KCla:false", "jump:153:11", "var:25:0", "var:25:1", "var:23:2", "call:183:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9r:Yw==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "var:25:0", "var:25:1", "var:23:2", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9r:Yg==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "op:177" ]
+        },
+        "5.0.03..5.1.03": {
+          "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "var:25:1", "var:23:2", "call:183:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9t:Yw==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "var:25:0", "var:25:1", "var:23:2", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9t:Yg==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "op:177" ]
+        }
+      }
+    }
+  }
+}

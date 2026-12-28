@@ -185,7 +185,7 @@ class ClosureUndoProjectionClassificationTest {
                                 null,
                                 "DEFORM_PATH",
                                 "controller",
-                                CubismOperation.UPDATE_DEFORMER_PROPERTIES),
+                                CubismOperation.UPDATE_DEFORM_PATH),
                         rule(
                                 "texture-model-image-local-simple",
                                 NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO,
@@ -229,7 +229,7 @@ class ClosureUndoProjectionClassificationTest {
                 "deform-path",
                 null,
                 "controller",
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+                CubismOperation.UPDATE_DEFORM_PATH);
 
         // 2. Texture CModelImage with 1-level capture field 'a'
         final HistoryEntryDetail textureImg = decode(
@@ -442,12 +442,16 @@ class ClosureUndoProjectionClassificationTest {
         assertEquals(9, catalog.rules().size(), "Expected all 9 Stage 2 closure classification rules");
 
         // LocalSimpleUndoImpl (4 sites)
-        assertTrue(matchRule(
+        final var deformPathCornerRule = matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO,
                         "5.3.05",
                         "com.live2d.cubism.doc.model.extension.controller.n")
-                .isPresent());
+                .orElseThrow();
+        assertEquals("local-simple.deform-path-corner", deformPathCornerRule.id());
+        assertEquals("DEFORM_PATH", deformPathCornerRule.targetType());
+        assertEquals("controller", deformPathCornerRule.property());
+        assertEquals(CubismOperation.UPDATE_DEFORM_PATH, deformPathCornerRule.operation());
         assertTrue(matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO,
@@ -494,12 +498,16 @@ class ClosureUndoProjectionClassificationTest {
                 .isPresent());
 
         // LambdaUndo (5 non-domain sites)
-        assertTrue(matchRule(
+        final var bookmarkRule = matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
                         "5.3.05",
                         "com.live2d.cubism.doc.animation.L")
-                .isPresent());
+                .orElseThrow();
+        assertEquals("lambda.scene-parameter-bookmark-label", bookmarkRule.id());
+        assertEquals("ANIMATION_SCENE", bookmarkRule.targetType());
+        assertEquals("parameterBookmark", bookmarkRule.property());
+        assertEquals(CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK, bookmarkRule.operation());
         assertTrue(matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,

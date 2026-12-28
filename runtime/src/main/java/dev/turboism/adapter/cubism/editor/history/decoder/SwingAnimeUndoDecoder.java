@@ -6,6 +6,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostId;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
@@ -17,6 +18,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -86,13 +88,15 @@ final class SwingAnimeUndoDecoder {
         final Optional<Object> attr = readField(resolver, ATTR_TARGET, edit);
         final Optional<String> id = attr.flatMap(
                         a -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS, a))
-                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                .flatMap(v -> optionalHostId(resolver, v, MAX_ID_LENGTH));
         final Optional<String> name = attr.flatMap(
                         a -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_NAME_ALIAS, a))
                 .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
         final HistoryTarget target = new HistoryTarget("ANIME_ATTR", id, name);
         final String property = readField(resolver, ATTR_PROPERTY, edit)
                 .flatMap(v -> optionalText(v, MAX_PROPERTY_LENGTH))
+                .filter(candidate ->
+                        HistoryVocabulary.standard().property(candidate).isPresent())
                 .orElse("attrValue");
         final Optional<String> before =
                 readField(resolver, ATTR_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
@@ -129,9 +133,7 @@ final class SwingAnimeUndoDecoder {
         if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<Object> scene = readField(resolver, SCENE_TARGET, edit);
-        final HistoryTarget target =
-                new HistoryTarget("ANIME_SCENE", scene.flatMap(s -> optionalText(s, MAX_ID_LENGTH)), Optional.empty());
+        final HistoryTarget target = new HistoryTarget("ANIME_SCENE", Optional.empty(), Optional.empty());
         final Optional<Object> bs = readField(resolver, SCENE_BEFORE_START, edit);
         final Optional<Object> be = readField(resolver, SCENE_BEFORE_END, edit);
         final Optional<Object> as = readField(resolver, SCENE_AFTER_START, edit);

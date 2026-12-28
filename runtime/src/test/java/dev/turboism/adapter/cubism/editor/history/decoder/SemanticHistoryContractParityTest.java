@@ -118,6 +118,17 @@ class SemanticHistoryContractParityTest {
     private static final Pattern PRIMITIVE_NUMERIC_DECL_PATTERN =
             Pattern.compile("\\b(?:byte|short|int|long|float|double)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
 
+    private static final Pattern FORBIDDEN_TO_STRING_SELECTOR_PATTERN =
+            Pattern.compile("\"((?:[^\"\\n]*\\.)?to-string)\"");
+
+    private static final Pattern HARDCODED_HISTORY_TARGET_ID_LITERAL_PATTERN =
+            Pattern.compile("new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryTarget\\s*\\(\\s*[^,]+,\\s*"
+                    + "(?:Optional\\.of(?:Nullable)?\\s*\\(\\s*\"([^\"]+)\"|[^,;]*\\?\\s*\"([^\"]+)\")");
+
+    private static final Pattern MEMBER_READ_TO_OPTIONAL_TEXT_PATTERN = Pattern.compile(
+            "\\b(readField|invoke)\\s*\\(\\s*[^,]+,\\s*(?:[a-zA-Z_][a-zA-Z0-9_]*\\.)*([A-Z][A-Z0-9_]*)\\s*,[^)]*\\)\\s*"
+                    + "(?:\\)\\s*)?\\.flatMap\\s*\\(\\s*[a-zA-Z_][a-zA-Z0-9_]*\\s*->\\s*optionalText\\s*\\(");
+
     private static final Set<String> LEGACY_COMPAT_PAINT_TOKENS = Set.of("PAINT_NAMED");
 
     @Test
@@ -212,6 +223,53 @@ class SemanticHistoryContractParityTest {
             assertTrue(
                     vocabulary.target(targetType).isPresent(),
                     "Add/Remove decoder target missing from HistoryVocabulary: " + targetType);
+        }
+
+        final String extensionOwnerAlias = "cubism.editor-model.editable-mesh-extension.owner";
+        final Set<String> extensionDomainTargets = new LinkedHashSet<>();
+        for (final NativeHistoryDomainCatalog.TargetRule rule :
+                NativeHistoryDomainCatalog.instance().targets()) {
+            if (rule.ownerAlias().filter(extensionOwnerAlias::equals).isPresent()) {
+                extensionDomainTargets.add(rule.targetType());
+            }
+        }
+        assertFalse(
+                extensionDomainTargets.isEmpty(),
+                "Expected ACExtension domain targets in NativeHistoryDomainCatalog with ownerAlias "
+                        + extensionOwnerAlias);
+        final Set<String> brushAndExtensionTargets = BrushAndExtensionUndoDecoder.declaredTargetTypes();
+        final NativeHistoryOperationCatalog operationCatalog = NativeHistoryOperationCatalog.instance();
+        for (final String targetType : extensionDomainTargets) {
+            assertTrue(
+                    brushAndExtensionTargets.contains(targetType),
+                    "ACExtension domain target missing from BrushAndExtensionUndoDecoder.declaredTargetTypes(): "
+                            + targetType);
+            final Optional<HistoryVocabulary.TargetEntry> vocabEntry = vocabulary.target(targetType);
+            assertTrue(
+                    vocabEntry.isPresent(), "ACExtension domain target missing from HistoryVocabulary: " + targetType);
+            final Set<HistoryChange.Operation> vocabOps =
+                    vocabEntry.orElseThrow().operations();
+            for (final HistoryChange.Operation changeOp :
+                    List.of(HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE)) {
+                final Optional<CubismOperation> mappedOp = operationCatalog.operationForTarget(targetType, changeOp);
+                assertTrue(
+                        mappedOp.isPresent(),
+                        "ACExtension domain target missing "
+                                + changeOp
+                                + " mapping in editor-history-operations.json: "
+                                + targetType);
+                assertNotEquals(
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        mappedOp.orElseThrow(),
+                        "ACExtension domain target "
+                                + targetType
+                                + " "
+                                + changeOp
+                                + " must not map to EXECUTE_EDITOR_COMMAND");
+                assertTrue(
+                        vocabOps.contains(changeOp),
+                        "HistoryVocabulary target " + targetType + " missing operation " + changeOp);
+            }
         }
 
         final Set<String> diagnosticCodes = new LinkedHashSet<>();
@@ -491,6 +549,19 @@ class SemanticHistoryContractParityTest {
                         final String raw = String.valueOf(rawObj);
                         return HistoryVocabulary.encodeValueToken("MOVIE_DURATION", raw);
                     }
+                    static Optional<String> badToStringSummarySelector() {
+                        return readSummaryText("to-string");
+                    }
+                    static Optional<String> badQualifiedToStringSelector() {
+                        return invoke("cubism.editor-swing-history.summary.point-shape-fill.to-string");
+                    }
+                    static HistoryTarget badHardcodedTargetId() {
+                        return new HistoryTarget("EDITABLE_MESH", Optional.of("stroke-data"), Optional.empty());
+                    }
+                    static HistoryTarget badTernaryHardcodedTargetId(String id) {
+                        return new HistoryTarget(
+                                "EDITABLE_MESH", Optional.of(id.isEmpty() ? "editable-mesh" : id), Optional.empty());
+                    }
                 }
                 """;
         final List<String> violations = new ArrayList<>();
@@ -555,6 +626,166 @@ class SemanticHistoryContractParityTest {
                         .anyMatch(v -> v.contains("String.valueOf(rawObj)") && v.contains("SyntheticDecoder.java:56")),
                 "Expected violation for pre-assigned String.valueOf(rawObj) passed to encodeValueToken at line 56: "
                         + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("to-string") && v.contains("SyntheticDecoder.java:59")),
+                "Expected violation for to-string summary selector at line 59: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v ->
+                                v.contains("point-shape-fill.to-string") && v.contains("SyntheticDecoder.java:62")),
+                "Expected violation for qualified .to-string selector at line 62: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("stroke-data") && v.contains("SyntheticDecoder.java:65")),
+                "Expected violation for hardcoded HistoryTarget id 'stroke-data' at line 65: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("editable-mesh") && v.contains("SyntheticDecoder.java:69")),
+                "Expected violation for hardcoded ternary HistoryTarget id 'editable-mesh' at line 69: " + violations);
+    }
+
+    @Test
+    void swingOptionalTextBoundaryRejectsNonCharSequenceAndDecodersOnlyPassStringFieldsToOptionalText()
+            throws IOException {
+        final Path swingSupportPath = Path.of(
+                "src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUndoDecoderSupport.java");
+        final String strippedSupport =
+                stripJavaCommentsPreservingLines(Files.readString(swingSupportPath, StandardCharsets.UTF_8));
+        final int methodIdx = strippedSupport.indexOf("static Optional<String> optionalText(");
+        assertTrue(methodIdx >= 0, "Expected SwingUndoDecoderSupport.optionalText declaration");
+        final int openBrace = strippedSupport.indexOf('{', methodIdx);
+        final int closeBrace = findMatchingDelimiter(strippedSupport, openBrace, '{', '}');
+        assertTrue(closeBrace > openBrace, "Expected well-formed optionalText method body");
+        final String optionalTextBody = strippedSupport.substring(openBrace, closeBrace + 1);
+        assertTrue(
+                optionalTextBody.contains("instanceof CharSequence"),
+                "SwingUndoDecoderSupport.optionalText must guard with instanceof CharSequence");
+        assertFalse(
+                optionalTextBody.contains("String.valueOf("),
+                "SwingUndoDecoderSupport.optionalText must not invoke String.valueOf(Object)");
+
+        final Path swingJson = Path.of("../compatibility/cubism/verification-src/editor-swing-history.json");
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(swingJson, StandardCharsets.UTF_8));
+        final Map<String, String> aliasDescriptors = new LinkedHashMap<>();
+        for (final JsonNode selector : root.path("selectors")) {
+            final JsonNode base = selector.path("base");
+            final String alias = base.path("alias").asText("");
+            final String descriptor = base.path("descriptor").asText("");
+            if (!alias.isEmpty() && !descriptor.isEmpty()) {
+                aliasDescriptors.put(alias, descriptor);
+            }
+        }
+
+        final Path sliceLoaderPath =
+                Path.of("src/main/java/dev/turboism/mapping/verification/EditorSwingHistorySliceLoader.java");
+        final Map<String, String> loaderConstants = extractStringConstants(
+                stripJavaCommentsPreservingLines(Files.readString(sliceLoaderPath, StandardCharsets.UTF_8)));
+
+        final Path decoderRoot = Path.of("src/main/java/dev/turboism/adapter/cubism/editor/history/decoder");
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(decoderRoot)) {
+            final List<Path> javaFiles = stream.filter(path -> path.toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            for (final Path file : javaFiles) {
+                final String stripped =
+                        stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
+                scanOptionalTextMemberReadViolations(
+                        stripped, file.normalize().toString(), loaderConstants, aliasDescriptors, violations);
+            }
+        }
+        assertTrue(
+                violations.isEmpty(),
+                "Found non-text host fields or method results passed directly to optionalText:\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void optionalTextMemberReadGuardFlagsDirectAndNestedInvokeNonTextReturnDescriptors() {
+        final Map<String, String> loaderConstants = Map.of(
+                "SCENE_BLENDING_SOURCE_GUID_ALIAS", "cubism.editor-swing-history.scene-blending.source.guid",
+                "MOVIE_TRACK_ID_ALIAS", "cubism.editor-swing-history.movie-track.track.id",
+                "MOVIE_ATTR_ID_ALIAS", "cubism.editor-swing-history.movie-track.attr.id",
+                "MOVIE_TRACK_NAME_ALIAS", "cubism.editor-swing-history.movie-track.track.name",
+                "SUMMARY_ID_VALUE_ALIAS", "cubism.editor-swing-history.summary.id.value");
+        final Map<String, String> aliasDescriptors = Map.of(
+                "cubism.editor-swing-history.scene-blending.source.guid",
+                "()Lcom/live2d/cubism/doc/model/sceneBlending/CSceneBlendingSettingsGuid;",
+                "cubism.editor-swing-history.movie-track.track.id",
+                "()Ljp/noids/movie/track/TrackID;",
+                "cubism.editor-swing-history.movie-track.attr.id",
+                "()Ljp/noids/movie/effect/AttrID;",
+                "cubism.editor-swing-history.movie-track.track.name",
+                "()Ljava/lang/String;",
+                "cubism.editor-swing-history.summary.id.value",
+                "Ljava/lang/String;");
+        final String syntheticSource = """
+                class SyntheticOptionalTextDecoder {
+                    static Optional<String> badNestedGuid(VerifiedMemberResolver resolver, Optional<Object> obj) {
+                        return obj.flatMap(s -> invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS, s))
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                    static Optional<String> badDirectAttrId(VerifiedMemberResolver resolver, Object attr) {
+                        return invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS, attr)
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                    static Optional<String> goodStringMethod(VerifiedMemberResolver resolver, Optional<Object> track) {
+                        return track.flatMap(t -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS, t))
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                    static Optional<String> goodStringField(VerifiedMemberResolver resolver, Object idObj) {
+                        return readField(resolver, EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS, idObj)
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                }
+                """;
+        final List<String> violations = new ArrayList<>();
+        scanOptionalTextMemberReadViolations(
+                syntheticSource, "SyntheticOptionalTextDecoder.java", loaderConstants, aliasDescriptors, violations);
+        assertEquals(2, violations.size(), "Expected exactly 2 non-text invoke violations, got: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("scene-blending.source.guid")),
+                "Expected violation for nested invoke of scene-blending.source.guid: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("movie-track.attr.id")),
+                "Expected violation for direct invoke of movie-track.attr.id: " + violations);
+    }
+
+    private static void scanOptionalTextMemberReadViolations(
+            final String stripped,
+            final String displayPath,
+            final Map<String, String> loaderConstants,
+            final Map<String, String> aliasDescriptors,
+            final List<String> violations) {
+        final Map<String, String> localConstants = extractStringConstants(stripped);
+        final Matcher m = MEMBER_READ_TO_OPTIONAL_TEXT_PATTERN.matcher(stripped);
+        while (m.find()) {
+            final String callKind = m.group(1);
+            final String token = m.group(2);
+            final String constName = token.contains(".") ? token.substring(token.lastIndexOf('.') + 1) : token;
+            final String alias = localConstants.getOrDefault(constName, loaderConstants.get(constName));
+            if (alias == null) {
+                continue;
+            }
+            final String descriptor = aliasDescriptors.get(alias);
+            if (descriptor == null) {
+                continue;
+            }
+            final String effectiveDescriptor =
+                    descriptor.contains(")") ? descriptor.substring(descriptor.lastIndexOf(')') + 1) : descriptor;
+            if (!"Ljava/lang/String;".equals(effectiveDescriptor)
+                    && !"Ljava/lang/CharSequence;".equals(effectiveDescriptor)) {
+                violations.add("Non-text "
+                        + ("invoke".equals(callKind) ? "method result" : "field")
+                        + " '"
+                        + alias
+                        + "' ("
+                        + descriptor
+                        + ") passed directly to optionalText at "
+                        + displayPath
+                        + ":"
+                        + lineNumber(stripped, m.start()));
+            }
+        }
     }
 
     @Test
@@ -643,6 +874,26 @@ class SemanticHistoryContractParityTest {
                     + lineNumber(codeOnly, simpleNameMatcher.start()));
         }
         scanUnguardedStringValueOfInEncodeValueToken(codeOnly, displayPath, violations);
+        final Matcher toStringSelectorMatcher = FORBIDDEN_TO_STRING_SELECTOR_PATTERN.matcher(stripped);
+        while (toStringSelectorMatcher.find()) {
+            violations.add("Forbidden .to-string selector reference '"
+                    + toStringSelectorMatcher.group(1)
+                    + "' in decoder at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, toStringSelectorMatcher.start()));
+        }
+        final Matcher hardcodedTargetIdMatcher = HARDCODED_HISTORY_TARGET_ID_LITERAL_PATTERN.matcher(stripped);
+        while (hardcodedTargetIdMatcher.find()) {
+            final int groupIdx = hardcodedTargetIdMatcher.group(1) != null ? 1 : 2;
+            final String literal = hardcodedTargetIdMatcher.group(groupIdx);
+            violations.add("Hardcoded HistoryTarget id literal '"
+                    + literal
+                    + "' in decoder at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, hardcodedTargetIdMatcher.start(groupIdx)));
+        }
     }
 
     private static void scanRawEnumToStringViolations(
@@ -1302,6 +1553,7 @@ class SemanticHistoryContractParityTest {
         assertMapped("ART_PATH", "curveType", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_CURVE_TYPE);
         assertMapped(
                 "ART_PATH", "lineAlignment", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_LINE_ALIGNMENT);
+        assertMapped("ART_PATH", "divNum", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_DIV_NUM);
         assertMapped(
                 "ART_PATH", "multiplyColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_MULTIPLY_COLOR);
         assertMapped("ART_PATH", "screenColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_SCREEN_COLOR);
@@ -1383,13 +1635,42 @@ class SemanticHistoryContractParityTest {
         assertMapped("MODEL_IMAGE_INPUT", "item", HistoryChange.Operation.ADD, CubismOperation.BIND_MODEL_IMAGE);
         assertMapped(
                 "MODEL_IMAGE_INPUT", "item", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped("DEFORM_PATH", "controller", HistoryChange.Operation.ADD, CubismOperation.CREATE_DEFORM_PATH);
+        assertMapped("DEFORM_PATH", "controller", HistoryChange.Operation.REMOVE, CubismOperation.DELETE_DEFORM_PATH);
+        assertMapped("DEFORM_PATH", "controller", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORM_PATH);
         assertMapped(
-                "DEFORM_PATH", "controller", HistoryChange.Operation.ADD, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+                "ANIMATION_SCENE",
+                "parameterBookmark",
+                HistoryChange.Operation.SET,
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK);
+        assertMapped("ANIMATION_SCENE", "scene", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_SCENE);
         assertMapped(
-                "DEFORM_PATH",
-                "controller",
+                "DRAWABLE_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.ADD,
+                CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM);
+        assertMapped(
+                "DRAWABLE_MORPH_TARGET",
+                "item",
                 HistoryChange.Operation.REMOVE,
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "WARP_MORPH_TARGET", "item", HistoryChange.Operation.ADD, CubismOperation.CREATE_WARP_MORPH_KEYFORM);
+        assertMapped(
+                "WARP_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "ROTATION_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.ADD,
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM);
+        assertMapped(
+                "ROTATION_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
 
         // Previously omitted 15 core properties
         assertMapped("ART_MESH", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
@@ -1497,6 +1778,10 @@ class SemanticHistoryContractParityTest {
                 Set.copyOf(
                         vocabulary.target("BLEND_SHAPE_BINDING").orElseThrow().operations()),
                 "BLEND_SHAPE_BINDING operations must match editor-history-operations.json");
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.target("DEFORM_PATH").orElseThrow().operations()),
+                "DEFORM_PATH operations must match editor-history-operations.json");
     }
 
     @Test

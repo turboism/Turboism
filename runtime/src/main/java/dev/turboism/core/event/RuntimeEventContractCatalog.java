@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
@@ -26,9 +27,11 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -107,6 +110,7 @@ public final class RuntimeEventContractCatalog {
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
+            MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
@@ -114,7 +118,8 @@ public final class RuntimeEventContractCatalog {
             AnimationResourceLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
-            ParameterStructureLifecycleEvent.class);
+            ParameterStructureLifecycleEvent.class,
+            OwViewerLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -175,11 +180,13 @@ public final class RuntimeEventContractCatalog {
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
+            MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
@@ -445,7 +452,7 @@ public final class RuntimeEventContractCatalog {
     private static Class<?> loadTurboismEventType(final String eventTypeName) {
         try {
             final Class<?> candidate =
-                    Class.forName(eventTypeName, false, RuntimeEventContractCatalog.class.getClassLoader());
+                    HostClassCache.load(RuntimeEventContractCatalog.class.getClassLoader(), eventTypeName, false);
             if (EventBus.TurboismEvent.class.isAssignableFrom(candidate)) {
                 return candidate;
             }

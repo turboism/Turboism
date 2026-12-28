@@ -120,6 +120,8 @@ public final class PermissionIds {
     /** Constant for turboism cubism parameter-structure intercept. */
     public static final String TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT =
             "turboism.cubism.parameter-structure.intercept";
+    /** Constant for turboism cubism OW viewer intercept. */
+    public static final String TURBOISM_CUBISM_OW_VIEWER_INTERCEPT = "turboism.cubism.ow-viewer.intercept";
     /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
     /** Constant for turboism cubism backup intercept. */
@@ -142,6 +144,12 @@ public final class PermissionIds {
     public static final String TURBOISM_ACTION_INVOCATION_INTERCEPT = "turboism.action.invocation.intercept";
     /** Constant for turboism plugin lifecycle observe. */
     public static final String TURBOISM_PLUGIN_LIFECYCLE_OBSERVE = "turboism.plugin.lifecycle.observe";
+    /** Constant for turboism plugin catalog read. */
+    public static final String TURBOISM_PLUGIN_CATALOG_READ = "turboism.plugin.catalog.read";
+    /** Constant for turboism plugin package inspect. */
+    public static final String TURBOISM_PLUGIN_PACKAGE_INSPECT = "turboism.plugin.package.inspect";
+    /** Constant for turboism plugin dev reload. */
+    public static final String TURBOISM_PLUGIN_DEV_RELOAD = "turboism.plugin.dev.reload";
     /** Constant for turboism cubism recent file read. */
     public static final String TURBOISM_CUBISM_RECENT_FILE_READ = "turboism.cubism.recent-file.read";
     /** Constant for turboism UI recent preview contribute. */
@@ -171,6 +179,8 @@ public final class PermissionIds {
     /** Constant for turboism cubism animation-parameter-bookmark intercept. */
     public static final String TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT =
             "turboism.cubism.animation-parameter-bookmark.intercept";
+    /** Constant for turboism cubism mirror-relation intercept. */
+    public static final String TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT = "turboism.cubism.mirror-relation.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */

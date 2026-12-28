@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -40,7 +41,7 @@ final class MorphTargetKeyCache {
     private static final String DEFORMER_SET_CLASS = "com.live2d.cubism.doc.model.deformer.CDeformerSourceSet";
     private static final String AFFECTER_SET_CLASS = "com.live2d.cubism.doc.model.affecter.CAffecterSourceSet";
     private static final String PART_SET_CLASS = "com.live2d.cubism.doc.model.parts.CPartSourceSet";
-    private static final String ALIAS_SET_CLASS = "com.live2d.cubism.doc.model.alias.CAliasSourceSet";
+    private static final String ALIAS_SET_CLASS = OptimizationModelHostNames.aliasSourceSetClassDefault();
 
     private static final String[] REQUIRED_SOURCE_SET_GETTERS = {
         "getDrawableSourceSet", "getDeformerSourceSet", "getAffecterSourceSet", "getPartSourceSet"
@@ -346,8 +347,8 @@ final class MorphTargetKeyCache {
 
     private static MethodHandle resolveRowInfoKeyListGetter(final ClassLoader loader) {
         try {
-            final Class<?> rowInfoClass = Class.forName(ROW_INFO_BASE_CLASS, false, loader);
-            final Class<?> cArrayListClass = Class.forName(CARRAY_LIST_CLASS, false, loader);
+            final Class<?> rowInfoClass = HostClassCache.load(loader, ROW_INFO_BASE_CLASS, false);
+            final Class<?> cArrayListClass = HostClassCache.load(loader, CARRAY_LIST_CLASS, false);
             return MethodHandles.publicLookup()
                     .findVirtual(rowInfoClass, GET_KEYS_LIST_METHOD, MethodType.methodType(cArrayListClass))
                     .asType(MethodType.methodType(List.class, Object.class));
@@ -359,8 +360,8 @@ final class MorphTargetKeyCache {
 
     private static MethodHandle resolveModelGetSource(final ClassLoader loader) {
         try {
-            final Class<?> modelClass = Class.forName(CMODEL_CLASS, false, loader);
-            final Class<?> sourceClass = Class.forName(CMODEL_SOURCE_CLASS, false, loader);
+            final Class<?> modelClass = HostClassCache.load(loader, CMODEL_CLASS, false);
+            final Class<?> sourceClass = HostClassCache.load(loader, CMODEL_SOURCE_CLASS, false);
             return MethodHandles.publicLookup()
                     .findVirtual(modelClass, GET_SOURCE_METHOD, MethodType.methodType(sourceClass))
                     .asType(MethodType.methodType(Object.class, Object.class));
@@ -372,7 +373,7 @@ final class MorphTargetKeyCache {
 
     private static MethodHandle[] resolveSourceListGetters(final ClassLoader loader) {
         try {
-            final Class<?> modelSourceClass = Class.forName(CMODEL_SOURCE_CLASS, false, loader);
+            final Class<?> modelSourceClass = HostClassCache.load(loader, CMODEL_SOURCE_CLASS, false);
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final List<MethodHandle> resolved = new ArrayList<>(REQUIRED_SOURCE_SET_GETTERS.length + 1);
             for (int i = 0; i < REQUIRED_SOURCE_SET_GETTERS.length; i++) {
@@ -406,7 +407,7 @@ final class MorphTargetKeyCache {
             final String setGetterName,
             final String setClassName) {
         try {
-            final Class<?> setClass = Class.forName(setClassName, false, loader);
+            final Class<?> setClass = HostClassCache.load(loader, setClassName, false);
             final MethodHandle setGetter =
                     lookup.findVirtual(modelSourceClass, setGetterName, MethodType.methodType(setClass));
             final MethodHandle sourcesGetter =

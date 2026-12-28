@@ -325,7 +325,7 @@ class HistoryListFormParameterDomainDecodingTest {
                         0.01F));
         assertSingleChange(descEdit, "PARAMETER", "description", "Initial note", "Updated note");
         assertEquals(
-                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                CubismOperation.SET_PARAMETER_DESCRIPTION,
                 NativeHistoryOperations.resolve(descEdit).operation());
 
         final ParamSource nullDesc =
@@ -389,7 +389,7 @@ class HistoryListFormParameterDomainDecodingTest {
                         0.01F));
         assertSingleChange(decimalEdit, "PARAMETER", "decimalPlaces", "2", "3");
         assertEquals(
-                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                CubismOperation.SET_PARAMETER_DECIMAL_PLACES,
                 NativeHistoryOperations.resolve(decimalEdit).operation());
 
         // Single-field: snapEpsilon
@@ -492,7 +492,7 @@ class HistoryListFormParameterDomainDecodingTest {
                         true));
         assertSingleChange(descEdit, "PARAMETER_GROUP", "description", "Head parameters", "Updated head description");
         assertEquals(
-                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION,
                 NativeHistoryOperations.resolve(descEdit).operation());
 
         // Single-field: parentGroupGuid (guid -> null)
@@ -759,6 +759,67 @@ class HistoryListFormParameterDomainDecodingTest {
         final HistoryEntryDetail guidDetail = decodeSimple(registry, resolver, valid, nonStringGuid);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, guidDetail.detailLevel());
         assertEquals(Optional.of("history.value-codec-unavailable"), guidDetail.degradationCode());
+
+        // Non-enum or null paramType fails closed with value-codec-unavailable
+        final RawParamSource invalidParamType = new RawParamSource(
+                new RawValue("ParamAngleX"),
+                "Angle X",
+                "",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                null,
+                2,
+                0.01F,
+                "NOT_AN_ENUM");
+        final HistoryEntryDetail paramTypeDetail = decodeSimple(registry, resolver, valid, invalidParamType);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, paramTypeDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), paramTypeDetail.degradationCode());
+
+        // Single-field paramType change (NORMAL -> MORPH_TARGET) and unchanged NO_CHANGE
+        final VerifiedMemberResolver paramResolver = parameterResolver();
+        final ParamSource normalParam = new ParamSource(
+                "ParamAngleX",
+                "Angle X",
+                "",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                null,
+                2,
+                0.01F,
+                ParamTypeDouble.NORMAL);
+        final ParamSource morphParam = new ParamSource(
+                "ParamAngleX",
+                "Angle X",
+                "",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                null,
+                2,
+                0.01F,
+                ParamTypeDouble.MORPH_TARGET);
+        final HistoryEntryDetail paramTypeChanged = decodeSimple(registry, paramResolver, normalParam, morphParam);
+        assertEquals(HistoryAction.DetailLevel.FULL, paramTypeChanged.detailLevel());
+        assertEquals(1, paramTypeChanged.changes().size());
+        assertEquals(Optional.of("paramType"), paramTypeChanged.changes().get(0).property());
+        assertEquals(
+                Optional.of("@hv:ENUM_PARAM_TYPE_NORMAL"),
+                paramTypeChanged.changes().get(0).before());
+        assertEquals(
+                Optional.of("@hv:ENUM_PARAM_TYPE_MORPH_TARGET"),
+                paramTypeChanged.changes().get(0).after());
+
+        final SimpleEntry noChangeEntry = new SimpleEntry("NoOp Param", normalParam, normalParam, normalParam);
+        final NativeHistoryDecodeResult noChangeRes = registry.decode(paramResolver, noChangeEntry, "NoOp Param", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, noChangeRes.outcome());
 
         // Non-String guid.value inside childGuids fails closed with value-codec-unavailable
         final RawParamGroup validGroup = new RawParamGroup(
@@ -1084,6 +1145,11 @@ class HistoryListFormParameterDomainDecodingTest {
                         "decimalPlaces",
                         "()I"),
                 method("cubism.editor-model.parameter-source.snap-epsilon", ParamSource.class, "snapEpsilon", "()F"),
+                method(
+                        "cubism.editor-model.parameter-source.param-type",
+                        ParamSource.class,
+                        "paramType",
+                        desc(ParamTypeDouble.class)),
                 cls("cubism.editor-model.parameter-group.class", ParamGroup.class),
                 method("cubism.editor-model.parameter-group.id", ParamGroup.class, "id", desc(IdValue.class)),
                 method("cubism.editor-model.parameter-group.name", ParamGroup.class, "name", desc(String.class)),
@@ -1156,6 +1222,11 @@ class HistoryListFormParameterDomainDecodingTest {
                         "decimalPlaces",
                         desc(Object.class)),
                 method("cubism.editor-model.parameter-source.snap-epsilon", RawParamSource.class, "snapEpsilon", "()F"),
+                method(
+                        "cubism.editor-model.parameter-source.param-type",
+                        RawParamSource.class,
+                        "paramType",
+                        desc(Object.class)),
                 cls("cubism.editor-model.parameter-group.class", RawParamGroup.class),
                 method("cubism.editor-model.parameter-group.id", RawParamGroup.class, "id", desc(RawValue.class)),
                 method("cubism.editor-model.parameter-group.name", RawParamGroup.class, "name", desc(String.class)),
@@ -1636,6 +1707,11 @@ class HistoryListFormParameterDomainDecodingTest {
         }
     }
 
+    public enum ParamTypeDouble {
+        NORMAL,
+        MORPH_TARGET
+    }
+
     public static final class ParamSource {
         private final IdValue id;
         private final String name;
@@ -1648,6 +1724,7 @@ class HistoryListFormParameterDomainDecodingTest {
         private final GuidValue parentGroupGuid;
         private final int decimalPlaces;
         private final float snapEpsilon;
+        private final ParamTypeDouble paramType;
 
         public ParamSource(
                 final String id,
@@ -1656,7 +1733,7 @@ class HistoryListFormParameterDomainDecodingTest {
                 final float minValue,
                 final float maxValue,
                 final boolean repeat) {
-            this(id, name, "", defaultValue, minValue, maxValue, repeat, false, null, 2, 0.01F);
+            this(id, name, "", defaultValue, minValue, maxValue, repeat, false, null, 2, 0.01F, ParamTypeDouble.NORMAL);
         }
 
         public ParamSource(
@@ -1671,6 +1748,34 @@ class HistoryListFormParameterDomainDecodingTest {
                 final GuidValue parentGroupGuid,
                 final int decimalPlaces,
                 final float snapEpsilon) {
+            this(
+                    id,
+                    name,
+                    description,
+                    defaultValue,
+                    minValue,
+                    maxValue,
+                    repeat,
+                    combined,
+                    parentGroupGuid,
+                    decimalPlaces,
+                    snapEpsilon,
+                    ParamTypeDouble.NORMAL);
+        }
+
+        public ParamSource(
+                final String id,
+                final String name,
+                final String description,
+                final float defaultValue,
+                final float minValue,
+                final float maxValue,
+                final boolean repeat,
+                final boolean combined,
+                final GuidValue parentGroupGuid,
+                final int decimalPlaces,
+                final float snapEpsilon,
+                final ParamTypeDouble paramType) {
             this.id = new IdValue(id);
             this.name = name;
             this.description = description;
@@ -1682,6 +1787,7 @@ class HistoryListFormParameterDomainDecodingTest {
             this.parentGroupGuid = parentGroupGuid;
             this.decimalPlaces = decimalPlaces;
             this.snapEpsilon = snapEpsilon;
+            this.paramType = paramType;
         }
 
         public IdValue id() {
@@ -1726,6 +1832,10 @@ class HistoryListFormParameterDomainDecodingTest {
 
         public float snapEpsilon() {
             return snapEpsilon;
+        }
+
+        public ParamTypeDouble paramType() {
+            return paramType;
         }
     }
 
@@ -1801,7 +1911,35 @@ class HistoryListFormParameterDomainDecodingTest {
             boolean combined,
             RawValue parentGroupGuid,
             Object decimalPlaces,
-            float snapEpsilon) {}
+            float snapEpsilon,
+            Object paramType) {
+        public RawParamSource(
+                final RawValue id,
+                final String name,
+                final String description,
+                final float defaultValue,
+                final float minValue,
+                final float maxValue,
+                final boolean repeat,
+                final boolean combined,
+                final RawValue parentGroupGuid,
+                final Object decimalPlaces,
+                final float snapEpsilon) {
+            this(
+                    id,
+                    name,
+                    description,
+                    defaultValue,
+                    minValue,
+                    maxValue,
+                    repeat,
+                    combined,
+                    parentGroupGuid,
+                    decimalPlaces,
+                    snapEpsilon,
+                    ParamTypeDouble.NORMAL);
+        }
+    }
 
     public record RawParamGroup(
             RawValue id,

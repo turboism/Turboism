@@ -1,6 +1,7 @@
 package dev.turboism.core.plugin;
 
 import java.nio.file.Path;
+import java.util.OptionalLong;
 
 /**
  * Narrow runtime contract for verified plugin hot-load, hot-unload, and hot-replace operations.
@@ -33,6 +34,16 @@ public interface PluginHotReloadPort {
      * @return {@code true} when currently loaded
      */
     boolean isLoaded(String pluginId);
+
+    /**
+     * Returns the monotonic active generation number for {@code pluginId}, or empty when not loaded.
+     *
+     * @param pluginId unique plugin identifier
+     * @return active generation number, or empty
+     */
+    default OptionalLong activeGeneration(final String pluginId) {
+        return OptionalLong.empty();
+    }
 
     /**
      * Hot-loads a single verified plugin artifact into the live runtime.

@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -56,7 +58,7 @@ public final class RenderPassRuntimeCache {
             "com.live2d.graphics3d.component.GLineRenderer",
             "com.live2d.graphics3d.component.GPointRenderer",
             "com.live2d.graphics3d.component.GGroupRenderer",
-            "com.live2d.cubism.doc.model.alias.CAliasRenderer");
+            OptimizationRenderHostNames.aliasRendererClassDefault());
 
     private final AtomicLong topologyEpoch = new AtomicLong(1L);
     private final AtomicLong drawOrderEpoch = new AtomicLong(1L);
@@ -487,7 +489,7 @@ public final class RenderPassRuntimeCache {
         final Set<Class<?>> classes = new HashSet<>();
         for (final String className : KNOWN_RENDERER_CLASS_NAMES) {
             try {
-                classes.add(Class.forName(className, false, hostLoader));
+                classes.add(HostClassCache.load(hostLoader, className, false));
             } catch (final Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
             }
@@ -500,8 +502,8 @@ public final class RenderPassRuntimeCache {
             return CameraHandles.EMPTY;
         }
         try {
-            final Class<?> cameraClass = Class.forName(CAMERA_CLASS, false, hostLoader);
-            final Class<?> matrixClass = Class.forName(MATRIX_CLASS, false, hostLoader);
+            final Class<?> cameraClass = HostClassCache.load(hostLoader, CAMERA_CLASS, false);
+            final Class<?> matrixClass = HostClassCache.load(hostLoader, MATRIX_CLASS, false);
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final MethodHandle proj = lookup.findVirtual(
                             cameraClass, GET_PROJECTION_MATRIX_METHOD, MethodType.methodType(matrixClass))

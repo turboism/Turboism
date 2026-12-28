@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.editor.transaction;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -190,14 +192,14 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
             return;
         }
         try {
-            final java.lang.reflect.Method setup =
-                    dev.turboism.core.reflect.ReflectAccess.findMethod(source.getClass(), "setup");
+            final java.lang.reflect.Method setup = dev.turboism.core.reflect.HostHandleBinder.findMethod(
+                    source.getClass(), hostSymbol("modelSource.setup"));
             if (setup != null) {
-                setup.invoke(source);
+                HostHandleBinder.invokeMethod(setup, source);
             }
             for (java.lang.reflect.Method method : source.getClass().getMethods()) {
                 if ("verify$default".equals(method.getName()) && method.getParameterCount() == 5) {
-                    method.invoke(null, source, Boolean.TRUE, null, 2, null);
+                    HostHandleBinder.invokeMethod(method, null, source, Boolean.TRUE, null, 2, null);
                     break;
                 }
             }
@@ -219,9 +221,9 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
             return;
         }
         try {
-            final java.lang.reflect.Method updateInspector =
-                    ReflectAccess.publicMethod(completePack.getClass(), "updateInspector", int.class);
-            updateInspector.invoke(completePack, 0);
+            final java.lang.reflect.Method updateInspector = HostHandleBinder.publicMethod(
+                    completePack.getClass(), hostSymbol("iCInspector.updateInspector"), int.class);
+            HostHandleBinder.invokeMethod(updateInspector, completePack, 0);
         } catch (NoSuchMethodException ignored) {
             // Fixtures or hosts without updateInspector(int) skip the optional inspector refresh.
         } catch (java.lang.reflect.InvocationTargetException failure) {

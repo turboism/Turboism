@@ -44,6 +44,9 @@ final class SwingUndoDecoderSupport {
     static final int MAX_VALUE_LENGTH = 256;
 
     private static final String SUMMARY_ALIAS_PREFIX = EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX;
+    private static final Set<String> HOST_GUID_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS);
+    private static final Set<String> HOST_ID_ALIASES = Set.of(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
     private static final Map<VerifiedMemberResolver, Map<String, SummaryGroup>> SUMMARY_CACHE = new WeakHashMap<>();
 
     private record SummaryGroup(String typeSlug, Map<String, StaticSelector> members, Set<String> requiredAliases) {}
@@ -156,14 +159,38 @@ final class SwingUndoDecoderSupport {
     }
 
     static Optional<String> optionalText(final Object value, final int maxLength) {
-        if (value == null) {
+        if (!(value instanceof CharSequence text)) {
             return Optional.empty();
         }
-        final String sanitized = sanitize(String.valueOf(value), maxLength);
+        final String sanitized = sanitize(text, maxLength);
         return sanitized.isEmpty() ? Optional.empty() : Optional.of(sanitized);
     }
 
-    static String sanitize(final String raw, final int maxLength) {
+    static Optional<String> optionalHostGuid(
+            final VerifiedMemberResolver resolver, final Object value, final int maxLength) {
+        if (resolver == null
+                || value == null
+                || !authorized(resolver, HOST_GUID_ALIASES)
+                || !resolver.hasAlias(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS)) {
+            return Optional.empty();
+        }
+        return invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS, value)
+                .flatMap(v -> optionalText(v, maxLength));
+    }
+
+    static Optional<String> optionalHostId(
+            final VerifiedMemberResolver resolver, final Object value, final int maxLength) {
+        if (resolver == null
+                || value == null
+                || !authorized(resolver, HOST_ID_ALIASES)
+                || !resolver.hasAlias(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS)) {
+            return Optional.empty();
+        }
+        return readField(resolver, EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS, value)
+                .flatMap(v -> optionalText(v, maxLength));
+    }
+
+    static String sanitize(final CharSequence raw, final int maxLength) {
         if (raw == null) {
             return "";
         }
@@ -462,10 +489,6 @@ final class SwingUndoDecoderSupport {
 
     private static Optional<String> formatPointShapeFill(
             final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
-        final Optional<String> text = readSummaryText(resolver, group, "to-string", value);
-        if (text.isPresent()) {
-            return text;
-        }
         return readSummaryMember(resolver, group, "stroke-opacity", value)
                 .filter(Number.class::isInstance)
                 .map(Number.class::cast)
@@ -492,10 +515,6 @@ final class SwingUndoDecoderSupport {
 
     private static Optional<String> formatSourceRegionPsdLayer(
             final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
-        final Optional<String> text = readSummaryText(resolver, group, "to-string", value);
-        if (text.isPresent()) {
-            return text;
-        }
         final Optional<String> sourceImage = readSummaryMember(resolver, group, "source-image", value)
                 .flatMap(rawSource -> formatValue(resolver, rawSource, depth + 1));
         if (sourceImage.isPresent()) {

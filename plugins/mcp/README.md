@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.42` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 224 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 233 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -237,7 +237,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
 | `turboism.editor_commands.execute` | Executes discoverable direct and verified typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `resize_model`, `modeling_reflection`, `new_animation`, plus verified Wave 1/2 modeling and animation commands; listed dynamically in `turboism://host/editor-commands`). |
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
-| `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
+| `turboism.physics.simulate` | Simulates physics sweeps, runs 60Hz transient and release-response audits (`audit_transient`, `audit_release_response`), calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |
 | `turboism.animation.read` | Reads active `.can3` animation scenes, tracks, attributes, keyframes, markers, and user data events across Cubism 5.0.00–5.3.05. |
 | `turboism.animation.scene.write` | Mutates animation scenes and tracks, including `addTrack`, `addChildTrack`, `setTrackUserDataEvent`, and `removeTrackUserDataEvent`. |
@@ -279,6 +279,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.templates.apply` | Applies a native Cubism Model Template to the active modeling document in one standalone Undo group (Cubism `5.1.00+`). |
 | `turboism.external_app.read` | Reads Cubism `5.1.00+` external-application WebSocket server status, active client sessions, authorized client entries (tokens masked), or per-token authorization state. |
 | `turboism.external_app.write` | Starts, stops, or restarts the Cubism `5.1.00+` external-application WebSocket server and manages client authorization entries (`set_auth`, `revoke_auth`, `save_auth`, `clear_old_auth`, `reset_auth`). |
+| `turboism.plugins.list` | Lists installed plugins with runtime state, active generation, `hotReloadSafe` flag, and sanitized diagnostics (no host paths). |
+| `turboism.plugins.details` | Reads full metadata, permissions, capabilities, dependencies, and sanitized diagnostics for a specific `pluginId`. |
+| `turboism.plugins.dev_contract` | Returns the machine-readable host plugin development contract (SDK API/build info, Cubism version, permission IDs, service types, hot-reload preconditions). |
+| `turboism.plugins.inspect_package` | Performs zero-execution offline JAR/ZIP package preflight via a `READ` `grantId` from `turboism.files.grant` (manifest, hooks/capabilities, `hotReloadSafe`, no extraction to disk). |
+| `turboism.plugins.hot_reload` | Performs controlled hot-reload of a user-granted `.jar`/`.zip` package (`EXTERNAL_SIDE_EFFECT`, Bearer-gated, blocked in read-only mode; rejects core/self/unsafe plugins). |
+| `turboism.plugins.set_enabled` | Toggles a non-core, non-self plugin's enabled state at runtime (`EXTERNAL_SIDE_EFFECT`, Bearer-gated, blocked in read-only mode). |
 | `turboism.ow.hit_areas` | Lists, inspects, creates, renames, rebinds, and deletes native Cubism Original Workflow (OWViewer) HitArea entries bound to model Drawable IDs. |
 | `turboism.ow.motions` | Lists, inspects, imports (via file grant), groups, configures fade/loop/audio settings, deletes, and previews native `.motion3.json` assets and motion UserData events in OWViewer. |
 | `turboism.ow.user_data` | Lists loaded `.userdata3.json` entries, imports a `.userdata3.json` file via authorized grant, or unloads UserData in OWViewer. |
@@ -310,6 +316,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | Reshapes a Warp Deformer's Bezier/conversion division grid while preserving child deformation with native Undo. |
 | `turboism.deformer.original_shape` | Resets or restores a deformer's original un-deformed shape with native Undo. |
 | `turboism.deformer.add_rotation_parameter` | Creates and binds a rotation parameter to a Rotation Deformer with native Undo. |
+| `turboism.rig.rotation_chain.solve_preview` | Evaluates a 2D Rotation Deformer chain IK (1-bone/2-bone) or parent-first FK pose in zero-Undo dry-run mode and returns solved angles, canvas positions, and residuals. |
+| `turboism.rig.rotation_chain.apply_pose` | Solves and applies a 2D Rotation Deformer chain IK/FK pose atomically in a single native Undo group (or joins an ambient transaction/draft) with optional CAS snapshot verification. |
 | `turboism.deformer.validate_containment` | Checks whether child ArtMeshes and deformers lie within their parent Warp Deformer bounds. |
 | `turboism.deformer.delete_and_reflect` | Deletes a deformer while reflecting its current deformation onto its child objects in one native Undo step. |
 | `turboism.draft.reset_from_baseline` | Clears or atomically replaces all staged steps of an open session-owned draft back to its pinned `baseState` without mutating Cubism state or Undo history. |
@@ -358,6 +366,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 | `turboism.validation.interval_scan` | Read-only, raster-free adaptive interval scanner for intermediate-pose ArtMesh flips, degeneracies, edge stretch, and tracked-vertex trajectory deviation along parameter paths or animation timelines. |
+| `turboism.validation.vts_audit` | Read-only deterministic 60Hz VTube Studio (`.vtube.json`) closed-loop face-tracking auditor checking nod-to-mouth leak, single-eye sclera containment across 16 extreme poses, gaze polarity, fast blink/speech response, and pitch/brow gain (G-VTS1..G-VTS5). |
 | `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
 | `turboism.shape.blend_paste` | Applies a single-target or multi-target blend paste from a copied shape session within a single atomic native Undo transaction. |
 | `turboism.shape.mapped_paste` | Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes `CPart` and `CAlias` on 5.3.00+) within a single atomic native Undo transaction. |
@@ -529,6 +538,8 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://environment/runtime-diagnostics` | Recent bounded and sanitized MCP runtime outcomes. |
 | `turboism://host/editor-commands` | Currently available supported Editor commands and typed request schemas. |
 | `turboism://external-app/status` | Live Cubism 5.1.00+ external-application WebSocket server status, active sessions, and authorized client summary (tokens masked). |
+| `turboism://plugins/catalog` | Live installed-plugin catalog snapshot (path-redacted, updated via `PluginLifecycleEvent`). |
+| `turboism://plugins/dev-contract` | Machine-readable host plugin development contract (SDK/host versions, permission IDs, service types, hot-reload preconditions). |
 | `turboism://guides/modeling-reference` | Bundled Live2D Cubism rigging hierarchy, naming standard, facial/head/body workflow, physics rules, and MCP execution guide (`text/markdown`). |
 | `turboism://guides/advanced-rigging-reference` | Bundled advanced Live2D rigging guide for deformer planning, Reversed Masks, head refinement, chest and garment physics, Glue helpers, facial micro-motion, and verification (`text/markdown`). |
 | `turboism://guides/face-head-refinement-reference` | Bundled face and head refinement guide for artwork layers, chin-line Reversed Masks, pose-driven shadow handoff, nose-bridge alignment, corner correction, closed-eye QA, dense mouth grids, and eye symmetry (`text/markdown`). |
@@ -567,7 +578,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 224 typed tool workflows. |
+| `mcp.tools` | Publishes 233 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -600,6 +611,10 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.process.run` | `application` | Allows the typed external-application settings command. |
 | `turboism.mcp.connection.publish` | `application` | Publishes the active token-gated loopback endpoint to permission-approved automation plugins through the process-local runtime exchange. |
 | `turboism.action.register` | `application` | Registers the local MCP Connection window action. |
+| `turboism.plugin.lifecycle.observe` | `application` | Subscribes to `PluginLifecycleEvent` to push `notifications/resources/updated` for `turboism://plugins/catalog` without polling. |
+| `turboism.plugin.catalog.read` | `application` | Reads the installed plugin catalog, plugin descriptor details, and machine-readable host plugin development contract without exposing host paths. |
+| `turboism.plugin.package.inspect` | `application` | Performs zero-execution offline JAR/ZIP plugin package preflight inspection via user-authorized file grants. |
+| `turboism.plugin.dev.reload` | `application` | Performs controlled hot-reload and enablement of non-core, non-self development plugins via user-authorized file grants. |
 | `turboism.config.plugin.read` | `application` | Reads the MCP server preferences. |
 | `turboism.config.plugin.write` | `application` | Saves changes to the MCP server preferences. |
 | `turboism.ui.settings.contribute` | `application` | Adds MCP server controls to Plugin Settings. |
@@ -1005,7 +1020,7 @@ If confirmation fails, inspect the inventory before taking further action. Never
 ### Server-Sent Events (SSE), Resource Subscriptions, and Job Await
 
 - **SSE stream (`GET /mcp`)**: After completing `initialize` and `notifications/initialized`, clients may open a `GET /mcp` stream with `Accept: text/event-stream`, `MCP-Session-Id`, and `MCP-Protocol-Version` (plus `Authorization: Bearer <token>` when `requireAuthForRead` is enabled). Streams run on a dedicated bounded executor separate from the 4-thread POST request pool so open streams never starve tool calls or resource reads.
-- **Resource subscriptions**: `initialize` advertises `resources.subscribe: true` and `resources.listChanged: true`. Call `resources/subscribe` and `resources/unsubscribe` with any supported resource URI (unknown URIs return JSON-RPC error `-32002`). The server subscribes directly to the Turboism SDK `EventBus` (`ProjectDocumentLifecycleEvent.After`, `HistoryLifecycleEvent.After`, `ModelUpdateEvent.After`, `SelectionChangedEvent`, and `TextureAtlasLifecycleEvent`) and pushes `notifications/resources/updated` (and `notifications/resources/list_changed` on document lifecycle transitions) without polling.
+- **Resource subscriptions**: `initialize` advertises `resources.subscribe: true` and `resources.listChanged: true`. Call `resources/subscribe` and `resources/unsubscribe` with any supported resource URI (unknown URIs return JSON-RPC error `-32002`). The server subscribes directly to the Turboism SDK `EventBus` (`ProjectDocumentLifecycleEvent.After`, `HistoryLifecycleEvent.After`, `ModelUpdateEvent.After`, `SelectionChangedEvent`, `TextureAtlasLifecycleEvent`, and `PluginLifecycleEvent`) and pushes `notifications/resources/updated` (and `notifications/resources/list_changed` on document lifecycle transitions) without polling.
 - **Replay cursor and `EVENT_GAP`**: Each session retains a bounded ring buffer of emitted events with monotonic sequence IDs. Reconnecting with `Last-Event-ID: <seq>` replays missed events in order; if `<seq>` fell behind the retained floor cursor, the server responds with HTTP `409 Conflict` and `code: "EVENT_GAP"` so the client can resynchronize from a fresh resource snapshot.
 - **Async job completion and `awaitTimeoutMs`**: All async job domains (`files.grant.status`, `authoring.pose_grid`, `psd.roundtrip.status`, `authoring.image.register_result`, `authoring.atlas.apply_result`, `export.moc_result`, `export.animation.result`, and `export.animation.media_result`) push `notifications/turboism/job_completed` on terminal transition and accept an optional bounded `awaitTimeoutMs` (`0..60000`) parameter that wakes immediately via `CompletableFuture` or request cancellation without blocking the Cubism UI thread or `McpHostWorkLane`.
 - **Stdio bridge**: `TurboismMcpBridge` automatically opens a companion `GET /mcp` SSE reader after `notifications/initialized` succeeds and forwards pushed JSON-RPC notifications to stdout alongside POST responses (disable with `-Dturboism.mcp.bridge.sse=false`). Session teardown (`DELETE /mcp` or idle expiry) cleans up subscriptions, ring buffers, and open SSE streams.

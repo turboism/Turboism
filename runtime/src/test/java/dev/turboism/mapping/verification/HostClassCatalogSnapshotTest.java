@@ -36,7 +36,7 @@ class HostClassCatalogSnapshotTest {
      * cannot change one resolved class unnoticed.</p>
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "1478a0be8f2fc489a7639eaf42196a2c01f99d5ea195c8c32fb8ee72a727f16b";
+            "64be6f29d99d5c094d6b198a023df004b69c0e6ea0658fced46cefddd9052ad3";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -52,27 +52,22 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                78,
+                75,
                 tableNames.size(),
-                "Expected 78 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
-                        + " + ow-model-settings + motion-import + ui-host-readiness + ow-preview-diagnostics"
-                        + " + animation-parameter-bookmark + deformer-color + mirror-sync + external-app-callback"
-                        + " + temporary-motion-sync"
-                        + " + 7 from splitting optimization-host-names into 8 domain tables)");
+                "Expected 75 target-classes tables (78 prior minus deleted orphan tables"
+                        + " automesh-funnel, motion-import, temporary-motion-sync)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
         assertTrue(tableNames.contains("ow-motion"), "Expected ow-motion table");
         assertTrue(tableNames.contains("ow-userdata"), "Expected ow-userdata table");
         assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
-        assertTrue(tableNames.contains("motion-import"), "Expected motion-import table");
         assertTrue(tableNames.contains("ui-host-readiness"), "Expected ui-host-readiness table");
         assertTrue(tableNames.contains("ow-preview-diagnostics"), "Expected ow-preview-diagnostics table");
         assertTrue(tableNames.contains("animation-parameter-bookmark"), "Expected animation-parameter-bookmark table");
         assertTrue(tableNames.contains("deformer-color"), "Expected deformer-color table");
         assertTrue(tableNames.contains("mirror-sync"), "Expected mirror-sync table");
         assertTrue(tableNames.contains("external-app-callback"), "Expected external-app-callback table");
-        assertTrue(tableNames.contains("temporary-motion-sync"), "Expected temporary-motion-sync table");
         assertTrue(
                 tableNames.contains("optimization-animation-host-names"),
                 "Expected optimization-animation-host-names table");

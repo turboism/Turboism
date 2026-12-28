@@ -9,13 +9,13 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
-
-from turboism_dev.paths import repo_root
-from turboism_dev.versions import cubism_version_key
+from typing import Any
 
 from cubism_core_api import InventoryError, decode_json
+from turboism_dev.paths import repo_root
+from turboism_dev.versions import cubism_version_key
 
 ROOT = repo_root()
 

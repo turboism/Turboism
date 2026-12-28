@@ -234,6 +234,28 @@ public interface AnimationTrack {
     }
 
     /**
+     * Whether this track is marked as a reference guide track (excluded from rendered output).
+     *
+     * @return {@code true} if this track is marked as a guide track
+     * @throws UnsupportedOperationException when track guide controls lack exact verified host evidence
+     */
+    default boolean guide() {
+        throw new UnsupportedOperationException(
+                "Animation track guide controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether this track is marked as a reference guide track in one host undo step.
+     *
+     * @param guide {@code true} to mark this track as a guide track
+     * @throws UnsupportedOperationException when track guide controls lack exact verified host evidence
+     */
+    default void setGuide(final boolean guide) {
+        throw new UnsupportedOperationException(
+                "Animation track guide controls are unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Whether this track's solo isolation switch is enabled.
      *
      * @return {@code true} if the track's solo switch is enabled

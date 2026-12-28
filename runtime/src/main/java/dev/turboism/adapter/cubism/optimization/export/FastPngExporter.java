@@ -1,12 +1,15 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -50,11 +53,12 @@ public final class FastPngExporter {
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-export";
     private static final String DIALOG_SETTING_TYPE =
             "com.live2d.cubism.doc.model.exporter.CModelExportSettingDialogData";
-    private static final String TEXTURE_SCALE_METHOD = "getExportTextureScale";
-    private static final String TO_MOC_SETTING_METHOD = "toMocSetting";
-    private static final String EXTEND_EDGE_METHOD = "getEnableExtendEdgeColor";
-    private static final String PAGE_IMAGE_METHOD = "getJBufferedImage";
-    private static final String PAGE_WRITE_METHOD = "writeImageAsPng";
+    private static final String TEXTURE_SCALE_METHOD =
+            hostSymbol("cModelExportSettingDialogData.getExportTextureScale");
+    private static final String TO_MOC_SETTING_METHOD = hostSymbol("cModelExportSettingDialogData.toMocSetting");
+    private static final String EXTEND_EDGE_METHOD = hostSymbol("mocExportSetting.getEnableExtendEdgeColor");
+    private static final String PAGE_IMAGE_METHOD = hostSymbol("writableImage.getJBufferedImage");
+    private static final String PAGE_WRITE_METHOD = hostSymbol("cWritableImage.writeImageAsPng");
     private static final ExecutorService WORKER_POOL = createWorkerPool();
     private static final ExportByteBudget DEFAULT_BUDGET = ExportByteBudget.createDefault();
     private static final BufferedImage[] SPECULATIVE_MATCHED = new BufferedImage[0];
@@ -104,19 +108,20 @@ public final class FastPngExporter {
         }
         try {
             final ContractHandles contract = resolveContractHandles(exportManager.getClass());
-            final Object dialogData = contract.getSetting.invoke(exportManager);
+            final Object dialogData = HostHandleBinder.invokeMethod(contract.getSetting, exportManager);
             if (dialogData == null) {
                 return;
             }
-            final int scale = (int) contract.getTextureScale.invoke(dialogData);
+            final int scale = (int) HostHandleBinder.invokeMethod(contract.getTextureScale, dialogData);
             if (scale < SCALE_ONE) {
                 return;
             }
-            final Object mocSetting = contract.toMocSetting.invoke(dialogData);
+            final Object mocSetting = HostHandleBinder.invokeMethod(contract.toMocSetting, dialogData);
             if (mocSetting == null) {
                 return;
             }
-            final boolean extendEdgeColor = (boolean) contract.getEnableExtendEdgeColor.invoke(mocSetting);
+            final boolean extendEdgeColor =
+                    (boolean) HostHandleBinder.invokeMethod(contract.getEnableExtendEdgeColor, mocSetting);
             final BufferedImage[] sources = RuntimeExportScope.tryCaptureCleanAtlasImages(sourceModel);
             if (sources == null) {
                 return;
@@ -179,12 +184,13 @@ public final class FastPngExporter {
                 throw new InterruptedException("PNG export preparation interrupted");
             }
             final ExportHandles h = resolveHandles(exportPack.getClass());
-            final Object listObj = h.getTextureResources.invoke(exportPack);
+            final Object listObj = HostHandleBinder.invokeMethod(h.getTextureResources, exportPack);
             if (!(listObj instanceof List<?> resources) || resources.isEmpty()) {
                 return;
             }
-            final Object setting = h.getSetting.invoke(exportPack);
-            final boolean extendEdgeColor = (boolean) h.getEnableExtendEdgeColor.invoke(setting);
+            final Object setting = HostHandleBinder.invokeMethod(h.getSetting, exportPack);
+            final boolean extendEdgeColor =
+                    (boolean) HostHandleBinder.invokeMethod(h.getEnableExtendEdgeColor, setting);
             final ExportByteBudget targetBudget = budget != null ? budget : DEFAULT_BUDGET;
 
             final BufferedImage[] prefetched = tryMatchSpeculative(speculative, h, resources, scale, extendEdgeColor);
@@ -562,8 +568,8 @@ public final class FastPngExporter {
         if (resource == null) {
             return null;
         }
-        final Object wi = handles.resGetImage.invoke(resource);
-        final Object buf = wi == null ? null : handles.wiGetBufferedImage.invoke(wi);
+        final Object wi = HostHandleBinder.invokeMethod(handles.resGetImage, resource);
+        final Object buf = wi == null ? null : HostHandleBinder.invokeMethod(handles.wiGetBufferedImage, wi);
         return buf instanceof BufferedImage bi ? bi : null;
     }
 
@@ -787,7 +793,7 @@ public final class FastPngExporter {
     private static byte[] encodePageDirectly(final Object writable) {
         try {
             final Object image =
-                    resolveWritableHandles(writable.getClass()).getPageImage.invoke(writable);
+                    HostHandleBinder.invokeMethod(resolveWritableHandles(writable.getClass()).getPageImage, writable);
             if (!(image instanceof BufferedImage buffered)) {
                 return null;
             }
@@ -800,7 +806,7 @@ public final class FastPngExporter {
 
     private static void writeHostPng(final Object writable, final OutputStream output) {
         try {
-            resolveWritableHandles(writable.getClass()).writePage.invoke(writable, output);
+            HostHandleBinder.invokeMethod(resolveWritableHandles(writable.getClass()).writePage, writable, output);
         } catch (InvocationTargetException failure) {
             rethrowUnchecked(failure.getCause());
         } catch (Exception failure) {
@@ -981,15 +987,15 @@ public final class FastPngExporter {
             this.bundleClass = bundleClass;
             final ClassLoader loader = bundleClass.getClassLoader();
             this.getTextureResources =
-                    ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES);
-            this.getSetting = ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_SETTING);
+                    HostHandleBinder.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES);
+            this.getSetting = HostHandleBinder.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_SETTING);
             this.getEnableExtendEdgeColor =
-                    ReflectAccess.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
+                    HostHandleBinder.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
 
-            final Class<?> resClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            this.resGetImage = ReflectAccess.publicMethod(resClass, "getImage");
-            final Class<?> wiClass = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
-            this.wiGetBufferedImage = ReflectAccess.publicMethod(wiClass, PAGE_IMAGE_METHOD);
+            final Class<?> resClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
+            this.resGetImage = HostHandleBinder.publicMethod(resClass, hostSymbol("imageResource.getImage"));
+            final Class<?> wiClass = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
+            this.wiGetBufferedImage = HostHandleBinder.publicMethod(wiClass, PAGE_IMAGE_METHOD);
         }
     }
 
@@ -1004,10 +1010,10 @@ public final class FastPngExporter {
             this.managerClass = managerClass;
             this.getSetting = findSettingGetter(managerClass);
             final Class<?> dialogType = this.getSetting.getReturnType();
-            this.getTextureScale = ReflectAccess.publicMethod(dialogType, TEXTURE_SCALE_METHOD);
-            this.toMocSetting = ReflectAccess.publicMethod(dialogType, TO_MOC_SETTING_METHOD);
+            this.getTextureScale = HostHandleBinder.publicMethod(dialogType, TEXTURE_SCALE_METHOD);
+            this.toMocSetting = HostHandleBinder.publicMethod(dialogType, TO_MOC_SETTING_METHOD);
             this.getEnableExtendEdgeColor =
-                    ReflectAccess.publicMethod(this.toMocSetting.getReturnType(), EXTEND_EDGE_METHOD);
+                    HostHandleBinder.publicMethod(this.toMocSetting.getReturnType(), EXTEND_EDGE_METHOD);
         }
 
         private static Method findSettingGetter(final Class<?> managerClass) throws NoSuchMethodException {
@@ -1028,8 +1034,8 @@ public final class FastPngExporter {
 
         WritableHandles(final Class<?> writableClass) throws NoSuchMethodException {
             this.writableClass = writableClass;
-            this.getPageImage = ReflectAccess.publicMethod(writableClass, PAGE_IMAGE_METHOD);
-            this.writePage = ReflectAccess.publicMethod(writableClass, PAGE_WRITE_METHOD, OutputStream.class);
+            this.getPageImage = HostHandleBinder.publicMethod(writableClass, PAGE_IMAGE_METHOD);
+            this.writePage = HostHandleBinder.publicMethod(writableClass, PAGE_WRITE_METHOD, OutputStream.class);
         }
     }
 }

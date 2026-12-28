@@ -2,8 +2,11 @@ package dev.turboism.core.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.List;
@@ -34,6 +37,29 @@ class EntrypointSubscriberCatalogTest {
         assertThrows(IllegalArgumentException.class, () -> catalog.inspect(List.of(new NonPublicSubscriber())));
     }
 
+    @Test
+    void catalogsValidCustomEventSubscribersAndRejectsInvalidCustomConfigurations() {
+        final EntrypointSubscriberCatalog catalog = new EntrypointSubscriberCatalog();
+
+        final List<EventSubscriberDescriptor> descriptors = catalog.inspect(List.of(new ValidCustomSubscriber()));
+        assertEquals(1, descriptors.size());
+        final EventSubscriberDescriptor descriptor = descriptors.get(0);
+        assertTrue(descriptor.isCustomEvent());
+        assertEquals(PluginCustomEvent.class, descriptor.eventType());
+        assertEquals("dev.example.provider", descriptor.customProviderId());
+        assertEquals("sync.completed", descriptor.customEventId());
+        assertEquals(EventPriority.HIGH, descriptor.priority());
+        assertEquals(EventThreadAffinity.UI, descriptor.threadAffinity());
+        assertEquals("onCustom", descriptor.method().getName());
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.inspect(List.of(new BareCustomSubscriber())));
+        assertThrows(IllegalArgumentException.class, () -> catalog.inspect(List.of(new MissingEventIdSubscriber())));
+        assertThrows(IllegalArgumentException.class, () -> catalog.inspect(List.of(new BlankTopicSubscriber())));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.inspect(List.of(new CustomTopicOnTypedEventSubscriber())));
+    }
+
     public static final class OrderedSubscriber {
 
         @SubscribeEvent
@@ -41,6 +67,40 @@ class EntrypointSubscriberCatalogTest {
 
         @SubscribeEvent(priority = EventPriority.HIGH)
         public void alpha(final TestEvent event) {}
+    }
+
+    public static final class ValidCustomSubscriber {
+
+        @SubscribeEvent(
+                providerId = "dev.example.provider",
+                eventId = "sync.completed",
+                priority = EventPriority.HIGH,
+                thread = EventThreadAffinity.UI)
+        public void onCustom(final PluginCustomEvent event) {}
+    }
+
+    public static final class BareCustomSubscriber {
+
+        @SubscribeEvent
+        public void onCustom(final PluginCustomEvent event) {}
+    }
+
+    public static final class MissingEventIdSubscriber {
+
+        @SubscribeEvent(providerId = "dev.example.provider")
+        public void onCustom(final PluginCustomEvent event) {}
+    }
+
+    public static final class BlankTopicSubscriber {
+
+        @SubscribeEvent(providerId = "dev.example.provider", eventId = "   ")
+        public void onCustom(final PluginCustomEvent event) {}
+    }
+
+    public static final class CustomTopicOnTypedEventSubscriber {
+
+        @SubscribeEvent(providerId = "dev.example.provider", eventId = "sync.completed")
+        public void onTyped(final TestEvent event) {}
     }
 
     public static final class InvalidReturnSubscriber {
