@@ -1,6 +1,7 @@
 """A source-bound, cross-channel product build sequence. Never assigns history numbers."""
 
 from __future__ import annotations
+
 import base64
 import io
 import json

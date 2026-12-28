@@ -6,11 +6,11 @@ This never starts Cubism, Proton or Wine and never touches the validation queue.
 
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/preview/run-cubism-host-validation.sh"

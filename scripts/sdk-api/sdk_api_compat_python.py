@@ -13,11 +13,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sdk_api_compat_bridge import resolve_python_runtime_files
+from sdk_api_compat_bridge import resolve_python_plugin_cli_files, resolve_python_runtime_files
 from sdk_api_compat_java import (
     MIN_DEPRECATION_MINOR_WINDOW,
-    CompatPolicy,
     CompatibilityViolation,
+    CompatPolicy,
     _deprecation_window_elapsed,
     _parse_semver,
 )
@@ -250,7 +250,7 @@ def _literal_values_equal(old_val: Any, new_val: Any) -> bool:
         return False
     if isinstance(old_val, list):
         return len(old_val) == len(new_val) and all(
-            _literal_values_equal(a, b) for a, b in zip(old_val, new_val)
+            _literal_values_equal(a, b) for a, b in zip(old_val, new_val, strict=False)
         )
     return bool(old_val == new_val)
 
@@ -476,7 +476,7 @@ def _extract_signature(
             }
         )
 
-    for kw_arg, kw_default in zip(args.kwonlyargs, args.kw_defaults):
+    for kw_arg, kw_default in zip(args.kwonlyargs, args.kw_defaults, strict=False):
         params.append(
             {
                 "name": kw_arg.arg,
@@ -1059,7 +1059,7 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
     for mod_name, py_file in _discover_public_python_modules(pkg_root):
         py_tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         py_data = _extract_module_ast(py_tree)
-        if py_file.name == "_runtime.py":
+        if py_file.name in ("_runtime.py", "plugin_cli.py"):
             is_split_facade = any(
                 isinstance(node, (ast.Assign, ast.AnnAssign))
                 and (
@@ -1077,12 +1077,23 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
                 )
                 for node in py_tree.body
             )
-            has_siblings = any(p.is_file() for p in py_file.parent.glob("_runtime_*.py"))
-            sibling_submodules = (
-                resolve_python_runtime_files(py_file, require_submodules=True)[1:]
-                if (is_split_facade or has_siblings)
-                else []
-            )
+            if py_file.name == "_runtime.py":
+                has_siblings = any(p.is_file() for p in py_file.parent.glob("_runtime_*.py"))
+                sibling_submodules = (
+                    resolve_python_runtime_files(py_file, require_submodules=True)[1:]
+                    if (is_split_facade or has_siblings)
+                    else []
+                )
+            else:
+                has_siblings = any(
+                    p.is_file() and p.name != "_plugin_cli_data.py"
+                    for p in py_file.parent.glob("_plugin_cli_*.py")
+                )
+                sibling_submodules = (
+                    resolve_python_plugin_cli_files(py_file, require_submodules=True)[1:]
+                    if (is_split_facade or has_siblings)
+                    else []
+                )
             if sibling_submodules:
                 exported_names = set(py_data["exports"])
                 for sub_file in sibling_submodules:
@@ -1459,7 +1470,7 @@ def _is_subtype(sub: str, sup: str) -> bool:
         sup_params = _parse_callable_params(sup_args[0])
         if sub_params is None or sup_params is None or len(sub_params) != len(sup_params):
             return False
-        return all(_is_subtype(tp, sp) for sp, tp in zip(sub_params, sup_params))
+        return all(_is_subtype(tp, sp) for sp, tp in zip(sub_params, sup_params, strict=False))
 
     if sup_base in _FIRST_ARG_COVARIANT_SUPERTYPES.get(sub_base, frozenset()):
         if sub_args and len(sup_args) == 1:
@@ -1467,7 +1478,7 @@ def _is_subtype(sub: str, sup: str) -> bool:
         return False
 
     if sub_base == sup_base and sub_base in _COVARIANT_SAME_BASE and len(sub_args) == len(sup_args):
-        return all(_is_subtype(sa, ta) for sa, ta in zip(sub_args, sup_args))
+        return all(_is_subtype(sa, ta) for sa, ta in zip(sub_args, sup_args, strict=False))
 
     return False
 

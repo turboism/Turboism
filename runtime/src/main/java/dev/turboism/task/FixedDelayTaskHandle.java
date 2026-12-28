@@ -101,6 +101,7 @@ final class FixedDelayTaskHandle extends AbstractRuntimeTaskHandle {
             }
         }
         final RuntimeTimerSubmission submission =
+                // ast-grep-ignore: no-self-rescheduling-timer (SDK plugin fixed-delay task runtime scheduler)
                 runtimeScheduler.schedule(requestedDelay, () -> initialTimerGate.accept(this::submitIteration));
         if (!submission.accepted()) {
             failWithoutRun("RUNTIME_UNAVAILABLE", "Runtime timer is unavailable.");

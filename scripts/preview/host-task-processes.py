@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
 import importlib.util
 import os
-from pathlib import Path
 import signal
 import sys
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -242,7 +242,7 @@ def clean(task: Path) -> dict[str, str]:
         while True:
             processes = owned_processes(task)
             known.update({(item.pid, item.started): item for item in processes.values()})
-            for identity, previous in known.items():
+            for _identity, previous in known.items():
                 current = read_process(previous.pid)
                 if current is None or current.state in ("Z", "X"):
                     continue

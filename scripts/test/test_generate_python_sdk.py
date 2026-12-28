@@ -1894,7 +1894,7 @@ class GeneratePythonSdkTest(unittest.TestCase):
                     f"Failed to parse signature on {m.owner_internal}.{m.name}",
                 )
                 assert m.generic_params is not None and m.generic_return_type is not None
-                for pt, gp in zip(m.params, m.generic_params):
+                for pt, gp in zip(m.params, m.generic_params, strict=False):
                     hint = gen.python_type_hint(
                         pt,
                         sdk_type_index,
@@ -5413,6 +5413,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self,
     ) -> None:
         import warnings
+
         from sdk_api_baseline_common import encode_string
         from sdk_api_baseline_model import Annotation
 
@@ -7108,10 +7109,15 @@ print("POLY_RUNTIME_OK")
             )
             self.assertIn("POLY_RUNTIME_OK", proc.stdout)
 
-            # 2. Static type-checking under mypy --strict when mypy is installed
+            # 2. Static type-checking under mypy --strict (fail-closed if mypy is absent)
             import shutil
 
             mypy_bin = shutil.which("mypy")
+            if mypy_bin is None:
+                self.fail(
+                    "mypy is required for Python SDK stub type checking; "
+                    'install with: python3 -m pip install "mypy==2.4.1"'
+                )
             if mypy_bin:
                 mypy_check = tmp_path / "poly_mypy_check.py"
                 mypy_check.write_text(
@@ -7941,7 +7947,10 @@ class ClosableSdkObjectTest(unittest.TestCase):
 
             mypy_bin = shutil.which("mypy")
             if mypy_bin is None:
-                self.skipTest("mypy is not installed in this environment")
+                self.fail(
+                    "mypy is required for Python SDK context-manager stub type checking; "
+                    'install with: python3 -m pip install "mypy==2.4.1"'
+                )
 
             check_file = Path(tmp) / "type_check.py"
             check_file.write_text(

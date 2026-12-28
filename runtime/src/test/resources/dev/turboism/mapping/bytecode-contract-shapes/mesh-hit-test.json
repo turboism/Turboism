@@ -1,0 +1,10 @@
+{
+  "format": "turboism.bytecode.contract.shapes",
+  "schemaVersion": 1,
+  "contractId": "mesh-hit-test",
+  "methods": {
+    "default": {
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL21lc2gvYQ==:Z2V0Qm91bmRz:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR0JvdW5kczs=:false", "var:25:1", "op:11", "op:5", "op:1", "call:184:Y29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR0JvdW5kcw==:YQ==:KExjb20vbGl2ZTJkL2dyYXBoaWNzM2QvdHlwZS9HQm91bmRzO0xjb20vbGl2ZTJkL2dyYXBoaWNzM2QvdHlwZS9HVmVjdG9yMjtGSUxqYXZhL2xhbmcvT2JqZWN0Oyla:false", "jump:154:13", "op:3", "op:172", "var:25:0", "var:25:1", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL21lc2gvYQ==:Y29udGFpbnNJbk1lc2g=:KExjb20vbGl2ZTJkL2dyYXBoaWNzM2QvdHlwZS9HVmVjdG9yMjtbSSla:false", "op:172" ]
+    }
+  }
+}

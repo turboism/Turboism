@@ -5,6 +5,7 @@ import importlib.util
 import json
 import subprocess
 from pathlib import Path
+
 from turboism_release import prerelease, release_notes
 from turboism_release.build_identity import identity
 

@@ -24,10 +24,10 @@ Usage: check_suppress_warnings.py [repo-root] [--ratchet] [--report]
 from __future__ import annotations
 
 import argparse
-from bisect import bisect_right
 import json
 import re
 import sys
+from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,7 +39,6 @@ from turboism_dev.plugin_sources import (
     PLUGIN_SOURCE_BUCKET,
     iter_plugin_main_java_files,
 )
-
 
 CORE_PRODUCTION_ROOTS = (
     "sdk/src/main/java",

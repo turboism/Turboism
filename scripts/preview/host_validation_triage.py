@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 import host_validation_queue as queue
@@ -602,13 +602,13 @@ def iter_rows(
         sql, params = f"SELECT {JOB_SELECT} FROM jobs", []
         clauses = []
         if job_ids:
-            clauses.append("job_id IN (%s)" % ",".join("?" * len(job_ids)))
+            clauses.append("job_id IN ({})".format(",".join("?" * len(job_ids))))
             params.extend(job_ids)
         if request_key_prefix:
             clauses.append("request_key LIKE ?")
             params.append(request_key_prefix + "%")
         if terminal_only:
-            clauses.append("state IN (%s)" % ",".join("?" * len(TERMINAL_STATES)))
+            clauses.append("state IN ({})".format(",".join("?" * len(TERMINAL_STATES))))
             params.extend(sorted(TERMINAL_STATES))
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)

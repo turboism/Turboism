@@ -12,7 +12,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "scripts/release"
 
@@ -23,10 +22,7 @@ def load_package():
     if str(PACKAGE) not in sys.path:
         sys.path.insert(0, str(PACKAGE))
     from turboism_release import candidate as candidate_builder
-    from turboism_release import contracts
-    from turboism_release import executor
-    from turboism_release import planner
-    from turboism_release import remote
+    from turboism_release import contracts, executor, planner, remote
 
     return candidate_builder, contracts, executor, planner, remote
 

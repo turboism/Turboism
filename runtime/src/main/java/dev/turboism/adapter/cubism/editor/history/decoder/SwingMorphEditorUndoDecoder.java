@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.fullDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
@@ -123,7 +124,7 @@ final class SwingMorphEditorUndoDecoder {
             return Optional.empty();
         }
         final Optional<String> texId =
-                readField(resolver, TEX_MEMBER_TEXTURE, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                readField(resolver, TEX_MEMBER_TEXTURE, edit).flatMap(v -> formatValue(resolver, v));
         final HistoryTarget target = new HistoryTarget("MORPH_TEXTURE", texId, Optional.empty());
         final Optional<Object> index = readField(resolver, TEX_MEMBER_INDEX, edit);
         if (index.isPresent()) {
@@ -148,7 +149,7 @@ final class SwingMorphEditorUndoDecoder {
             return Optional.empty();
         }
         final Optional<String> texId =
-                readField(resolver, TEX_CREATE_TEXTURE, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                readField(resolver, TEX_CREATE_TEXTURE, edit).flatMap(v -> formatValue(resolver, v));
         final Optional<String> texName =
                 readField(resolver, TEX_CREATE_NAME, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
         final HistoryTarget target = new HistoryTarget("MORPH_TEXTURE", texId, texName);
@@ -175,7 +176,7 @@ final class SwingMorphEditorUndoDecoder {
             return Optional.empty();
         }
         final Optional<String> texId =
-                readField(resolver, TEX_REORDER_TEXTURE, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                readField(resolver, TEX_REORDER_TEXTURE, edit).flatMap(v -> formatValue(resolver, v));
         final HistoryTarget target = new HistoryTarget("MORPH_TEXTURE", texId, Optional.empty());
         final Optional<Object> before = readField(resolver, TEX_REORDER_BEFORE, edit);
         final Optional<Object> after = readField(resolver, TEX_REORDER_AFTER, edit);
