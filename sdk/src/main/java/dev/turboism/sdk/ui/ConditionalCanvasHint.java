@@ -83,6 +83,7 @@ public final class ConditionalCanvasHint {
     }
 
     /** One condition watch; owns the handle and the pending tick. */
+    // ast-grep-ignore: no-self-rescheduling-timer (condition-bounded canvas hint renewal watch)
     private static final class Watch implements Registration {
 
         private final UiScheduler scheduler;

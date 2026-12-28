@@ -3749,6 +3749,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
         try:
             spec.loader.exec_module(cli)
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
+            self.assertEqual(cli.MAX_PERMISSIONS, contract_py["maxPermissions"])
+            self.assertEqual(cli.MAX_PERMISSIONS, 100)
             self.assertEqual(cli.MAX_SIDECAR_VERSIONS, contract_py["maxCubismVersions"])
             self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 256)
             self.assertEqual(cli.MAX_ZIP_BYTES, contract_py["maxCompressedBytes"])
@@ -3807,6 +3809,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     cli._load_python_publish_contract(incomplete_json)
 
                 for required_key in (
+                    "maxPermissions",
                     "maxCubismVersions",
                     "maxCompressionRatio",
                     "disallowedArchiveExtensions",
@@ -3865,6 +3868,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 exec(compile(cli_data_src, "_plugin_cli_data.py", "exec"), ns)
                 self.assertEqual(ns["KNOWN_PERMISSION_IDS"], expected_perms)
                 self.assertEqual(ns["MAX_MANIFEST_BYTES"], contract_py["maxDescriptorBytes"])
+                self.assertEqual(ns["MAX_PERMISSIONS"], contract_py["maxPermissions"])
+                self.assertEqual(ns["MAX_PERMISSIONS"], 100)
                 self.assertEqual(ns["MAX_ZIP_BYTES"], contract_py["maxCompressedBytes"])
                 self.assertEqual(ns["MAX_UNCOMPRESSED_BYTES"], contract_py["maxUncompressedBytes"])
                 self.assertEqual(ns["MAX_ENTRIES"], contract_py["maxEntries"])
@@ -3884,6 +3889,206 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     ns["ALLOWED_SCHEMA_VERSIONS"], tuple(contract_py["admittedSchemaVersions"])
                 )
                 self.assertEqual(ns["ALLOWED_LANGUAGES"], tuple(contract_py["allowedLanguages"]))
+                # Cross-surface anti-drift: publish-contract.json, Java PythonPluginManifestReader,
+                # PluginCatalogVerifier, CLI constant, generated _plugin_cli_data, and MCP guide doc.
+                java_reader_src = (
+                    ROOT
+                    / "runtime"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "dev"
+                    / "turboism"
+                    / "script"
+                    / "host"
+                    / "PythonPluginManifestReader.java"
+                ).read_text(encoding="utf-8")
+                java_reader_match = re.search(
+                    r"public static final int MAX_PERMISSIONS\s*=\s*(\d+)\s*;", java_reader_src
+                )
+                self.assertIsNotNone(
+                    java_reader_match,
+                    "Expected public static final int MAX_PERMISSIONS in PythonPluginManifestReader.java",
+                )
+                assert java_reader_match is not None
+                java_reader_limit = int(java_reader_match.group(1))
+
+                catalog_verifier_src = (
+                    ROOT
+                    / "runtime"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "dev"
+                    / "turboism"
+                    / "pluginmanagement"
+                    / "PluginCatalogVerifier.java"
+                ).read_text(encoding="utf-8")
+                catalog_verifier_match = re.search(
+                    r"public static final int MAX_PERMISSIONS\s*=\s*(\d+)\s*;",
+                    catalog_verifier_src,
+                )
+                self.assertIsNotNone(catalog_verifier_match)
+                assert catalog_verifier_match is not None
+                catalog_verifier_limit = int(catalog_verifier_match.group(1))
+
+                guide_doc_src = (
+                    ROOT
+                    / "plugins"
+                    / "mcp"
+                    / "src"
+                    / "main"
+                    / "resources"
+                    / "META-INF"
+                    / "turboism"
+                    / "guides"
+                    / "plugin-development.md"
+                ).read_text(encoding="utf-8")
+                guide_doc_match = re.search(
+                    r"\|\s*`permissions`\s*\|[^|]*\|[^|]*\|\s*Up to (\d+) canonical\b",
+                    guide_doc_src,
+                )
+                self.assertIsNotNone(
+                    guide_doc_match,
+                    "Expected permissions row documenting 'Up to <N> canonical' in plugin-development.md",
+                )
+                assert guide_doc_match is not None
+                guide_doc_limit = int(guide_doc_match.group(1))
+
+                self.assertEqual(java_reader_limit, contract_py["maxPermissions"])
+                self.assertEqual(catalog_verifier_limit, contract_py["maxPermissions"])
+                self.assertEqual(cli.MAX_PERMISSIONS, java_reader_limit)
+                self.assertEqual(ns["MAX_PERMISSIONS"], java_reader_limit)
+                self.assertEqual(guide_doc_limit, java_reader_limit)
+
+                # Verify permission count boundary: 65, 70, and all distinct known IDs pass;
+                # duplicate permission IDs fail closed; 100 distinct pass and 101 fail.
+                sorted_perms = sorted(expected_perms)
+                self.assertGreaterEqual(len(sorted_perms), 70)
+                base_manifest = {
+                    "format": "turboism.plugin.meta",
+                    "schemaVersion": 5,
+                    "id": "dev.example.perm-limit",
+                    "name": "Permission Limit Test",
+                    "version": "1.0.0",
+                    "description": "Tests CLI permission count limit.",
+                    "language": "py",
+                    "entry": "main.py",
+                    "turboismApi": "[0.70.19,)",
+                    "category": "workflow",
+                    "environment": {"requiresCubism": False, "ui": "none"},
+                }
+                rel_files = {"plugin.json": b"{}", "main.py": b"def init(ctx): pass\n"}
+                for count in (65, 70, len(sorted_perms)):
+                    perms_list = [
+                        {
+                            "id": sorted_perms[i],
+                            "scope": "application",
+                            "reason": f"Needed capability #{i + 1}",
+                        }
+                        for i in range(count)
+                    ]
+                    issues = cli._validate_manifest_dict(
+                        dict(base_manifest, permissions=perms_list),
+                        rel_files,
+                        set(),
+                    )
+                    self.assertEqual(
+                        issues,
+                        [],
+                        f"Expected {count} distinct permissions to pass CLI validation, got {issues}",
+                    )
+
+                # Duplicate permission IDs must be rejected fail-closed (v5 object & v2 string).
+                dup_v5_issues = cli._validate_manifest_dict(
+                    dict(
+                        base_manifest,
+                        permissions=[
+                            {
+                                "id": sorted_perms[0],
+                                "scope": "application",
+                                "reason": "First declaration",
+                            },
+                            {
+                                "id": sorted_perms[0],
+                                "scope": "application",
+                                "reason": "Duplicate declaration",
+                            },
+                        ],
+                    ),
+                    rel_files,
+                    set(),
+                )
+                self.assertTrue(
+                    any(
+                        issue.code == "PLUGIN_META_DUPLICATE_PERMISSION" for issue in dup_v5_issues
+                    ),
+                    f"Expected PLUGIN_META_DUPLICATE_PERMISSION for v5 duplicate, got {dup_v5_issues}",
+                )
+                v2_manifest = {
+                    "schemaVersion": 2,
+                    "id": "dev.example.perm-dup-v2",
+                    "name": "Duplicate V2 Test",
+                    "version": "1.0.0",
+                    "language": "py",
+                    "entry": "main.py",
+                    "turboismApi": "[0.70.19,)",
+                    "environment": {"requiresCubism": False, "ui": "none"},
+                    "permissions": [sorted_perms[0], f" {sorted_perms[0]} "],
+                }
+                dup_v2_issues = cli._validate_manifest_dict(v2_manifest, rel_files, set())
+                self.assertTrue(
+                    any(
+                        issue.code == "PLUGIN_META_DUPLICATE_PERMISSION" for issue in dup_v2_issues
+                    ),
+                    f"Expected PLUGIN_META_DUPLICATE_PERMISSION for v2 duplicate, got {dup_v2_issues}",
+                )
+
+                # Exact distinct-permission cap: 100 distinct IDs pass, 101 fail with TOO_MANY_PERMISSIONS.
+                synthetic_101 = [f"turboism.test.perm-{i:03d}" for i in range(101)]
+                orig_known = cli.KNOWN_PERMISSION_IDS
+                try:
+                    cli.KNOWN_PERMISSION_IDS = frozenset(synthetic_101)
+                    exact_100_perms = [
+                        {
+                            "id": synthetic_101[i],
+                            "scope": "application",
+                            "reason": f"Needed capability #{i + 1}",
+                        }
+                        for i in range(100)
+                    ]
+                    self.assertEqual(
+                        cli._validate_manifest_dict(
+                            dict(base_manifest, permissions=exact_100_perms),
+                            rel_files,
+                            set(),
+                        ),
+                        [],
+                    )
+                finally:
+                    cli.KNOWN_PERMISSION_IDS = orig_known
+
+                over_limit_perms = [
+                    {
+                        "id": sorted_perms[i % len(sorted_perms)],
+                        "scope": "application",
+                        "reason": f"Needed capability #{i + 1}",
+                    }
+                    for i in range(101)
+                ]
+                over_issues = cli._validate_manifest_dict(
+                    dict(base_manifest, permissions=over_limit_perms),
+                    rel_files,
+                    set(),
+                )
+                self.assertTrue(
+                    any(
+                        issue.code == "PLUGIN_META_TOO_MANY_PERMISSIONS" and "100" in issue.message
+                        for issue in over_issues
+                    ),
+                    f"Expected PLUGIN_META_TOO_MANY_PERMISSIONS for 101 entries, got {over_issues}",
+                )
+
                 ast_rules_path = ROOT / "scripts" / "python_sdk_template" / "python-ast-rules.json"
                 expected_ast_rules = json.loads(ast_rules_path.read_text(encoding="utf-8"))
                 self.assertEqual(ns["PYTHON_AST_RULES"], expected_ast_rules)

@@ -973,6 +973,35 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public Parameter create(
+                    final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+                    final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
+                facade.requireModelWrite("model.parameters.create");
+                final String subject = definition != null && definition.id() != null
+                        ? definition.id().value()
+                        : delegate.id().value();
+                final Parameter created = facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.create(definition, metadata));
+                return new PermissionCheckedParameter(facade, created);
+            }
+
+            @Override
+            public Parameter create(
+                    final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+                    final Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId,
+                    final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
+                facade.requireModelWrite("model.parameters.create");
+                final String subject = definition != null && definition.id() != null
+                        ? definition.id().value()
+                        : delegate.id().value();
+                final Parameter created = facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETERS,
+                        subject,
+                        () -> parameters.create(definition, folderId, metadata));
+                return new PermissionCheckedParameter(facade, created);
+            }
+
+            @Override
             public Parameter copy(final dev.turboism.sdk.cubism.id.ParameterId id) {
                 facade.requireModelWrite("model.parameters.copy");
                 final String subject = id != null ? id.value() : delegate.id().value();

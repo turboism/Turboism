@@ -1,5 +1,6 @@
 package dev.turboism.ui.appearance;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Color;
 import java.beans.PropertyChangeListener;
@@ -333,12 +334,13 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
     static void invokeFlatLafRegisterCustomDefaultsSource(final ClassLoader hostClassLoader, final java.io.File source)
             throws ReflectiveOperationException {
         final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
-        flatLaf.getMethod("registerCustomDefaultsSource", java.io.File.class).invoke(null, source);
+        ReflectAccess.publicMethod(flatLaf, "registerCustomDefaultsSource", java.io.File.class)
+                .invoke(null, source);
     }
 
     static void invokeFlatLafUpdateUi(final ClassLoader hostClassLoader) throws ReflectiveOperationException {
         final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
-        flatLaf.getMethod("updateUI").invoke(null);
+        ReflectAccess.publicMethod(flatLaf, "updateUI").invoke(null);
     }
 
     private static Object uiValue(final String value) {
