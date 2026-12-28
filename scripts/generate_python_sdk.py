@@ -70,7 +70,7 @@ LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset(
 # wrapper and GeneratedSdkDispatcher.java still dispatch only admitted overloads.
 LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
     ("dev/turboism/sdk/cubism/model/CubismModel", "bake_motion_sync"): (
-        "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+        "def bake_motion_sync(self, request: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
     ),
 }
 # Zero-component Java records originally emitted as non-dataclass proxy classes
@@ -3181,6 +3181,21 @@ def deduplicate_overloads(
     return [by_param_types[k] for k in seen_order]
 
 
+def _build_overload_bind_metadata(
+    deduped: list[tuple[list[tuple[str, str]], str, list[AdmittedMember]]],
+) -> tuple[tuple[tuple[str, ...], int], ...]:
+    """Build deterministic deduplicated ``(param_names, required_count)`` metadata for runtime kwargs binding."""
+    seen: set[tuple[tuple[str, ...], int]] = set()
+    entries: list[tuple[tuple[str, ...], int]] = []
+    for typed_param_list, _ret, _sources in deduped:
+        pnames = tuple(pn for pn, _ in typed_param_list)
+        entry = (pnames, len(pnames))
+        if entry not in seen:
+            seen.add(entry)
+            entries.append(entry)
+    return tuple(entries)
+
+
 _PRIMITIVE_TYPE_HINTS: dict[str, str] = {
     "V": "None",
     "Z": "bool",
@@ -4999,17 +5014,24 @@ def render_class_def(
                     overloads, admitted_by_name, javadoc_catalog
                 )
                 warn_call = _overloaded_deprecation_call(overloads, cls_py_qual)
-                py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
+                deduped = deduplicate_overloads(
+                    overloads, sdk_type_index, current_mod_key, pyi_imports
+                )
+                ov_meta = _build_overload_bind_metadata(deduped)
+                py_lines.append(
+                    f"{indent}    def __init__(self, *args: Any, **kwargs: Any) -> None:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.__init__", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
                     f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})'
                 )
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
-                deduped = deduplicate_overloads(
-                    overloads, sdk_type_index, current_mod_key, pyi_imports
-                )
                 for typed_param_list, _ret, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -5185,10 +5207,17 @@ def render_class_def(
                 overloads, admitted_by_name, javadoc_catalog
             )
             warn_call = _overloaded_deprecation_call(overloads, f"{cls_py_qual}.{emitted_name}")
+            ov_meta = _build_overload_bind_metadata(deduped)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
-                py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
+                py_lines.append(
+                    f"{indent}    def {emitted_name}(*args: Any, **kwargs: Any) -> Any:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.{emitted_name}", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
@@ -5216,8 +5245,14 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    @staticmethod")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
-                py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
+                py_lines.append(
+                    f"{indent}    def {emitted_name}(self, *args: Any, **kwargs: Any) -> Any:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.{emitted_name}", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
@@ -5495,6 +5530,9 @@ def render_module_files(
         for tv_name, bound_expr in sorted(pyi_type_vars.items()):
             pyi_lines.append(f'{tv_name} = TypeVar("{tv_name}", bound="{bound_expr}")')
 
+    if any("_bind_overload_args(" in line for line in body_py_lines):
+        idx = py_lines.index("    _extract_handle,")
+        py_lines.insert(idx, "    _bind_overload_args,")
     if any("_SdkDeprecatedConstant(" in line for line in body_py_lines):
         idx = py_lines.index("    register_generated_class,")
         py_lines.insert(idx, "    _SdkDeprecatedConstant,")

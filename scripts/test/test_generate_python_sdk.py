@@ -655,10 +655,11 @@ class GeneratePythonSdkTest(unittest.TestCase):
             "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
             pyi_code,
         )
-        # Runtime .py keeps *args dispatch
-        self.assertIn("def __init__(self, *args: Any) -> None:", py_code)
-        self.assertIn("def lookup(self, *args: Any) -> Any:", py_code)
-        self.assertIn("def parse(*args: Any) -> Any:", py_code)
+        # Runtime .py uses *args/**kwargs dispatch with _bind_overload_args metadata
+        self.assertIn("def __init__(self, *args: Any, **kwargs: Any) -> None:", py_code)
+        self.assertIn("def lookup(self, *args: Any, **kwargs: Any) -> Any:", py_code)
+        self.assertIn("def parse(*args: Any, **kwargs: Any) -> Any:", py_code)
+        self.assertIn("_bind_overload_args(", py_code)
 
         # .pyi has no collapsed *args stubs
         self.assertNotIn("*args", pyi_code)
@@ -845,7 +846,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
 
             # Secondary collision avoids failure_factory and preserves original Java name "failure"
             self.assertIn(
-                "    def failure_factory_2(*args: Any) -> Any:\n"
+                "    def failure_factory_2(*args: Any, **kwargs: Any) -> Any:\n"
+                "        if kwargs:\n"
+                "            args = _bind_overload_args(\"DoubleCollision.failure_factory_2\", ((('code',), 1), (('code', 'msg'), 2)), args, kwargs)\n"
                 '        return _invoke_overload("dev.turboism.sdk.script.DoubleCollision", "failure", None, args, read_only=False, return_type="dev.turboism.sdk.script.DoubleCollision")',
                 script_py,
             )
@@ -914,6 +917,7 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 "ClosableSdkObject", (stub_runtime.SdkObject,), {}
             )
             stub_runtime.SdkRecord = type("SdkRecord", (), {})
+            stub_runtime._bind_overload_args = lambda _sym, _ov, a, _kw: a
             stub_runtime._extract_handle = lambda h: h
             stub_runtime._invoke_overload = lambda *a, **_kw: a
             stub_runtime._invoke_static = lambda *a, **_kw: a
@@ -6480,6 +6484,422 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         # Existing `from turboism import <SubmoduleSymbol>` compatibility remains intact.
         self.assertIn("from turboism.plugin import *", py_code)
         self.assertIn("import turboism.plugin as plugin", py_code)
+
+    def test_overload_kwargs_binding_mixed_errors_disambiguation_and_bake_motion_sync_alignment(
+        self,
+    ) -> None:
+        from sdk_api_compat_python import extract_python_package_surface
+
+        event_bus = _make_class("dev/turboism/sdk/event/EventBus")
+        action_outer = _make_class("dev/turboism/sdk/action/ActionRegistry")
+        action_cls = _make_class("dev/turboism/sdk/action/ActionRegistry$Action")
+        cmd_svc = _make_class("dev/turboism/sdk/cubism/command/EditorCommandService")
+        anim_attr = _make_class("dev/turboism/sdk/cubism/model/AnimationAttribute")
+        mesh_ed = _make_class("dev/turboism/sdk/cubism/mesh/MeshEditor")
+        cubism_model = _make_class("dev/turboism/sdk/cubism/model/CubismModel")
+        ms_settings = _make_class("dev/turboism/sdk/cubism/model/MotionSyncSettings")
+        ms_bake_req = _make_class(
+            "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
+            is_record=True,
+            record_components=[("settingId", "Ljava/lang/String;")],
+        )
+        ms_user_req = _make_class(
+            "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest",
+            is_record=True,
+            record_components=[("settingId", "Ljava/lang/String;")],
+        )
+        ms_bake_res = _make_class(
+            "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult",
+            is_record=True,
+            record_components=[("ok", "Z")],
+        )
+        ctor_cls = _make_class("dev/turboism/sdk/event/OverloadedWidget")
+
+        admitted = [
+            event_bus,
+            action_outer,
+            action_cls,
+            cmd_svc,
+            anim_attr,
+            mesh_ed,
+            cubism_model,
+            ms_settings,
+            ms_bake_req,
+            ms_user_req,
+            ms_bake_res,
+            ctor_cls,
+        ]
+        members_by_owner = {
+            ctor_cls.name: [
+                _make_member(
+                    1,
+                    ctor_cls.name,
+                    "<init>",
+                    "(Ljava/lang/String;)V",
+                    is_constructor=True,
+                    param_names=["label"],
+                ),
+                _make_member(
+                    2,
+                    ctor_cls.name,
+                    "<init>",
+                    "(Ljava/lang/String;I)V",
+                    is_constructor=True,
+                    param_names=["label", "width"],
+                ),
+            ],
+            event_bus.name: [
+                _make_member(
+                    10,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "priority", "thread_affinity", "listener"],
+                ),
+                _make_member(
+                    11,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "priority", "listener"],
+                ),
+                _make_member(
+                    12,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;ILjava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "thread_affinity", "listener"],
+                ),
+                _make_member(
+                    13,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "listener"],
+                ),
+                _make_member(
+                    14,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=[
+                        "provider_id",
+                        "event_id",
+                        "priority",
+                        "thread_affinity",
+                        "listener",
+                    ],
+                ),
+                _make_member(
+                    15,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["provider_id", "event_id", "priority", "listener"],
+                ),
+                _make_member(
+                    16,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["provider_id", "event_id", "thread_affinity", "listener"],
+                ),
+                _make_member(
+                    17,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["provider_id", "event_id", "listener"],
+                ),
+            ],
+            action_cls.name: [
+                _make_member(
+                    20,
+                    action_cls.name,
+                    "of",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ldev/turboism/sdk/action/ActionRegistry$Action;",
+                    is_static=True,
+                    param_names=["id", "label", "default_shortcut", "handler"],
+                ),
+                _make_member(
+                    21,
+                    action_cls.name,
+                    "of",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ldev/turboism/sdk/action/ActionRegistry$Action;",
+                    is_static=True,
+                    param_names=["id", "label", "handler"],
+                ),
+            ],
+            cmd_svc.name: [
+                _make_member(
+                    30,
+                    cmd_svc.name,
+                    "execute",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    param_names=["command"],
+                ),
+                _make_member(
+                    31,
+                    cmd_svc.name,
+                    "execute",
+                    "(I)Ljava/lang/Object;",
+                    param_names=["request"],
+                ),
+                _make_member(
+                    32,
+                    cmd_svc.name,
+                    "execute",
+                    "(D)Ljava/lang/Object;",
+                    param_names=["request"],
+                ),
+            ],
+            anim_attr.name: [
+                _make_member(
+                    40,
+                    anim_attr.name,
+                    "setKeyframe",
+                    "(ID)V",
+                    param_names=["frame", "value"],
+                ),
+                _make_member(
+                    41,
+                    anim_attr.name,
+                    "setKeyframe",
+                    "(IDLjava/lang/String;)V",
+                    param_names=["frame", "value", "curve_type"],
+                ),
+                _make_member(
+                    42,
+                    anim_attr.name,
+                    "setKeyframe",
+                    "(IDD)V",
+                    param_names=["frame", "x", "y"],
+                ),
+            ],
+            mesh_ed.name: [
+                _make_member(
+                    50,
+                    mesh_ed.name,
+                    "select",
+                    "(Ljava/lang/Object;)V",
+                    param_names=["selection"],
+                ),
+                _make_member(
+                    51,
+                    mesh_ed.name,
+                    "select",
+                    "(Ljava/lang/Object;Ljava/lang/String;)V",
+                    param_names=["selection", "mode"],
+                ),
+            ],
+            cubism_model.name: [
+                _make_member(
+                    60,
+                    cubism_model.name,
+                    "bakeMotionSync",
+                    "(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;",
+                    param_names=["request"],
+                ),
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            all_members = [m for ms in members_by_owner.values() for m in ms]
+            gen.render_python_sdk_package(admitted, all_members, {}, pkg_out)
+
+            # Verify CubismModel.bake_motion_sync stub & runtime alignment has zero divergences.
+            surface = extract_python_package_surface(pkg_out / "turboism")
+            self.assertEqual(surface.get("stub_divergences", []), [])
+            model_pyi = (pkg_out / "turboism/cubism/model/__init__.pyi").read_text(encoding="utf-8")
+            self.assertIn(
+                "def bake_motion_sync(self, request: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+                model_pyi,
+            )
+            self.assertNotIn("arg_0", model_pyi)
+
+            saved_mods = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_mods):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                rt = importlib.import_module("turboism._runtime")
+                ev_mod = importlib.import_module("turboism.event")
+                act_mod = importlib.import_module("turboism.action")
+                cmd_mod = importlib.import_module("turboism.cubism.command")
+                mdl_mod = importlib.import_module("turboism.cubism.model")
+                mesh_mod = importlib.import_module("turboism.cubism.mesh")
+
+                recorded: list[tuple[str, str, Any, tuple[Any, ...]]] = []
+
+                class _FakeConn:
+                    def enqueue_release(self, _hid: int) -> None:
+                        pass
+
+                    def invoke_overload(
+                        self,
+                        *,
+                        owner: str,
+                        member: str,
+                        handle_id: Any,
+                        args: tuple[Any, ...],
+                    ) -> Any:
+                        recorded.append((owner, member, handle_id, args))
+                        return 99 if member == "<init>" else ("ok", member, args)
+
+                conn = _FakeConn()
+                rt._THREAD_STATE.connection = conn
+                try:
+                    # 1. Overloaded constructor: positional, pure keyword, mixed
+                    w1 = ev_mod.OverloadedWidget("alpha")
+                    self.assertEqual(w1._handle_id, 99)
+                    w2 = ev_mod.OverloadedWidget(width=200, label="beta")
+                    self.assertEqual(w2._handle_id, 99)
+                    w3 = ev_mod.OverloadedWidget("gamma", width=300)
+                    self.assertEqual(w3._handle_id, 99)
+                    self.assertEqual(
+                        [r[3] for r in recorded[-3:]],
+                        [("alpha",), ("beta", 200), ("gamma", 300)],
+                    )
+
+                    # 2. EventBus.subscribe: positional, pure keyword, mixed, and same-trailing-name disambiguation
+                    bus = ev_mod.EventBus(1, conn)
+                    bus.subscribe("Ev", "fn")
+                    bus.subscribe(listener="fn", type="Ev")
+                    bus.subscribe(type="Ev", priority="HIGH", listener="fn")
+                    bus.subscribe(type="Ev", thread_affinity="EDT", listener="fn")
+                    bus.subscribe(listener="fn", thread_affinity="EDT", priority="HIGH", type="Ev")
+                    bus.subscribe("Ev", "HIGH", listener="fn")
+                    self.assertEqual(
+                        [r[3] for r in recorded[-6:]],
+                        [
+                            ("Ev", "fn"),
+                            ("Ev", "fn"),
+                            ("Ev", "HIGH", "fn"),
+                            ("Ev", "EDT", "fn"),
+                            ("Ev", "HIGH", "EDT", "fn"),
+                            ("Ev", "HIGH", "fn"),
+                        ],
+                    )
+
+                    # 3. EventBus.subscribe_custom: positional, pure keyword, mixed
+                    bus.subscribe_custom("p", "e", "fn")
+                    bus.subscribe_custom(listener="fn", event_id="e", provider_id="p")
+                    bus.subscribe_custom("p", "e", thread_affinity="EDT", listener="fn")
+                    self.assertEqual(
+                        [r[3] for r in recorded[-3:]],
+                        [
+                            ("p", "e", "fn"),
+                            ("p", "e", "fn"),
+                            ("p", "e", "EDT", "fn"),
+                        ],
+                    )
+
+                    # 4. ActionRegistry.Action.of (static method): positional, pure keyword, mixed
+                    act_mod.ActionRegistry.Action.of("a.id", "Label", "cb")
+                    act_mod.ActionRegistry.Action.of(handler="cb", label="Label", id="a.id")
+                    act_mod.ActionRegistry.Action.of(
+                        "a.id", "Label", handler="cb", default_shortcut="Ctrl+K"
+                    )
+                    self.assertEqual(
+                        [r[3] for r in recorded[-3:]],
+                        [
+                            ("a.id", "Label", "cb"),
+                            ("a.id", "Label", "cb"),
+                            ("a.id", "Label", "Ctrl+K", "cb"),
+                        ],
+                    )
+
+                    # 5. EditorCommandService.execute: same-arity shared 'request' param name
+                    svc = cmd_mod.EditorCommandService(2, conn)
+                    svc.execute("cmd-obj")
+                    svc.execute(command="cmd-obj")
+                    svc.execute(request=42)
+                    svc.execute(request=3.14)
+                    self.assertEqual(
+                        [r[3] for r in recorded[-4:]],
+                        [("cmd-obj",), ("cmd-obj",), (42,), (3.14,)],
+                    )
+
+                    # 6. AnimationAttribute.set_keyframe: same-arity different param names
+                    attr = mdl_mod.AnimationAttribute(3, conn)
+                    attr.set_keyframe(10, 0.5)
+                    attr.set_keyframe(value=0.5, frame=10)
+                    attr.set_keyframe(10, curve_type="LINEAR", value=0.5)
+                    attr.set_keyframe(frame=10, y=2.0, x=1.0)
+                    self.assertEqual(
+                        [r[3] for r in recorded[-4:]],
+                        [(10, 0.5), (10, 0.5), (10, 0.5, "LINEAR"), (10, 1.0, 2.0)],
+                    )
+
+                    # 7. MeshEditor.select: positional, pure keyword, mixed
+                    editor = mesh_mod.MeshEditor(4, conn)
+                    editor.select("verts")
+                    editor.select(selection="verts")
+                    editor.select("verts", mode="ADD")
+                    editor.select(mode="ADD", selection="verts")
+                    self.assertEqual(
+                        [r[3] for r in recorded[-4:]],
+                        [("verts",), ("verts",), ("verts", "ADD"), ("verts", "ADD")],
+                    )
+
+                    # 8. Fast path: pure positional call must NOT invoke _bind_overload_args
+                    bind_calls: list[str] = []
+                    real_bind = ev_mod._bind_overload_args
+
+                    def _spy_bind(
+                        symbol: str,
+                        overloads: tuple[tuple[tuple[str, ...], int], ...],
+                        args: tuple[Any, ...],
+                        kwargs: dict[str, Any],
+                    ) -> tuple[Any, ...]:
+                        bind_calls.append(symbol)
+                        return real_bind(symbol, overloads, args, kwargs)
+
+                    ev_mod._bind_overload_args = _spy_bind
+                    try:
+                        bus.subscribe("Ev", "fn")
+                        self.assertEqual(bind_calls, [])
+                        bus.subscribe("Ev", listener="fn")
+                        self.assertEqual(bind_calls, ["EventBus.subscribe"])
+                    finally:
+                        ev_mod._bind_overload_args = real_bind
+
+                    # 9. Diagnostic TypeError cases
+                    with self.assertRaisesRegex(TypeError, "unexpected keyword argument.*'bogus'"):
+                        bus.subscribe(type="Ev", bogus=1)
+
+                    with self.assertRaisesRegex(TypeError, "multiple values for argument.*'type'"):
+                        bus.subscribe("Ev", type="Ev", listener="fn")
+
+                    with self.assertRaisesRegex(
+                        TypeError, "multiple values for argument.*'selection'"
+                    ):
+                        editor.select("verts", selection="verts")
+
+                    with self.assertRaisesRegex(TypeError, "no matching overload"):
+                        attr.set_keyframe(frame=10, value=0.5, x=1.0)
+
+                    with self.assertRaisesRegex(TypeError, "no matching overload"):
+                        bus.subscribe(type="Ev")
+
+                    with self.assertRaisesRegex(TypeError, "ambiguous across overloads"):
+                        rt._bind_overload_args(
+                            "Demo.ambig",
+                            ((("a", "b"), 2), (("b", "a"), 2)),
+                            (),
+                            {"a": 1, "b": 2},
+                        )
+                finally:
+                    rt._THREAD_STATE.connection = None
+            finally:
+                sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_mods)
 
 
 class ClosableSdkObjectTest(unittest.TestCase):
