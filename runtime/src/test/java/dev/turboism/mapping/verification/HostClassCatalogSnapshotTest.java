@@ -52,9 +52,7 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                76,
-                tableNames.size(),
-                "Expected 76 target-classes tables (75 from main + document-archive-extension)");
+                76, tableNames.size(), "Expected 76 target-classes tables (75 from main + document-archive-extension)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
