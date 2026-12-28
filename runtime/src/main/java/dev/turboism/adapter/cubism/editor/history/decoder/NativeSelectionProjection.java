@@ -49,10 +49,12 @@ final class NativeSelectionProjection {
             return Optional.empty();
         }
         try {
-            return project(
-                    label,
-                    selected(resolver.invoke(PRE_SELECTION, entry), resolver),
-                    selected(resolver.invoke(POST_SELECTION, entry), resolver));
+            return HistoryDecoderCallSites.withHandles(
+                    resolver,
+                    handles -> project(
+                            label,
+                            selected(handles.invoke(PRE_SELECTION, entry), resolver, handles),
+                            selected(handles.invoke(POST_SELECTION, entry), resolver, handles)));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
@@ -102,24 +104,24 @@ final class NativeSelectionProjection {
                         Optional.empty()));
     }
 
-    private static Map<HistoryTarget, Set<Integer>> selected(final Object raw, final VerifiedMemberResolver resolver) {
+    private static Map<HistoryTarget, Set<Integer>> selected(
+            final Object raw, final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles) {
         if (!(raw instanceof List<?> snapshots) || snapshots.size() > MAX_TARGETS) return null;
         final Map<HistoryTarget, Set<Integer>> result = new LinkedHashMap<>();
         int remainingPoints = MAX_POINTS;
         for (final Object saved : snapshots) {
-            if (!resolver.isExactInstance(SNAPSHOT_CLASS, saved)) continue;
-            if (!(resolver.readField(SNAPSHOT_COPY, saved) instanceof List<?> entries)
-                    || entries.size() > MAX_TARGETS) {
+            if (!handles.isExactInstance(SNAPSHOT_CLASS, saved)) continue;
+            if (!(handles.readField(SNAPSHOT_COPY, saved) instanceof List<?> entries) || entries.size() > MAX_TARGETS) {
                 return null;
             }
             for (final Object selected : entries) {
-                if (!resolver.isInstance(MESH_SELECTION_CLASS, selected)) continue;
+                if (!handles.isInstance(MESH_SELECTION_CLASS, selected)) continue;
                 if (result.size() >= MAX_TARGETS) return null;
                 final var target = ModelTargetProjection.resolve(
-                                resolver, resolver.invoke(MESH_SELECTION_SOURCE, selected))
+                                resolver, handles.invoke(MESH_SELECTION_SOURCE, selected))
                         .filter(mesh -> mesh.id().isPresent());
                 if (target.isEmpty()) return null;
-                final Set<Integer> indexes = indexes(resolver, selected, remainingPoints);
+                final Set<Integer> indexes = indexes(handles, selected, remainingPoints);
                 if (indexes == null) return null;
                 remainingPoints -= indexes.size();
                 result.put(target.orElseThrow(), indexes);
@@ -129,16 +131,16 @@ final class NativeSelectionProjection {
     }
 
     private static Set<Integer> indexes(
-            final VerifiedMemberResolver resolver, final Object selection, final int limit) {
-        final Object selector = resolver.invoke(MESH_SELECTION_POINT_SELECTOR, selection);
+            final HistoryDecoderCallSites handles, final Object selection, final int limit) {
+        final Object selector = handles.invoke(MESH_SELECTION_POINT_SELECTOR, selection);
         if (selector == null) return null;
-        if (!(resolver.invoke(SELECTED_POINTS, selector) instanceof List<?> selected) || selected.size() > limit) {
+        if (!(handles.invoke(SELECTED_POINTS, selector) instanceof List<?> selected) || selected.size() > limit) {
             return null;
         }
         final Set<Integer> result = new HashSet<>();
         for (final Object point : selected) {
-            if (!resolver.isInstance(MESH_POINT_CLASS, point)) return null;
-            result.add((Integer) resolver.invoke(MESH_POINT_INDEX, point));
+            if (!handles.isInstance(MESH_POINT_CLASS, point)) return null;
+            result.add((Integer) handles.invoke(MESH_POINT_INDEX, point));
         }
         return result;
     }

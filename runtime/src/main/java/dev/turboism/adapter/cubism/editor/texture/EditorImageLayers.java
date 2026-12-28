@@ -30,7 +30,14 @@ record EditorImageLayers(MethodHandle root, MethodHandle add) {
     }
 
     void append(VerifiedMemberResolver resolver, Object owner, Object page) {
-        final var layers = (List<?>) resolver.invoke(CHILDREN, page);
+        EditorTextureCallSites.withHandles(resolver, handles -> {
+            append(handles, owner, page);
+            return null;
+        });
+    }
+
+    void append(EditorTextureCallSites handles, Object owner, Object page) {
+        final var layers = (List<?>) handles.invoke(CHILDREN, page);
         if (layers.size() != SINGLE) throw new IllegalStateException(FAILURE);
         final Object child = layers.get(FIRST);
         try {
@@ -40,6 +47,6 @@ record EditorImageLayers(MethodHandle root, MethodHandle add) {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException(FAILURE, failure);
         }
-        if (!((List<?>) resolver.invoke(CHILDREN, owner)).contains(child)) throw new IllegalStateException(FAILURE);
+        if (!((List<?>) handles.invoke(CHILDREN, owner)).contains(child)) throw new IllegalStateException(FAILURE);
     }
 }

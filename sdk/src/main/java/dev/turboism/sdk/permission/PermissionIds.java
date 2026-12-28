@@ -177,6 +177,8 @@ public final class PermissionIds {
     /** Constant for turboism cubism animation-parameter-bookmark intercept. */
     public static final String TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT =
             "turboism.cubism.animation-parameter-bookmark.intercept";
+    /** Constant for turboism cubism mirror-relation intercept. */
+    public static final String TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT = "turboism.cubism.mirror-relation.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */

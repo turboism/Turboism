@@ -88,6 +88,20 @@ class TextureAtlasVerificationManifestTest {
                 "5303",
                 "texture-atlas-throwable-fallback-5303",
                 "run-4"));
+        assertTrue(TextureAtlasVerificationManifest.admits5303ValidationCandidate(
+                "EXACT_5303_TEXTURE_ATLAS_HOOK_CANDIDATE", "5304", "texture-atlas-hook-5303", "run-10"));
+        assertTrue(TextureAtlasVerificationManifest.admits5303ValidationCandidate(
+                "EXACT_5303_TEXTURE_ATLAS_HOOK_CANDIDATE", "5305", "texture-atlas-hook-5303", "run-11"));
+        assertTrue(TextureAtlasVerificationManifest.admits5303HandledValidationCandidate(
+                "EXACT_5303_TEXTURE_ATLAS_HANDLED_TRUE_CANDIDATE",
+                "5304",
+                "texture-atlas-handled-true-5303",
+                "run-12"));
+        assertTrue(TextureAtlasVerificationManifest.admits5303PersistenceValidationCandidate(
+                "EXACT_5303_TEXTURE_ATLAS_PERSISTENCE_CANDIDATE",
+                "5305",
+                "texture-atlas-persist-write-5303",
+                "run-13"));
         assertFalse(TextureAtlasVerificationManifest.admits5303ValidationCandidate(
                 "EXACT_5303_TEXTURE_ATLAS_HOOK_CANDIDATE", "5302", "texture-atlas-hook-5303", "run-1"));
         assertFalse(TextureAtlasVerificationManifest.admits5303ValidationCandidate(

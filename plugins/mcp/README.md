@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.42` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 227 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 230 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -352,6 +352,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.skinning.apply` | Applies native Skinning to a single ArtMesh along a connected Rotation Deformer chain with native Undo. |
 | `turboism.authoring.skinning.apply_from_deform_path` | Generates a Rotation Deformer chain and applies native Skinning from an ArtMesh Deform Path with native Undo. |
 | `turboism.authoring.skinning.apply_multi` | Applies native Skinning across multiple ArtMeshes sharing a connected Rotation Deformer chain in one native Undo step. |
+| `turboism.authoring.skinning.transfer_weights.preview` | Computes a read-only preview of cross-mesh Glue skinning weight transfer (INTERPOLATE, NEAREST, or TOPOLOGY) without writing or modifying Undo history. |
+| `turboism.authoring.skinning.transfer_weights.apply` | Transfers Glue skinning weights from a source ArtMesh to a target ArtMesh in one native Undo group after verifying `expectedState`. |
+| `turboism.authoring.skinning.cleanup_weights` | Prunes low-weight and excess Glue influences on an ArtMesh and deterministically re-normalizes remaining weights, with optional `dryRun`. |
 | `turboism.render.art_mesh` | Renders an isolated read-only visual inspection PNG of an ArtMesh (with optional wireframe and UV/bounds overlays). |
 | `turboism.render.texture_atlas` | Renders a read-only visual inspection PNG of a Texture Atlas page with mesh UV outlines and labels. |
 | `turboism.render.deformer` | Renders a read-only visual inspection PNG of a deformer subtree and its grid/pivot overlay at the current pose. |
@@ -572,7 +575,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 227 typed tool workflows. |
+| `mcp.tools` | Publishes 230 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |

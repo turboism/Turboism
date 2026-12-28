@@ -7,13 +7,15 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Per-top-level-entry decode budgets and identity-cycle protection. */
-final class NativeHistoryDecodeContext {
+final class NativeHistoryDecodeContext implements AutoCloseable {
 
     static final int MAX_DEPTH = 4;
     static final int MAX_NODES = 64;
     static final int MAX_STRING_LENGTH = 256;
 
     private final VerifiedMemberResolver resolver;
+    private HistoryDecoderCallSites handles;
+    private boolean ownsHandles;
     private final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
     private final boolean livePostStateAllowed;
     private final Set<Object> livePostStateWithheld = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -21,7 +23,7 @@ final class NativeHistoryDecodeContext {
 
     /** Creates a context that refuses every live-target read, which is the safe default. */
     NativeHistoryDecodeContext(final VerifiedMemberResolver resolver) {
-        this(resolver, false);
+        this(resolver, false, null);
     }
 
     /**
@@ -31,12 +33,42 @@ final class NativeHistoryDecodeContext {
      *     undo manager's current tip, so no later edit has overwritten it
      */
     NativeHistoryDecodeContext(final VerifiedMemberResolver resolver, final boolean livePostStateAllowed) {
+        this(resolver, livePostStateAllowed, null);
+    }
+
+    NativeHistoryDecodeContext(
+            final VerifiedMemberResolver resolver,
+            final boolean livePostStateAllowed,
+            final HistoryDecoderCallSites handles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.livePostStateAllowed = livePostStateAllowed;
+        this.handles = handles;
     }
 
     VerifiedMemberResolver resolver() {
         return resolver;
+    }
+
+    HistoryDecoderCallSites handles() {
+        if (handles == null) {
+            final HistoryDecoderCallSites active = HistoryDecoderCallSites.current(resolver);
+            if (active != null) {
+                handles = active;
+            } else {
+                handles = HistoryDecoderCallSites.open(resolver);
+                ownsHandles = true;
+            }
+        }
+        return handles;
+    }
+
+    @Override
+    public void close() {
+        if (ownsHandles && handles != null) {
+            handles.close();
+            handles = null;
+            ownsHandles = false;
+        }
     }
 
     /**

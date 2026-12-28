@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.Objects;
 
 /** Exact-version clip-mask batch replacement for ArtMesh editor objects. */
-public final class EditorObjectClipMaskAccess {
+public final class EditorObjectClipMaskAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
     private final EditorObjectReadCore core;
     private final EditorObjectWriteAccess writes;
@@ -33,10 +35,37 @@ public final class EditorObjectClipMaskAccess {
             final EditorCurrentGuard currentGuard,
             final EditorObjectReadCore core,
             final EditorObjectWriteAccess writes) {
+        this(resolver, currentGuard, core, writes, null);
+    }
+
+    /**
+     * Creates a new editor object clip mask access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param writes writes
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorObjectClipMaskAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectReadCore core,
+            final EditorObjectWriteAccess writes,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.currentGuard = currentGuard;
         this.core = core;
         this.writes = writes;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     private void requireClipMaskWriteAuthorized() {
@@ -110,11 +139,11 @@ public final class EditorObjectClipMaskAccess {
                 if (mask == null) {
                     throw unavailable("Clip-mask source ArtMesh is outside the active model.");
                 }
-                replacementGuids.add(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mask.source()));
+                replacementGuids.add(callSites.invoke("cubism.editor-model.art-mesh-source.guid", mask.source()));
             }
             final Object replacementClipGuidList = newClipGuidList(replacementGuids);
             final List<?> originalGuids = iterable(
-                    resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", target.source()),
+                    callSites.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", target.source()),
                     "Editor ArtMesh clipping masks");
             final Object originalClipGuidList = newClipGuidList(originalGuids);
             changed |= !actualMasks.equals(replacement.replacementMaskArtMeshIds())
@@ -147,11 +176,11 @@ public final class EditorObjectClipMaskAccess {
                     try {
                         for (ClipMaskPlan plan : plans) {
                             applied.add(plan);
-                            resolver.invoke(
+                            callSites.invoke(
                                     "cubism.editor-model.art-mesh-source.set-clip-guid-list",
                                     plan.target().source(),
                                     plan.replacementClipGuidList());
-                            resolver.invoke(
+                            callSites.invoke(
                                     "cubism.editor-model.art-mesh-source.set-inverted-mask",
                                     plan.target().source(),
                                     Boolean.valueOf(plan.replacementInverted()));
@@ -191,8 +220,8 @@ public final class EditorObjectClipMaskAccess {
     }
 
     private Object newClipGuidList(final List<?> values) {
-        final Object result = resolver.construct("cubism.editor-model.c-array-list.create", values);
-        if (!resolver.isInstance("cubism.editor-model.c-array-list.class", result)) {
+        final Object result = callSites.construct("cubism.editor-model.c-array-list.create", values);
+        if (!callSites.isInstance("cubism.editor-model.c-array-list.class", result)) {
             throw unavailable("Editor clip-mask list type is invalid.");
         }
         return result;
@@ -204,7 +233,7 @@ public final class EditorObjectClipMaskAccess {
         for (int index = applied.size() - 1; index >= 0; index--) {
             final ClipMaskPlan plan = applied.get(index);
             try {
-                resolver.invoke(
+                callSites.invoke(
                         "cubism.editor-model.art-mesh-source.set-clip-guid-list",
                         plan.target().source(),
                         plan.originalClipGuidList());
@@ -212,7 +241,7 @@ public final class EditorObjectClipMaskAccess {
                 failure = appendFailure(failure, exception);
             }
             try {
-                resolver.invoke(
+                callSites.invoke(
                         "cubism.editor-model.art-mesh-source.set-inverted-mask",
                         plan.target().source(),
                         Boolean.valueOf(plan.originalInverted()));
