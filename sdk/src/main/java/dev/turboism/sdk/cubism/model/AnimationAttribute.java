@@ -383,6 +383,21 @@ public interface AnimationAttribute {
     }
 
     /**
+     * Sets whether the Bezier smooth-handle lock ({@code CBezierPt.setForceFixSmoothHandle}) is
+     * enabled on the keyframe at {@code frame} of a {@link AnimationAttributeKind#FLOAT} attribute
+     * in one host undo step.
+     *
+     * @param frame timeline frame index of the existing keyframe
+     * @param forceFixSmoothHandle {@code true} to lock smooth handles collinear
+     * @throws IllegalArgumentException when the attribute is not a float attribute or no keyframe exists at {@code frame}
+     * @throws IllegalStateException when the attribute is not writable or its sequence is not mutable
+     * @throws UnsupportedOperationException when Bezier smooth-handle lock writes lack exact verified host evidence
+     */
+    default void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
+        throw unavailable("Animation attribute bezier smooth handle lock editing");
+    }
+
+    /**
      * Native fade-in duration stored on this attribute via {@code ICMvAttr} option
      * {@code OPTION_KEY_FADE_IN_MSEC}, in milliseconds.
      *

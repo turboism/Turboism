@@ -55,6 +55,17 @@ public interface AnimationKeyframe {
     Optional<AnimationBezierHandle> outHandle();
 
     /**
+     * Whether this keyframe locks its Bezier handles to remain collinear/smooth
+     * ({@code CBezierPt.getForceFixSmoothHandle()}). Empty when the backing sequence is not a
+     * mutable Bezier sequence or smooth-handle lock metadata is absent.
+     *
+     * @return an optional smooth-handle lock flag
+     */
+    default Optional<Boolean> forceFixSmoothHandle() {
+        return Optional.empty();
+    }
+
+    /**
      * Creates an immutable scalar keyframe without curve type or bezier handles.
      *
      * @param frame frame position in scene frames
@@ -114,12 +125,35 @@ public interface AnimationKeyframe {
             final AnimationCurveType curveType,
             final Optional<AnimationBezierHandle> inHandle,
             final Optional<AnimationBezierHandle> outHandle) {
+        return scalar(frame, value, curveType, inHandle, outHandle, Optional.empty());
+    }
+
+    /**
+     * Creates an immutable scalar keyframe with curve type, optional bezier handles, and optional
+     * smooth-handle lock flag.
+     *
+     * @param frame frame position in scene frames
+     * @param value finite scalar value
+     * @param curveType outgoing curve type
+     * @param inHandle optional incoming bezier handle
+     * @param outHandle optional outgoing bezier handle
+     * @param forceFixSmoothHandle optional smooth-handle lock flag
+     * @return an immutable scalar keyframe
+     */
+    static AnimationKeyframe scalar(
+            final int frame,
+            final double value,
+            final AnimationCurveType curveType,
+            final Optional<AnimationBezierHandle> inHandle,
+            final Optional<AnimationBezierHandle> outHandle,
+            final Optional<Boolean> forceFixSmoothHandle) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("value must be finite");
         }
         java.util.Objects.requireNonNull(curveType, "curveType");
         java.util.Objects.requireNonNull(inHandle, "inHandle");
         java.util.Objects.requireNonNull(outHandle, "outHandle");
+        java.util.Objects.requireNonNull(forceFixSmoothHandle, "forceFixSmoothHandle");
         return new AnimationKeyframe() {
             @Override
             public int frame() {
@@ -149,6 +183,11 @@ public interface AnimationKeyframe {
             @Override
             public Optional<AnimationBezierHandle> outHandle() {
                 return outHandle;
+            }
+
+            @Override
+            public Optional<Boolean> forceFixSmoothHandle() {
+                return forceFixSmoothHandle;
             }
         };
     }

@@ -2927,6 +2927,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
+    "method": "forceFixSmoothHandle",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
     "method": "frame",
     "readOnly": true
   }, {
@@ -3180,6 +3184,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "guid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "guide",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
@@ -5822,6 +5830,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
     "method": "simulate",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+    "method": "simulateTransient",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
