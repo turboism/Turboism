@@ -189,15 +189,9 @@ public record AnimationAccelerationTarget(
         if (classes == null) {
             return Optional.empty();
         }
-        final String ctxOwner = classes.contains(TRACK_CONTEXT_E_OWNER)
-                ? TRACK_CONTEXT_E_OWNER
-                : classes.contains(TRACK_CONTEXT_F_OWNER)
-                        ? TRACK_CONTEXT_F_OWNER
-                        : classes.contains(TRACK_CONTEXT_H_OWNER) ? TRACK_CONTEXT_H_OWNER : null;
-        final String utilsOwner = classes.contains(TIMELINE_UTILS_S_OWNER)
-                ? TIMELINE_UTILS_S_OWNER
-                : classes.contains(TIMELINE_UTILS_V_OWNER) ? TIMELINE_UTILS_V_OWNER : null;
-        if (ctxOwner == null || utilsOwner == null) {
+        final String ctxOwner = TargetClassTable.value(TARGET_CLASSES_RESOURCE, version.get(), "trackContextOwner");
+        final String utilsOwner = TargetClassTable.value(TARGET_CLASSES_RESOURCE, version.get(), "timelineUtilsOwner");
+        if (!classes.contains(ctxOwner) || !classes.contains(utilsOwner)) {
             return Optional.empty();
         }
         return Optional.of(new AnimationAccelerationTarget(digest, version.get(), ctxOwner, utilsOwner, classes));
