@@ -9,7 +9,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-record AgentOptions(
+/** Bootstrap contract type {@code AgentOptions}. */
+public record AgentOptions(
         Path home,
         String launchToken,
         String hostClassName,
@@ -195,7 +196,24 @@ record AgentOptions(
         return parsed;
     }
 
-    AgentOptions {
+    /**
+     * Creates a new {@code AgentOptions} instance.
+     *
+     * @param home the home
+     * @param launchToken the launchToken
+     * @param hostClassName the hostClassName
+     * @param detectionTimeout the detectionTimeout
+     * @param performanceProbeInstall the performanceProbeInstall
+     * @param performanceProbeCapture the performanceProbeCapture
+     * @param performanceProbeDelaySeconds the performanceProbeDelaySeconds
+     * @param performanceProbeDurationSeconds the performanceProbeDurationSeconds
+     * @param performanceProbeOutput the performanceProbeOutput
+     * @param performanceProbeScenario the performanceProbeScenario
+     * @param performanceProbeRunId the performanceProbeRunId
+     * @param performanceProbeRollbackOutput the performanceProbeRollbackOutput
+     * @param safeMode the safeMode
+     */
+    public AgentOptions {
         home = Objects.requireNonNull(home, "home");
         hostClassName = Objects.requireNonNull(hostClassName, "hostClassName");
         detectionTimeout = Objects.requireNonNull(detectionTimeout, "detectionTimeout");

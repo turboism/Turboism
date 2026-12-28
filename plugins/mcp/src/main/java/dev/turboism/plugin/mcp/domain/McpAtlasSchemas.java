@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpAtlasLayout;
+import dev.turboism.plugin.mcp.geometry.McpTexelDensityProjection;
 import dev.turboism.plugin.mcp.transport.McpJobAwait;
 import java.util.*;
 
@@ -28,6 +29,8 @@ final class McpAtlasSchemas {
         }
         if (read) {
             input.put("maxTotalPixels", integer(1, McpAtlasLayout.MAX_PIXELS));
+            input.put("includeTexelDensity", Map.of("type", "boolean"));
+            input.put("texelDensityReference", McpTexelDensityProjection.referenceInputSchema());
         } else {
             input.put("operationId", text(128));
             requiredInput.add("operationId");
@@ -76,19 +79,18 @@ final class McpAtlasSchemas {
         }
         Map<String, Object> success;
         if (read) {
-            var item = object(Map.of(
-                    "textureId",
-                    text(4096),
-                    "width",
-                    integer(1, McpAtlasLayout.MAX_DIMENSION),
-                    "height",
-                    integer(1, McpAtlasLayout.MAX_DIMENSION),
-                    "area",
-                    integer(1, Long.MAX_VALUE),
-                    "outlineHash",
-                    nullable(text(64)),
-                    "outlineVertexCount",
-                    integer(0, McpAtlasLayout.MAX_VERTICES)));
+            var itemProps = new LinkedHashMap<String, Object>();
+            itemProps.put("textureId", text(4096));
+            itemProps.put("width", integer(1, McpAtlasLayout.MAX_DIMENSION));
+            itemProps.put("height", integer(1, McpAtlasLayout.MAX_DIMENSION));
+            itemProps.put("area", integer(1, Long.MAX_VALUE));
+            itemProps.put("outlineHash", nullable(text(64)));
+            itemProps.put("outlineVertexCount", integer(0, McpAtlasLayout.MAX_VERTICES));
+            var itemRequired = new ArrayList<>(itemProps.keySet());
+            itemProps.put("texelsPerCanvasUnit", Map.of("type", "number"));
+            itemProps.put("heat", Map.of("type", "number"));
+            itemProps.put("densityStatus", McpTexelDensityProjection.statusSchema());
+            var item = object(itemProps, itemRequired);
             var constraintsProps = new LinkedHashMap<String, Object>();
             constraintsProps.put("pageWidth", integer(1, McpAtlasLayout.MAX_DIMENSION));
             constraintsProps.put("pageHeight", integer(1, McpAtlasLayout.MAX_DIMENSION));
@@ -107,7 +109,9 @@ final class McpAtlasSchemas {
             atlasProps.put("currentPlan", layout(false));
             atlasProps.put("pageMetrics", array(pageMetricSchema(false), 0, McpAtlasLayout.MAX_PAGES));
             atlasProps.put("occupancySummary", occupancySummarySchema());
-            var atlas = object(atlasProps);
+            var atlasRequired = new ArrayList<>(atlasProps.keySet());
+            atlasProps.put("texelDensitySummary", nullable(McpTexelDensityProjection.summarySchema()));
+            var atlas = object(atlasProps, atlasRequired);
             success = object(Map.of(
                     "ok",
                     Map.of("const", true),
@@ -340,6 +344,8 @@ final class McpAtlasSchemas {
         input.put("widthPixels", integer(1, McpAtlasLayout.MAX_DIMENSION));
         input.put("heightPixels", integer(1, McpAtlasLayout.MAX_DIMENSION));
         input.put("includeItems", Map.of("type", "boolean"));
+        input.put("includeTexelDensity", Map.of("type", "boolean"));
+        input.put("texelDensityReference", McpTexelDensityProjection.referenceInputSchema());
         input.put("margin", integer(0, McpAtlasLayout.MAX_DIMENSION));
         input.put("allowRotation", Map.of("type", "boolean"));
         input.put("useModelImageBounds", Map.of("type", "boolean"));
@@ -385,6 +391,10 @@ final class McpAtlasSchemas {
         itemProps.put("scale", Map.of("type", "number"));
         itemProps.put("scaledArea", Map.of("type", "number"));
         itemProps.put("bounds", boundsSchema);
+        var windowItemRequired = new ArrayList<>(itemProps.keySet());
+        itemProps.put("texelsPerCanvasUnit", Map.of("type", "number"));
+        itemProps.put("heat", Map.of("type", "number"));
+        itemProps.put("densityStatus", McpTexelDensityProjection.statusSchema());
 
         var output = new LinkedHashMap<String, Object>();
         output.put("ok", Map.of("const", true));
@@ -396,24 +406,28 @@ final class McpAtlasSchemas {
         output.put("activePageIndex", integer(-1, McpAtlasLayout.MAX_PAGES - 1));
         output.put("pages", array(pageMetricSchema(true), 0, McpAtlasLayout.MAX_PAGES));
         output.put("occupancySummary", nullable(occupancySummarySchema()));
-        output.put("items", nullable(array(object(itemProps), 0, McpAtlasLayout.MAX_ITEMS)));
+        output.put("items", nullable(array(object(itemProps, windowItemRequired), 0, McpAtlasLayout.MAX_ITEMS)));
         output.put("updatedCount", nullable(integer(0, McpAtlasLayout.MAX_ITEMS)));
         output.put("algorithmRegistryAvailable", Map.of("type", "boolean"));
         output.put("selection", selection);
         output.put("algorithms", array(algorithm, 1, 128));
+        var outputRequired = new ArrayList<>(output.keySet());
+        output.put("texelDensitySummary", nullable(McpTexelDensityProjection.summarySchema()));
         return Map.of(
                 "name",
                 McpAtlasDomain.WINDOW,
                 "title",
                 "Control Texture Atlas editor window, layout algorithms, pages, and item transforms",
                 "description",
-                "Opens, inspects, and controls Cubism's Edit Texture Atlas window: opens or confirms/cancels the window, switches active texture pages, selects and invokes native or third-party layout algorithms, places/rotates/scales/moves model images directly, and reports every model image size, texture size, and per-texture occupancy ratio.",
+                "Opens, inspects, and controls Cubism's Edit Texture Atlas window: opens or confirms/cancels the window, switches active texture pages, selects and invokes native or third-party layout algorithms, places/rotates/scales/moves model images directly, and reports every model image size, texture size, per-texture occupancy ratio, and optional texel density metrics.",
                 "inputSchema",
                 object(input, List.of("action")),
                 "outputSchema",
                 Map.of(
                         "oneOf",
-                        List.of(object(output), object(Map.of("ok", Map.of("const", false), "error", text(128))))),
+                        List.of(
+                                object(output, outputRequired),
+                                object(Map.of("ok", Map.of("const", false), "error", text(128))))),
                 "annotations",
                 Map.of(
                         "readOnlyHint", false,

@@ -7,6 +7,18 @@
   },
   "values": {
     "default": {
+      "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/F",
+      "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/F;)V",
+      "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/F;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+      "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/F;)V",
+      "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/v",
+      "utilsSceneMethod": "f",
+      "timelineFrameMethod": "c",
+      "utilsLogOwner": "com/live2d/util/aD",
+      "utilsLogFieldDesc": "Lcom/live2d/util/aD;",
+      "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/z",
+      "getPointColorDescriptor": "(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/live2d/type/CColor;Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor;Ljava/util/List;III)Lcom/live2d/type/CColor;",
+      "getPointTextColorDescriptor": "(Lcom/live2d/type/CColor;Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor;Ljava/util/List;IIIZ)Lcom/live2d/type/CColor;",
       "trackContextEnabledMethod": "g",
       "graphEditorDecimalFormatField": "df",
       "graphSwitchMapField": "a",
@@ -14,6 +26,77 @@
       "graphHandleAnchorYMethod": "c",
       "graphHandlePositionXMethod": "d",
       "graphHandlePositionYMethod": "e"
+    },
+    "overrides": {
+      "5.0.00..5.0.02": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+        "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/as",
+        "utilsLogFieldDesc": "Lcom/live2d/util/as;",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.0.03..5.0.06": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+        "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/ay",
+        "utilsLogFieldDesc": "Lcom/live2d/util/ay;",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.1.00": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+        "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/ay",
+        "utilsLogFieldDesc": "Lcom/live2d/util/ay;",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.1.01": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+        "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/az",
+        "utilsLogFieldDesc": "Lcom/live2d/util/az;",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.1.02..5.1.03": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+        "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;)V",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/aA",
+        "utilsLogFieldDesc": "Lcom/live2d/util/aA;",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.2.00..5.2.02": {
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/aB",
+        "utilsLogFieldDesc": "Lcom/live2d/util/aB;"
+      },
+      "5.2.03": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/H",
+        "setupTransformDescriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance;Lcom/live2d/cubism/doc/animation/movie/track/H;)V",
+        "updateTrackInstanceForFaDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/H;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
+        "updateTrackInstanceDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/H;)V",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/aB",
+        "utilsLogFieldDesc": "Lcom/live2d/util/aB;"
+      }
     }
   }
 }

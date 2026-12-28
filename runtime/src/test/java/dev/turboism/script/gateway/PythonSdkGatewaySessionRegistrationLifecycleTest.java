@@ -16,16 +16,23 @@ import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
 import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -81,6 +88,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import javax.swing.SwingUtilities;
@@ -1362,6 +1370,590 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
     }
 
     @Test
+    void edtCallScopedSyncCallbackReleasesInlineWithoutOrphanCleanerAfterGc() throws Exception {
+        final AtomicReference<WeakReference<Object>> weakProxyRef = new AtomicReference<>();
+        final AtomicBoolean ranOnEdt = new AtomicBoolean(false);
+        final List<List<Integer>> releasedBatches = new CopyOnWriteArrayList<>();
+
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public boolean requiresUiThread(final int methodId) {
+                return "filter".equals(memberName(methodId));
+            }
+
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("filter".equals(memberName(methodId))) {
+                    ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    try {
+                        final Object proxy = bridge.fromWire(args[0], Predicate.class);
+                        weakProxyRef.set(new WeakReference<>(proxy));
+                        return List.of();
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int filterMethodId = dispatcher.registerMethod(Parameters.class.getName(), "filter");
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedBatches.add(List.copyOf(callbackIds));
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(new RecordingGatewayEventBus())
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final PythonSdkGatewaySession.InvokeResponse response =
+                    session.handleInvokeWithMetadata(filterMethodId, null, List.of(Map.of("$cb", 901)));
+            assertTrue(ranOnEdt.get(), "Parameters#filter must execute on Swing EDT");
+            assertEquals(List.of(901), response.releasedCallbackIds(), "One-shot callback must release inline");
+
+            final WeakReference<Object> weakProxy = weakProxyRef.get();
+            assertNotNull(weakProxy);
+            final CountDownLatch gcWait = new CountDownLatch(1);
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (weakProxy.get() != null && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                gcWait.await(25, TimeUnit.MILLISECONDS);
+            }
+            System.gc();
+            gcWait.await(50, TimeUnit.MILLISECONDS);
+            assertTrue(
+                    releasedBatches.isEmpty(),
+                    () -> "No orphan Cleaner may emit duplicate CB_RELEASE after inline relCbs: " + releasedBatches);
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void edtRegistrationReturnTracksCallbackAndDisarmsOrphanCleanerAcrossGc() throws Exception {
+        final AtomicReference<WeakReference<Object>> weakProxyRef = new AtomicReference<>();
+        final AtomicBoolean ranOnEdt = new AtomicBoolean(false);
+        final List<List<Integer>> releasedBatches = new CopyOnWriteArrayList<>();
+        final List<String> closeOrder = new CopyOnWriteArrayList<>();
+        final JournalledRegistration reg = new JournalledRegistration("edt-reg", closeOrder);
+
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public boolean requiresUiThread(final int methodId) {
+                return "runOnUiThread".equals(memberName(methodId));
+            }
+
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("runOnUiThread".equals(memberName(methodId))) {
+                    ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    try {
+                        final Object proxy = bridge.fromWire(args[0], Runnable.class);
+                        weakProxyRef.set(new WeakReference<>(proxy));
+                        return reg;
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int uiRegMethodId = dispatcher.registerMethod(UiScheduler.class.getName(), "runOnUiThread");
+        final int closeMethodId = dispatcher.registerMethod(Registration.class.getName(), "close");
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedBatches.add(List.copyOf(callbackIds));
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(new RecordingGatewayEventBus())
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final PythonSdkGatewaySession.InvokeResponse response =
+                    session.handleInvokeWithMetadata(uiRegMethodId, null, List.of(Map.of("$cb", 902)));
+            assertTrue(ranOnEdt.get(), "Registration factory must execute on Swing EDT");
+            assertTrue(response.releasedCallbackIds().isEmpty(), "Registration callback must not release inline");
+            assertEquals(1, session.liveRegistrationCount());
+
+            // Force GC of the callback proxy: disarmed Cleaner must NOT prematurely evict callback 902.
+            final WeakReference<Object> weakProxy = weakProxyRef.get();
+            assertNotNull(weakProxy);
+            final CountDownLatch gcWait = new CountDownLatch(1);
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (weakProxy.get() != null && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                gcWait.await(25, TimeUnit.MILLISECONDS);
+            }
+            System.gc();
+            gcWait.await(50, TimeUnit.MILLISECONDS);
+            assertTrue(
+                    releasedBatches.isEmpty(),
+                    () -> "GC of proxy must not prematurely release tracked registration callback: " + releasedBatches);
+
+            // Explicit close releases callback 902 exactly once.
+            final long regHandle = ((Number) ((Map<?, ?>) response.wireValue()).get("$h")).longValue();
+            session.handleInvoke(closeMethodId, regHandle, List.of());
+            assertEquals(1, reg.closeCount());
+            assertEquals(0, session.liveRegistrationCount());
+            assertEquals(List.of(List.of(902)), releasedBatches);
+
+            session.close();
+            assertEquals(List.of(List.of(902)), releasedBatches, "Session close must not duplicate callback release");
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void scopedTurnPropagatesCallCallbackContextForOneShotAndRegistrationCalls() throws Exception {
+        final AtomicReference<WeakReference<Object>> oneShotWeakProxy = new AtomicReference<>();
+        final AtomicReference<WeakReference<Object>> regWeakProxy = new AtomicReference<>();
+        final AtomicReference<Thread> ownerThreadRef = new AtomicReference<>();
+        final AtomicReference<Thread> oneShotExecThread = new AtomicReference<>();
+        final AtomicReference<Thread> regExecThread = new AtomicReference<>();
+        final List<List<Integer>> releasedBatches = new CopyOnWriteArrayList<>();
+        final List<String> closeOrder = new CopyOnWriteArrayList<>();
+        final JournalledRegistration scopedReg = new JournalledRegistration("scoped-reg", closeOrder);
+
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("filter".equals(memberName(methodId))) {
+                    oneShotExecThread.set(Thread.currentThread());
+                    try {
+                        oneShotWeakProxy.set(new WeakReference<>(bridge.fromWire(args[0], Predicate.class)));
+                        return List.of();
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                if ("attachListener".equals(memberName(methodId))) {
+                    regExecThread.set(Thread.currentThread());
+                    try {
+                        regWeakProxy.set(new WeakReference<>(bridge.fromWire(args[0], Runnable.class)));
+                        return scopedReg;
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int filterMethodId = dispatcher.registerMethod(Parameters.class.getName(), "filter");
+        final int attachMethodId = dispatcher.registerMethod(ScriptEvent.class.getName(), "attachListener");
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final CountDownLatch syncStarted = new CountDownLatch(1);
+        final AtomicReference<CompletableFuture<Object>> syncFutureRef = new AtomicReference<>();
+        final AtomicReference<Object> encodedEventWireRef = new AtomicReference<>();
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public CompletableFuture<Object> startSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout) {
+                encodedEventWireRef.set(wireArgs.get(0));
+                final CompletableFuture<Object> future = new CompletableFuture<>();
+                syncFutureRef.set(future);
+                syncStarted.countDown();
+                return future;
+            }
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedBatches.add(List.copyOf(callbackIds));
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(new RecordingGatewayEventBus())
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            @SuppressWarnings("unchecked")
+            final Consumer<ScriptEvent> syncConsumer =
+                    session.fromWire(Map.of("$cb", 903, "sync", true), Consumer.class);
+            final ScriptEvent scopedEvent = new ScriptEvent("scoped");
+            final CountDownLatch ownerDone = new CountDownLatch(1);
+            final AtomicReference<Throwable> ownerFailure = new AtomicReference<>();
+            final Thread ownerThread = new Thread(
+                    () -> {
+                        ownerThreadRef.set(Thread.currentThread());
+                        try {
+                            syncConsumer.accept(scopedEvent);
+                        } catch (Throwable failure) {
+                            ownerFailure.set(failure);
+                        } finally {
+                            ownerDone.countDown();
+                        }
+                    },
+                    "scoped-turn-owner");
+            ownerThread.start();
+            assertTrue(syncStarted.await(5, TimeUnit.SECONDS), "Scoped sync callback must start");
+
+            final long eventHandle = ((Number) ((Map<?, ?>) encodedEventWireRef.get()).get("$h")).longValue();
+            final PythonSdkGatewaySession.InvokeResponse oneShotResp =
+                    session.handleInvokeWithMetadata(filterMethodId, eventHandle, List.of(Map.of("$cb", 904)));
+            final PythonSdkGatewaySession.InvokeResponse regResp =
+                    session.handleInvokeWithMetadata(attachMethodId, eventHandle, List.of(Map.of("$cb", 905)));
+
+            syncFutureRef.get().complete(null);
+            assertTrue(ownerDone.await(5, TimeUnit.SECONDS), "Owner thread must exit cleanly");
+            assertEquals(null, ownerFailure.get());
+
+            assertEquals(ownerThreadRef.get(), oneShotExecThread.get(), "One-shot call must run on scopedTurn thread");
+            assertEquals(ownerThreadRef.get(), regExecThread.get(), "Registration call must run on scopedTurn thread");
+            assertEquals(List.of(904), oneShotResp.releasedCallbackIds());
+            assertTrue(regResp.releasedCallbackIds().isEmpty());
+            assertEquals(1, session.liveRegistrationCount());
+
+            final CountDownLatch gcWait = new CountDownLatch(1);
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while ((oneShotWeakProxy.get().get() != null || regWeakProxy.get().get() != null)
+                    && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                gcWait.await(25, TimeUnit.MILLISECONDS);
+            }
+            System.gc();
+            gcWait.await(50, TimeUnit.MILLISECONDS);
+            assertTrue(
+                    releasedBatches.isEmpty(),
+                    () -> "No orphan Cleaner may release 904 or prematurely evict 905: " + releasedBatches);
+
+            session.close();
+            assertEquals(1, scopedReg.closeCount());
+            assertEquals(List.of(List.of(905)), releasedBatches);
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void transactionBatchBindsPerOpCallbacksReleasesOneShotDecodesPublishCustomAndCleansUpOnRollback()
+            throws Exception {
+        final List<String> closeOrder = new CopyOnWriteArrayList<>();
+        final JournalledRegistration regA = new JournalledRegistration("batch-reg-a", closeOrder);
+        final JournalledRegistration regB = new JournalledRegistration("batch-reg-b", closeOrder);
+        final JournalledRegistration regRollback = new JournalledRegistration("batch-reg-rb", closeOrder);
+        final AtomicReference<WeakReference<Object>> rollbackWeakProxy = new AtomicReference<>();
+
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                final String member = memberName(methodId);
+                try {
+                    if ("registerA".equals(member)) {
+                        bridge.fromWire(args[0], Runnable.class);
+                        return regA;
+                    }
+                    if ("filter".equals(member)) {
+                        bridge.fromWire(args[0], Predicate.class);
+                        return List.of();
+                    }
+                    if ("registerB".equals(member)) {
+                        bridge.fromWire(args[0], Runnable.class);
+                        return regB;
+                    }
+                    if ("registerRollback".equals(member)) {
+                        rollbackWeakProxy.set(new WeakReference<>(bridge.fromWire(args[0], Runnable.class)));
+                        return regRollback;
+                    }
+                    if ("failBatch".equals(member)) {
+                        bridge.fromWire(args[0], Runnable.class);
+                        throw new IllegalStateException("mid-batch boom");
+                    }
+                } catch (RuntimeException re) {
+                    throw re;
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int regAId = dispatcher.registerMethod(UiScheduler.class.getName(), "registerA");
+        final int filterId = dispatcher.registerMethod(Parameters.class.getName(), "filter");
+        final int regBId = dispatcher.registerMethod(UiScheduler.class.getName(), "registerB");
+        final int regRbId = dispatcher.registerMethod(UiScheduler.class.getName(), "registerRollback");
+        final int failId = dispatcher.registerMethod(UiScheduler.class.getName(), "failBatch");
+        final int closeId = dispatcher.registerMethod(Registration.class.getName(), "close");
+
+        final RecordingGatewayEventBus bus = new RecordingGatewayEventBus();
+        final AuthoringTransactionService txService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                try {
+                    final T value = work.run();
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-1",
+                            options.label(),
+                            HistorySnapshot.unavailable(),
+                            HistorySnapshot.unavailable(),
+                            Optional.of("hist-1"));
+                    return AuthoringTransactionResult.committed(value, receipt);
+                } catch (Exception failure) {
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-rb",
+                            options.label(),
+                            HistorySnapshot.unavailable(),
+                            HistorySnapshot.unavailable(),
+                            Optional.empty());
+                    return AuthoringTransactionResult.rolledBack(receipt, "tx.rolled_back");
+                }
+            }
+        };
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final List<List<Integer>> releasedCallbacks = new CopyOnWriteArrayList<>();
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedCallbacks.add(List.copyOf(callbackIds));
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(bus)
+                        .service(AuthoringTransactionService.class, txService)
+                        .permissions(List.of(
+                                permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                                permission(PermissionIds.TURBOISM_EVENT_PUBLISH),
+                                permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final long busHandle = ((Number) ((Map<?, ?>) session.toWire(bus)).get("$h")).longValue();
+            final List<Map<String, Object>> mixedOps = List.of(
+                    Map.of("kind", "id", "m", regAId, "a", List.of(Map.of("$cb", 910))),
+                    Map.of("kind", "id", "m", filterId, "a", List.of(Map.of("$cb", 911))),
+                    Map.of("kind", "id", "m", regBId, "a", List.of(Map.of("$cb", 912))),
+                    Map.of(
+                            "kind",
+                            "ov",
+                            "o",
+                            EventBus.class.getName(),
+                            "n",
+                            "publishCustom",
+                            "h",
+                            busHandle,
+                            "a",
+                            List.of("demo.batch", Map.of("count", 7, "nested", Map.of("ok", true)))));
+
+            final PythonSdkGatewaySession.InvokeResponse batchResp =
+                    session.handleTransactionBatchWithMetadata("Mixed Batch", mixedOps);
+            assertEquals(
+                    List.of(911),
+                    batchResp.releasedCallbackIds(),
+                    "Only the one-shot callback must be returned in RES.relCbs");
+            assertEquals(2, session.liveRegistrationCount());
+            assertEquals(1, bus.publishedCustomEvents().size());
+            assertEquals("demo.batch", bus.publishedCustomEvents().get(0).getKey());
+            assertEquals(
+                    Map.of("count", 7, "nested", Map.of("ok", true)),
+                    bus.publishedCustomEvents().get(0).getValue());
+
+            // Closing regA must release ONLY callback 910, leaving 912 bound to regB.
+            final long regAHandle = ((Number) ((Map<?, ?>) session.toWire(regA)).get("$h")).longValue();
+            session.handleInvoke(closeId, regAHandle, List.of());
+            assertEquals(List.of(List.of(910)), releasedCallbacks);
+            assertEquals(1, session.liveRegistrationCount());
+
+            final long regBHandle = ((Number) ((Map<?, ?>) session.toWire(regB)).get("$h")).longValue();
+            session.handleInvoke(closeId, regBHandle, List.of());
+            assertEquals(List.of(List.of(910), List.of(912)), releasedCallbacks);
+            assertEquals(0, session.liveRegistrationCount());
+
+            // Mid-batch failure causing rollback must close intermediate registration, disarm cleaners,
+            // and carry all batch callback IDs deterministically in RES.relCbs without racing CB_RELEASE.
+            releasedCallbacks.clear();
+            final List<Map<String, Object>> failingOps = List.of(
+                    Map.of("kind", "id", "m", regRbId, "a", List.of(Map.of("$cb", 920))),
+                    Map.of("kind", "id", "m", failId, "a", List.of(Map.of("$cb", 921))));
+            final PythonSdkGatewaySession.InvokeResponse rbResp =
+                    session.handleTransactionBatchWithMetadata("Rollback Batch", failingOps);
+            assertEquals(
+                    List.of(920, 921),
+                    rbResp.releasedCallbackIds(),
+                    "Rollback RES frame must carry all batch callback IDs in relCbs");
+            assertTrue(
+                    releasedCallbacks.isEmpty(),
+                    "Rollback must not send async CB_RELEASE via writer lane when carried in RES.relCbs");
+            assertEquals(1, regRollback.closeCount(), "Intermediate registration must be closed on rollback");
+            assertEquals(0, session.liveRegistrationCount());
+
+            final CountDownLatch gcWait = new CountDownLatch(1);
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (rollbackWeakProxy.get().get() != null && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                gcWait.await(25, TimeUnit.MILLISECONDS);
+            }
+            System.gc();
+            gcWait.await(50, TimeUnit.MILLISECONDS);
+            assertTrue(
+                    releasedCallbacks.isEmpty(),
+                    "Disarmed cleaners must not emit duplicate or ordered-after CB_RELEASE after rollback");
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void handleTransactionBatchWithMetadataDoesNotCleanUpSuccessfulEmptyNoChangeResult() throws Exception {
+        final List<String> closeOrder = new CopyOnWriteArrayList<>();
+        final JournalledRegistration regNoChange = new JournalledRegistration("batch-reg-no-change", closeOrder);
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                try {
+                    bridge.fromWire(args[0], Runnable.class);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return regNoChange;
+            }
+        };
+        final int regId = dispatcher.registerMethod(UiScheduler.class.getName(), "registerNoChange");
+        final AuthoringTransactionService txService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                try {
+                    work.run();
+                } catch (Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+                final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                        "tx-no-change",
+                        options.label(),
+                        HistorySnapshot.unavailable(),
+                        HistorySnapshot.unavailable(),
+                        Optional.empty());
+                return new AuthoringTransactionResult<>(
+                        AuthoringTransactionOutcome.NO_CHANGE,
+                        Optional.empty(),
+                        Optional.of(receipt),
+                        Optional.empty());
+            }
+        };
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final List<List<Integer>> releasedCallbacks = new CopyOnWriteArrayList<>();
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedCallbacks.add(List.copyOf(callbackIds));
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .service(AuthoringTransactionService.class, txService)
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final List<Map<String, Object>> ops =
+                    List.of(Map.of("kind", "id", "m", regId, "a", List.of(Map.of("$cb", 930))));
+            final PythonSdkGatewaySession.InvokeResponse resp =
+                    session.handleTransactionBatchWithMetadata("Empty No-Change Batch", ops);
+            assertTrue(
+                    resp.releasedCallbackIds().isEmpty(),
+                    "Successful empty NO_CHANGE result must not release batch callbacks as failed");
+            assertTrue(releasedCallbacks.isEmpty(), "Successful empty NO_CHANGE result must not send CB_RELEASE");
+            assertEquals(
+                    0,
+                    regNoChange.closeCount(),
+                    "Successful empty NO_CHANGE result must not close intermediate handles");
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
     void pluginDisableClosesTaskAsyncReadScriptRunAndBoundedLineReaderHandlesOffEdt() throws Exception {
         final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
         try {
@@ -1770,9 +2362,15 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         }
     }
 
-    /** {@link RecordingEventBus} that also records programmatic custom-event subscriptions. */
+    /** {@link RecordingEventBus} that also records programmatic custom-event subscriptions and publishes. */
     private static final class RecordingGatewayEventBus extends RecordingEventBus {
         private final List<Object> customSubscriptions = new CopyOnWriteArrayList<>();
+        private final List<Map.Entry<String, Map<String, ?>>> customPublished = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void publishCustom(final String eventId, final Map<String, ?> payload) {
+            customPublished.add(Map.entry(eventId, payload == null ? Map.of() : Map.copyOf(payload)));
+        }
 
         @Override
         public Registration subscribeCustom(
@@ -1787,6 +2385,10 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
 
         private int liveSubscriptions() {
             return customSubscriptions.size();
+        }
+
+        private List<Map.Entry<String, Map<String, ?>>> publishedCustomEvents() {
+            return customPublished;
         }
     }
 

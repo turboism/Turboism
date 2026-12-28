@@ -34,7 +34,13 @@
       "floatBufferOwner": "com/live2d/graphics3d/mesh/a/b",
       "intBufferOwner": "com/live2d/graphics3d/mesh/a/c",
       "ccolorCompanionOwner": "com/live2d/type/CColor$a",
-      "debugFlagOwner": "jp/live2d/cubism/aE"
+      "debugFlagOwner": "jp/live2d/cubism/aE",
+      "actionOffsetOwner": "com/live2d/cubism/view/context/action/a",
+      "actionOffsetFieldName": "b",
+      "actionOffsetFieldDesc": "Lcom/live2d/cubism/view/context/action/a$a;",
+      "actionOffsetGetterOwner": "com/live2d/cubism/view/context/action/a$a",
+      "actionOffsetGetterName": "b",
+      "actionOffsetGetterDesc": "()[F"
     },
     "overrides": {
       "5.0.00..5.0.06": {
@@ -46,23 +52,79 @@
         "utilBOwner": "com/live2d/util/A",
         "morphCOwner": null,
         "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
-        "conflictPolyOwner": null
+        "conflictPolyOwner": null,
+        "actionLegacyOwner": "com/live2d/cubism/view/context/action/y$c",
+        "actionLegacyHelperOwner": "com/live2d/cubism/view/context/action/y$d",
+        "actionLegacyHelperFieldName": "a",
+        "actionLegacyHelperFieldDesc": "Lcom/live2d/cubism/view/context/action/y$d;",
+        "actionLegacyHelperMethodName": "b",
+        "actionLegacyHelperMethodDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+        "actionLegacySampleMethodName": "a",
+        "actionLegacySampleMethodDesc": "(IFLcom/live2d/cubism/view/context/actionManager/aG;)F",
+        "actionOffsetOwner": null,
+        "actionOffsetFieldName": null,
+        "actionOffsetFieldDesc": null,
+        "actionOffsetGetterOwner": null,
+        "actionOffsetGetterName": null,
+        "actionOffsetGetterDesc": null
       },
       "5.1.00..5.1.03": {
         "supportsSubsetAffecters": "false",
         "utilBOwner": "com/live2d/util/A",
         "morphCOwner": null,
         "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
-        "conflictPolyOwner": null
+        "conflictPolyOwner": null,
+        "actionLegacyOwner": "com/live2d/cubism/view/context/action/y$c",
+        "actionLegacyHelperOwner": "com/live2d/cubism/view/context/action/y$d",
+        "actionLegacyHelperFieldName": "a",
+        "actionLegacyHelperFieldDesc": "Lcom/live2d/cubism/view/context/action/y$d;",
+        "actionLegacyHelperMethodName": "b",
+        "actionLegacyHelperMethodDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+        "actionLegacySampleMethodName": "a",
+        "actionLegacySampleMethodDesc": "(IFLcom/live2d/cubism/view/context/actionManager/aG;)F",
+        "actionOffsetOwner": null,
+        "actionOffsetFieldName": null,
+        "actionOffsetFieldDesc": null,
+        "actionOffsetGetterOwner": null,
+        "actionOffsetGetterName": null,
+        "actionOffsetGetterDesc": null
       },
       "5.2.00..5.2.03": {
         "morphCOwner": null,
         "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
-        "conflictPolyOwner": null
+        "conflictPolyOwner": null,
+        "actionLegacyOwner": "com/live2d/cubism/view/context/action/y$c",
+        "actionLegacyHelperOwner": "com/live2d/cubism/view/context/action/y$d",
+        "actionLegacyHelperFieldName": "a",
+        "actionLegacyHelperFieldDesc": "Lcom/live2d/cubism/view/context/action/y$d;",
+        "actionLegacyHelperMethodName": "b",
+        "actionLegacyHelperMethodDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+        "actionLegacySampleMethodName": "a",
+        "actionLegacySampleMethodDesc": "(IFLcom/live2d/cubism/view/context/actionManager/aG;)F",
+        "actionOffsetOwner": null,
+        "actionOffsetFieldName": null,
+        "actionOffsetFieldDesc": null,
+        "actionOffsetGetterOwner": null,
+        "actionOffsetGetterName": null,
+        "actionOffsetGetterDesc": null
       },
       "5.3.00..5.3.03": {
         "morphCOwner": null,
-        "morphYOwner": "com/live2d/cubism/doc/model/morphTarget/y"
+        "morphYOwner": "com/live2d/cubism/doc/model/morphTarget/y",
+        "actionLegacyOwner": "com/live2d/cubism/view/context/action/z$b",
+        "actionLegacyHelperOwner": "com/live2d/cubism/view/context/action/z$c",
+        "actionLegacyHelperFieldName": "a",
+        "actionLegacyHelperFieldDesc": "Lcom/live2d/cubism/view/context/action/z$c;",
+        "actionLegacyHelperMethodName": "b",
+        "actionLegacyHelperMethodDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+        "actionLegacySampleMethodName": "a",
+        "actionLegacySampleMethodDesc": "(IFLcom/live2d/cubism/view/context/actionManager/aG;)F",
+        "actionOffsetOwner": null,
+        "actionOffsetFieldName": null,
+        "actionOffsetFieldDesc": null,
+        "actionOffsetGetterOwner": null,
+        "actionOffsetGetterName": null,
+        "actionOffsetGetterDesc": null
       }
     }
   }

@@ -3,6 +3,8 @@ package dev.turboism.bootstrap;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.bootstrap.KernelRuntimeLauncher.ResolvedHost;
+import dev.turboism.bootstrap.installer.VerifiedMeshMirrorHookInstaller;
+import dev.turboism.bootstrap.installer.VerifiedWarpAltMirrorHookInstaller;
 import dev.turboism.bootstrap.startup.StartupLoadingWindow;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -205,7 +207,7 @@ public final class TurboismAgent {
                             .loadedClasses(premainSnapshot)
                             .build();
                     launchPlan = premainEnvironment.plan();
-                    final boolean premain = MeshMirrorHookContributor.premainOnly(attachmentMode);
+                    final boolean premain = attachmentMode == StartupSuppressionInstaller.AttachmentMode.PREMAIN;
                     final HookInstallPipeline pipeline = hookPipeline();
                     contributors = loadHookManifest();
                     for (HookContributor contributor : contributors) {
@@ -283,8 +285,8 @@ public final class TurboismAgent {
             final long timelineStartNanos) {
         final HookInstallPipeline pipeline = hookPipeline();
         final List<HookContributor> bound = new ArrayList<>(premainInstalled);
-        final VerifiedMeshMirrorHookInstaller meshMirrorHook = MeshMirrorHookContributor.CURRENT.get();
-        final VerifiedWarpAltMirrorHookInstaller warpAltMirrorHook = WarpAltMirrorHookContributor.CURRENT.get();
+        final VerifiedMeshMirrorHookInstaller meshMirrorHook = VerifiedMeshMirrorHookInstaller.CURRENT.get();
+        final VerifiedWarpAltMirrorHookInstaller warpAltMirrorHook = VerifiedWarpAltMirrorHookInstaller.CURRENT.get();
         boolean published = false;
         final PerformanceProbeStartupTimeline startupTimeline =
                 options.performanceProbeInstall() ? new PerformanceProbeStartupTimeline(timelineStartNanos) : null;

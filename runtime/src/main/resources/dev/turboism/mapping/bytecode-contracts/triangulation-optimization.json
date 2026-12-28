@@ -14,6 +14,10 @@
         "safetyMargin": 0
       },
       "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "method": "chechExistingEdge_exe",
+        "descriptor": "(IIZ)Ljava/lang/Integer;"
+      }, {
         "owner": "com/live2d/graphics3d/editableMesh/triangulation/TriPoint",
         "method": "getIndex",
         "descriptor": "()I"
@@ -62,6 +66,10 @@
         "method": "c",
         "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
       }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/r",
+        "method": "a",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
+      }, {
         "owner": "com/live2d/graphics3d/type/GVector2",
         "method": "getX",
         "descriptor": "()F"
@@ -82,6 +90,18 @@
         "owner": "com/live2d/graphics3d/editableMesh/triangulation/k",
         "name": "a",
         "descriptor": "Ljava/util/ArrayList;"
+      }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "name": "a",
+        "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+      }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "name": "b",
+        "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+      }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "name": "c",
+        "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
       }, {
         "owner": "com/live2d/graphics3d/editableMesh/triangulation/r",
         "name": "a",
