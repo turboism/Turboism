@@ -548,7 +548,19 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.parameter.get-decimal-places": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.parameter.get-default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter.get-description": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -590,7 +602,19 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.parameter.set-decimal-places": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.parameter.set-default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter.set-description": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
