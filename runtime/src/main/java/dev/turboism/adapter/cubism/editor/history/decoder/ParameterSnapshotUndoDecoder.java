@@ -138,9 +138,7 @@ final class ParameterSnapshotUndoDecoder {
                         "snapEpsilon",
                         "cubism.editor-model.parameter-source.snap-epsilon",
                         changes));
-        degradation = first(
-                degradation,
-                compareParamType(handles, undo, post, "cubism.editor-model.parameter-source.param-type", changes));
+        degradation = first(degradation, compareParamType(handles, undo, post, changes));
         return finalizeResult(label, historyTarget, changes, degradation);
     }
 
@@ -270,10 +268,12 @@ final class ParameterSnapshotUndoDecoder {
             final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
-            final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = handles.invoke(alias, before);
-        final Object rawAfter = handles.invoke(alias, after);
+        if (handles.parameterSourceParamType == null) {
+            throw HistoryDecoderCallSites.missing("cubism.editor-model.parameter-source.param-type");
+        }
+        final Object rawBefore = handles.parameterSourceParamType.invoke(before);
+        final Object rawAfter = handles.parameterSourceParamType.invoke(after);
         if (!(rawBefore instanceof Enum<?> leftEnum) || !(rawAfter instanceof Enum<?> rightEnum)) {
             return "history.value-codec-unavailable";
         }

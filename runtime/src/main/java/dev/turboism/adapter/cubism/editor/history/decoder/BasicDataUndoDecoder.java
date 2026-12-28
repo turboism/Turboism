@@ -1417,9 +1417,17 @@ final class BasicDataUndoDecoder {
             final Object beforeEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, undo);
             final Object afterEffect;
             if (postState.useLivePost()) {
-                afterEffect = handles.isInstance(LIVE_TRACK_MODEL_CLASS, source)
-                        ? handles.invoke(LIVE_TRACK_FORM_EDIT, source)
-                        : null;
+                if (handles.liveTrackModelClass == null) {
+                    throw HistoryDecoderCallSites.missing(LIVE_TRACK_MODEL_CLASS);
+                }
+                if (handles.liveTrackModelClass.isInstance(source)) {
+                    if (handles.liveTrackFormEdit == null) {
+                        throw HistoryDecoderCallSites.missing(LIVE_TRACK_FORM_EDIT);
+                    }
+                    afterEffect = handles.liveTrackFormEdit.invoke(source);
+                } else {
+                    afterEffect = null;
+                }
             } else {
                 afterEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, postState.holder());
             }
@@ -2066,9 +2074,18 @@ final class BasicDataUndoDecoder {
         if (effect == null) {
             return "";
         }
-        final Object applyRaw = handles.invoke(FORM_EDIT_APPLY, effect);
-        final Object localRaw = handles.invoke(FORM_EDIT_LOCAL, effect);
-        final Object flattenRaw = handles.invoke(FORM_EDIT_FLATTEN, effect);
+        if (handles.formEditApply == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_APPLY);
+        }
+        if (handles.formEditLocal == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_LOCAL);
+        }
+        if (handles.formEditFlatten == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_FLATTEN);
+        }
+        final Object applyRaw = handles.formEditApply.invoke(effect);
+        final Object localRaw = handles.formEditLocal.invoke(effect);
+        final Object flattenRaw = handles.formEditFlatten.invoke(effect);
         if (!(applyRaw instanceof Boolean apply)
                 || !(localRaw instanceof Boolean local)
                 || !(flattenRaw instanceof Boolean flatten)) {
