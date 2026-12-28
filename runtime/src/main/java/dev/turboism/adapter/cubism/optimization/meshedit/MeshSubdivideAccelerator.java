@@ -2,7 +2,8 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -218,11 +219,11 @@ public final class MeshSubdivideAccelerator {
     private static HostBindings resolveBindings(final Class<?> meshClass) {
         try {
             final ClassLoader loader = meshClass.getClassLoader();
-            final Class<?> coordTypeClass = Class.forName(COORD_TYPE_CLASS, false, loader);
-            final Object companion = ReflectAccess.publicField(coordTypeClass, COORD_TYPE_COMPANION_FIELD)
+            final Class<?> coordTypeClass = HostClassCache.load(loader, COORD_TYPE_CLASS, false);
+            final Object companion = HostHandleBinder.publicField(coordTypeClass, COORD_TYPE_COMPANION_FIELD)
                     .get(null);
-            final Method coordMethod = ReflectAccess.publicMethod(companion.getClass(), COORD_TYPE_MODEL_METHOD);
-            final Object coordType = coordMethod.invoke(companion);
+            final Method coordMethod = HostHandleBinder.publicMethod(companion.getClass(), COORD_TYPE_MODEL_METHOD);
+            final Object coordType = HostHandleBinder.invokeMethod(coordMethod, companion);
             if (coordType == null) {
                 return null;
             }
@@ -284,10 +285,10 @@ public final class MeshSubdivideAccelerator {
      * on obfuscated utility class names.
      */
     private static float probeGVector2Epsilon(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, loader);
-        final var ctor = ReflectAccess.publicConstructor(vecClass, float.class, float.class);
-        final Object origin = ctor.newInstance(0.0f, 0.0f);
-        if (!origin.equals(ctor.newInstance(0.0f, 0.0f))) {
+        final Class<?> vecClass = HostClassCache.load(loader, GVECTOR2_CLASS, false);
+        final var ctor = HostHandleBinder.publicConstructor(vecClass, float.class, float.class);
+        final Object origin = HostHandleBinder.newInstance(ctor, 0.0f, 0.0f);
+        if (!origin.equals(HostHandleBinder.newInstance(ctor, 0.0f, 0.0f))) {
             return -1.0f;
         }
         int low = MIN_POSITIVE_FLOAT_BITS;
@@ -295,7 +296,7 @@ public final class MeshSubdivideAccelerator {
         while (low < high) {
             final int mid = low + ((high - low) >>> 1);
             final float candidate = Float.intBitsToFloat(mid);
-            if (origin.equals(ctor.newInstance(candidate, 0.0f))) {
+            if (origin.equals(HostHandleBinder.newInstance(ctor, candidate, 0.0f))) {
                 low = mid + 1;
             } else {
                 high = mid;

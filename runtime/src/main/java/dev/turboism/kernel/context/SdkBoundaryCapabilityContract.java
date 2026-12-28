@@ -1,7 +1,8 @@
 package dev.turboism.kernel.context;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -244,7 +245,7 @@ final class SdkBoundaryCapabilityContract {
             case "char" -> char.class;
             default -> {
                 try {
-                    yield Class.forName(name, false, classLoader);
+                    yield HostClassCache.load(classLoader, name, false);
                 } catch (ClassNotFoundException missing) {
                     throw new IllegalStateException(
                             "SDK boundary capability contract references missing class: " + name, missing);
@@ -255,7 +256,7 @@ final class SdkBoundaryCapabilityContract {
 
     private static Method resolveMethod(final Class<?> owner, final String name, final Class<?>[] parameters) {
         try {
-            return ReflectAccess.publicMethod(owner, name, parameters);
+            return HostHandleBinder.publicMethod(owner, name, parameters);
         } catch (NoSuchMethodException missing) {
             throw new IllegalStateException(
                     "intercepted SDK method is missing: " + owner.getName() + '.' + name, missing);

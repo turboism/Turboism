@@ -12788,6 +12788,56 @@
       }
     },
     "host-symbols.json": {
+      "aCDeformerSource.setUpdatedFlag": {
+        "owner": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "aCForm.getCompatiblePointRefEx": {
+        "owner": "com/live2d/cubism/doc/model/ACForm",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/doc/selection/IPointRef;Lcom/live2d/cubism/doc/model/CModel;)Lcom/live2d/doc/selection/IPointRefEx;"
+      },
+      "aCParameterControllableSource.addExtension": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;I)V"
+      },
+      "aCParameterControllableSource.getKeyformGridSource": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;"
+      },
+      "aCParameterControllableSource.removeExtension": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;)V"
+      },
+      "aCResourceEntry.getParentGuid": {
+        "owner": "com/live2d/cubism/doc/animation/movie/res/ACResourceEntry",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CResourceGroupGuid;"
+      },
+      "aGButtonEntity.getRectOnComponent": {
+        "owner": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
+      },
+      "aGButtonEntity.setButtonEnabled": {
+        "owner": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "aGButtonEntity.setButtonSelected": {
+        "owner": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "aGRenderer.getMaterial": {
+        "owner": "com/live2d/graphics3d/component/AGRenderer",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/material/GMaterial;"
+      },
       "actionContextDrawablesMethod": {
         "owner": "@cubism.view.context.actionManager.b",
         "memberKind": "method",
@@ -12797,6 +12847,16 @@
         "owner": "@ui.control.a.a.b",
         "memberKind": "method",
         "descriptor": "()V"
+      },
+      "affine.getMatrix": {
+        "owner": "com/live2d/type/CAffine",
+        "memberKind": "method",
+        "descriptor": "()[F"
+      },
+      "agRenderer.setSortingLayer": {
+        "owner": "com/live2d/graphics3d/component/AGRenderer",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/component/a/c;)V"
       },
       "angleInterpolationCompanionField": {
         "owner": "@cubism.doc.gameData.physics.b",
@@ -12848,6 +12908,16 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/cubism/appCtrlImpl/ui/physicsPreset/c;"
       },
+      "appCtrl.accessGetInstanceCp": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/CEAppCtrl;"
+      },
+      "appCtrl.actionPerformed": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Ljava/util/Map;Ljava/util/LinkedList;)V"
+      },
       "appInstanceGetter": {
         "owner": "@cubism.appCtrlImpl.al",
         "memberKind": "method",
@@ -12867,6 +12937,51 @@
             "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor;"
           }
         }
+      },
+      "archiveFormat.getTagMainXml": {
+        "owner": "com/live2d/serialize/archiver/ArchiveFormat",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "archiveFormat.instance": {
+        "owner": "com/live2d/serialize/archiver/ArchiveFormat",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat;"
+      },
+      "archiveReader.headerField": {
+        "owner": "com/live2d/serialize/archiver/ArchiveReader",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat$c;"
+      },
+      "archiveReader.inputField": {
+        "owner": "com/live2d/serialize/archiver/ArchiveReader",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/serialize/archiver/RandomAccess$e;"
+      },
+      "archiveReader.pathToFileInfoMapField": {
+        "owner": "com/live2d/serialize/archiver/ArchiveReader",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/HashMap;"
+      },
+      "archiveWriter.addFileEntry": {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+      },
+      "artMeshForm.getAllPointRefEx": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;)Ljava/util/List;"
+      },
+      "artPathSource.getBrush": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush;"
+      },
+      "atlasEditLayer.setPreviewImgCubism": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/CWritableImage;)V"
       },
       "autoLayoutAllowRotationSetter": {
         "owner": "@core.ICopyable.b",
@@ -12980,6 +13095,281 @@
         "memberKind": "method",
         "descriptor": "()Z"
       },
+      "cAliasSource.getKeyForm": {
+        "owner": "com/live2d/cubism/doc/model/alias/CAliasSource",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CFormGuid;)Lcom/live2d/cubism/doc/model/alias/CAliasForm;",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "kind": "literal"
+          }
+        }
+      },
+      "cArtMeshSource.getEditableMesh": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;"
+      },
+      "cArtMeshSource.getTextureInputExtension": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/CTextureInputExtension;"
+      },
+      "cArtPathBrush.getModelImageInput": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/CTextureInput_ModelImage;"
+      },
+      "cArtPathBrush.getTextureInput": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush_TextureInput;"
+      },
+      "cComboBox2.suppressFiringSelectionEventField": {
+        "owner": "com/live2d/ui/control/CComboBox2",
+        "memberKind": "field",
+        "descriptor": "Z"
+      },
+      "cControllerCurve.addCurvePointAt": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerCurve",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/controller/CControllerPoint;I)V"
+      },
+      "cControllerCurve.setLineHardnessPercent": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerCurve",
+        "memberKind": "method",
+        "descriptor": "(F)V"
+      },
+      "cControllerCurve.setOpen": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerCurve",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "cControllerExtension.deleteCurve": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/controller/CControllerCurve;)V"
+      },
+      "cControllerExtension.resetTargetPoints": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;)V"
+      },
+      "cControllerExtension.setBindMethod": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/controller/CControllerExtension$BindMethod;)V"
+      },
+      "cControllerExtension.setNeedBind": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "cControllerExtension_Effect.getDstTargetPtPosOnCanvas": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension$Effect",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/graphics3d/type/GVector2;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "cControllerPoint.getPointRefEx": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerPoint",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;)Lcom/live2d/cubism/doc/model/extension/controller/k;"
+      },
+      "cControllerPoint.setAssignedCurve": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerPoint",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/controller/CControllerCurve;)V"
+      },
+      "cControllerPoint.setPosOnLocalOfDefaultKeyform": {
+        "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerPoint",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V"
+      },
+      "cCurveForRotationDeformerExtension.getCurveElements": {
+        "owner": "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/CCurveForRotationDeformerExtension",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "cEAppCtrl.getAllViewContext": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "cEAppCtrl.getEditLevel": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "cEAppCtrl.getUpdateManager": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/CEUpdateManager;"
+      },
+      "cEAppCtrl.openModelDocument": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;ZLcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/modeling/CModelingDocument;"
+      },
+      "cEAppCtrl.setEditLevel": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method",
+        "descriptor": "(I)V"
+      },
+      "cEViewContext.getAppearanceSetting": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/view/context/bT$a;",
+        "overrides": {
+          "5.0.00..5.0.06": {
+            "descriptor": "()Lcom/live2d/cubism/view/context/bG$a;"
+          },
+          "5.1.00..5.1.03": {
+            "descriptor": "()Lcom/live2d/cubism/view/context/bJ$a;"
+          },
+          "5.2.00..5.2.02": {
+            "descriptor": "()Lcom/live2d/cubism/view/context/bO$a;"
+          },
+          "5.2.03..5.3.02": {
+            "descriptor": "()Lcom/live2d/cubism/view/context/bR$a;"
+          },
+          "5.3.03": {
+            "descriptor": "()Lcom/live2d/cubism/view/context/bS$a;"
+          }
+        }
+      },
+      "cFont.getJFont": {
+        "owner": "com/live2d/type/CFont",
+        "memberKind": "method",
+        "descriptor": "()Ljava/awt/Font;"
+      },
+      "cFrame.getJWindow": {
+        "owner": "@ui.window.exportDialog",
+        "memberKind": "method",
+        "descriptor": "()Ljava/awt/Window;"
+      },
+      "cImage.getHeight": {
+        "owner": "com/live2d/graphics/CImage",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "cImage.getWidth": {
+        "owner": "com/live2d/graphics/CImage",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "cImageResource.deserialize": {
+        "owner": "com/live2d/graphics/CImageResource",
+        "memberKind": "method",
+        "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
+      },
+      "cImageResource.getImageOrNullIfDisposed": {
+        "owner": "com/live2d/graphics/CImageResource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+      },
+      "cImageResource.update": {
+        "owner": "com/live2d/graphics/CImageResource",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/CWritableImage;)V"
+      },
+      "cInspector_Enum.comboBoxField": {
+        "owner": "com/live2d/inspector/simpleInspectors/CInspector_Enum",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/ui/control/CComboBox2;"
+      },
+      "cLabel.getJLabel": {
+        "owner": "com/live2d/ui/control/CLabel",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/swingImpl/o;"
+      },
+      "cLayerInputData.getLayer": {
+        "owner": "com/live2d/cubism/doc/model/extension/textureInput/inputFilter/CLayerInputData",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/resources/CLayer;"
+      },
+      "cModel.getAlias": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/id/CAliasId;)Lcom/live2d/cubism/doc/model/alias/CAlias;",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "kind": "literal"
+          }
+        }
+      },
+      "cModel.getAllArtMeshes": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "cModel.getArtMesh": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CDrawableGuid;)Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;"
+      },
+      "cModel.getDrawable": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)Lcom/live2d/cubism/doc/model/drawable/ACDrawable;"
+      },
+      "cModel.getPart": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/id/CPartId;)Lcom/live2d/cubism/doc/model/parts/CPart;"
+      },
+      "cModelExportSettingDialogData.getExportTextureScale": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "cModelExportSettingDialogData.toMocSetting": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;"
+      },
+      "cModelSource.getHandler": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ModelHandler;"
+      },
+      "cModelSource.saveModel": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "cTextureManager.setPreviewReductionRatio": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "(I)V"
+      },
+      "cWarpDeformer.setBezierControllerCache": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
+        "memberKind": "method",
+        "descriptor": "(ILcom/live2d/cubism/doc/model/extension/warpBezier/g;)V",
+        "overrides": {
+          "5.0.00..5.1.01": {
+            "descriptor": "(ILcom/live2d/cubism/doc/model/extension/warpBezier/d;)V"
+          },
+          "5.1.02..5.2.03": {
+            "descriptor": "(ILcom/live2d/cubism/doc/model/extension/warpBezier/f;)V"
+          }
+        }
+      },
+      "cWidget.getJComponent": {
+        "owner": "com/live2d/ui/CWidget",
+        "memberKind": "method",
+        "descriptor": "()Ljavax/swing/JComponent;"
+      },
+      "cWritableImage.writeImageAsPng": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/OutputStream;)V"
+      },
+      "cameraManager.componentToDocument": {
+        "owner": "com/live2d/graphics3d/sceneGraph/GCameraManager",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CPoint;)Lcom/live2d/graphics3d/type/GVector2;"
+      },
       "canvasPosMethod": {
         "owner": "@cubism.view.context.actionManager.N",
         "memberKind": "method",
@@ -12996,6 +13386,26 @@
         "memberKind": "method",
         "descriptor": "()Ljava/lang/String;"
       },
+      "classSerializer.createInstance": {
+        "owner": "com/live2d/serialize/impl/ClassSerializer",
+        "memberKind": "method",
+        "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)Ljava/lang/Object;"
+      },
+      "classSerializer.getNameInParentToPropertySetMap": {
+        "owner": "com/live2d/serialize/impl/ClassSerializer",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/Map;"
+      },
+      "classSerializer.setupInstance": {
+        "owner": "com/live2d/serialize/impl/ClassSerializer",
+        "memberKind": "method",
+        "descriptor": "(Lorg/jdom/Element;Ljava/lang/Object;Lcom/live2d/serialize/XmlReader;)V"
+      },
+      "color.toPremultipliedDefault": {
+        "owner": "com/live2d/type/CColor",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CColor;FFFFILjava/lang/Object;)Lcom/live2d/type/CColor;"
+      },
       "companionField": {
         "owner": "@cubism.doc.model.deformer.warp.k",
         "memberKind": "method",
@@ -13011,6 +13421,11 @@
         "kind": "class_suffix",
         "base": "@cubism.doc.modeling.ui.template.a"
       },
+      "completePack.updateProject": {
+        "owner": "com/live2d/cubism/pack/CECompletePack",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
       "componentPoint": {
         "owner": "@cubism.view.context.actionManager.b",
         "memberKind": "method",
@@ -13020,6 +13435,11 @@
         "owner": "@cubism.view.palette.parameter.rowRepaintOwner",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/type/CIcon;"
+      },
+      "compressOption.RAWField": {
+        "owner": "com/live2d/serialize/CompressOption",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/serialize/CompressOption;"
       },
       "configRead": {
         "owner": "com/live2d/util/UUConfig",
@@ -13046,6 +13466,41 @@
           }
         }
       },
+      "controllableSource.addExtensionDefault": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Lcom/live2d/cubism/doc/model/extension/ACExtension;IILjava/lang/Object;)V"
+      },
+      "controllableSource.getDefaultKeyForm": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;"
+      },
+      "controllableSource.getExtensions": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "controllableSource.getGuid": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;"
+      },
+      "controllableSource.getId": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;"
+      },
+      "controllableSource.getKeyformMorphTargets": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "controllableSource.getKeyforms": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
+      },
       "coreEntryMethod": {
         "owner": "@cubism.doc.model.exporter.w",
         "memberKind": "method",
@@ -13071,6 +13526,11 @@
             "descriptor": "()F"
           }
         }
+      },
+      "cpmPalette.getPanel": {
+        "owner": "com/live2d/ui/dock/CPMPalette",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/CWidget;"
       },
       "defaultColorName": {
         "owner": "@cubism.view.context.actionManager.aG",
@@ -13148,6 +13608,11 @@
         "descriptor": "Lcom/live2d/graphics3d/component/a/c$b;",
         "reason": "Legacy host-symbols.json key name retained for compatibility"
       },
+      "drawableForm.getMultiplyColor": {
+        "owner": "com/live2d/cubism/doc/model/drawable/ACDrawableForm",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CFloatColor;"
+      },
       "drawerMethod": {
         "owner": "@graphics3d.component.a.c",
         "memberKind": "method",
@@ -13202,6 +13667,16 @@
           }
         }
       },
+      "editableMesh.cachedIndicesField": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "field",
+        "descriptor": "[I"
+      },
+      "editableMesh.edgesField": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/type/CArrayList;"
+      },
       "editableMesh.getPoints": {
         "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
         "memberKind": "method",
@@ -13221,6 +13696,11 @@
         "owner": "@cubism.doc.model.deformer.warp.k",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/cubism/doc/model/deformer/warp/k;"
+      },
+      "entities.addDefault": {
+        "owner": "com/live2d/graphics3d/entity/Entities",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/entity/Entities;Lcom/live2d/graphics3d/entity/GEntity;IILjava/lang/Object;)V"
       },
       "entriesAccessorMethod": {
         "owner": "@core.a",
@@ -13272,6 +13752,46 @@
             "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)V"
           }
         }
+      },
+      "extendedInterpolation.getExtendedKeyformMorphTargetSet": {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet;"
+      },
+      "extendedInterpolation.getMorphTargetExtendedKeyforms": {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
+      },
+      "extendedInterpolation.getNormalExtendedKeyforms": {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
+      },
+      "extendedInterpolationType.ellipse": {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
+      },
+      "extendedInterpolationType.snsCurve": {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
+      },
+      "extendedKeyFormMorphTargetSet.setupFormStructure": {
+        "owner": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension;Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Z)Ljava/util/Map;"
+      },
+      "extendedKeyFormMorphTargetSet.updateInterpolatedForms": {
+        "owner": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension;)V"
+      },
+      "extension.getOwner": {
+        "owner": "com/live2d/cubism/doc/model/extension/ACExtension",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
       },
       "factoryMethod": {
         "owner": "@graphics3d.a",
@@ -13394,10 +13914,195 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/ui/menu/CCheckMenuItem;"
       },
+      "form.getGuid": {
+        "owner": "com/live2d/cubism/doc/model/ACForm",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CFormGuid;"
+      },
+      "form.getSourceCubism": {
+        "owner": "com/live2d/cubism/doc/model/ACForm",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+      },
+      "form.setUpdated": {
+        "owner": "com/live2d/cubism/doc/model/ACForm",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
       "frameForMesh": {
         "owner": "@graphics3d.component.a.c.b",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/graphics3d/component/a/c$b;"
+      },
+      "gCamera.getTransform": {
+        "owner": "com/live2d/graphics3d/GCamera",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+      },
+      "gComponent.getEntity": {
+        "owner": "com/live2d/graphics3d/component/GComponent",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      },
+      "gEditableMesh2.clearAutoTriangulation": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "gEditableMesh2.edgeEditVersionField": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "field",
+        "descriptor": "I"
+      },
+      "gEditableMesh2.getCacheVersionGlIndicesCore": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "gEditableMesh2.getEdgeEditVersion": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "gEditableMesh2.getEdges": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "gEditableMesh2.getPostionEditVersion": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "gEditableMesh2.getUseDelaunayTriangulation": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "gEditableMesh2.setCachedIndicesCore": {
+        "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+        "memberKind": "method",
+        "descriptor": "([I)V"
+      },
+      "gEntity.getChildren": {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+      },
+      "gEntity.getParentEntity": {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      },
+      "gLinesEntity.setLineWidth": {
+        "owner": "com/live2d/graphics3d/geometry/GLinesEntity",
+        "memberKind": "method",
+        "descriptor": "(F)V"
+      },
+      "gMaterial.setColor": {
+        "owner": "com/live2d/graphics3d/material/GMaterial",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;)V"
+          }
+        }
+      },
+      "gMaterial.setVector4": {
+        "owner": "com/live2d/graphics3d/material/GMaterial",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;Ljava/lang/Integer;)V",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;)V"
+          }
+        }
+      },
+      "gPointRenderer.getPointCount": {
+        "owner": "com/live2d/graphics3d/component/GPointRenderer",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "gRenderTexture.bind": {
+        "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/a;)V"
+      },
+      "gSceneGraph.getObjectsOnComponent": {
+        "owner": "com/live2d/graphics3d/sceneGraph/GSceneGraph",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      },
+      "gSimpleMeshEntity.getMeshRenderer": {
+        "owner": "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GMeshRenderer;"
+      },
+      "gSimplePaneEntity.setBoundsOnComponent": {
+        "owner": "com/live2d/cubism/view/context/guiEntity/GSimplePaneEntity",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GRectF;F)V"
+      },
+      "gTexture.getHeight": {
+        "owner": "com/live2d/graphics3d/texture/GTexture",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "gTexture.getWidth": {
+        "owner": "com/live2d/graphics3d/texture/GTexture",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "gTransform.getEulerAngles": {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      },
+      "gTransform.getLocalToParentMatrix": {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+      },
+      "gTransform.getScale": {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      },
+      "gTransform.internalStaticMatrixLocalToParentField": {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;"
+      },
+      "gVector2.getX": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method",
+        "descriptor": "()F"
+      },
+      "gVector2.getY": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method",
+        "descriptor": "()F"
+      },
+      "gVector2.set": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method",
+        "descriptor": "(FF)V"
+      },
+      "gVector2.setX": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method",
+        "descriptor": "(F)V"
+      },
+      "gVector2.setY": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method",
+        "descriptor": "(F)V"
+      },
+      "gVector3.getZ": {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "memberKind": "method",
+        "descriptor": "()F"
       },
       "gatedChooserMethod": {
         "owner": "@cubism.doc.model.exporter.e",
@@ -13502,6 +14207,21 @@
         "memberKind": "field",
         "descriptor": "Lcom/live2d/graphics/CImageResource;"
       },
+      "guid.getUuidString": {
+        "owner": "com/live2d/type/Guid",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "guid.setDebugString": {
+        "owner": "com/live2d/type/Guid",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)V"
+      },
+      "guid.uuidField": {
+        "owner": "com/live2d/type/Guid",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/UUID;"
+      },
       "helperOverloadMethod": {
         "owner": "@graphics3d.type.f",
         "memberKind": "method",
@@ -13521,6 +14241,31 @@
         "owner": "@cubism.view.context.actionManager.b",
         "memberKind": "method",
         "descriptor": "()Ljava/util/List;"
+      },
+      "iCInspector.updateInspector": {
+        "owner": "com/live2d/inspector/ICInspector",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "id.internalSetIdString": {
+        "owner": "@core.id.Id",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)V"
+      },
+      "id.setIdString": {
+        "owner": "@core.id.Id",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)V"
+      },
+      "imageResource.defaultColorType": {
+        "owner": "com/live2d/graphics/CImageResource",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics/n;"
+      },
+      "imageResource.getImage": {
+        "owner": "com/live2d/graphics/CImageResource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
       },
       "initializeSession.model": {
         "owner": "@graphics3d.shader.a",
@@ -13602,6 +14347,11 @@
         "memberKind": "method",
         "descriptor": "(Ljava/util/List;)Ljava/lang/String;"
       },
+      "labelColor.labelType": {
+        "owner": "com/live2d/cubism/doc/model/CLabelColor",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/model/CLabelColorType;"
+      },
       "legacy51GuidePredicateMethod": {
         "owner": "@ui.event.l",
         "memberKind": "method",
@@ -13651,6 +14401,21 @@
         "memberKind": "method",
         "descriptor": "()V"
       },
+      "mEdge_EdgeType.AUTOTRIANGULATIONField": {
+        "owner": "com/live2d/graphics3d/editableMesh/MEdge$EdgeType",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;"
+      },
+      "mFace.getMesh": {
+        "owner": "com/live2d/graphics3d/editableMesh/MFace",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;"
+      },
+      "magFilter.linear": {
+        "owner": "com/live2d/graphics3d/texture/MagFilter",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/texture/MagFilter;"
+      },
       "managerActionPackHelper": {
         "owner": "@cubism.view.context.actionManager.N",
         "memberKind": "method",
@@ -13680,6 +14445,21 @@
         "owner": "@graphics3d.rendering.renderSystem",
         "memberKind": "method",
         "descriptor": "@value:maskDispatchDescriptor"
+      },
+      "meshEdge.getIndex1": {
+        "owner": "com/live2d/graphics3d/editableMesh/MEdge",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "meshEdge.getIndex2": {
+        "owner": "com/live2d/graphics3d/editableMesh/MEdge",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "meshEditToolPanel.mirrorEditFoldingPaneField": {
+        "owner": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/ui/container/CFoldingPane;"
       },
       "meshGenerateSetting.setDensityScale": {
         "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
@@ -13775,6 +14555,11 @@
         "owner": "@cubism.appCtrlImpl.al",
         "memberKind": "method",
         "descriptor": "(Ljava/io/File;Z)V"
+      },
+      "minFilter.linear": {
+        "owner": "com/live2d/graphics3d/texture/MinFilter",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/texture/MinFilter;"
       },
       "mirrorAxisDrawMethod": {
         "owner": "@cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a",
@@ -13916,10 +14701,80 @@
         "memberKind": "method",
         "descriptor": "()V"
       },
+      "mocExportSetting.getEnableExtendEdgeColor": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CMocExportSetting",
+        "memberKind": "method",
+        "descriptor": "()Z",
+        "overrides": {
+          "5.0.00..5.0.02": {
+            "kind": "literal"
+          }
+        }
+      },
       "modeAccessorMethod": {
         "owner": "@core.a",
         "memberKind": "method",
         "descriptor": "()Z"
+      },
+      "modelImage.filteredImageField": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics/CImageResource;"
+      },
+      "modelImage.getFilteredImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics/CImageResource;"
+      },
+      "modelImage.getModelImageVersion": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "modelImage.getName": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "modelImageEntry.calcModelImageLocalToAtlasTransform": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CAffine;"
+      },
+      "modelImageEntry.getModelImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+      },
+      "modelImageEntry.getModelImageGuid": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CModelImageGuid;"
+      },
+      "modelSource.getAllObjects": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "modelSource.getGuid": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CModelGuid;"
+      },
+      "modelSource.getRootPart": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;"
+      },
+      "modelSource.getTextureManager": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+      },
+      "modelSource.setup": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "modelTabOperations.supportedSince": {
         "kind": "literal"
@@ -14473,6 +15328,21 @@
         "memberKind": "method",
         "descriptor": "()Ljava/lang/String;"
       },
+      "paramControllableHandler.createUndoForKeyformEditDefault": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;Ljava/lang/String;ILjava/lang/Object;)Lcom/live2d/undo/ACUndoable;"
+      },
+      "paramRowPane.getOnPopupEvent": {
+        "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/foldable/ParamRowPane",
+        "memberKind": "method",
+        "descriptor": "()Lkotlin/jvm/functions/Function2;"
+      },
+      "partHandler.createUndoForKeyformEdit": {
+        "owner": "com/live2d/cubism/doc/model/parts/PartHandler",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;"
+      },
       "partPackageCompanionExportMethod": {
         "owner": "@cubism.doc.selection.clipboard.PartExportData.a",
         "memberKind": "method",
@@ -14518,6 +15388,11 @@
         "memberKind": "method",
         "descriptor": "(J)V"
       },
+      "pointRef.getPos": {
+        "owner": "com/live2d/doc/selection/IPointRef",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
       "positionBufferReflowMethod": {
         "owner": "@cubism.view.context.actionManager.aG",
         "memberKind": "field",
@@ -14543,6 +15418,16 @@
       "presetPendulumItemClassSuffix": {
         "kind": "class_suffix",
         "base": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/CPhysicsPreset"
+      },
+      "propertySet.getBackingFieldMethod": {
+        "owner": "com/live2d/serialize/impl/PropertySet",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/reflect/Field;"
+      },
+      "propertySet.getProperty": {
+        "owner": "com/live2d/serialize/impl/PropertySet",
+        "memberKind": "method",
+        "descriptor": "()Lkotlin/reflect/KProperty1;"
       },
       "proxyMethodA": {
         "owner": "@cubism.view.context.actionManager.aG",
@@ -14717,6 +15602,26 @@
         "owner": "@cubism.view.context.actionManager.aG",
         "memberKind": "field",
         "descriptor": "Lkotlin/Lazy;"
+      },
+      "rotationDeformerForm.getOriginX": {
+        "owner": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+        "memberKind": "method",
+        "descriptor": "()F"
+      },
+      "rotationDeformerForm.getOriginY": {
+        "owner": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+        "memberKind": "method",
+        "descriptor": "()F"
+      },
+      "rotationDeformerForm.setOriginX": {
+        "owner": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+        "memberKind": "method",
+        "descriptor": "(F)V"
+      },
+      "rotationDeformerForm.setOriginY": {
+        "owner": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+        "memberKind": "method",
+        "descriptor": "(F)V"
       },
       "sceneBlending.animationGetter": {
         "owner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
@@ -14898,6 +15803,16 @@
         "memberKind": "field",
         "descriptor": "Lcom/live2d/doc/selection/d$a;"
       },
+      "serializeManager.findOrBuildObjectSerializer": {
+        "owner": "com/live2d/serialize/impl/SerializeManager",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/Class;Lcom/live2d/serialize/XmlParam;)Lcom/live2d/serialize/impl/AClassSerializer;"
+      },
+      "serializeManager.instance": {
+        "owner": "com/live2d/serialize/impl/SerializeManager",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/serialize/impl/SerializeManager;"
+      },
       "setDragCountMethod": {
         "owner": "@ui.control.a.a.b",
         "memberKind": "method",
@@ -15005,18 +15920,78 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/core/a;"
       },
+      "textureAtlas.getHeight": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "textureAtlas.getModelImages": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
+      },
+      "textureAtlas.getModelSource": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+      },
+      "textureAtlas.getName": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "textureAtlas.getWidth": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "textureAtlas.setCachedAtlasImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+      },
+      "textureAtlas.setDirtyCachedAtlasImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
       "textureAtlasNativeInvocation.supportedSince": {
         "kind": "literal"
+      },
+      "textureManager.changeModelTextureInputToModelImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "textureManager.getModelImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CModelImageGuid;)Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+      },
+      "textureManager.getTextureAtlases": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
       },
       "toMirrorSpace": {
         "owner": "@graphics3d.a.d",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics3d/view/glWrapper/c;"
       },
+      "toggleIconButton.setOnAction": {
+        "owner": "com/live2d/cubism/view/context/guiEntity/GToggleIconButtonEntity",
+        "memberKind": "method",
+        "descriptor": "(Lkotlin/jvm/functions/Function3;)V"
+      },
       "toolDetailMethod": {
         "owner": "@cubism.view.context.actionManager.aG",
         "memberKind": "method",
         "descriptor": "(Lcom/live2d/cubism/doc/model/affecter/glue/CGlueSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef;I)Lcom/live2d/cubism/doc/model/affecter/glue/x;"
+      },
+      "toolModeMeshEditManual.currentSubTool": {
+        "owner": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;"
       },
       "unbindButtonField": {
         "owner": "@cubism.view.context.actionManager.aG",
@@ -15027,6 +16002,16 @@
         "owner": "@cubism.view.context.temporaryHandler.unbind",
         "memberKind": "method",
         "descriptor": "@value:unbindDescriptor"
+      },
+      "undoManager.addEdit": {
+        "owner": "com/live2d/undo/CUndoManager",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/undo/ACUndoable;)Z"
+      },
+      "updateManager.updateParameter": {
+        "owner": "com/live2d/cubism/CEUpdateManager",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
       },
       "verifiedWarnings": {
         "owner": "@cubism.doc.gameData.a.a",
@@ -15077,6 +16062,16 @@
         "owner": "@cubism.appCtrlImpl.al",
         "memberKind": "method",
         "descriptor": "()Z"
+      },
+      "viewContext.createActionPack": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/ui/event/h;Lcom/live2d/type/CPoint;)Lcom/live2d/cubism/view/context/actionManager/N;"
+      },
+      "viewContext.getCameraManager": {
+        "owner": "com/live2d/cubism/view/context/CEViewContext",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/view/context/CECameraManager;"
       },
       "viewerDialogWrapperGetter": {
         "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
@@ -15228,6 +16223,34 @@
         "memberKind": "method",
         "descriptor": "()I"
       },
+      "warpDeformer.getBezierControllerCache": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
+        "memberKind": "method",
+        "descriptor": "(I)Lcom/live2d/cubism/doc/model/extension/warpBezier/g;",
+        "overrides": {
+          "5.0.00..5.1.01": {
+            "descriptor": "(I)Lcom/live2d/cubism/doc/model/extension/warpBezier/d;"
+          },
+          "5.1.02..5.2.03": {
+            "descriptor": "(I)Lcom/live2d/cubism/doc/model/extension/warpBezier/f;"
+          }
+        }
+      },
+      "warpDeformerForm.getAllPointRef": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "warpDeformerForm.getPositions": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+        "memberKind": "method",
+        "descriptor": "()[F"
+      },
+      "warpDeformerForm.getSource": {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;"
+      },
       "warpSplitBoxField": {
         "owner": "@cubism.view.context.actionManager.aG",
         "memberKind": "field",
@@ -15247,6 +16270,91 @@
         "owner": "@ui.menu.k",
         "memberKind": "method",
         "descriptor": "()V"
+      },
+      "writableImage.copyAs": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/n;Z)Lcom/live2d/graphics/CWritableImage;"
+      },
+      "writableImage.createScaled": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "(IILcom/live2d/graphics/n;)Lcom/live2d/graphics/CWritableImage;"
+      },
+      "writableImage.fill": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "(I)V"
+      },
+      "writableImage.flush": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "writableImage.getGraphics": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/g;"
+      },
+      "writableImage.getIntBuffer": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "()[I"
+      },
+      "writableImage.getJBufferedImage": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "()Ljava/awt/image/BufferedImage;"
+      },
+      "writableImage.getType": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics/n;"
+      },
+      "xmlPostProcess.onDeserialized": {
+        "owner": "com/live2d/serialize/IXmlSerializable_postProcess",
+        "memberKind": "method",
+        "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
+      },
+      "xmlReader.findSerializerCore": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/serialize/impl/SimpleSerializer$c;"
+      },
+      "xmlReader.getClassByTagName": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/Class;"
+      },
+      "xmlReader.getVersion": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/Integer;"
+      },
+      "xmlReader.parseImport": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/type/CArrayList;)V"
+      },
+      "xmlReader.parseProcessingInstruction": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "method",
+        "descriptor": "(Lorg/jdom/ProcessingInstruction;Lcom/live2d/type/CArrayList;)V"
+      },
+      "xmlReader.postProcessTasks": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/ArrayList;"
+      },
+      "xmlReader.readObjectRefs": {
+        "owner": "com/live2d/serialize/XmlReader",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/HashMap;"
+      },
+      "xmlWriter.getFileWriter": {
+        "owner": "com/live2d/serialize/XmlWriter",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/serialize/archiver/ArchiveWriter;"
       }
     },
     "image-archive-reuse.json": { },

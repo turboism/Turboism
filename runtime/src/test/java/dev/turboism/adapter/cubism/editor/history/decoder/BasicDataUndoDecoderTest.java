@@ -425,6 +425,135 @@ class BasicDataUndoDecoderTest {
     }
 
     @Test
+    void decodesDeformerAndAffecterIdSingleFieldMutationsAndNoChange() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+
+        // DeformerBasicData_forUndo: id-only mutation
+        final WarpSourceDouble warp = new WarpSourceDouble(new HostId("WarpNew"), "Head", false, true, 3, 4);
+        final DeformerBasicDataDouble deformerIdUndo =
+                new DeformerBasicDataDouble(warp, new HostId("WarpOld"), "Head", false, true);
+        final var rDefId =
+                decode(resolver, new SimpleEntryDouble(warp, deformerIdUndo, null), "Rename Deformer ID", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rDefId.outcome());
+        final var defProps = changesByProperty(rDefId.detail().orElseThrow().changes());
+        assertEquals(1, defProps.size());
+        assertChange(defProps, "id", "WarpOld", "WarpNew");
+
+        // WarpDeformerBasicData_forUndo: inherited id-only mutation + unchanged noChange
+        final WarpBasicDataDouble warpIdUndo =
+                new WarpBasicDataDouble(warp, new HostId("WarpOld"), "Head", false, true, 3, 4);
+        final var rWarpId = decode(resolver, new SimpleEntryDouble(warp, warpIdUndo, null), "Rename Warp ID", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rWarpId.outcome());
+        assertChange(changesByProperty(rWarpId.detail().orElseThrow().changes()), "id", "WarpOld", "WarpNew");
+
+        final WarpBasicDataDouble warpSame =
+                new WarpBasicDataDouble(warp, new HostId("WarpNew"), "Head", false, true, 3, 4);
+        final var rWarpSame = decode(resolver, new SimpleEntryDouble(warp, warpSame, null), "NoOp Warp", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, rWarpSame.outcome());
+
+        // RotationDeformerBasicData_forUndo: inherited id-only mutation
+        final RotationSourceDouble rot = new RotationSourceDouble(new HostId("RotNew"), "Neck", false, true);
+        final RotationBasicDataDouble rotIdUndo =
+                new RotationBasicDataDouble(rot, new HostId("RotOld"), "Neck", false, true);
+        final var rRotId = decode(resolver, new SimpleEntryDouble(rot, rotIdUndo, null), "Rename Rotation ID", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rRotId.outcome());
+        assertChange(changesByProperty(rRotId.detail().orElseThrow().changes()), "id", "RotOld", "RotNew");
+
+        // AffecterBasicData_forUndo and GlueSourceData_forUndo: id-only mutation + unchanged noChange
+        final GlueSourceDouble glue = new GlueSourceDouble(new HostId("GlueNew"), "Seam", false, true);
+        final AffecterBasicDataDouble affecterIdUndo =
+                new AffecterBasicDataDouble(glue, new HostId("GlueOld"), "Seam", false, true);
+        final var rAffId =
+                decode(resolver, new SimpleEntryDouble(glue, affecterIdUndo, null), "Rename Affecter ID", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rAffId.outcome());
+        assertChange(changesByProperty(rAffId.detail().orElseThrow().changes()), "id", "GlueOld", "GlueNew");
+
+        final GlueBasicDataDouble glueIdUndo =
+                new GlueBasicDataDouble(glue, new HostId("GlueOld"), "Seam", false, true);
+        final var rGlueId = decode(resolver, new SimpleEntryDouble(glue, glueIdUndo, null), "Rename Glue ID", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rGlueId.outcome());
+        assertChange(changesByProperty(rGlueId.detail().orElseThrow().changes()), "id", "GlueOld", "GlueNew");
+
+        final GlueBasicDataDouble glueSame = new GlueBasicDataDouble(glue, new HostId("GlueNew"), "Seam", false, true);
+        final var rGlueSame = decode(resolver, new SimpleEntryDouble(glue, glueSame, null), "NoOp Glue", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, rGlueSame.outcome());
+    }
+
+    @Test
+    void decodesArtMeshTopologyUvsAndCullingSingleFieldMutationsAndNoChange() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final ArtMeshSourceDouble mesh =
+                new ArtMeshSourceDouble(new HostId("Mesh1"), "Face", false, true, false, false);
+        final float[] positions = new float[] {0f, 1f, 2f, 3f};
+        final int[] indices = new int[] {0, 1, 2};
+
+        // Single-field uvs mutation
+        final ArtMeshTopologyDouble uvsBefore =
+                new ArtMeshTopologyDouble(mesh, positions, indices, new float[] {0f, 0f, 1f, 0f}, false);
+        final ArtMeshTopologyDouble uvsAfter =
+                new ArtMeshTopologyDouble(mesh, positions, indices, new float[] {0f, 0f, 0.5f, 1f}, false);
+        final var rUvs = decode(resolver, new SimpleEntryDouble(mesh, uvsBefore, uvsAfter), "Edit Mesh UVs", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rUvs.outcome());
+        final var uvProps = changesByProperty(rUvs.detail().orElseThrow().changes());
+        assertEquals(1, uvProps.size());
+        assertTrue(uvProps.get("uvs").before().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(4,"));
+        assertTrue(uvProps.get("uvs").after().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(4,"));
+        assertFalse(uvProps.get("uvs").before().equals(uvProps.get("uvs").after()));
+
+        // Single-field culling mutation
+        final ArtMeshTopologyDouble cullBefore =
+                new ArtMeshTopologyDouble(mesh, positions, indices, new float[] {0f, 0f, 1f, 0f}, false);
+        final ArtMeshTopologyDouble cullAfter =
+                new ArtMeshTopologyDouble(mesh, positions, indices, new float[] {0f, 0f, 1f, 0f}, true);
+        final var rCull =
+                decode(resolver, new SimpleEntryDouble(mesh, cullBefore, cullAfter), "Toggle Mesh Culling", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rCull.outcome());
+        final var cullProps = changesByProperty(rCull.detail().orElseThrow().changes());
+        assertEquals(1, cullProps.size());
+        assertChange(cullProps, "culling", "false", "true");
+
+        // Unchanged topology -> NO_CHANGE
+        final var rSame = decode(resolver, new SimpleEntryDouble(mesh, cullBefore, cullBefore), "NoOp Topology", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, rSame.outcome());
+    }
+
+    @Test
+    void decodesTrackFormAnimationFormEditEffectSingleFieldMutationAndNoChange() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final TrackSourceDouble track =
+                new TrackSourceDouble(new HostGuid("track-11"), "ModelTrack", true, false, false, false, 0, 120, 0);
+        final FormAnimationSetDouble sameAnim = new FormAnimationSetDouble(new java.util.HashMap<>());
+
+        final TrackFormAnimationDouble effectBefore =
+                new TrackFormAnimationDouble(track, sameAnim, new FormEditEffectDouble(true, false, false));
+        final TrackFormAnimationDouble effectAfter =
+                new TrackFormAnimationDouble(track, sameAnim, new FormEditEffectDouble(true, true, true));
+        final var rEffect = decode(
+                resolver, new SimpleEntryDouble(track, effectBefore, effectAfter), "Toggle Form Edit Effect", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rEffect.outcome());
+        final var effectProps = changesByProperty(rEffect.detail().orElseThrow().changes());
+        assertEquals(1, effectProps.size());
+        assertChange(
+                effectProps,
+                "formEditEffect",
+                HistoryVocabulary.encodeValueToken(
+                        "FORM_EDIT_EFFECT_SUMMARY",
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(false),
+                        HistoryVocabulary.encodeBoolean(false)),
+                HistoryVocabulary.encodeValueToken(
+                        "FORM_EDIT_EFFECT_SUMMARY",
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(true)));
+
+        // Unchanged formEditEffect -> NO_CHANGE
+        final var rSame = decode(
+                resolver, new SimpleEntryDouble(track, effectBefore, effectBefore), "NoOp Form Edit Effect", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, rSame.outcome());
+    }
+
+    @Test
     void nonTipBasicDataEntryWithoutRedoDataDegradesToTargetOnlyPartial() {
         final ArtPathSourceDouble target = new ArtPathSourceDouble(
                 new HostId("ArtPath1"),
@@ -525,8 +654,18 @@ class BasicDataUndoDecoderTest {
         s.add(field("cubism.editor-history.semantic.basic-data.visible", BaseBasicDataDouble.class, "visible", "Z"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.basic-data.affecter.class", internal(AffecterBasicDataDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.affecter.id",
+                AffecterBasicDataDouble.class,
+                "getId",
+                desc(HostId.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.basic-data.deformer.class", internal(DeformerBasicDataDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.deformer.id",
+                DeformerBasicDataDouble.class,
+                "getId",
+                desc(HostId.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.basic-data.drawable.class", internal(DrawableBasicDataDouble.class)));
         s.add(field(
@@ -597,6 +736,13 @@ class BasicDataUndoDecoderTest {
                 ArtMeshTopologyDouble.class,
                 "indices",
                 "[I"));
+        s.add(method(
+                "cubism.editor-history.semantic.art-mesh-topology.uvs", ArtMeshTopologyDouble.class, "getUvs", "()[F"));
+        s.add(method(
+                "cubism.editor-history.semantic.art-mesh-topology.culling",
+                ArtMeshTopologyDouble.class,
+                "isCulling",
+                "()Z"));
 
         // ArtPathBrush_forUndo
         s.add(StaticSelector.classSelector(
@@ -780,6 +926,11 @@ class BasicDataUndoDecoderTest {
                 TrackFormAnimationDouble.class,
                 "formAnimationSet",
                 type(Object.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-form-animation.form-edit-effect",
+                TrackFormAnimationDouble.class,
+                "getFormEditEffect",
+                desc(FormEditEffectDouble.class)));
 
         // Live target classes & getters
         s.add(method(
@@ -811,6 +962,7 @@ class BasicDataUndoDecoderTest {
         s.add(method(
                 "cubism.editor-model.art-mesh-source.positions", ArtMeshSourceDouble.class, "getPositions", "()[F"));
         s.add(method("cubism.editor-model.art-mesh-source.indices", ArtMeshSourceDouble.class, "getIndices", "()[I"));
+        s.add(method("cubism.editor-model.art-mesh-source.uvs", ArtMeshSourceDouble.class, "getUvs", "()[F"));
         s.add(method(
                 "cubism.editor-model.drawable-source.invert-clipping-mask",
                 DrawableSourceDouble.class,
@@ -980,6 +1132,26 @@ class BasicDataUndoDecoderTest {
                 TrackSourceDouble.class,
                 "getFormAnimationSet",
                 "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-model.track-model.form-edit",
+                TrackSourceDouble.class,
+                "getFormEditEffect",
+                desc(FormEditEffectDouble.class)));
+        s.add(method(
+                "cubism.editor-model.effect-form-edit.apply-edit-result",
+                FormEditEffectDouble.class,
+                "isApplyEditResult",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.effect-form-edit.local-form-animation",
+                FormEditEffectDouble.class,
+                "isLocalFormAnimation",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.effect-form-edit.flatten-view",
+                FormEditEffectDouble.class,
+                "isFlattenView",
+                "()Z"));
         s.add(method(
                 "cubism.editor-model.form-animation-set.form-map",
                 FormAnimationSetDouble.class,
@@ -1175,6 +1347,10 @@ class BasicDataUndoDecoderTest {
         public int[] getIndices() {
             return new int[0];
         }
+
+        public float[] getUvs() {
+            return new float[0];
+        }
     }
 
     public static final class WarpSourceDouble extends ControllableSourceDouble {
@@ -1368,17 +1544,59 @@ class BasicDataUndoDecoderTest {
         }
     }
 
-    public static final class AffecterBasicDataDouble extends BaseBasicDataDouble {
+    public static class AffecterBasicDataDouble extends BaseBasicDataDouble {
+        private final HostId id;
+
         AffecterBasicDataDouble(
                 final Object original, final String localName, final boolean locked, final boolean visible) {
+            this(
+                    original,
+                    original instanceof ControllableSourceDouble c ? c.getId() : null,
+                    localName,
+                    locked,
+                    visible);
+        }
+
+        AffecterBasicDataDouble(
+                final Object original,
+                final HostId id,
+                final String localName,
+                final boolean locked,
+                final boolean visible) {
             super(original, localName, locked, visible);
+            this.id = id;
+        }
+
+        public HostId getId() {
+            return id;
         }
     }
 
     public static class DeformerBasicDataDouble extends BaseBasicDataDouble {
+        private final HostId id;
+
         DeformerBasicDataDouble(
                 final Object original, final String localName, final boolean locked, final boolean visible) {
+            this(
+                    original,
+                    original instanceof ControllableSourceDouble c ? c.getId() : null,
+                    localName,
+                    locked,
+                    visible);
+        }
+
+        DeformerBasicDataDouble(
+                final Object original,
+                final HostId id,
+                final String localName,
+                final boolean locked,
+                final boolean visible) {
             super(original, localName, locked, visible);
+            this.id = id;
+        }
+
+        public HostId getId() {
+            return id;
         }
     }
 
@@ -1426,12 +1644,34 @@ class BasicDataUndoDecoderTest {
             this.row = row;
             this.col = col;
         }
+
+        WarpBasicDataDouble(
+                final Object original,
+                final HostId id,
+                final String localName,
+                final boolean locked,
+                final boolean visible,
+                final int row,
+                final int col) {
+            super(original, id, localName, locked, visible);
+            this.row = row;
+            this.col = col;
+        }
     }
 
     public static final class RotationBasicDataDouble extends DeformerBasicDataDouble {
         RotationBasicDataDouble(
                 final Object original, final String localName, final boolean locked, final boolean visible) {
             super(original, localName, locked, visible);
+        }
+
+        RotationBasicDataDouble(
+                final Object original,
+                final HostId id,
+                final String localName,
+                final boolean locked,
+                final boolean visible) {
+            super(original, id, localName, locked, visible);
         }
     }
 
@@ -1442,10 +1682,19 @@ class BasicDataUndoDecoderTest {
         }
     }
 
-    public static final class GlueBasicDataDouble extends BaseBasicDataDouble {
+    public static final class GlueBasicDataDouble extends AffecterBasicDataDouble {
         GlueBasicDataDouble(
                 final Object original, final String localName, final boolean locked, final boolean visible) {
             super(original, localName, locked, visible);
+        }
+
+        GlueBasicDataDouble(
+                final Object original,
+                final HostId id,
+                final String localName,
+                final boolean locked,
+                final boolean visible) {
+            super(original, id, localName, locked, visible);
         }
     }
 
@@ -1506,11 +1755,32 @@ class BasicDataUndoDecoderTest {
         public final Object original;
         public final float[] positions;
         public final int[] indices;
+        public final float[] uvs;
+        public final boolean culling;
 
         ArtMeshTopologyDouble(final Object original, final float[] positions, final int[] indices) {
+            this(original, positions, indices, new float[0], false);
+        }
+
+        ArtMeshTopologyDouble(
+                final Object original,
+                final float[] positions,
+                final int[] indices,
+                final float[] uvs,
+                final boolean culling) {
             this.original = original;
             this.positions = positions;
             this.indices = indices;
+            this.uvs = uvs;
+            this.culling = culling;
+        }
+
+        public float[] getUvs() {
+            return uvs;
+        }
+
+        public boolean isCulling() {
+            return culling;
         }
     }
 
@@ -1838,6 +2108,35 @@ class BasicDataUndoDecoderTest {
         public Object getFormAnimationSet() {
             return null;
         }
+
+        public FormEditEffectDouble getFormEditEffect() {
+            return null;
+        }
+    }
+
+    public static final class FormEditEffectDouble {
+        private final boolean applyEditResult;
+        private final boolean localFormAnimation;
+        private final boolean flattenView;
+
+        FormEditEffectDouble(
+                final boolean applyEditResult, final boolean localFormAnimation, final boolean flattenView) {
+            this.applyEditResult = applyEditResult;
+            this.localFormAnimation = localFormAnimation;
+            this.flattenView = flattenView;
+        }
+
+        public boolean isApplyEditResult() {
+            return applyEditResult;
+        }
+
+        public boolean isLocalFormAnimation() {
+            return localFormAnimation;
+        }
+
+        public boolean isFlattenView() {
+            return flattenView;
+        }
     }
 
     public static final class FormAnimationSetDouble {
@@ -1908,10 +2207,21 @@ class BasicDataUndoDecoderTest {
     public static final class TrackFormAnimationDouble {
         public final Object original;
         public final Object formAnimationSet;
+        public final FormEditEffectDouble formEditEffect;
 
         TrackFormAnimationDouble(final Object original, final Object formAnimationSet) {
+            this(original, formAnimationSet, null);
+        }
+
+        TrackFormAnimationDouble(
+                final Object original, final Object formAnimationSet, final FormEditEffectDouble formEditEffect) {
             this.original = original;
             this.formAnimationSet = formAnimationSet;
+            this.formEditEffect = formEditEffect;
+        }
+
+        public FormEditEffectDouble getFormEditEffect() {
+            return formEditEffect;
         }
     }
 }

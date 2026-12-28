@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.workspace;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
@@ -63,7 +64,7 @@ final class CanvasHintReader {
 
     private static Object invokeOrNull(final Object target, final String methodName) {
         try {
-            return MethodHandleCache.method(target.getClass(), methodName).invoke(target);
+            return HostHandleBinder.invokeMethod(MethodHandleCache.method(target.getClass(), methodName), target);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;

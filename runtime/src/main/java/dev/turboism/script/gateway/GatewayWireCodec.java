@@ -1,6 +1,6 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -485,8 +485,8 @@ final class GatewayWireCodec {
             return targetType.cast(new RuntimeException(message));
         }
         try {
-            return targetType.cast(
-                    ReflectAccess.publicConstructor(targetType, String.class).newInstance(message));
+            return targetType.cast(HostHandleBinder.newInstance(
+                    HostHandleBinder.publicConstructor(targetType, String.class), message));
         } catch (NoSuchMethodException noStringCtor) {
             throw new IllegalArgumentException(
                     "Cannot construct Throwable subtype " + targetType.getName(), noStringCtor);

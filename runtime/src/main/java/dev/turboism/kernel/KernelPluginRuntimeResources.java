@@ -232,6 +232,7 @@ record KernelPluginRuntimeResources(
                 partHookRegistry.coordinator(),
                 editorObjectHookRegistry.coordinator(),
                 effectiveLocale);
+        contextFactory.bindPluginManagement(pluginManagement);
         projectLifecycleHookRegistry.projectFiles().attachEventBroker(contextFactory.eventBroker());
         projectLifecycleHookRegistry.editor().attachEventBroker(contextFactory.eventBroker());
         dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service()

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -23,7 +23,7 @@ final class NativeRotationDeformerTargetAdapter
 
     private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
-    private static final String SET_UPDATED_FLAG_METHOD = "setUpdatedFlag";
+    private static final String SET_UPDATED_FLAG_METHOD = hostSymbol("aCDeformerSource.setUpdatedFlag");
     private static final String LOG_COMPONENT = "temporary-deform";
 
     private final Object deformer;
@@ -212,7 +212,7 @@ final class NativeRotationDeformerTargetAdapter
             }
         }
         for (final String methodName : new String[] {"getCurrentKeyform", "getInterpolatedForm"}) {
-            final Method getter = ReflectAccess.optionalPublicMethod(deformer.getClass(), methodName);
+            final Method getter = HostHandleBinder.optionalPublicMethod(deformer.getClass(), methodName);
             if (getter != null) {
                 final Object form = TemporaryDeformHostBindings.invokeMethod(getter, deformer);
                 if (form != null) {
@@ -229,7 +229,8 @@ final class NativeRotationDeformerTargetAdapter
         if (mh != null) {
             return TemporaryDeformHostBindings.invokeHandle(mh, source);
         }
-        final Method getGuid = ReflectAccess.optionalPublicMethod(source.getClass(), "getGuid");
+        final Method getGuid =
+                HostHandleBinder.optionalPublicMethod(source.getClass(), hostSymbol("controllableSource.getGuid"));
         return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
     }
 
@@ -251,7 +252,7 @@ final class NativeRotationDeformerTargetAdapter
         if (guidClass.isEmpty()) {
             return null;
         }
-        final Method editableFormMethod = ReflectAccess.optionalPublicMethod(
+        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
                 actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
         return editableFormMethod != null
                 ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
@@ -265,8 +266,10 @@ final class NativeRotationDeformerTargetAdapter
             return new Point2(x, y);
         }
         final Class<?> formClass = form.getClass();
-        final Method getOriginX = ReflectAccess.optionalPublicMethod(formClass, "getOriginX");
-        final Method getOriginY = ReflectAccess.optionalPublicMethod(formClass, "getOriginY");
+        final Method getOriginX =
+                HostHandleBinder.optionalPublicMethod(formClass, hostSymbol("rotationDeformerForm.getOriginX"));
+        final Method getOriginY =
+                HostHandleBinder.optionalPublicMethod(formClass, hostSymbol("rotationDeformerForm.getOriginY"));
         if (getOriginX != null && getOriginY != null) {
             final float x = ((Number) TemporaryDeformHostBindings.invokeMethod(getOriginX, form)).floatValue();
             final float y = ((Number) TemporaryDeformHostBindings.invokeMethod(getOriginY, form)).floatValue();
@@ -283,8 +286,10 @@ final class NativeRotationDeformerTargetAdapter
             return;
         }
         final Class<?> formClass = form.getClass();
-        final Method setOriginX = ReflectAccess.optionalPublicMethod(formClass, "setOriginX", float.class);
-        final Method setOriginY = ReflectAccess.optionalPublicMethod(formClass, "setOriginY", float.class);
+        final Method setOriginX = HostHandleBinder.optionalPublicMethod(
+                formClass, hostSymbol("rotationDeformerForm.setOriginX"), float.class);
+        final Method setOriginY = HostHandleBinder.optionalPublicMethod(
+                formClass, hostSymbol("rotationDeformerForm.setOriginY"), float.class);
         if (setOriginX != null && setOriginY != null) {
             TemporaryDeformHostBindings.invokeMethod(setOriginX, form, x);
             TemporaryDeformHostBindings.invokeMethod(setOriginY, form, y);
@@ -296,7 +301,8 @@ final class NativeRotationDeformerTargetAdapter
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        final Method update = ReflectAccess.optionalPublicMethod(model.getClass(), "update");
+        final Method update =
+                HostHandleBinder.optionalPublicMethod(model.getClass(), hostSymbol("cImageResource.update"));
         if (update != null) {
             TemporaryDeformHostBindings.invokeMethod(update, model);
         }
@@ -308,7 +314,7 @@ final class NativeRotationDeformerTargetAdapter
                 bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
                 return;
             }
-            final Method setUpdated = ReflectAccess.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            final Method setUpdated = HostHandleBinder.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
             if (setUpdated != null) {
                 TemporaryDeformHostBindings.invokeMethod(setUpdated, source);
             }
