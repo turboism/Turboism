@@ -4303,6 +4303,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelImageEntry",
+    "method": "memo",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelImageEntry",
     "method": "name",
     "readOnly": true
   }, {
@@ -4447,12 +4451,20 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "supportsModelImageInputAuthoring",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "supportsPreviewReductionRatioControl",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "supportsTextureInputModeControl",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "switchModelImageRawSource",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "textureAtlases",
@@ -4465,6 +4477,10 @@
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "textureInputMode",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "updateModelImageLayerInputs",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/MorphTarget",
     "method": "index",

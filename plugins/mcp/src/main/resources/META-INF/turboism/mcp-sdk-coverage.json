@@ -11592,6 +11592,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on ModelImageEntry accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelImageEntry#memo()Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on ModelImageEntry accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelImageEntry#name()Ljava/lang/String;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -11962,6 +11972,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Resizes an existing texture atlas page in-place preserving page identity and valid placements under the native Undo envelope or ambient authoring transaction."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#setModelImageMemo(Ldev/turboism/sdk/cubism/id/ModelImageId;Ljava/lang/String;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model texture authoring method without a dedicated MCP write tool; CModelImage memo updates are performed by Java/Python SDK plugins under the runtime UPDATE_MODEL_TEXTURES permission check inside a native Undo envelope with readback verification across Cubism 5.0.00-5.3.05."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#setPreviewReductionRatio(I)V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.textures.write",
@@ -12012,6 +12032,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reported under capabilities.generateRawImagesFromTextureAtlas on turboism.textures.read."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#supportsModelImageInputAuthoring()Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK capability probe for model-image raw-source, layer-input, and memo authoring without a dedicated MCP endpoint; checked by Java/Python SDK plugins under MODEL_READ across Cubism 5.0.00-5.3.05."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#supportsPreviewReductionRatioControl()Z",
     "classification": "MCP_READ",
     "endpoint": "turboism.textures.read",
@@ -12031,6 +12061,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reported under capabilities.textureInputModeControl on turboism.textures.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#switchModelImageRawSource(Ldev/turboism/sdk/cubism/id/ModelImageId;Ldev/turboism/sdk/cubism/id/RawImageId;)Ldev/turboism/sdk/cubism/model/ModelImageRelation;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model texture authoring method without a dedicated MCP write tool; CModelImage active raw-source switching is performed by Java/Python SDK plugins under the runtime UPDATE_MODEL_TEXTURES permission check inside a native Undo envelope with readback verification across Cubism 5.0.00-5.3.05."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#textureAtlases()Ljava/util/List;",
     "classification": "MCP_READ",
@@ -12061,6 +12101,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected as textureInputMode on turboism.textures.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#updateModelImageLayerInputs(Ldev/turboism/sdk/cubism/id/ModelImageId;Ldev/turboism/sdk/cubism/id/RawImageId;Ljava/util/List;)Ldev/turboism/sdk/cubism/model/ModelImageRelation;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model texture authoring method without a dedicated MCP write tool; CLayerSelectorMap layer-input composition is performed by Java/Python SDK plugins under the runtime UPDATE_MODEL_TEXTURES permission check inside a native Undo envelope with readback verification across Cubism 5.0.00-5.3.05."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#withImageGroup(Ljava/lang/String;Ljava/util/List;Ljava/lang/Runnable;)V",
     "classification": "EXCLUDED_WITH_REASON",

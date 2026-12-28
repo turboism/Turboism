@@ -66420,6 +66420,14 @@
                 "return_annotation": "_sdk_cubism_id.ModelImageId"
               }
             ],
+            "memo": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
             "name": [
               {
                 "is_async": false,
@@ -68266,6 +68274,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_model_image_memo": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "memo"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_preview_reduction_ratio": [
               {
                 "is_async": false,
@@ -68327,6 +68356,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "supports_model_image_input_authoring": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "supports_preview_reduction_ratio_control": [
               {
                 "is_async": false,
@@ -68341,6 +68378,27 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bool"
+              }
+            ],
+            "switch_model_image_raw_source": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  }
+                ],
+                "return_annotation": "ModelImageRelation"
               }
             ],
             "texture_atlases": [
@@ -68372,6 +68430,33 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "ModelTextures.TextureInputMode"
+              }
+            ],
+            "update_model_image_layer_inputs": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_id.RawLayerId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "layer_ids"
+                  }
+                ],
+                "return_annotation": "ModelImageRelation"
               }
             ],
             "with_image_group": [
