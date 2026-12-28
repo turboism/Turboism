@@ -1172,6 +1172,38 @@ class ParameterLockPluginTest {
         assertEquals(modelA.id().value(), plugin.lockState().activeModel());
     }
 
+    @Test
+    void enableDisableCyclesDoNotAccumulateDisposableScopeRegistrations() throws Exception {
+        final FakePluginContext localContext = new FakePluginContext();
+        localContext.activeModel = modelA;
+        final FakeParameter paramA = modelA.findParam("PARAM_ANGLE_X");
+        paramA.setValue(5.0f);
+        final ParameterLockPlugin localPlugin = new ParameterLockPlugin();
+        try {
+            localPlugin.init(localContext);
+            // Sealing the scope after init() guarantees subsequent enable()/disable() cycles never
+            // append new entries to the plugin-lifetime DisposableScope.
+            localContext.disposableScope.seal();
+
+            for (int cycle = 0; cycle < 3; cycle++) {
+                localPlugin.enable();
+                localPlugin.lockState().mergeLoadedLocks(modelA.id().value(), Set.of("PARAM_ANGLE_X"));
+                assertEquals(5.0f, dispatchBeforeSet(localContext, paramA, 15.0f));
+                localPlugin.disable();
+                assertEquals(15.0f, dispatchBeforeSet(localContext, paramA, 15.0f));
+            }
+
+            // Re-enable and verify closing the scope still releases all currently active subscriptions.
+            localPlugin.enable();
+            localPlugin.lockState().mergeLoadedLocks(modelA.id().value(), Set.of("PARAM_ANGLE_X"));
+            assertEquals(5.0f, dispatchBeforeSet(localContext, paramA, 25.0f));
+            localContext.disposableScope.close();
+            assertEquals(25.0f, dispatchBeforeSet(localContext, paramA, 25.0f));
+        } finally {
+            localPlugin.shutdown();
+        }
+    }
+
     private static float dispatchBeforeSet(
             final FakePluginContext ctx, final Parameter param, final float requestedValue) {
         final ParameterValueEvent.Before event = new ParameterValueEvent.Before(param, requestedValue, requestedValue);

@@ -141,7 +141,6 @@ public final class EditorParameterGroupsAccess {
         private final String identity;
         private final Object source;
         private final Object model;
-        private volatile GroupTreeIndex cachedIndex;
 
         private EditorParameterGroups(final String identity, final Object source, final Object model) {
             this.identity = identity;
@@ -153,23 +152,10 @@ public final class EditorParameterGroupsAccess {
             modelGuard.accept(identity, model);
         }
 
-        private GroupTreeIndex index() {
-            GroupTreeIndex index = cachedIndex;
-            if (index == null) {
-                index = scanTree(source);
-                cachedIndex = index;
-            }
-            return index;
-        }
-
-        private void invalidateIndex() {
-            cachedIndex = null;
-        }
-
         @Override
         public List<ParameterGroup> all() {
             current();
-            final List<Object> ordered = index().orderedGroups();
+            final List<Object> ordered = scanTree(source).orderedGroups();
             final List<ParameterGroup> groups = new ArrayList<>(ordered.size());
             for (final Object rawGroup : ordered) {
                 groups.add(new EditorParameterGroup(identity, source, model, rawGroup));
@@ -187,7 +173,7 @@ public final class EditorParameterGroupsAccess {
         public ParameterGroup find(final ParameterGroupId id) {
             Objects.requireNonNull(id, "id");
             current();
-            final Object match = index().groupsById().get(id);
+            final Object match = scanTree(source).groupsById().get(id);
             if (match == null) {
                 throw new NoSuchElementException("Cubism parameter group is absent: " + id.value());
             }
@@ -212,46 +198,28 @@ public final class EditorParameterGroupsAccess {
         public ParameterGroup addGroup(final String name) {
             return EditorHostThread.dispatch("Cubism parameter groups", () -> {
                 current();
-                try {
-                    final ParameterGroupId created = structureAccess.addGroup(identity, source, model, name);
-                    invalidateIndex();
-                    return new EditorParameterGroup(identity, source, model, requireGroupById(created));
-                } catch (RuntimeException failure) {
-                    invalidateIndex();
-                    throw failure;
-                }
+                final ParameterGroupId created = structureAccess.addGroup(identity, source, model, name);
+                return new EditorParameterGroup(identity, source, model, requireGroupById(created));
             });
         }
 
         @Override
         public void removeGroup(final ParameterGroupId id) {
             current();
-            try {
-                structureAccess.removeGroup(identity, source, model, id);
-            } finally {
-                invalidateIndex();
-            }
+            structureAccess.removeGroup(identity, source, model, id);
         }
 
         @Override
         public void moveParameter(final ParameterId parameterId, final ParameterGroupId targetGroupId) {
             current();
-            try {
-                structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId);
-            } finally {
-                invalidateIndex();
-            }
+            structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId);
         }
 
         @Override
         public void moveParameter(
                 final ParameterId parameterId, final ParameterGroupId targetGroupId, final int insertIndex) {
             current();
-            try {
-                structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId, insertIndex);
-            } finally {
-                invalidateIndex();
-            }
+            structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId, insertIndex);
         }
 
         private Object requireGroupById(final ParameterGroupId id) {

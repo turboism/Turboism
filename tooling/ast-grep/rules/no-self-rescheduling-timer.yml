@@ -23,7 +23,6 @@ ignores:
   - runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java
   - runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java
   - runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java
-  - sdk/src/main/java/dev/turboism/sdk/ui/ConditionalCanvasHint.java
 rule:
   any:
     - pattern: $RECEIVER.schedule($DELAY, this::$CALLBACK)

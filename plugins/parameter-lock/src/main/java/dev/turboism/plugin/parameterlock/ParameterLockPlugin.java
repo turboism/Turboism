@@ -150,6 +150,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
         this.lockState = new ParameterLockState();
         this.storage = new ParameterLockStorage(context.storage(), logger, asyncExecutor);
         context.disposableScope().register(this::clearRowDecorations);
+        context.disposableScope().register(this::closeRegistrations);
         logger.info("ParameterLockPlugin initialized");
     }
 
@@ -188,6 +189,11 @@ public final class ParameterLockPlugin implements CubismPlugin {
         currentActivationKey = null;
         fullyDecorated = false;
 
+        closeRegistrations();
+        logger.info("ParameterLockPlugin disabled: enforcement cleared, saved lock files preserved");
+    }
+
+    private void closeRegistrations() {
         synchronized (registrations) {
             for (final Registration registration : registrations) {
                 try {
@@ -197,7 +203,6 @@ public final class ParameterLockPlugin implements CubismPlugin {
             }
             registrations.clear();
         }
-        logger.info("ParameterLockPlugin disabled: enforcement cleared, saved lock files preserved");
     }
 
     @Override
@@ -236,11 +241,6 @@ public final class ParameterLockPlugin implements CubismPlugin {
             registrations.add(structureSub);
             registrations.add(txSub);
         }
-        context.disposableScope().register(paramSub);
-        context.disposableScope().register(fileSub);
-        context.disposableScope().register(docSub);
-        context.disposableScope().register(structureSub);
-        context.disposableScope().register(txSub);
     }
 
     // ── Parameter Mutation Interception ──
