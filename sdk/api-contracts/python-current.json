@@ -29217,7 +29217,7 @@
             "operation": [
               {
                 "is_async": false,
-                "kind": "method",
+                "kind": "property",
                 "params": [],
                 "return_annotation": "OwViewerLifecycleEvent.Operation"
               }
@@ -29225,7 +29225,7 @@
             "subject_id": [
               {
                 "is_async": false,
-                "kind": "method",
+                "kind": "property",
                 "params": [],
                 "return_annotation": "str | None"
               }
@@ -29382,7 +29382,7 @@
             "operation": [
               {
                 "is_async": false,
-                "kind": "method",
+                "kind": "property",
                 "params": [],
                 "return_annotation": "OwViewerLifecycleEvent.Operation"
               }
@@ -29390,7 +29390,7 @@
             "subject_id": [
               {
                 "is_async": false,
-                "kind": "method",
+                "kind": "property",
                 "params": [],
                 "return_annotation": "str | None"
               }
@@ -29399,7 +29399,7 @@
         },
         "OwViewerLifecycleEvent.BeforeVeto.Callback": {
           "bases": [
-            "SdkObject"
+            "ClosableSdkObject"
           ],
           "fields": {},
           "is_dataclass": false,
