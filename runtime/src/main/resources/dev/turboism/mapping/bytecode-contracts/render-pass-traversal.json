@@ -15,9 +15,9 @@
         "minLocals": 4
       },
       "scratchSlots": {
-        "budget": 10,
+        "budget": 14,
         "safetyMargin": 0,
-        "names": [ "preLabels", "postLabels", "tempInt", "loopIdx", "loopLimit", "stack", "entity", "renderer", "children", "childIdx" ]
+        "names": [ "preLabels", "postLabels", "tempInt", "loopIdx", "loopLimit", "stack", "entity", "renderer", "children", "childIdx", "snapshotVersionLo", "snapshotVersionHi", "travFlags", "travRoot" ]
       },
       "referencedCallees": [ {
         "owner": "@graphics3d.rendering.renderSystem",
@@ -62,6 +62,30 @@
       }, {
         "owner": "com/live2d/type/CArrayList",
         "method": "size",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GComponent",
+        "method": "getEnabled",
+        "descriptor": "()Z"
+      }, {
+        "owner": "com/live2d/graphics3d/component/AGRenderer",
+        "method": "getSortingLayer",
+        "descriptor": "()Lcom/live2d/graphics3d/component/a/c;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/AGRenderer",
+        "method": "getOrderInLayer",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/ACDrawable",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/view/context/OnionSkinForFormAnimationView$OnionSkinForFormAnimation",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/view/context/OnionSkinForModelingView$OnionSkinForModel",
+        "method": "getRelativeDrawOrder",
         "descriptor": "()I"
       } ],
       "referencedFields": [ {
@@ -121,6 +145,14 @@
         "owner": "com/live2d/graphics3d/entity/GEntity",
         "method": "getIgnoreGroupRenderer",
         "descriptor": "()Z"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/parts/CPart",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/alias/CAlias",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
       } ],
       "expectedShape": [ "access:18", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0RW5hYmxlZA==:KCla:false", "jump:154:4", "op:177", "var:21:3", "jump:154:9", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0SWdub3JlR3JvdXBSZW5kZXJlcg==:KCla:false", "jump:153:11", "op:4", "jump:167:12", "op:3", "var:54:6", "var:21:6", "jump:153:21", "var:21:4", "jump:154:19", "op:4", "jump:167:26", "op:3", "jump:167:26", "var:21:2", "jump:154:25", "op:4", "jump:167:26", "op:3", "var:54:7", "var:21:7", "jump:153:48", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0UmVuZGVyZXI=:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9BR1JlbmRlcmVyOw==:false", "op:89", "jump:198:40", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9BR1JlbmRlcmVy:Z2V0RW5hYmxlZA==:KCla:false", "op:4", "jump:160:38", "op:4", "jump:167:42", "op:3", "jump:167:42", "op:87", "op:3", "jump:153:48", "var:25:5", "type:192:amF2YS91dGlsL0NvbGxlY3Rpb24=", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0UmVuZGVyZXI=:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9BR1JlbmRlcmVyOw==:false", "call:184:Y29tL2xpdmUyZC91dGlsL2w=:YQ==:KExqYXZhL3V0aWwvQ29sbGVjdGlvbjtMamF2YS9sYW5nL09iamVjdDspVg==:false", "var:21:2", "jump:154:54", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0UmVuZGVyZXI=:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9BR1JlbmRlcmVyOw==:false", "type:193:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HR3JvdXBSZW5kZXJlcg==", "jump:153:56", "op:4", "jump:167:57", "op:3", "var:54:8", "var:21:8", "jump:153:62", "var:21:4", "jump:154:93", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0Q2hpbGRyZW4=:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9FbnRpdGllczs=:false", "type:192:amF2YS9sYW5nL0l0ZXJhYmxl", "var:58:9", "op:3", "var:54:10", "var:25:9", "call:185:amF2YS9sYW5nL0l0ZXJhYmxl:aXRlcmF0b3I=:KClMamF2YS91dGlsL0l0ZXJhdG9yOw==:true", "var:58:11", "var:25:11", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:aGFzTmV4dA==:KCla:true", "jump:153:92", "var:25:11", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:bmV4dA==:KClMamF2YS9sYW5nL09iamVjdDs=:true", "var:58:12", "var:25:12", "type:192:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5", "var:58:13", "op:3", "var:54:14", "var:25:0", "var:25:13", "var:21:8", "var:21:6", "var:21:4", "var:25:5", "call:183:Y29tL2xpdmUyZC9ncmFwaGljczNkL3JlbmRlcmluZy9l:YQ==:KExjb20vbGl2ZTJkL2dyYXBoaWNzM2QvZW50aXR5L0dFbnRpdHk7WlpaTGphdmEvdXRpbC9BcnJheUxpc3Q7KVY=:false", "op:0", "op:0", "jump:167:71", "op:0", "op:177" ]
     }

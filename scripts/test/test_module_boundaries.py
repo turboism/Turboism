@@ -872,7 +872,98 @@ def main() -> None:
                     "package dev.turboism.adapter.cubism.editor.object;\n\n"
                     "final class SubPackageLongFileOk {\n" + ("    // line\n" * 1005) + "}\n",
                 ),
+                (
+                    "script/gateway/GatewayUsesShmOk.java",
+                    "package dev.turboism.script.gateway;\n\n"
+                    "import dev.turboism.script.shm.SharedMemoryArena;\n\n"
+                    "final class GatewayUsesShmOk {}\n",
+                ),
+                (
+                    "script/host/HostUsesLowerLayersOk.java",
+                    "package dev.turboism.script.host;\n\n"
+                    "import dev.turboism.script.gateway.PythonSdkGatewaySession;\n"
+                    "import dev.turboism.script.msgpack.MessagePackCodec;\n"
+                    "import dev.turboism.script.shm.SharedMemoryArena;\n\n"
+                    "final class HostUsesLowerLayersOk {}\n",
+                ),
             ),
+        ),
+        lambda: run_gradle(
+            "script-shm-leaf-forbids-msgpack-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "script/shm/Leak.java",
+                    "package dev.turboism.script.shm;\n\n"
+                    "import dev.turboism.script.msgpack.MessagePackCodec;\n\n"
+                    "final class Leak {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../script/shm/Leak.java",
+        ),
+        lambda: run_gradle(
+            "script-msgpack-leaf-forbids-shm-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "script/msgpack/Leak.java",
+                    "package dev.turboism.script.msgpack;\n\n"
+                    "import dev.turboism.script.shm.SharedMemoryArena;\n\n"
+                    "final class Leak {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../script/msgpack/Leak.java",
+        ),
+        lambda: run_gradle(
+            "script-gateway-forbids-host-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "script/gateway/Leak.java",
+                    "package dev.turboism.script.gateway;\n\n"
+                    "import dev.turboism.script.host.PythonHostManager;\n\n"
+                    "final class Leak {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../script/gateway/Leak.java",
+        ),
+        lambda: run_gradle(
+            "script-gateway-forbids-msgpack-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "script/gateway/LeakMsgpack.java",
+                    "package dev.turboism.script.gateway;\n\n"
+                    "import dev.turboism.script.msgpack.MessagePackCodec;\n\n"
+                    "final class LeakMsgpack {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../script/gateway/LeakMsgpack.java",
+        ),
+        lambda: run_gradle(
+            "script-host-forbids-script-root-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "script/host/LeakRoot.java",
+                    "package dev.turboism.script.host;\n\n"
+                    "import dev.turboism.script.RuntimeScriptService;\n\n"
+                    "final class LeakRoot {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../script/host/LeakRoot.java",
+        ),
+        lambda: run_gradle(
+            "script-package-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "script/gateway/OversizedGateway.java",
+                    "package dev.turboism.script.gateway;\n\n"
+                    "final class OversizedGateway {\n" + ("    // line\n" * 1000) + "}\n",
+                ),
+            ),
+            expected="Script package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/script/gateway/OversizedGateway.java has 1004 lines (limit: 1000)",
         ),
         lambda: run_gradle(
             "editor-root-file-count-ratchet-rejected",

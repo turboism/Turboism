@@ -4,6 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.sdk.cubism.id.RawLayerId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdExportResult;
@@ -528,6 +529,76 @@ public interface ModelTextures {
     default RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
         Objects.requireNonNull(targets, "targets");
         throw unavailable("Generate raw images from texture atlas");
+    }
+
+    /**
+     * Reports whether switching a model image's active raw image source, editing its layer inputs,
+     * and writing its memo text are supported by the active runtime.
+     *
+     * @return {@code true} if model-image input and memo authoring is supported
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean supportsModelImageInputAuthoring() {
+        return false;
+    }
+
+    /**
+     * Switches the active raw image source ({@code currentRawImageId}) of a registered model image
+     * inside a native Undo transaction without altering ArtMesh topology, deformer hierarchy, or UVs.
+     *
+     * <p>When called inside an active authoring transaction, this mutation joins the ambient
+     * transaction scope and rolls back atomically on failure. Outside a transaction, it executes in
+     * a standalone native Undo envelope. Switching to the already-active raw image is a no-change
+     * operation.</p>
+     *
+     * @param modelImageId the target model image identifier registered on the active model
+     * @param rawImageId the target raw image identifier registered on the active model
+     * @return the updated relation snapshot for {@code modelImageId}
+     */
+    @CubismEditor(from = "5.0.00")
+    default ModelImageRelation switchModelImageRawSource(final ModelImageId modelImageId, final RawImageId rawImageId) {
+        Objects.requireNonNull(modelImageId, "modelImageId");
+        Objects.requireNonNull(rawImageId, "rawImageId");
+        throw unavailable("Switch model image raw source");
+    }
+
+    /**
+     * Replaces the ordered layer inputs mapped to a specific raw image on a model image inside a
+     * native Undo transaction.
+     *
+     * <p>Unchanged layers retain their existing affine transform and clipping metadata. Passing an
+     * empty {@code layerIds} list removes the layer-input mapping for {@code rawImageId}. All
+     * target identifiers and layer ownership are validated before opening an Undo group.</p>
+     *
+     * @param modelImageId the target model image identifier registered on the active model
+     * @param rawImageId the raw image identifier whose layer inputs are being updated
+     * @param layerIds the ordered list of distinct pixel layer identifiers belonging to {@code rawImageId},
+     *                 or an empty list to clear the mapping
+     * @return the updated relation snapshot for {@code modelImageId}
+     */
+    @CubismEditor(from = "5.0.00")
+    default ModelImageRelation updateModelImageLayerInputs(
+            final ModelImageId modelImageId, final RawImageId rawImageId, final List<RawLayerId> layerIds) {
+        Objects.requireNonNull(modelImageId, "modelImageId");
+        Objects.requireNonNull(rawImageId, "rawImageId");
+        Objects.requireNonNull(layerIds, "layerIds");
+        throw unavailable("Update model image layer inputs");
+    }
+
+    /**
+     * Sets the memo text of a registered model image inside a native Undo transaction.
+     *
+     * <p>Setting the same memo text as the current value is a no-change operation that emits no
+     * Undo entry and does not mark the document dirty.</p>
+     *
+     * @param modelImageId the target model image identifier registered on the active model
+     * @param memo the new memo text (must not be {@code null})
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setModelImageMemo(final ModelImageId modelImageId, final String memo) {
+        Objects.requireNonNull(modelImageId, "modelImageId");
+        Objects.requireNonNull(memo, "memo");
+        throw unavailable("Set model image memo");
     }
 
     private static UnsupportedOperationException unavailable(final String feature) {

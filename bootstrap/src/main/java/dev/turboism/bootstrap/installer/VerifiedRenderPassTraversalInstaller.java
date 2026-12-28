@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderEntityMaterialTransformer;
+import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassSceneInvalidationTransformer;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalBridge;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalTarget;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalTransformer;
@@ -25,11 +26,14 @@ import dev.turboism.config.RuntimeStartupConfig;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * Installs and restores the verified render-pass traversal and draw-label allocation weave.
+ * Installs and restores the verified render-pass traversal, scene-invalidation, and draw-label
+ * allocation weave.
  */
 public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstaller {
 
@@ -42,12 +46,17 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
     /** Constant {@code EXPECTED_MATCHES}. */
     public static final int EXPECTED_MATCHES = 1;
 
-    /** Maximum reviewed owners: render system, GRenderTexture, pool manager, GEntity, and GMaterial. */
-    public static final int EXPECTED_OWNERS = 5;
+    /**
+     * Maximum reviewed distinct owners: render system, GRenderTexture, pool manager, GEntity,
+     * GMaterial, Entities, GComponent, AGRenderer, ACDrawable, OnionSkinForFormAnimation,
+     * OnionSkinForModel, CPart, and CAlias.
+     */
+    public static final int EXPECTED_OWNERS = 13;
 
     private static final String FEATURE_NAME = "render pass traversal";
     private static final String POOL_SITES_PREFIX = "pool-sites=";
     private static final String ENTITY_MATERIAL_SITES_PREFIX = "entity-material-sites=";
+    private static final String INVALIDATION_SITES_PREFIX = "invalidation-sites=";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("render pass traversal");
 
     private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
@@ -63,6 +72,7 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
                         if (target.hasRecursiveTraverseMethod()) {
                             owners.add(RenderTextureColorPoolTransformer.POOL_LEASE_OWNER);
                         }
+                        owners.addAll(RenderPassSceneInvalidationTransformer.targetOwners(target));
                         for (final RenderPassTraversalTarget.Dep dep : target.dependencies()) {
                             owners.add(dep.owner());
                         }
@@ -99,6 +109,12 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
                             target.renderImplDescriptor(),
                             target.shaderHelperOwner(),
                             target.hasRecursiveTraverseMethod(),
+                            target.hasIgnoreGroupRenderer(),
+                            target.hasPartRelativeDrawOrder(),
+                            target.hasAliasRelativeDrawOrder(),
+                            target.matrixValuesMethod(),
+                            target.matrixValuesDescriptor(),
+                            target.sortingLayerType(),
                             target.expectedSites()));
 
     static final WeaveSpec<RenderPassTraversalTarget> SPEC = new WeaveSpec<>(
@@ -108,7 +124,8 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
             WeavePlan.parallelPrepare(
                     VerifiedRenderPassTraversalInstaller::targets, VerifiedRenderPassTraversalInstaller::sitesProven),
             (target, launch) -> {
-                final RenderPassTraversalBridge bridge = new RenderPassTraversalBridge(launch.hostLoader());
+                final RenderPassTraversalBridge bridge =
+                        new RenderPassTraversalBridge(launch.hostLoader(), target.matrixValuesMethod(), true);
                 return BridgeLayer.of(bridge::install, bridge);
             },
             WeaveEffects.none());
@@ -208,6 +225,19 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
                 rewriteMaterial ? materialReference : null);
         final int expectedEntityMaterialMatches = entityMaterialTransformer.expectedMatches();
 
+        final Map<String, Class<?>> invalidationClasses = new LinkedHashMap<>();
+        final Map<String, byte[]> invalidationReferences = new LinkedHashMap<>();
+        for (final String owner : RenderPassSceneInvalidationTransformer.targetOwners(target)) {
+            final Class<?> loaded =
+                    RenderPassTraversalTarget.ENTITY_OWNER.equals(owner) ? entityClass : source.load(owner);
+            invalidationClasses.put(owner, loaded);
+            invalidationReferences.put(owner, source.referenceBytes(loaded));
+        }
+        final RenderPassSceneInvalidationTransformer invalidationTransformer =
+                new RenderPassSceneInvalidationTransformer(
+                        source.loader(), source.artifact(), target, invalidationReferences);
+        final int expectedInvalidationMatches = invalidationTransformer.expectedMatches();
+
         final var targets = new java.util.ArrayList<WeaveTarget>();
         targets.add(WeaveTarget.single(
                 renderSystem, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
@@ -239,6 +269,14 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
                     entityMaterialTransformer::matches,
                     entityMaterialTransformer::failure));
         }
+        for (final Class<?> invalidationClass : invalidationClasses.values()) {
+            targets.add(new WeaveTarget(
+                    invalidationClass,
+                    invalidationTransformer,
+                    expectedInvalidationMatches,
+                    invalidationTransformer::matches,
+                    invalidationTransformer::failure));
+        }
         return List.copyOf(targets);
     }
 
@@ -260,9 +298,15 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
         final RenderEntityMaterialTransformer entityMaterialTransformer =
                 targets.get(entityTargetIndex).transformer(RenderEntityMaterialTransformer.class);
         final int entityMaterialSites = entityMaterialTransformer.sites();
-        return entityMaterialSites == entityMaterialTransformer.expectedMatches()
+        if (entityMaterialSites != entityMaterialTransformer.expectedMatches()) {
+            return ENTITY_MATERIAL_SITES_PREFIX + entityMaterialSites;
+        }
+        final RenderPassSceneInvalidationTransformer invalidationTransformer =
+                targets.get(targets.size() - 1).transformer(RenderPassSceneInvalidationTransformer.class);
+        final int invalidationSites = invalidationTransformer.sites();
+        return invalidationSites == invalidationTransformer.expectedSites()
                 ? null
-                : ENTITY_MATERIAL_SITES_PREFIX + entityMaterialSites;
+                : INVALIDATION_SITES_PREFIX + invalidationSites;
     }
 
     /**
