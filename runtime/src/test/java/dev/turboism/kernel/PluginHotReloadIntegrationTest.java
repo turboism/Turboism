@@ -956,6 +956,228 @@ class PluginHotReloadIntegrationTest {
         assertTrue(Files.notExists(validJar), "isHotReloadSafe must not retain open JAR handles");
     }
 
+    @Test
+    void restrictedModeHotUnloadsInReverseDependencyOrderAndHotLoadsInForwardDependencyOrder() throws Exception {
+        final Path home = temporary.resolve("restricted-topo-home");
+        final Path plugins = Files.createDirectories(home.resolve("plugins"));
+        final Path eventLog = home.resolve("lifecycle-events.txt");
+
+        final String logProp = eventLog.toAbsolutePath().toString().replace("\\", "\\\\");
+        final String baseDescriptor = """
+                {
+                  "format": "turboism.plugin.meta",
+                  "schemaVersion": 3,
+                  "id": "dev.example.depbase",
+                  "name": "Dep Base",
+                  "version": "1.0.0",
+                  "description": "Base dependency plugin",
+                  "entrypoints": ["dev.example.depbase.TestEntrypoint"],
+                  "turboismApi": "[0.67.0,1.0.0)",
+                  "authors": [{"name": "Test"}],
+                  "license": "Test",
+                  "website": "https://turboism.dev",
+                  "resources": [],
+                  "i18n": {"baseName": "META-INF/turboism/i18n/messages", "locales": []},
+                  "dependencies": [],
+                  "permissions": [],
+                  "capabilities": [],
+                  "environment": {"requiresCubism": false, "ui": "none"},
+                  "lifecycle": {"hotReload": true},
+                  "category": "workflow",
+                  "tags": ["test"]
+                }
+                """;
+        final String childDescriptor = """
+                {
+                  "format": "turboism.plugin.meta",
+                  "schemaVersion": 3,
+                  "id": "dev.example.depchild",
+                  "name": "Dep Child",
+                  "version": "1.0.0",
+                  "description": "Child plugin depending on base",
+                  "entrypoints": ["dev.example.depchild.TestEntrypoint"],
+                  "turboismApi": "[0.67.0,1.0.0)",
+                  "authors": [{"name": "Test"}],
+                  "license": "Test",
+                  "website": "https://turboism.dev",
+                  "resources": [],
+                  "i18n": {"baseName": "META-INF/turboism/i18n/messages", "locales": []},
+                  "dependencies": [{"id": "dev.example.depbase", "version": "[1.0.0,2.0.0)"}],
+                  "permissions": [],
+                  "capabilities": [],
+                  "environment": {"requiresCubism": false, "ui": "none"},
+                  "lifecycle": {"hotReload": true},
+                  "category": "workflow",
+                  "tags": ["test"]
+                }
+                """;
+
+        writeJarWithDescriptor(
+                plugins.resolve("dev.example.depbase.jar"), "dev.example.depbase", baseDescriptor, """
+                package dev.example.depbase;
+                import dev.turboism.sdk.plugin.*;
+                import java.nio.file.*;
+                public final class TestEntrypoint implements TurboismPlugin {
+                    @Override public void init(PluginContext context) {
+                        record("init:depbase");
+                    }
+                    @Override public void shutdown() {
+                        record("stop:depbase");
+                    }
+                    private static void record(String line) {
+                        try {
+                            Files.writeString(Path.of("%s"), line + "\\n",
+                                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                        } catch (Exception ignored) {}
+                    }
+                }
+                """.formatted(
+                                logProp));
+        writeJarWithDescriptor(
+                plugins.resolve("dev.example.depchild.jar"), "dev.example.depchild", childDescriptor, """
+                package dev.example.depchild;
+                import dev.turboism.sdk.plugin.*;
+                import java.nio.file.*;
+                public final class TestEntrypoint implements TurboismPlugin {
+                    @Override public void init(PluginContext context) {
+                        record("init:depchild");
+                    }
+                    @Override public void shutdown() {
+                        record("stop:depchild");
+                    }
+                    private static void record(String line) {
+                        try {
+                            Files.writeString(Path.of("%s"), line + "\\n",
+                                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                        } catch (Exception ignored) {}
+                    }
+                }
+                """.formatted(
+                                logProp));
+        writeJar(plugins.resolve("dev.example.depdisabled.jar"), "dev.example.depdisabled", "1.0.0", true, false, """
+                package dev.example.depdisabled;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+
+        final dev.turboism.config.RuntimeConfigRepository configRepo =
+                new dev.turboism.config.RuntimeConfigRepository(home, ignored -> {});
+        configRepo.setPluginEnabled("dev.example.depdisabled", false);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.depbase"));
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.depchild"));
+            assertFalse(runtime.hotReloadCoordinator().isLoaded("dev.example.depdisabled"));
+
+            final RuntimePluginManagementService management = new RuntimePluginManagementService(
+                    home,
+                    Optional::empty,
+                    () -> runtime.loadedPlugins().stream()
+                            .map(p -> new dev.turboism.internal.core.CorePluginManagement.PluginInfo(
+                                    p.id(),
+                                    p.name(),
+                                    p.version(),
+                                    "",
+                                    "ENABLED",
+                                    "ENABLED",
+                                    false,
+                                    Optional.empty(),
+                                    "workflow",
+                                    List.of()))
+                            .toList());
+            management.bindHotReloadCoordinator(runtime.hotReloadCoordinator());
+
+            Files.deleteIfExists(eventLog);
+            final var enterResult = management.setRestrictedMode(true);
+            assertTrue(enterResult.accepted(), enterResult.message());
+            assertEquals("PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED", enterResult.code());
+            assertFalse(runtime.hotReloadCoordinator().isLoaded("dev.example.depbase"));
+            assertFalse(runtime.hotReloadCoordinator().isLoaded("dev.example.depchild"));
+            assertEquals(List.of("stop:depchild", "stop:depbase"), Files.readAllLines(eventLog));
+            assertTrue(configRepo.safeMode());
+            assertEquals(java.util.Set.of("dev.example.depdisabled"), configRepo.disabledPlugins());
+
+            final var status = management.restrictedModeStatus();
+            assertTrue(status.active());
+            assertTrue(status.persistedSafeMode());
+            assertEquals(2, status.pausedCount());
+            assertEquals(0, status.restartRequiredCount());
+
+            Files.deleteIfExists(eventLog);
+            final var exitResult = management.setRestrictedMode(false);
+            assertTrue(exitResult.accepted(), exitResult.message());
+            assertEquals("PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED", exitResult.code());
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.depbase"));
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.depchild"));
+            assertFalse(runtime.hotReloadCoordinator().isLoaded("dev.example.depdisabled"));
+            assertEquals(List.of("init:depbase", "init:depchild"), Files.readAllLines(eventLog));
+            assertFalse(configRepo.safeMode());
+            assertEquals(java.util.Set.of("dev.example.depdisabled"), configRepo.disabledPlugins());
+        }
+    }
+
+    @Test
+    void restrictedModeGracefullyDegradesNonHotReloadableHookPluginToRestartRequired() throws Exception {
+        final Path home = temporary.resolve("restricted-partial-home");
+        final Path plugins = Files.createDirectories(home.resolve("plugins"));
+
+        writeJar(plugins.resolve("dev.example.hotok.jar"), "dev.example.hotok", "1.0.0", true, false, """
+                package dev.example.hotok;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+        writeJar(plugins.resolve("dev.example.hookonly.jar"), "dev.example.hookonly", "1.0.0", false, true, """
+                package dev.example.hookonly;
+                import dev.turboism.sdk.plugin.*;
+                public final class HookEntrypoint implements TurboismPlugin {}
+                """);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.hotok"));
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.hookonly"));
+
+            final RuntimePluginManagementService management = new RuntimePluginManagementService(
+                    home,
+                    Optional::empty,
+                    () -> runtime.loadedPlugins().stream()
+                            .map(p -> new dev.turboism.internal.core.CorePluginManagement.PluginInfo(
+                                    p.id(),
+                                    p.name(),
+                                    p.version(),
+                                    "",
+                                    "ENABLED",
+                                    "ENABLED",
+                                    false,
+                                    Optional.empty(),
+                                    "workflow",
+                                    List.of()))
+                            .toList());
+            management.bindHotReloadCoordinator(runtime.hotReloadCoordinator());
+
+            final var enterResult = management.setRestrictedMode(true);
+            assertTrue(enterResult.accepted(), enterResult.message());
+            assertEquals("PLUGIN_RESTRICTED_MODE_ENABLED_PARTIAL", enterResult.code());
+            assertFalse(runtime.hotReloadCoordinator().isLoaded("dev.example.hotok"));
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.hookonly"));
+            assertTrue(management.plugins().stream()
+                    .allMatch(p -> p.pendingOperation().isEmpty()));
+
+            final var status = management.restrictedModeStatus();
+            assertTrue(status.active());
+            assertEquals(1, status.pausedCount());
+            assertEquals(1, status.restartRequiredCount());
+
+            final var exitResult = management.setRestrictedMode(false);
+            assertTrue(exitResult.accepted(), exitResult.message());
+            assertEquals("PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED", exitResult.code());
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.hotok"));
+            assertTrue(runtime.hotReloadCoordinator().isLoaded("dev.example.hookonly"));
+            assertFalse(management.restrictedModeStatus().active());
+        }
+    }
+
     private static void addEntry(final JarOutputStream out, final String path, final byte[] data) throws Exception {
         out.putNextEntry(new JarEntry(path));
         out.write(data);

@@ -13900,6 +13900,89 @@
             ]
           }
         },
+        "EditorParameterDetailedSettingRequest": {
+          "bases": [
+            "SdkRecord",
+            "EditorParameterizedRequest"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "decimal_places": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "description": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "max_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "min_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "repeat": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorParameterGroupSettingRequest": {
           "bases": [
             "SdkRecord",
@@ -15759,6 +15842,7 @@
         "EditorOverwritePolicy",
         "EditorParamControllerDisplaySettingsRequest",
         "EditorParameterBookmarkSettingRequest",
+        "EditorParameterDetailedSettingRequest",
         "EditorParameterGroupSettingRequest",
         "EditorParameterMappingValidationResult",
         "EditorParameterSettingRequest",
@@ -24023,6 +24107,33 @@
                 "SET_MODEL_DEFAULT_KEYFORM_LOCKED"
               ]
             },
+            "SET_PARAMETER_DECIMAL_PLACES": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 130,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SET_PARAMETER_DECIMAL_PLACES"
+              ]
+            },
+            "SET_PARAMETER_DESCRIPTION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 131,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SET_PARAMETER_DESCRIPTION"
+              ]
+            },
+            "SET_PARAMETER_GROUP_DESCRIPTION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 132,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SET_PARAMETER_GROUP_DESCRIPTION"
+              ]
+            },
             "SET_PARAMETER_GROUP_LABEL_COLOR": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -31027,6 +31138,42 @@
             "SdkEnum"
           ],
           "fields": {
+            "ADJUST_OUTPUT_SCALE": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "ADJUST_OUTPUT_SCALE"
+              ]
+            },
+            "APPLY_PRESET": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "APPLY_PRESET"
+              ]
+            },
+            "CLEAN_INVALID_PARAMETERS": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "CLEAN_INVALID_PARAMETERS"
+              ]
+            },
+            "IMPORT_JSON": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "IMPORT_JSON"
+              ]
+            },
             "REPLACE": {
               "annotation": "PhysicsSettingsLifecycleEvent.Operation",
               "has_default": false,
@@ -31034,6 +31181,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
                 "REPLACE"
+              ]
+            },
+            "RESET_CALCULATION_FPS": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "RESET_CALCULATION_FPS"
               ]
             }
           },
@@ -33620,6 +33776,15 @@
                 "EMBEDDED_MODEL"
               ]
             },
+            "EXPRESSION": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 16,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "EXPRESSION"
+              ]
+            },
             "MODEL_PART_PACKAGE": {
               "annotation": "ExportLifecycleEvent.Kind",
               "has_default": false,
@@ -33656,6 +33821,24 @@
                 "MOTION"
               ]
             },
+            "MOTION_SYNC_SETTINGS": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 15,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "MOTION_SYNC_SETTINGS"
+              ]
+            },
+            "OW_MODEL_PROJECT": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "OW_MODEL_PROJECT"
+              ]
+            },
             "PHYSICS_SETTINGS": {
               "annotation": "ExportLifecycleEvent.Kind",
               "has_default": false,
@@ -33672,6 +33855,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
                 "PNG_SEQUENCE"
+              ]
+            },
+            "POSE": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 17,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "POSE"
               ]
             },
             "SCENE_PNG": {
@@ -33777,6 +33969,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
                 "SDK_PARAMETERIZED_COMMAND"
+              ]
+            },
+            "SDK_PROGRAMMATIC_EXPORT": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
+                "SDK_PROGRAMMATIC_EXPORT"
               ]
             },
             "SDK_PSD_EXPORT": {
@@ -69665,6 +69866,22 @@
                 "return_annotation": "_sdk_cubism_id.ParameterId | None"
               }
             ],
+            "decimal_places": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
+            "description": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
             "get_default_value": [
               {
                 "is_async": false,
@@ -69729,6 +69946,14 @@
                 "return_annotation": "int"
               }
             ],
+            "interpolation_epsilon": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float | None"
+              }
+            ],
             "is_blend_shape": [
               {
                 "is_async": false,
@@ -69769,6 +69994,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_decimal_places": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "decimal_places"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_description": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "description"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_value": [
               {
                 "is_async": false,
@@ -69782,6 +70037,14 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "snap_epsilon": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float | None"
               }
             ],
             "type": [
@@ -69818,6 +70081,25 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "definition"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ParameterDefinition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "definition"
+                  },
+                  {
+                    "annotation": "ParameterMetadata",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "metadata"
                   }
                 ],
                 "return_annotation": "None"
@@ -71390,6 +71672,14 @@
                 "return_annotation": "list[_sdk_cubism_id.ParameterGroupId]"
               }
             ],
+            "description": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -71440,6 +71730,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_description": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "description"
                   }
                 ],
                 "return_annotation": "None"
@@ -71961,6 +72266,157 @@
             ]
           }
         },
+        "ParameterMetadata": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_DECIMAL_PLACES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 6
+            },
+            "MIN_DECIMAL_PLACES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 0
+            },
+            "decimal_places": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "description": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ParameterMetadata"
+              }
+            ],
+            "is_empty": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "decimal_places"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "description"
+                  }
+                ],
+                "return_annotation": "ParameterMetadata"
+              }
+            ],
+            "of_decimal_places": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "decimal_places"
+                  }
+                ],
+                "return_annotation": "ParameterMetadata"
+              }
+            ],
+            "of_description": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "description"
+                  }
+                ],
+                "return_annotation": "ParameterMetadata"
+              }
+            ],
+            "validate_decimal_places": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "decimal_places"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "validate_decimal_places_for_range": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "decimal_places"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "min_value"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_value"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
         "ParameterType": {
           "bases": [
             "SdkEnum"
@@ -72052,10 +72508,54 @@
                     "name": "definition"
                   },
                   {
+                    "annotation": "ParameterMetadata",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "metadata"
+                  }
+                ],
+                "return_annotation": "Parameter"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ParameterDefinition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "definition"
+                  },
+                  {
                     "annotation": "_sdk_cubism_id.ParameterGroupId | None",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "folder_id"
+                  }
+                ],
+                "return_annotation": "Parameter"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ParameterDefinition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "definition"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterGroupId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "folder_id"
+                  },
+                  {
+                    "annotation": "ParameterMetadata",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "metadata"
                   }
                 ],
                 "return_annotation": "Parameter"
@@ -78373,6 +78873,7 @@
         "ParameterMappingIssue",
         "ParameterMappingReport",
         "ParameterMappingValidator",
+        "ParameterMetadata",
         "ParameterState",
         "ParameterType",
         "ParameterValue",
@@ -100601,8 +101102,7 @@
           "value": "plugin.json"
         },
         "MAX_PERMISSIONS": {
-          "annotation": null,
-          "value": 64
+          "annotation": "int"
         },
         "MAX_PROPERTIES_BYTES": {
           "annotation": null,

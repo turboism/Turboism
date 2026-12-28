@@ -6081,6 +6081,126 @@
           "id": "cubism.mapping.editor_command_extended.144"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.parameter.get-decimal-places",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "getDecimalPlaces",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.145"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.parameter.set-decimal-places",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "setDecimalPlaces",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.146"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.parameter.get-description",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "getDescription",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.147"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.parameter.set-description",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "setDescription",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.148"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -6202,7 +6322,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -6323,7 +6447,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -6458,7 +6586,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -6600,7 +6732,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -6742,7 +6878,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -6884,7 +7024,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -7026,7 +7170,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -7168,7 +7316,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     },
     {
@@ -7310,7 +7462,11 @@
         198,
         199,
         200,
-        201
+        201,
+        202,
+        203,
+        204,
+        205
       ]
     }
   ],

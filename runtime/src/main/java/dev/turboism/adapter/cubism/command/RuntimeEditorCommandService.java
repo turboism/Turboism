@@ -281,7 +281,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     () -> executeResolvedFileCommand(request, resolved),
                     EditorCommandResult::executed);
         };
-        if (exportKind == null || exportLifecycle == null) {
+        if (exportKind == null || exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
             return invocation.get();
         }
         final Optional<String> targetName = ExportLifecycleCoordinator.sanitizeTargetName(resolved.file())
@@ -426,7 +426,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 return result(request.commandId(), EditorCommandResult.Status.FAILED);
             }
         });
-        if (exportKind == null || exportLifecycle == null) {
+        if (exportKind == null || exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
             return invocation.get();
         }
         return runWithExportLifecycle(

@@ -97477,6 +97477,158 @@
           "id": "cubism.mapping.v5_3_05.editor_model.method.movie_info_set_duration_lock"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-source.interpolation-epsilon",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "getInterpolationEpsilon",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter_source_interpolation_epsilon"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter_source_interpolation_epsilon"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_source_interpolation_epsilon"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-source.set-decimal-places",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "setDecimalPlaces",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter_source_set_decimal_places"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter_source_set_decimal_places"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_source_set_decimal_places"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-source.set-description",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "setDescription",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter_source_set_description"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter_source_set_description"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_source_set_description"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-group.set-description",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/group/CParameterGroup",
+        "memberName": "setDescription",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter_group_set_description"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter_group_set_description"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_group_set_description"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -99569,7 +99721,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -101663,7 +101819,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -103758,7 +103918,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -105854,7 +106018,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -108046,7 +108214,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -110243,7 +110415,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -112440,7 +112616,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -114777,7 +114957,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -117114,7 +117298,11 @@
         2628,
         2629,
         2630,
-        2631
+        2631,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -119545,7 +119733,11 @@
         2630,
         2631,
         2632,
-        2633
+        2633,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -121984,7 +122176,11 @@
         2630,
         2631,
         2632,
-        2633
+        2633,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -124423,7 +124619,11 @@
         2630,
         2631,
         2632,
-        2633
+        2633,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -126862,7 +127062,11 @@
         2630,
         2631,
         2632,
-        2633
+        2633,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     },
     {
@@ -129301,7 +129505,11 @@
         2630,
         2631,
         2632,
-        2633
+        2633,
+        2634,
+        2635,
+        2636,
+        2637
       ]
     }
   ],

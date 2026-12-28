@@ -499,6 +499,7 @@ final class McpIntervalScanEngineTest {
                 List.of());
         final var meshSnap = new McpSoftwarePoseEvaluator.DrawableNode(
                 meshId,
+                "guid-" + meshId,
                 meshId,
                 null,
                 null,

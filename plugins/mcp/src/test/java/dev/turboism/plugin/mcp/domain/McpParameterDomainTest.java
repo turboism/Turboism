@@ -772,7 +772,7 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = domain(new FakeModel());
         final Map<String, Object> parameterSchema = inputSchema(domain, McpParameterDomain.PARAMETERS_WRITE);
         final List<Object> parameterAlternatives = list(parameterSchema.get("oneOf"));
-        assertEquals(17, parameterAlternatives.size());
+        assertEquals(20, parameterAlternatives.size());
         assertStrictAlternatives(parameterAlternatives);
         final Map<String, Object> copy = alternative(parameterAlternatives, "copy");
         assertEquals(List.of("operation", "expectedState", "parameterId"), copy.get("required"));

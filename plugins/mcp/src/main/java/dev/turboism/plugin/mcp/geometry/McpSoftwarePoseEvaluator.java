@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
@@ -54,6 +55,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -129,6 +131,7 @@ public final class McpSoftwarePoseEvaluator {
     /** Immutable drawable node captured on the UI thread. */
     record DrawableNode(
             String id,
+            String guid,
             String name,
             String parentDeformerId,
             String parentPartId,
@@ -223,6 +226,75 @@ public final class McpSoftwarePoseEvaluator {
 
     /** Result of evaluating and software-rasterizing one pose with its exact reversible view transform. */
     public record RenderedPose(BufferedImage image, McpMeshRasterizer.ViewTransform transform, int[] cleanPixels) {}
+
+    /**
+     * Optional Form Animation override applied to one drawable during detached offline evaluation.
+     *
+     * @param scope coordinate scope ({@link AnimationFormScope#LOCAL} before deformer chain or
+     *     {@link AnimationFormScope#GLOBAL} after deformer chain)
+     * @param points interleaved {@code [x0, y0, x1, y1, ...]} vertex positions, or {@code null} when
+     *     only non-vertex channels are overridden
+     * @param drawOrder optional draw-order override
+     * @param opacity optional drawable opacity override in {@code [0, 1]}
+     * @param multiplyColor optional multiply color override
+     * @param screenColor optional screen color override
+     */
+    public record DrawableFormOverride(
+            AnimationFormScope scope,
+            float[] points,
+            Optional<Integer> drawOrder,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {
+
+        /**
+         * Validates and defensively copies the Form Animation override fields.
+         *
+         * @param scope coordinate scope
+         * @param points interleaved vertex coordinates or {@code null}
+         * @param drawOrder optional draw-order override
+         * @param opacity optional opacity override
+         * @param multiplyColor optional multiply color override
+         * @param screenColor optional screen color override
+         */
+        public DrawableFormOverride {
+            Objects.requireNonNull(scope, "scope");
+            points = points == null ? null : points.clone();
+            drawOrder = Objects.requireNonNull(drawOrder, "drawOrder");
+            opacity = Objects.requireNonNull(opacity, "opacity");
+            multiplyColor = Objects.requireNonNull(multiplyColor, "multiplyColor");
+            screenColor = Objects.requireNonNull(screenColor, "screenColor");
+        }
+    }
+
+    /**
+     * Optional animation-evaluated overrides applied alongside model parameter values during detached
+     * offline software rendering.
+     *
+     * @param partOpacityOverrides map from {@code PartId} value to evaluated opacity in {@code [0, 1]}
+     * @param drawableFormOverrides map from drawable GUID or ID to evaluated {@link DrawableFormOverride}
+     */
+    public record PoseOverrides(
+            Map<String, Float> partOpacityOverrides, Map<String, DrawableFormOverride> drawableFormOverrides) {
+
+        /** Empty override set with no part opacity or Form Animation overrides. */
+        public static final PoseOverrides NONE = new PoseOverrides(Map.of(), Map.of());
+
+        /**
+         * Validates and defensively copies the override maps.
+         *
+         * @param partOpacityOverrides part opacity overrides keyed by part ID
+         * @param drawableFormOverrides Form Animation overrides keyed by drawable GUID or ID
+         */
+        public PoseOverrides {
+            partOpacityOverrides = partOpacityOverrides == null || partOpacityOverrides.isEmpty()
+                    ? Map.of()
+                    : Map.copyOf(partOpacityOverrides);
+            drawableFormOverrides = drawableFormOverrides == null || drawableFormOverrides.isEmpty()
+                    ? Map.of()
+                    : Map.copyOf(drawableFormOverrides);
+        }
+    }
 
     /** Complete immutable model snapshot used for off-UI-thread pose evaluation. */
     public record ModelPoseSnapshot(
@@ -669,6 +741,7 @@ public final class McpSoftwarePoseEvaluator {
         for (int index = 0; index < allDrawables.size(); index++) {
             final Drawable drawable = allDrawables.get(index);
             final String id = drawable.id().value();
+            final String guid = safeCall(drawable::guid, null);
             final String name = safeCall(drawable::name, id);
             final String parentId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
                     .map(DeformerId::value)
@@ -705,6 +778,7 @@ public final class McpSoftwarePoseEvaluator {
                                             .toList());
             drawableNodes.add(new DrawableNode(
                     id,
+                    guid,
                     name,
                     parentId,
                     parentPartId,
@@ -1144,17 +1218,48 @@ public final class McpSoftwarePoseEvaluator {
      */
     public static EvaluatedScene evaluateScene(
             final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
+        return evaluateScene(compiled, poseValues, PoseOverrides.NONE);
+    }
+
+    /**
+     * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
+     * {@code poseValues} with optional animation {@code overrides} off the UI thread using a
+     * precompiled {@link CompiledPoseSnapshot}.
+     *
+     * @param compiled the precompiled pose snapshot
+     * @param poseValues parameter values for this pose
+     * @param overrides optional part opacity and Form Animation overrides
+     * @return draw-order-sorted evaluated scene
+     */
+    static EvaluatedScene evaluateScene(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues, final PoseOverrides overrides) {
+        final PoseOverrides effectiveOverrides = overrides == null ? PoseOverrides.NONE : overrides;
+        final Map<String, Float> partOpacityOverrides = effectiveOverrides.partOpacityOverrides();
+        final Map<String, DrawableFormOverride> formOverrides = effectiveOverrides.drawableFormOverrides();
         final ModelPoseSnapshot snapshot = compiled.snapshot;
         final Map<String, Float> resolvedParams = new HashMap<>(compiled.parameters.size());
         for (ParameterSpec spec : compiled.parameters) {
             resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
         }
 
-        // 1. Evaluate Parts (ordinary keyframes + BlendShapes).
+        // 1. Evaluate Parts (ordinary keyframes + BlendShapes + optional animation opacity overrides).
         final Map<String, EvaluatedPart> evaluatedParts =
                 compiled.parts.isEmpty() ? Map.of() : new HashMap<>(compiled.parts.size());
         for (CompiledPart part : compiled.parts) {
-            evaluatedParts.put(part.node().id(), evaluatePart(part, snapshot, resolvedParams));
+            EvaluatedPart evalPart = evaluatePart(part, snapshot, resolvedParams);
+            final Float opacityOverride = partOpacityOverrides.get(part.node().id());
+            if (opacityOverride != null && Float.isFinite(opacityOverride)) {
+                evalPart = new EvaluatedPart(
+                        evalPart.id(),
+                        evalPart.parentPartId(),
+                        evalPart.visibleInHierarchy(),
+                        clamp01(opacityOverride),
+                        evalPart.multiplyColor(),
+                        evalPart.screenColor(),
+                        evalPart.maskIds(),
+                        evalPart.invertClippingMask());
+            }
+            evaluatedParts.put(part.node().id(), evalPart);
         }
 
         // 2. Evaluate Deformers (ordinary keyframes + BlendShapes).
@@ -1164,7 +1269,7 @@ public final class McpSoftwarePoseEvaluator {
             evaluatedDeformers.put(deformer.node().id(), evaluateDeformer(deformer, snapshot, resolvedParams));
         }
 
-        // 3. Evaluate Drawables to model-space positions.
+        // 3. Evaluate Drawables to model-space positions (with optional Form Animation overrides).
         final boolean hasGlues = !compiled.glues.isEmpty();
         final boolean hasAliases = !compiled.aliases.isEmpty();
         final List<EvaluatedDrawableStage> drawableStages = new ArrayList<>(compiled.activeDrawables.size());
@@ -1172,9 +1277,32 @@ public final class McpSoftwarePoseEvaluator {
                 hasGlues ? new HashMap<>(compiled.activeDrawables.size()) : Map.of();
         for (CompiledDrawable compiledDrawable : compiled.activeDrawables) {
             final DrawableNode drawable = compiledDrawable.node();
-            final EvaluatedDrawable eval = evaluateDrawable(compiledDrawable, snapshot, resolvedParams);
-            final float[] transformed =
-                    applyDeformerChain(eval.positions(), drawable.parentDeformerId(), evaluatedDeformers);
+            EvaluatedDrawable eval = evaluateDrawable(compiledDrawable, snapshot, resolvedParams);
+            final DrawableFormOverride formOverride = lookupFormOverride(formOverrides, drawable);
+            float[] localPositions = eval.positions();
+            if (formOverride != null) {
+                if (formOverride.scope() == AnimationFormScope.LOCAL
+                        && formOverride.points() != null
+                        && formOverride.points().length == localPositions.length) {
+                    localPositions = formOverride.points().clone();
+                }
+                eval = new EvaluatedDrawable(
+                        localPositions,
+                        formOverride.drawOrder().orElse(eval.drawOrder()),
+                        formOverride
+                                .opacity()
+                                .map(McpSoftwarePoseEvaluator::clamp01)
+                                .orElse(eval.opacity()),
+                        formOverride.multiplyColor().orElse(eval.multiplyColor()),
+                        formOverride.screenColor().orElse(eval.screenColor()));
+            }
+            float[] transformed = applyDeformerChain(localPositions, drawable.parentDeformerId(), evaluatedDeformers);
+            if (formOverride != null
+                    && formOverride.scope() == AnimationFormScope.GLOBAL
+                    && formOverride.points() != null
+                    && formOverride.points().length == transformed.length) {
+                transformed = formOverride.points().clone();
+            }
             if (hasGlues) {
                 modelPositionsByDrawableId.put(drawable.id(), transformed);
             }
@@ -1397,7 +1525,21 @@ public final class McpSoftwarePoseEvaluator {
      */
     public static List<McpMeshRasterizer.RenderMesh> evaluatePose(
             final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
-        return evaluateScene(compiled, poseValues).meshes();
+        return evaluateScene(compiled, poseValues, PoseOverrides.NONE).meshes();
+    }
+
+    /**
+     * Evaluates all visible drawables at {@code poseValues} with optional animation
+     * {@code overrides} off the UI thread using a precompiled {@link CompiledPoseSnapshot}.
+     *
+     * @param compiled the compiled pose snapshot
+     * @param poseValues the parameter pose values
+     * @param overrides optional part opacity and Form Animation overrides
+     * @return draw-order-sorted render meshes
+     */
+    public static List<McpMeshRasterizer.RenderMesh> evaluatePose(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues, final PoseOverrides overrides) {
+        return evaluateScene(compiled, poseValues, overrides).meshes();
     }
 
     /**
@@ -1416,7 +1558,29 @@ public final class McpSoftwarePoseEvaluator {
             final int fullWidth,
             final int fullHeight,
             final McpRenderGeometry.Crop crop) {
-        return renderPose(compile(snapshot), poseValues, fullWidth, fullHeight, crop);
+        return renderPose(compile(snapshot), poseValues, PoseOverrides.NONE, fullWidth, fullHeight, crop);
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose with optional animation {@code overrides} into the
+     * requested viewport and crop.
+     *
+     * @param snapshot the snapshot
+     * @param poseValues the parameter pose values
+     * @param overrides optional part opacity and Form Animation overrides
+     * @param fullWidth the full width
+     * @param fullHeight the full height
+     * @param crop the crop
+     * @return the rendered image
+     */
+    public static BufferedImage renderPose(
+            final ModelPoseSnapshot snapshot,
+            final Map<String, Float> poseValues,
+            final PoseOverrides overrides,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        return renderPose(compile(snapshot), poseValues, overrides, fullWidth, fullHeight, crop);
     }
 
     /**
@@ -1436,6 +1600,30 @@ public final class McpSoftwarePoseEvaluator {
             final int fullHeight,
             final McpRenderGeometry.Crop crop) {
         return renderPoseWithTransform(compiled, poseValues, fullWidth, fullHeight, crop)
+                .image();
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose with optional animation {@code overrides} from a
+     * precompiled {@link CompiledPoseSnapshot} into the requested viewport and crop.
+     *
+     * @param compiled the compiled pose snapshot
+     * @param poseValues the parameter pose values
+     * @param overrides optional part opacity and Form Animation overrides
+     * @param fullWidth the full width
+     * @param fullHeight the full height
+     * @param crop the crop
+     * @return the rendered image
+     */
+    public static BufferedImage renderPose(
+            final CompiledPoseSnapshot compiled,
+            final Map<String, Float> poseValues,
+            final PoseOverrides overrides,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        final EvaluatedScene scene = evaluateScene(compiled, poseValues, overrides);
+        return renderEvaluatedScene(scene, compiled.snapshot().viewportRoi(), fullWidth, fullHeight, crop)
                 .image();
     }
 
@@ -1534,6 +1722,20 @@ public final class McpSoftwarePoseEvaluator {
         final ViewportBounds vp = snapshot.viewport();
         return McpMeshRasterizer.computeViewportTransform(
                 fullWidth, fullHeight, crop, vp.minX(), vp.minY(), vp.width(), vp.height());
+    }
+
+    private static DrawableFormOverride lookupFormOverride(
+            final Map<String, DrawableFormOverride> formOverrides, final DrawableNode drawable) {
+        if (formOverrides.isEmpty()) {
+            return null;
+        }
+        if (drawable.guid() != null && !drawable.guid().isBlank()) {
+            final DrawableFormOverride byGuid = formOverrides.get(drawable.guid());
+            if (byGuid != null) {
+                return byGuid;
+            }
+        }
+        return formOverrides.get(drawable.id());
     }
 
     // ---- Part evaluation ----

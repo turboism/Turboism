@@ -133,6 +133,20 @@ public final class RuntimeConfigRepository {
     }
 
     /**
+     * Updates only {@code safeMode} in {@code config.json} without modifying {@code disabledPlugins}
+     * or any other configured field.
+     *
+     * @param enabled desired persisted Safe Mode state
+     * @throws IllegalStateException if the resulting document fails validation or cannot be written
+     */
+    public void setSafeMode(final boolean enabled) {
+        update(root -> {
+            root.put(RuntimeConfigKeys.SAFE_MODE, enabled);
+            return root;
+        });
+    }
+
+    /**
      * Adds or removes a plugin ID from the persisted disable list, rewriting the list in sorted
      * order so the file stays stable across edits. Enabling a plugin that was never disabled and
      * disabling one already disabled are both no-op writes rather than errors.

@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransforme
 import dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
@@ -16,6 +17,7 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -144,68 +146,71 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(camera, GET_WORLD_TO_CAMERA, "()L" + MatrixScratchTransformer.MATRIX + ";");
         final List<Requirement> requirements = new ArrayList<>();
         requirements.add(new Requirement(target, MatrixScratchTransformer.METHOD, MatrixScratchTransformer.DESCRIPTOR));
-        addRequirement(requirements, target.getMethod(GET_LOCAL_TO_PARENT));
-        final Method position = target.getMethod(GET_POSITION);
+        addRequirement(requirements, ReflectAccess.publicMethod(target, GET_LOCAL_TO_PARENT));
+        final Method position = ReflectAccess.publicMethod(target, GET_POSITION);
         addRequirement(requirements, position);
-        addRequirement(requirements, target.getMethod(GET_EULER_ANGLES));
-        addRequirement(requirements, target.getMethod(GET_SCALE));
+        addRequirement(requirements, ReflectAccess.publicMethod(target, GET_EULER_ANGLES));
+        addRequirement(requirements, ReflectAccess.publicMethod(target, GET_SCALE));
         final Class<?> vector = position.getReturnType();
-        addRequirement(requirements, vector.getMethod(VECTOR_GET_X));
-        addRequirement(requirements, vector.getMethod(VECTOR_GET_Y));
-        addRequirement(requirements, vector.getMethod(VECTOR_GET_Z));
-        final Method entity = target.getMethod(GET_ENTITY);
+        addRequirement(requirements, ReflectAccess.publicMethod(vector, VECTOR_GET_X));
+        addRequirement(requirements, ReflectAccess.publicMethod(vector, VECTOR_GET_Y));
+        addRequirement(requirements, ReflectAccess.publicMethod(vector, VECTOR_GET_Z));
+        final Method entity = ReflectAccess.publicMethod(target, GET_ENTITY);
         addRequirement(requirements, entity);
-        addRequirement(requirements, entity.getReturnType().getMethod(GET_PARENT_ENTITY));
-        addRequirement(requirements, entity.getReturnType().getMethod(GET_TRANSFORM));
-        addRequirement(requirements, meshContainer.getMethod(GET_MESH));
-        addRequirement(requirements, camera.getMethod(GET_TRANSFORM));
+        addRequirement(requirements, ReflectAccess.publicMethod(entity.getReturnType(), GET_PARENT_ENTITY));
+        addRequirement(requirements, ReflectAccess.publicMethod(entity.getReturnType(), GET_TRANSFORM));
+        addRequirement(requirements, ReflectAccess.publicMethod(meshContainer, GET_MESH));
+        addRequirement(requirements, ReflectAccess.publicMethod(camera, GET_TRANSFORM));
         requirements.add(new Requirement(material, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR));
         // The original product uses scalar accessors; the candidate uses backing arrays.
         // Verify all matrix method bodies, not just the new multiplication descriptor.
         requirements.add(new Requirement(matrix, MATRIX_INIT, MATRIX_INIT_DESC));
-        for (Method method : matrix.getDeclaredMethods()) {
+        for (Method method : ReflectAccess.declaredMethods(matrix)) {
             addRequirement(requirements, method);
         }
-        addRequirement(requirements, product.getMethod(PRODUCT_METHOD, matrix, matrix));
+        addRequirement(requirements, ReflectAccess.publicMethod(product, PRODUCT_METHOD, matrix, matrix));
 
-        final Set<Class<?>> requiredTypes = new LinkedHashSet<>();
+        final Map<Class<?>, List<Requirement>> requirementsByType = new LinkedHashMap<>();
         for (final Requirement requirement : requirements) {
-            if (requiredTypes.add(requirement.type())) {
-                VerifiedHookInstallerSupport.attestClassSource(
-                        requirement.type(),
-                        loader,
-                        source,
-                        "matrix dependency loader/source mismatch: "
-                                + requirement.type().getName());
-            }
+            requirementsByType
+                    .computeIfAbsent(requirement.type(), ignored -> new ArrayList<>())
+                    .add(requirement);
+        }
+        for (final Class<?> requiredType : requirementsByType.keySet()) {
+            VerifiedHookInstallerSupport.attestClassSource(
+                    requiredType,
+                    loader,
+                    source,
+                    "matrix dependency loader/source mismatch: " + requiredType.getName());
         }
         final Map<Class<?>, byte[]> captured = VerifiedHookInstallerSupport.captureLoadedBytes(
                 instrumentation,
-                requiredTypes,
+                requirementsByType.keySet(),
                 "matrix dependency is not modifiable",
                 "matrix class capture missing",
                 "matrix inspection observer removal failed");
         try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(source)) {
             final JarFile jar = jarHandle.jar();
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceViews = new LinkedHashMap<>();
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> actualViews = new LinkedHashMap<>();
-            for (final Requirement requirement : requirements) {
-                require(
-                        jar,
-                        requirement.type(),
-                        requirement.name(),
-                        requirement.descriptor(),
-                        captured.get(requirement.type()),
-                        referenceViews,
-                        actualViews);
+            final Map<Class<?>, byte[]> referenceBytesByType = new LinkedHashMap<>(requirementsByType.size() + 2);
+            for (final var entry : requirementsByType.entrySet()) {
+                final Class<?> requiredType = entry.getKey();
+                final byte[] actual = captured.get(requiredType);
+                if (actual == null) {
+                    throw new IllegalStateException("matrix class capture missing: " + requiredType.getName());
+                }
+                final byte[] referenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, requiredType);
+                requireAll(requiredType, referenceBytes, entry.getValue(), actual);
             }
+            final byte[] targetReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, target);
             transformer = new MatrixScratchTransformer(
-                    loader, source, VerifiedHookInstallerSupport.readReferenceBytes(jar, target));
+                    loader, source, Arrays.copyOf(targetReferenceBytes, targetReferenceBytes.length));
+            final byte[] meshRendererReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, meshRenderer);
+            final byte[] lineRendererReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, lineRenderer);
             renderTransformer = new RenderMatrixTransformer(
                     loader,
                     source,
-                    VerifiedHookInstallerSupport.readReferenceBytes(jar, meshRenderer),
-                    VerifiedHookInstallerSupport.readReferenceBytes(jar, lineRenderer));
+                    Arrays.copyOf(meshRendererReferenceBytes, meshRendererReferenceBytes.length),
+                    Arrays.copyOf(lineRendererReferenceBytes, lineRendererReferenceBytes.length));
             bridge = new MatrixScratchBridge(loader, admission);
         }
         dependencyGuard = new ClassFileTransformer() {
@@ -233,7 +238,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 return null;
             }
         };
-        targets.add(WeaveTarget.registeredOnly(dependencyGuard));
+        targets.add(WeaveTarget.registeredOnly(dependencyGuard, dependencies.keySet()));
         targets.add(
                 WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         targets.add(new WeaveTarget(
@@ -299,7 +304,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             addMethodOwner(targets, instrumentation, target, GET_EULER_ANGLES);
             addMethodOwner(targets, instrumentation, target, GET_SCALE);
             try {
-                final Method position = target.getMethod(GET_POSITION);
+                final Method position = ReflectAccess.publicMethod(target, GET_POSITION);
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, position.getDeclaringClass());
                 final Class<?> vector = position.getReturnType();
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, vector);
@@ -310,7 +315,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 // Bind handles missing methods fail-closed.
             }
             try {
-                final Method entity = target.getMethod(GET_ENTITY);
+                final Method entity = ReflectAccess.publicMethod(target, GET_ENTITY);
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entity.getDeclaringClass());
                 final Class<?> entityType = entity.getReturnType();
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entityType);
@@ -331,7 +336,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 VerifiedHookInstallerSupport.addPrecaptureClass(
                         targets,
                         instrumentation,
-                        product.getMethod(PRODUCT_METHOD, matrix, matrix).getDeclaringClass());
+                        ReflectAccess.publicMethod(product, PRODUCT_METHOD, matrix, matrix)
+                                .getDeclaringClass());
             } catch (NoSuchMethodException | LinkageError ignored) {
                 // Bind handles missing methods fail-closed.
             }
@@ -346,7 +352,9 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             final String methodName) {
         try {
             VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets, instrumentation, type.getMethod(methodName).getDeclaringClass());
+                    targets,
+                    instrumentation,
+                    ReflectAccess.publicMethod(type, methodName).getDeclaringClass());
         } catch (NoSuchMethodException | LinkageError ignored) {
             // Bind handles missing methods fail-closed.
         }
@@ -395,37 +403,40 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                         .descriptorString()));
     }
 
-    private void require(
-            final JarFile jar,
+    private static byte[] readReferenceBytesOnce(
+            final JarFile jar, final Map<Class<?>, byte[]> referenceBytesByType, final Class<?> type) throws Exception {
+        final byte[] existing = referenceBytesByType.get(type);
+        if (existing != null) {
+            return existing;
+        }
+        final byte[] bytes = VerifiedHookInstallerSupport.readReferenceBytes(
+                jar, type, "matrix reference class missing: " + type.getName());
+        referenceBytesByType.put(type, bytes);
+        return bytes;
+    }
+
+    private void requireAll(
             final Class<?> type,
-            final String name,
-            final String descriptor,
-            final byte[] actual,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceViews,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> actualViews)
-            throws Exception {
+            final byte[] referenceBytes,
+            final List<Requirement> typeRequirements,
+            final byte[] actual) {
         if (actual == null) {
             throw new IllegalStateException("matrix class capture missing: " + type.getName());
         }
-        final String owner = type.getName().replace('.', '/');
-        ReviewedMethodShape.ClassShapes referenceShapes = referenceViews.get(type);
-        if (referenceShapes == null) {
-            referenceShapes = ReviewedMethodShape.inspectClass(
-                    VerifiedHookInstallerSupport.readReferenceBytes(
-                            jar, type, "matrix reference class missing: " + type.getName()),
-                    owner);
-            referenceViews.put(type, referenceShapes);
+        final String owner = WeaveTarget.internalName(type);
+        final ReviewedMethodShape.ClassShapes referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
+        final ReviewedMethodShape.ClassShapes actualShapes = ReviewedMethodShape.inspectClass(actual, owner);
+        final List<Body> bodies = new ArrayList<>(typeRequirements.size());
+        for (final Requirement requirement : typeRequirements) {
+            final List<String> expected = referenceShapes.read(requirement.name(), requirement.descriptor());
+            if (expected == null || !expected.equals(actualShapes.read(requirement.name(), requirement.descriptor()))) {
+                throw new IllegalStateException("matrix dependency body mismatch: " + owner + "." + requirement.name()
+                        + requirement.descriptor());
+            }
+            bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
         }
-        ReviewedMethodShape.ClassShapes actualShapes = actualViews.get(type);
-        if (actualShapes == null) {
-            actualShapes = ReviewedMethodShape.inspectClass(actual, owner);
-            actualViews.put(type, actualShapes);
-        }
-        final List<String> expected = referenceShapes.read(name, descriptor);
-        if (expected == null || !expected.equals(actualShapes.read(name, descriptor))) {
-            throw new IllegalStateException("matrix dependency body mismatch: " + owner + "." + name + descriptor);
-        }
-        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).add(new Body(name, descriptor, expected));
+        verifyBodies(type, actual, bodies);
+        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).addAll(bodies);
     }
 
     private static void verifyBodies(final Class<?> type, final byte[] actual, final List<Body> bodies) {
@@ -514,7 +525,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         synchronized (installed) {
             // Identity comparison checks that this installer still owns every published slot.
             @SuppressWarnings("ReferenceEquality")
-            boolean ownershipChanged = System.getProperties() != installed
+            boolean ownershipChanged = HostSlotRegistry.backingProperties() != installed
                     || installed.get(MatrixScratchTransformer.ADMISSION_PROPERTY) != admission
                     || installed.get(MatrixScratchBridge.CALLBACK_PROPERTY) != bridge.callback()
                     || installed.get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY) != bridge.renderCallback()
@@ -559,5 +570,9 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
 
     boolean restored() {
         return handle.restored();
+    }
+
+    Set<Class<?>> dependencyTypes() {
+        return Set.copyOf(dependencies.keySet());
     }
 }

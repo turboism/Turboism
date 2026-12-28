@@ -4515,6 +4515,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "decimalPlaces",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "description",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
     "method": "getDefaultValue",
     "readOnly": true
   }, {
@@ -4547,6 +4555,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "interpolationEpsilon",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
     "method": "isBlendShape",
     "readOnly": true
   }, {
@@ -4560,6 +4572,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
     "method": "repeat",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "snapEpsilon",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
@@ -4664,6 +4680,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterGroup",
     "method": "childGroupIds",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterGroup",
+    "method": "description",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterGroup",
