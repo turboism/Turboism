@@ -38,7 +38,7 @@ import java.util.Set;
  * where {@code supportsConflictPolygons} is {@code false}, every operation fails closed with
  * {@link UnsupportedOperationException}.</p>
  */
-public final class EditorHostConflictPolygonAccess {
+public final class EditorHostConflictPolygonAccess implements AutoCloseable {
 
     private static final String TABLE_NAME = "host-conflict-polygons";
     private static final String SUPPORTS_FLAG = "supportsConflictPolygons";
@@ -90,7 +90,10 @@ public final class EditorHostConflictPolygonAccess {
     private static final Map<String, List<String>> TABLE_CLASSES = TargetClassTable.load(TABLE_NAME);
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final VerifiedMemberResolver conflictPolygonResolver;
+    private final EditorObjectCallSites conflictPolygonCallSites;
     private final EditorCurrentGuard currentGuard;
 
     /**
@@ -101,7 +104,21 @@ public final class EditorHostConflictPolygonAccess {
      */
     public EditorHostConflictPolygonAccess(
             final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
-        this(resolver, null, currentGuard);
+        this(resolver, null, currentGuard, null);
+    }
+
+    /**
+     * Creates a new editor host conflict polygon access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorHostConflictPolygonAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectCallSites sharedCallSites) {
+        this(resolver, null, currentGuard, sharedCallSites);
     }
 
     /**
@@ -115,9 +132,55 @@ public final class EditorHostConflictPolygonAccess {
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver conflictPolygonResolver,
             final EditorCurrentGuard currentGuard) {
+        this(resolver, conflictPolygonResolver, currentGuard, null);
+    }
+
+    /**
+     * Creates a new editor host conflict polygon access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param conflictPolygonResolver conflict polygon resolver
+     * @param currentGuard current guard
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorHostConflictPolygonAccess(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver conflictPolygonResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.conflictPolygonResolver = conflictPolygonResolver;
+        this.conflictPolygonCallSites =
+                this.conflictPolygonResolver == null ? null : EditorObjectCallSites.open(this.conflictPolygonResolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
+    }
+
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        if (conflictPolygonCallSites != null) {
+            try {
+                conflictPolygonCallSites.close();
+            } catch (RuntimeException failure) {
+                first = failure;
+            }
+        }
+        if (ownsCallSites) {
+            try {
+                callSites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 
     /**
@@ -132,7 +195,7 @@ public final class EditorHostConflictPolygonAccess {
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
         final List<?> artMeshes =
-                list(resolver.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
+                list(callSites.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
 
         final boolean useSliceResolver =
                 authorizesSlice(HostConflictPolygonsVerificationManifest.READ_CAPABILITY_ID, SLICE_COUNT_ALIASES);
@@ -148,11 +211,11 @@ public final class EditorHostConflictPolygonAccess {
             }
             final int count;
             if (useSliceResolver) {
-                if (!conflictPolygonResolver.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
+                if (!conflictPolygonCallSites.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
                     continue;
                 }
                 count = asNonNegativeInt(
-                        conflictPolygonResolver.invoke(SLICE_COUNT_ALIAS, mesh), "Host conflict-polygon count");
+                        conflictPolygonCallSites.invoke(SLICE_COUNT_ALIAS, mesh), "Host conflict-polygon count");
             } else {
                 if (!conflictInterface.isInstance(mesh)) {
                     continue;
@@ -182,7 +245,7 @@ public final class EditorHostConflictPolygonAccess {
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
         final List<?> artMeshes =
-                list(resolver.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
+                list(callSites.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
 
         final Set<String> requiredAliases =
                 query.includeVertices() ? SLICE_DIAGNOSE_VERTICES_ALIASES : SLICE_COUNT_ALIASES;
@@ -204,7 +267,7 @@ public final class EditorHostConflictPolygonAccess {
                 continue;
             }
             if (useSliceResolver) {
-                if (!conflictPolygonResolver.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
+                if (!conflictPolygonCallSites.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
                     continue;
                 }
             } else if (!conflictInterface.isInstance(mesh)) {
@@ -218,7 +281,7 @@ public final class EditorHostConflictPolygonAccess {
 
             final int count = useSliceResolver
                     ? asNonNegativeInt(
-                            conflictPolygonResolver.invoke(SLICE_COUNT_ALIAS, mesh), "Host conflict-polygon count")
+                            conflictPolygonCallSites.invoke(SLICE_COUNT_ALIAS, mesh), "Host conflict-polygon count")
                     : asNonNegativeInt(invokeMethod(countMethod, mesh), "Host conflict-polygon count");
             if (!query.includeZeroCounts() && count == 0) {
                 continue;
@@ -229,7 +292,7 @@ public final class EditorHostConflictPolygonAccess {
             final boolean truncated;
             if (query.includeVertices()) {
                 final Object rawVertices = useSliceResolver
-                        ? conflictPolygonResolver.invoke(SLICE_VERTICES_ALIAS, mesh)
+                        ? conflictPolygonCallSites.invoke(SLICE_VERTICES_ALIAS, mesh)
                         : invokeMethod(verticesMethod, mesh);
                 final float[] coords = asFloatArrayOrNull(rawVertices);
                 if (coords == null || coords.length == 0) {
@@ -305,7 +368,7 @@ public final class EditorHostConflictPolygonAccess {
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
         final List<?> artMeshes =
-                list(resolver.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
+                list(callSites.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
 
         final boolean useSliceResolver =
                 authorizesSlice(HostConflictPolygonsVerificationManifest.CONTROL_CAPABILITY_ID, sliceAliases);
@@ -319,7 +382,7 @@ public final class EditorHostConflictPolygonAccess {
                 continue;
             }
             if (useSliceResolver) {
-                if (!conflictPolygonResolver.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
+                if (!conflictPolygonCallSites.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
                     continue;
                 }
             } else if (!conflictInterface.isInstance(mesh)) {
@@ -329,7 +392,7 @@ public final class EditorHostConflictPolygonAccess {
                 continue;
             }
             if (useSliceResolver) {
-                conflictPolygonResolver.invoke(sliceMethodAlias, mesh);
+                conflictPolygonCallSites.invoke(sliceMethodAlias, mesh);
             } else {
                 invokeMethod(controlMethod, mesh);
             }
@@ -353,11 +416,11 @@ public final class EditorHostConflictPolygonAccess {
         final Object rawColor;
         if (useSliceResolver) {
             final Object singleton =
-                    requireNonNullSingleton(conflictPolygonResolver.readStaticField(SLICE_HIGHLIGHT_INSTANCE_ALIAS));
+                    requireNonNullSingleton(conflictPolygonCallSites.readStaticField(SLICE_HIGHLIGHT_INSTANCE_ALIAS));
             enabled = asBoolean(
-                    conflictPolygonResolver.invoke(SLICE_HIGHLIGHT_GET_ENABLED_ALIAS, singleton),
+                    conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_GET_ENABLED_ALIAS, singleton),
                     "Host conflict-polygon highlight enabled");
-            rawColor = conflictPolygonResolver.invoke(SLICE_HIGHLIGHT_GET_COLOR_ALIAS, singleton);
+            rawColor = conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_GET_COLOR_ALIAS, singleton);
         } else {
             final Class<?> highlightClass = resolveClass(version, HIGHLIGHT_OWNER_KEY);
             final Object singleton = requireNonNullSingleton(readStaticField(highlightClass, version));
@@ -388,9 +451,9 @@ public final class EditorHostConflictPolygonAccess {
                 HostConflictPolygonsVerificationManifest.CONTROL_CAPABILITY_ID, SLICE_HIGHLIGHT_WRITE_ALIASES);
         if (useSliceResolver) {
             final Object singleton =
-                    requireNonNullSingleton(conflictPolygonResolver.readStaticField(SLICE_HIGHLIGHT_INSTANCE_ALIAS));
-            conflictPolygonResolver.invoke(SLICE_HIGHLIGHT_SET_ENABLED_ALIAS, singleton, validated.enabled());
-            conflictPolygonResolver.invoke(SLICE_HIGHLIGHT_SET_COLOR_ALIAS, singleton, hostColor);
+                    requireNonNullSingleton(conflictPolygonCallSites.readStaticField(SLICE_HIGHLIGHT_INSTANCE_ALIAS));
+            conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_SET_ENABLED_ALIAS, singleton, validated.enabled());
+            conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_SET_COLOR_ALIAS, singleton, hostColor);
         } else {
             final Class<?> highlightClass = resolveClass(version, HIGHLIGHT_OWNER_KEY);
             final Object singleton = requireNonNullSingleton(readStaticField(highlightClass, version));
@@ -434,21 +497,21 @@ public final class EditorHostConflictPolygonAccess {
     }
 
     private String drawableIdOf(final Object mesh) {
-        final Object meshSource = resolver.invoke("cubism.editor-model.art-mesh.source", mesh);
-        final Object idObj = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", meshSource);
-        return text(resolver.invoke("cubism.editor-model.id.value", idObj));
+        final Object meshSource = callSites.invoke("cubism.editor-model.art-mesh.source", mesh);
+        final Object idObj = callSites.invoke("cubism.editor-model.parameter-controllable-source.id", meshSource);
+        return text(callSites.invoke("cubism.editor-model.id.value", idObj));
     }
 
     private Color toSdkColor(final Object hostColor) {
-        final float r = asUnitFloat(resolver.invoke("cubism.editor-model.color.red", hostColor), "red");
-        final float g = asUnitFloat(resolver.invoke("cubism.editor-model.color.green", hostColor), "green");
-        final float b = asUnitFloat(resolver.invoke("cubism.editor-model.color.blue", hostColor), "blue");
-        final float a = asUnitFloat(resolver.invoke("cubism.editor-model.color.alpha", hostColor), "alpha");
+        final float r = asUnitFloat(callSites.invoke("cubism.editor-model.color.red", hostColor), "red");
+        final float g = asUnitFloat(callSites.invoke("cubism.editor-model.color.green", hostColor), "green");
+        final float b = asUnitFloat(callSites.invoke("cubism.editor-model.color.blue", hostColor), "blue");
+        final float a = asUnitFloat(callSites.invoke("cubism.editor-model.color.alpha", hostColor), "alpha");
         return new Color(r, g, b, a);
     }
 
     private Object toHostColor(final Color color) {
-        return resolver.construct(
+        return callSites.construct(
                 "cubism.editor-model.color.create", color.red(), color.green(), color.blue(), color.alpha());
     }
 

@@ -174,13 +174,14 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object rawName = resolver.invoke(NAME, entry);
+        final HistoryDecoderCallSites handles = context.handles();
+        final Object rawName = handles.invoke(NAME, entry);
         final String property = normalizeProperty(rawName);
         if (property == null) {
             return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
         }
-        final Object targetObject = resolver.invoke(OBJECT, entry);
-        final Optional<HistoryTarget> target = resolveTarget(resolver, targetObject);
+        final Object targetObject = handles.invoke(OBJECT, entry);
+        final Optional<HistoryTarget> target = resolveTarget(resolver, handles, targetObject);
         if (target.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
         }
@@ -195,8 +196,8 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
         if (editContext == null) {
             return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
         }
-        final Object previous = resolver.invoke(PREVIOUS, entry);
-        final Object post = resolver.invoke(POST, entry);
+        final Object previous = handles.invoke(PREVIOUS, entry);
+        final Object post = handles.invoke(POST, entry);
         final Optional<String> encodedBefore = encodeValue(trustedDescriptor.valueKind(), previous);
         final Optional<String> encodedAfter = encodeValue(trustedDescriptor.valueKind(), post);
         if ((previous != null
@@ -230,7 +231,7 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<HistoryTarget> resolveTarget(
-            final VerifiedMemberResolver resolver, final Object targetObject) {
+            final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles, final Object targetObject) {
         if (targetObject == null) {
             return Optional.empty();
         }
@@ -245,12 +246,12 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             return domainTarget;
         }
         if (hasAllAliases(resolver, Set.of(PARAMETER_CLASS, PARAMETER_ID, ID_VALUE))
-                && resolver.isExactInstance(PARAMETER_CLASS, targetObject)) {
-            final Object rawId = resolver.invoke(PARAMETER_ID, targetObject);
-            final Object idValue = rawId == null ? null : resolver.invoke(ID_VALUE, rawId);
+                && handles.isExactInstance(PARAMETER_CLASS, targetObject)) {
+            final Object rawId = handles.invoke(PARAMETER_ID, targetObject);
+            final Object idValue = rawId == null ? null : handles.invoke(ID_VALUE, rawId);
             final String id = ModelTargetProjection.semanticString(idValue);
             final String name = resolver.hasAlias(PARAMETER_NAME)
-                    ? ModelTargetProjection.semanticString(resolver.invoke(PARAMETER_NAME, targetObject))
+                    ? ModelTargetProjection.semanticString(handles.invoke(PARAMETER_NAME, targetObject))
                     : "";
             if (!id.isEmpty() || !name.isEmpty()) {
                 return Optional.of(new HistoryTarget(
@@ -260,12 +261,12 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             }
         }
         if (hasAllAliases(resolver, Set.of(PARAMETER_GROUP_CLASS, PARAMETER_GROUP_ID))
-                && resolver.isExactInstance(PARAMETER_GROUP_CLASS, targetObject)) {
-            final Object rawId = resolver.invoke(PARAMETER_GROUP_ID, targetObject);
+                && handles.isExactInstance(PARAMETER_GROUP_CLASS, targetObject)) {
+            final Object rawId = handles.invoke(PARAMETER_GROUP_ID, targetObject);
             final String id = rawId instanceof String
                     ? ModelTargetProjection.semanticString(rawId)
                     : (rawId != null && resolver.hasAlias(ID_VALUE)
-                            ? ModelTargetProjection.semanticString(resolver.invoke(ID_VALUE, rawId))
+                            ? ModelTargetProjection.semanticString(handles.invoke(ID_VALUE, rawId))
                             : "");
             if (!id.isEmpty()) {
                 return Optional.of(new HistoryTarget("PARAMETER_GROUP", Optional.of(id), Optional.empty()));

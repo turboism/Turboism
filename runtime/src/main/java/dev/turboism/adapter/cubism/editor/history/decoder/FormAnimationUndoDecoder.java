@@ -230,32 +230,34 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            final Object selected = resolver.invoke(FRAME_SELECTED_OBJECTS, entry);
-            if (!(selected instanceof List<?> list)) {
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+                final Object selected = handles.invoke(FRAME_SELECTED_OBJECTS, entry);
+                if (!(selected instanceof List<?> list)) {
+                    return Optional.empty();
+                }
+                int scanned = 0;
+                for (final Object obj : list) {
+                    if (scanned >= MAX_MAP_SCAN) {
+                        break;
+                    }
+                    scanned++;
+                    if (obj == null) {
+                        continue;
+                    }
+                    final Object rawId = handles.invoke(CONTROLLABLE_ID, obj);
+                    if (rawId == null) {
+                        continue;
+                    }
+                    final String id = ModelTargetProjection.semanticString(handles.invoke(ID_VALUE, rawId));
+                    if (!id.isEmpty()) {
+                        return Optional.of(id);
+                    }
+                }
                 return Optional.empty();
-            }
-            int scanned = 0;
-            for (final Object obj : list) {
-                if (scanned >= MAX_MAP_SCAN) {
-                    break;
-                }
-                scanned++;
-                if (obj == null) {
-                    continue;
-                }
-                final Object rawId = resolver.invoke(CONTROLLABLE_ID, obj);
-                if (rawId == null) {
-                    continue;
-                }
-                final String id = ModelTargetProjection.semanticString(resolver.invoke(ID_VALUE, rawId));
-                if (!id.isEmpty()) {
-                    return Optional.of(id);
-                }
-            }
+            });
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
-        return Optional.empty();
     }
 
     private static Optional<String> resolveSelectedGuid(final VerifiedMemberResolver resolver, final Object entry) {
@@ -263,28 +265,30 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            final Object selected = resolver.invoke(FRAME_SELECTED_GUIDS, entry);
-            if (!(selected instanceof List<?> list)) {
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+                final Object selected = handles.invoke(FRAME_SELECTED_GUIDS, entry);
+                if (!(selected instanceof List<?> list)) {
+                    return Optional.empty();
+                }
+                int scanned = 0;
+                for (final Object guidObj : list) {
+                    if (scanned >= MAX_MAP_SCAN) {
+                        break;
+                    }
+                    scanned++;
+                    if (guidObj == null) {
+                        continue;
+                    }
+                    final String guid = ModelTargetProjection.semanticString(handles.invoke(GUID_VALUE, guidObj));
+                    if (!guid.isEmpty()) {
+                        return Optional.of(guid);
+                    }
+                }
                 return Optional.empty();
-            }
-            int scanned = 0;
-            for (final Object guidObj : list) {
-                if (scanned >= MAX_MAP_SCAN) {
-                    break;
-                }
-                scanned++;
-                if (guidObj == null) {
-                    continue;
-                }
-                final String guid = ModelTargetProjection.semanticString(resolver.invoke(GUID_VALUE, guidObj));
-                if (!guid.isEmpty()) {
-                    return Optional.of(guid);
-                }
-            }
+            });
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
-        return Optional.empty();
     }
 
     private static Map<?, ?> asMap(final Object value) {
@@ -296,7 +300,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return resolver.invoke(alias, receiver);
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -308,7 +312,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return resolver.readField(alias, receiver);
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.readField(alias, receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -317,12 +321,14 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     private static boolean isSingleFrame(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES)
-                && resolver.isExactInstance(FRAME_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(FRAME_CLASS, entry));
     }
 
     private static boolean isAllFrames(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES)
-                && resolver.isExactInstance(ALL_FRAMES_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(ALL_FRAMES_CLASS, entry));
     }
 }

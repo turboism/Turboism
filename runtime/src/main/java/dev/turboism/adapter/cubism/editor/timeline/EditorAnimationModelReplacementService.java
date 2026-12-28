@@ -310,11 +310,12 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
         Objects.requireNonNull(newFile, "newFile");
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(entryGuid, "entryGuid");
-        if (!resolver.isInstance(RESOURCE_FILE_CLASS, resourceRef)) {
+        if (!core.handles().isInstance(RESOURCE_FILE_CLASS, resourceRef)) {
             throw new IllegalArgumentException(
                     "Animation resource reference is not file-backed and cannot be relinked.");
         }
-        final boolean isModelResource = requireCmo3 || resolver.isInstance(RESOURCE_LINKED_MODEL_CLASS, resourceRef);
+        final boolean isModelResource =
+                requireCmo3 || core.handles().isInstance(RESOURCE_LINKED_MODEL_CLASS, resourceRef);
         if (isModelResource) {
             validateCmo3File(newFile.toPath());
         } else if (!Files.exists(newFile.toPath())) {
@@ -324,7 +325,7 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
         final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
         EditorHostThread.dispatch("Cubism animation resource relink", () -> {
             final Object resourceManager = resourceManager(animation);
-            final Object rawPreviousFile = resolver.invoke(RESOURCE_REF_SRC_FILE, resourceRef);
+            final Object rawPreviousFile = core.handles().invoke(RESOURCE_REF_SRC_FILE, resourceRef);
             final File previousFile = rawPreviousFile instanceof File file ? file : null;
             AnimationResourceLifecycleEvents.vetoOrThrow(
                     lifecycleEvents, operation, entryGuid, Optional.empty(), targetName, RELINK_UNDO_LABEL);
@@ -338,28 +339,28 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                         resourceManager,
                         RELINK_UNDO_LABEL,
                         () -> {
-                            resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
+                            core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
                             if (previousFile != null) {
                                 reloadResource(resourceRef);
                             }
-                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             refreshSceneViewIfSupported(sceneDocument);
-                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
                         },
                         () -> {
-                            resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
+                            core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
                             reloadResource(resourceRef);
-                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             refreshSceneViewIfSupported(sceneDocument);
-                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
                         },
                         () -> {
-                            resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
+                            core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
                             reloadResource(resourceRef);
-                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             refreshSceneViewIfSupported(sceneDocument);
                         },
-                        () -> Objects.equals(newFile, resolver.invoke(RESOURCE_REF_SRC_FILE, resourceRef)));
+                        () -> Objects.equals(newFile, core.handles().invoke(RESOURCE_REF_SRC_FILE, resourceRef)));
                 if (lifecycleEvents != null) {
                     lifecycleEvents.on(operation, entryGuid, Optional.empty(), targetName);
                 }
@@ -399,7 +400,7 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
         EditorHostThread.dispatch("Cubism animation track model replace", () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rootGroup = rootGroup(resourceManager);
-            final Object previousRef = resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack);
+            final Object previousRef = core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack);
             AnimationResourceLifecycleEvents.vetoOrThrow(
                     lifecycleEvents,
                     operation,
@@ -412,14 +413,15 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
             }
             boolean succeeded = false;
             try {
-                final Object existing = resolver.invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, newFile);
+                final Object existing =
+                        core.handles().invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, newFile);
                 final boolean createdNew;
                 final Object targetRef;
-                if (existing != null && resolver.isInstance(RESOURCE_LINKED_MODEL_CLASS, existing)) {
+                if (existing != null && core.handles().isInstance(RESOURCE_LINKED_MODEL_CLASS, existing)) {
                     targetRef = existing;
                     createdNew = false;
                 } else {
-                    targetRef = resolver.construct(RESOURCE_LINKED_MODEL_CREATE, newFile);
+                    targetRef = core.handles().construct(RESOURCE_LINKED_MODEL_CREATE, newFile);
                     if (targetRef == null) {
                         throw new IllegalStateException(
                                 "Failed to construct linked model resource for: " + newFile.getName());
@@ -434,49 +436,50 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                         REPLACE_MODEL_UNDO_LABEL,
                         () -> {
                             if (previousRef != null
-                                    && resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
-                                resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, previousRef);
+                                    && core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
+                                core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, previousRef);
                             }
                             final Object createdEntry = createdEntryRef.get();
                             if (createdNew
                                     && createdEntry != null
                                     && groupChildren(rootGroup).contains(createdEntry)) {
-                                resolver.invoke(RESOURCE_GROUP_REMOVE_ENTRY, rootGroup, createdEntry);
+                                core.handles().invoke(RESOURCE_GROUP_REMOVE_ENTRY, rootGroup, createdEntry);
                             }
-                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             refreshSceneViewIfSupported(sceneDocument);
-                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
                         },
                         () -> {
                             if (createdNew) {
                                 final Object createdEntry = createdEntryRef.get();
                                 if (createdEntry != null
                                         && !groupChildren(rootGroup).contains(createdEntry)) {
-                                    resolver.invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, APPEND_INDEX);
+                                    core.handles()
+                                            .invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, APPEND_INDEX);
                                 } else if (createdEntry == null) {
-                                    resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
+                                    core.handles().invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
                                     createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
                                 }
-                                resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             }
-                            resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
+                            core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
                             reloadResource(targetRef);
-                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             refreshSceneViewIfSupported(sceneDocument);
-                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
                         },
                         () -> {
                             if (createdNew) {
-                                resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
+                                core.handles().invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
                                 createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
-                                resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             }
-                            resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
+                            core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
                             reloadResource(targetRef);
-                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                             refreshSceneViewIfSupported(sceneDocument);
                         },
-                        () -> resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) == targetRef);
+                        () -> core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) == targetRef);
                 if (lifecycleEvents != null) {
                     lifecycleEvents.on(operation, Optional.empty(), Optional.empty(), targetName);
                 }
@@ -492,19 +495,19 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
 
     private void reloadResource(final Object resourceRef) {
         final Object context = createReloadContext();
-        if (resolver.isInstance(RESOURCE_LINKED_MODEL_CLASS, resourceRef)) {
-            resolver.invoke(RESOURCE_LINKED_MODEL_RELOAD, resourceRef, context);
+        if (core.handles().isInstance(RESOURCE_LINKED_MODEL_CLASS, resourceRef)) {
+            core.handles().invoke(RESOURCE_LINKED_MODEL_RELOAD, resourceRef, context);
         } else {
-            resolver.invoke(RESOURCE_REF_RELOAD, resourceRef, context);
+            core.handles().invoke(RESOURCE_REF_RELOAD, resourceRef, context);
         }
     }
 
     private Object createReloadContext() {
-        final Object companion = resolver.readStaticField(RESOURCE_RELOAD_CONTEXT_COMPANION);
+        final Object companion = core.handles().readStaticField(RESOURCE_RELOAD_CONTEXT_COMPANION);
         if (companion == null) {
             throw new IllegalStateException("Cubism resource reload context companion is unavailable.");
         }
-        final Object context = resolver.invoke(RESOURCE_RELOAD_CONTEXT_CREATE, companion);
+        final Object context = core.handles().invoke(RESOURCE_RELOAD_CONTEXT_CREATE, companion);
         if (context == null) {
             throw new IllegalStateException("Cubism resource reload context creation returned null.");
         }
@@ -513,32 +516,33 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
 
     private void refreshSceneViewIfSupported(final Object sceneDocument) {
         if (resolver.hasAlias(SCENE_DOCUMENT_RESET_ALL_VIEW_CONTEXT)) {
-            resolver.invoke(SCENE_DOCUMENT_RESET_ALL_VIEW_CONTEXT, sceneDocument);
+            core.handles().invoke(SCENE_DOCUMENT_RESET_ALL_VIEW_CONTEXT, sceneDocument);
         }
     }
 
     private Object resourceManager(final Object animation) {
-        final Object manager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, animation);
+        final Object manager = core.handles().invoke(ANIMATION_RESOURCE_MANAGER, animation);
         core.requireInstance(RESOURCE_MANAGER_CLASS, manager, "Editor animation resource manager is unavailable.");
         return manager;
     }
 
     private Object rootGroup(final Object resourceManager) {
-        final Object root = resolver.invoke(RESOURCE_MANAGER_ROOT_GROUP, resourceManager);
+        final Object root = core.handles().invoke(RESOURCE_MANAGER_ROOT_GROUP, resourceManager);
         core.requireInstance(RESOURCE_GROUP_CLASS, root, "Editor animation resource root group is unavailable.");
         return root;
     }
 
     private List<?> groupChildren(final Object group) {
-        return core.list(resolver.invoke(RESOURCE_GROUP_CHILDREN, group), "Editor animation resource group children");
+        return core.list(
+                core.handles().invoke(RESOURCE_GROUP_CHILDREN, group), "Editor animation resource group children");
     }
 
     private Object findEntryForResourceRef(final Object rootGroup, final Object resourceRef) {
         final List<?> children = groupChildren(rootGroup);
         for (int i = children.size() - 1; i >= 0; i--) {
             final Object child = children.get(i);
-            if (child != null && resolver.isInstance(RESOURCE_DATA_CLASS, child)) {
-                final Object ref = resolver.invoke(RESOURCE_DATA_RESOURCE_REF, child);
+            if (child != null && core.handles().isInstance(RESOURCE_DATA_CLASS, child)) {
+                final Object ref = core.handles().invoke(RESOURCE_DATA_RESOURCE_REF, child);
                 if (ref == resourceRef) {
                     return child;
                 }

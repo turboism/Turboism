@@ -408,7 +408,7 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         (edit, transactionLabel) -> {
                             final Object undo;
                             if (extension.isPresent()) {
-                                undo = resolver.construct(EXTENSION_UNDO, transactionLabel, extension.get(), null);
+                                undo = handles().construct(EXTENSION_UNDO, transactionLabel, extension.get(), null);
                             } else {
                                 final Object handler = handles()
                                         .parameterControllableSourceHandler()

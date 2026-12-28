@@ -23,7 +23,7 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
     }
 
     Object rawGlueName(final Object source) {
-        final Object value = resolver.invoke("cubism.editor-model.glue-source.local-name", source);
+        final Object value = handles().invoke("cubism.editor-model.glue-source.local-name", source);
         if (value != null && !(value instanceof String)) {
             throw unavailable("Editor Glue name is invalid.");
         }
@@ -31,8 +31,8 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
     }
 
     void setGlueIdValue(final Object source, final String id) {
-        final Object hostId = resolver.construct("cubism.editor-model.glue-id.create", id);
-        resolver.invoke("cubism.editor-model.glue-source.set-id", source, hostId);
+        final Object hostId = handles().construct("cubism.editor-model.glue-id.create", id);
+        handles().invoke("cubism.editor-model.glue-source.set-id", source, hostId);
     }
 
     public void setArtPathLocked(
@@ -58,10 +58,11 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 value.source(),
                 "Turboism: Set ArtPath Lock State",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.parameter-controllable-source.set-locked",
-                        value.source(),
-                        Boolean.valueOf(locked)),
+                () -> handles()
+                        .invoke(
+                                "cubism.editor-model.parameter-controllable-source.set-locked",
+                                value.source(),
+                                Boolean.valueOf(locked)),
                 () -> core.sourceFlag(
                                 "cubism.editor-model.parameter-controllable-source.locked",
                                 value.source(),
@@ -90,17 +91,17 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         }
         final Object form = core.artPathForm(model, value.source());
         final float current =
-                number(resolver.invoke("cubism.editor-model.drawable-form.opacity", form), "ArtPath opacity");
+                number(handles().invoke("cubism.editor-model.drawable-form.opacity", form), "ArtPath opacity");
         if (Float.compare(current, opacity) == 0) return;
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Opacity",
                 false,
-                () -> resolver.invoke("cubism.editor-model.drawable-form.set-opacity", form, Float.valueOf(opacity)),
+                () -> handles().invoke("cubism.editor-model.drawable-form.set-opacity", form, Float.valueOf(opacity)),
                 () -> Float.compare(
                                 number(
-                                        resolver.invoke("cubism.editor-model.drawable-form.opacity", form),
+                                        handles().invoke("cubism.editor-model.drawable-form.opacity", form),
                                         "ArtPath opacity"),
                                 opacity)
                         == 0);
@@ -126,17 +127,17 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         }
         final Object form = core.artPathForm(model, value.source());
         final int current =
-                integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "ArtPath draw order");
+                integer(handles().invoke("cubism.editor-model.drawable-form.draw-order", form), "ArtPath draw order");
         if (current == drawOrder) return;
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Draw Order",
                 false,
-                () -> resolver.invoke(
-                        "cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(drawOrder)),
+                () -> handles()
+                        .invoke("cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(drawOrder)),
                 () -> integer(
-                                resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
+                                handles().invoke("cubism.editor-model.drawable-form.draw-order", form),
                                 "ArtPath draw order")
                         == drawOrder);
     }
@@ -161,21 +162,22 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         }
         final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
         final Object form = core.artPathForm(model, value.source());
-        final Object drawableGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", value.source());
-        final Object nativePoints = resolver.construct("cubism.editor-model.c-array-list.create");
+        final Object drawableGuid = handles().invoke("cubism.editor-model.art-mesh-source.guid", value.source());
+        final Object nativePoints = handles().construct("cubism.editor-model.c-array-list.create");
         for (ArtPathPoint point : requested) {
-            resolver.invoke(
-                    "cubism.editor-model.c-array-list.add",
-                    nativePoints,
-                    core.buildNativeArtPathPoint(drawableGuid, point));
+            handles()
+                    .invoke(
+                            "cubism.editor-model.c-array-list.add",
+                            nativePoints,
+                            core.buildNativeArtPathPoint(drawableGuid, point));
         }
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Control Points",
                 false,
-                () -> resolver.invoke("cubism.editor-model.art-path-form.set-positions", form, nativePoints),
-                () -> resolver.invoke("cubism.editor-model.art-path-form.positions", form) instanceof List<?> readBack
+                () -> handles().invoke("cubism.editor-model.art-path-form.set-positions", form, nativePoints),
+                () -> handles().invoke("cubism.editor-model.art-path-form.positions", form) instanceof List<?> readBack
                         && readBack.size() == requested.size());
     }
 
@@ -198,14 +200,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
         if (normalized.equals(core.artPathBrushGuid(value.source()))) return;
         final Object nativeGuid = normalized
-                .map(text -> resolver.construct("cubism.editor-model.art-path-brush-guid.create", text))
+                .map(text -> handles().construct("cubism.editor-model.art-path-brush-guid.create", text))
                 .orElse(null);
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Brush",
                 true,
-                () -> resolver.invoke("cubism.editor-model.art-path-source.set-brush-guid", value.source(), nativeGuid),
+                () -> handles()
+                        .invoke("cubism.editor-model.art-path-source.set-brush-guid", value.source(), nativeGuid),
                 () -> normalized.equals(core.artPathBrushGuid(value.source())));
     }
 
@@ -232,8 +235,8 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 value.source(),
                 "Turboism: Set ArtPath Curve Type",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-path-source.set-line-algorithm", value.source(), algorithm),
+                () -> handles()
+                        .invoke("cubism.editor-model.art-path-source.set-line-algorithm", value.source(), algorithm),
                 () -> Optional.ofNullable(resolvedName).equals(core.artPathCurveType(value.source())));
     }
 
@@ -258,8 +261,11 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 value.source(),
                 "Turboism: Set ArtPath Closed",
                 false,
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-path-source.set-closed", value.source(), Boolean.valueOf(closed)),
+                () -> handles()
+                        .invoke(
+                                "cubism.editor-model.art-path-source.set-closed",
+                                value.source(),
+                                Boolean.valueOf(closed)),
                 () -> core.artPathClosed(model, value.source()) == closed);
     }
 
@@ -286,8 +292,11 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 value.source(),
                 "Turboism: Set ArtPath Line Alignment",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-path-source.set-line-alignment", value.source(), nativeAlignment),
+                () -> handles()
+                        .invoke(
+                                "cubism.editor-model.art-path-source.set-line-alignment",
+                                value.source(),
+                                nativeAlignment),
                 () -> Optional.of(target).equals(core.artPathLineAlignment(value.source())));
     }
 
@@ -312,7 +321,7 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         for (ObjectRef drawable : core.artMeshes(identity, modelSource, model)) {
             drawablesById.put(drawable.id(), drawable.source());
         }
-        final Object nativeList = resolver.construct("cubism.editor-model.c-array-list.create");
+        final Object nativeList = handles().construct("cubism.editor-model.c-array-list.create");
         for (ArtMeshId maskId : requested) {
             final Object maskSource =
                     drawablesById.get(Objects.requireNonNull(maskId, "maskId").value());
@@ -320,18 +329,19 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 throw new IllegalArgumentException(
                         "Cubism ArtMesh clipping mask is absent from the active model: " + maskId.value());
             }
-            resolver.invoke(
-                    "cubism.editor-model.c-array-list.add",
-                    nativeList,
-                    resolver.invoke("cubism.editor-model.art-mesh-source.guid", maskSource));
+            handles()
+                    .invoke(
+                            "cubism.editor-model.c-array-list.add",
+                            nativeList,
+                            handles().invoke("cubism.editor-model.art-mesh-source.guid", maskSource));
         }
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Clipping Masks",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-mesh-source.set-clip-guid-list", value.source(), nativeList),
+                () -> handles()
+                        .invoke("cubism.editor-model.art-mesh-source.set-clip-guid-list", value.source(), nativeList),
                 () -> requested.equals(core.artPathClippingMaskIds(identity, modelSource, model, value.source())));
     }
 
@@ -356,10 +366,11 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 value.source(),
                 "Turboism: Set ArtPath Invert Clipping Mask",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-mesh-source.set-inverted-mask",
-                        value.source(),
-                        Boolean.valueOf(inverted)),
+                () -> handles()
+                        .invoke(
+                                "cubism.editor-model.art-mesh-source.set-inverted-mask",
+                                value.source(),
+                                Boolean.valueOf(inverted)),
                 () -> core.artPathInvertClippingMask(value.source()) == inverted);
     }
 
@@ -381,16 +392,17 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
         final Object hostValue =
                 hostEnumValue("cubism.editor-model.color-composition.values", "Color composition", composition.name());
-        final Object current = resolver.invoke("cubism.editor-model.art-path-source.color-composition", value.source());
+        final Object current =
+                handles().invoke("cubism.editor-model.art-path-source.color-composition", value.source());
         if (current == hostValue) return;
         writeInspector(
                 modelSource,
                 value.source(),
                 "Turboism: Set ArtPath Color Composition",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-path-source.set-color-composition", value.source(), hostValue),
-                () -> resolver.invoke("cubism.editor-model.art-path-source.color-composition", value.source())
+                () -> handles()
+                        .invoke("cubism.editor-model.art-path-source.set-color-composition", value.source(), hostValue),
+                () -> handles().invoke("cubism.editor-model.art-path-source.color-composition", value.source())
                         == hostValue);
     }
 
@@ -437,7 +449,7 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 ? "cubism.editor-model.drawable-form.set-multiply-color"
                 : "cubism.editor-model.drawable-form.set-screen-color";
         final String action = multiply ? "Turboism: Set ArtPath Multiply Color" : "Turboism: Set ArtPath Screen Color";
-        final Color current = core.readColor(resolver.invoke(getterAlias, form));
+        final Color current = core.readColor(handles().invoke(getterAlias, form));
         if (current.equals(color)) return;
         writeInspector(
                 modelSource,
@@ -445,15 +457,16 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 action,
                 false,
                 () -> {
-                    final Object hostColor = resolver.construct(
-                            "cubism.editor-model.float-color.create",
-                            Float.valueOf(color.red()),
-                            Float.valueOf(color.green()),
-                            Float.valueOf(color.blue()),
-                            Float.valueOf(color.alpha()));
-                    resolver.invoke(setterAlias, form, hostColor);
+                    final Object hostColor = handles()
+                            .construct(
+                                    "cubism.editor-model.float-color.create",
+                                    Float.valueOf(color.red()),
+                                    Float.valueOf(color.green()),
+                                    Float.valueOf(color.blue()),
+                                    Float.valueOf(color.alpha()));
+                    handles().invoke(setterAlias, form, hostColor);
                 },
-                () -> core.readColor(resolver.invoke(getterAlias, form)).equals(color));
+                () -> core.readColor(handles().invoke(getterAlias, form)).equals(color));
     }
 
     public void setArtPathUserData(
@@ -480,7 +493,7 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 value.source(),
                 "Turboism: Set ArtPath User Data",
                 true,
-                () -> resolver.invoke("cubism.editor-model.art-path-source.set-user-data", value.source(), userData),
+                () -> handles().invoke("cubism.editor-model.art-path-source.set-user-data", value.source(), userData),
                 () -> userData.equals(core.artPathUserData(value.source())));
     }
 }

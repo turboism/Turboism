@@ -320,9 +320,12 @@ public final class EditorRawImagePsdReimportAccess {
         if (resolver.hasAlias("cubism.editor-model.model-source.guid")
                 && resolver.hasAlias(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS)) {
             try {
-                final Object guid = resolver.invoke("cubism.editor-model.model-source.guid", modelSource);
-                final Object value =
-                        guid == null ? null : resolver.invoke(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS, guid);
+                final Object value = EditorTextureCallSites.withHandles(resolver, handles -> {
+                    final Object guid = handles.invoke("cubism.editor-model.model-source.guid", modelSource);
+                    return guid == null
+                            ? null
+                            : handles.invoke(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS, guid);
+                });
                 if (value instanceof String text && !text.isBlank()) {
                     return CubismModelIdentity.resolveForDocument(document, modelSource, text);
                 }
@@ -343,92 +346,102 @@ public final class EditorRawImagePsdReimportAccess {
             final String fileName,
             final String commandId,
             final long maxStageBytes) {
-        final EditorCurrentGuard currentGuard = (identity, model) -> {
-            if (editorModelResolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
-                final Object currentDoc = editorModelResolver.invoke(CURRENT_DOCUMENT_ALIAS, appController);
-                if (currentDoc != document) {
-                    throw new IllegalStateException("active Cubism document changed during PSD re-import");
+        try (EditorTextureCallSites handles = EditorTextureCallSites.open(editorModelResolver)) {
+            final EditorCurrentGuard currentGuard = (identity, model) -> {
+                if (editorModelResolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
+                    final Object currentDoc = handles.invoke(CURRENT_DOCUMENT_ALIAS, appController);
+                    if (currentDoc != document) {
+                        throw new IllegalStateException("active Cubism document changed during PSD re-import");
+                    }
                 }
-            }
-        };
-        final EditorRawImagePsdSourceBinding sourceBinding = new EditorRawImagePsdSourceBinding(
-                editorModelResolver, new EditorRawImagePsdIntegrityAccess(editorModelResolver));
+            };
+            final EditorRawImagePsdSourceBinding sourceBinding = new EditorRawImagePsdSourceBinding(
+                    editorModelResolver, new EditorRawImagePsdIntegrityAccess(editorModelResolver, handles), handles);
 
-        // Phase 1: short EDT pre-check for active document, editing state, and target RawImageIds.
-        final PreCheck preCheck = EditorHostThread.dispatch(
-                "Cubism PSD re-import pre-check",
-                () -> preCheckOnHostThread(
-                        editorModelResolver,
-                        appController,
-                        document,
-                        modelSource,
-                        targetRawImageIds,
-                        sourceBinding,
-                        commandId));
-        if (preCheck.failure() != null) {
-            return ExecutionOutcome.unobserved(preCheck.failure());
-        }
-
-        // Phase 2: off-EDT file verification, bounded staging (<= 512 MiB), and native PSD parse.
-        final Path stagedFile;
-        try {
-            final BasicFileAttributes attrs =
-                    Files.readAttributes(grantedPsdFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (attrs.isSymbolicLink() || !attrs.isRegularFile() || attrs.size() == 0 || attrs.size() > maxStageBytes) {
-                return ExecutionOutcome.unobserved(
-                        new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
-            }
-            stagedFile = Files.createTempFile("turboism-psd-reimport-", ".psd");
-        } catch (IOException failure) {
-            return ExecutionOutcome.unobserved(new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
-        }
-
-        try {
-            try {
-                copyBounded(grantedPsdFile, stagedFile, maxStageBytes);
-            } catch (StageRejectedException rejected) {
-                return ExecutionOutcome.unobserved(
-                        new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
-            } catch (IOException ioFailure) {
-                return ExecutionOutcome.unobserved(
-                        new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
-            }
-
-            final EditorRawImagePsdAccess psdAccess = new EditorRawImagePsdAccess(editorModelResolver, currentGuard);
-            final Object incomingLayeredImage;
-            try {
-                incomingLayeredImage = psdAccess.parseStage(stagedFile, fileName);
-            } catch (IOException | RuntimeException parseFailure) {
-                return ExecutionOutcome.unobserved(
-                        new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
-            }
-
-            // Phase 3: short EDT guard re-verification, target re-binding, and native replacement.
-            return EditorHostThread.dispatch(
-                    "Cubism PSD re-import apply",
-                    () -> applyOnHostThread(
+            // Phase 1: short EDT pre-check for active document, editing state, and target RawImageIds.
+            final PreCheck preCheck = EditorHostThread.dispatch(
+                    "Cubism PSD re-import pre-check",
+                    () -> preCheckOnHostThread(
                             editorModelResolver,
-                            currentGuard,
-                            sourceBinding,
+                            handles,
                             appController,
                             document,
                             modelSource,
                             targetRawImageIds,
-                            preCheck.targets(),
-                            incomingLayeredImage,
-                            stagedFile,
+                            sourceBinding,
                             commandId));
-        } finally {
+            if (preCheck.failure() != null) {
+                return ExecutionOutcome.unobserved(preCheck.failure());
+            }
+
+            // Phase 2: off-EDT file verification, bounded staging (<= 512 MiB), and native PSD parse.
+            final Path stagedFile;
             try {
-                Files.deleteIfExists(stagedFile);
-            } catch (IOException ignored) {
-                // Best-effort cleanup of temporary staged copy on the worker thread.
+                final BasicFileAttributes attrs =
+                        Files.readAttributes(grantedPsdFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (attrs.isSymbolicLink()
+                        || !attrs.isRegularFile()
+                        || attrs.size() == 0
+                        || attrs.size() > maxStageBytes) {
+                    return ExecutionOutcome.unobserved(
+                            new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
+                }
+                stagedFile = Files.createTempFile("turboism-psd-reimport-", ".psd");
+            } catch (IOException failure) {
+                return ExecutionOutcome.unobserved(
+                        new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
+            }
+
+            try {
+                try {
+                    copyBounded(grantedPsdFile, stagedFile, maxStageBytes);
+                } catch (StageRejectedException rejected) {
+                    return ExecutionOutcome.unobserved(
+                            new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
+                } catch (IOException ioFailure) {
+                    return ExecutionOutcome.unobserved(
+                            new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
+                }
+
+                final EditorRawImagePsdAccess psdAccess =
+                        new EditorRawImagePsdAccess(editorModelResolver, currentGuard, handles);
+                final Object incomingLayeredImage;
+                try {
+                    incomingLayeredImage = psdAccess.parseStage(stagedFile, fileName);
+                } catch (IOException | RuntimeException parseFailure) {
+                    return ExecutionOutcome.unobserved(
+                            new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
+                }
+
+                // Phase 3: short EDT guard re-verification, target re-binding, and native replacement.
+                return EditorHostThread.dispatch(
+                        "Cubism PSD re-import apply",
+                        () -> applyOnHostThread(
+                                editorModelResolver,
+                                handles,
+                                currentGuard,
+                                sourceBinding,
+                                appController,
+                                document,
+                                modelSource,
+                                targetRawImageIds,
+                                preCheck.targets(),
+                                incomingLayeredImage,
+                                stagedFile,
+                                commandId));
+            } finally {
+                try {
+                    Files.deleteIfExists(stagedFile);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of temporary staged copy on the worker thread.
+                }
             }
         }
     }
 
     private static PreCheck preCheckOnHostThread(
             final VerifiedMemberResolver resolver,
+            final EditorTextureCallSites handles,
             final Object appController,
             final Object document,
             final Object modelSource,
@@ -436,13 +449,13 @@ public final class EditorRawImagePsdReimportAccess {
             final EditorRawImagePsdSourceBinding sourceBinding,
             final String commandId) {
         if (resolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
-            final Object currentDoc = resolver.invoke(CURRENT_DOCUMENT_ALIAS, appController);
+            final Object currentDoc = handles.invoke(CURRENT_DOCUMENT_ALIAS, appController);
             if (currentDoc != document) {
                 return new PreCheck(new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId), null);
             }
         }
 
-        final EditorCommandResult editingCheck = checkNotEditing(resolver, document, commandId);
+        final EditorCommandResult editingCheck = checkNotEditing(handles, document, commandId);
         if (editingCheck != null) {
             return new PreCheck(editingCheck, null);
         }
@@ -464,6 +477,7 @@ public final class EditorRawImagePsdReimportAccess {
 
     private static ExecutionOutcome applyOnHostThread(
             final VerifiedMemberResolver resolver,
+            final EditorTextureCallSites handles,
             final EditorCurrentGuard currentGuard,
             final EditorRawImagePsdSourceBinding sourceBinding,
             final Object appController,
@@ -475,14 +489,14 @@ public final class EditorRawImagePsdReimportAccess {
             final Path stagedFile,
             final String commandId) {
         if (resolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
-            final Object currentDoc = resolver.invoke(CURRENT_DOCUMENT_ALIAS, appController);
+            final Object currentDoc = handles.invoke(CURRENT_DOCUMENT_ALIAS, appController);
             if (currentDoc != document) {
                 return ExecutionOutcome.unobserved(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
             }
         }
 
-        final EditorCommandResult editingCheck = checkNotEditing(resolver, document, commandId);
+        final EditorCommandResult editingCheck = checkNotEditing(handles, document, commandId);
         if (editingCheck != null) {
             return ExecutionOutcome.unobserved(editingCheck);
         }
@@ -504,8 +518,9 @@ public final class EditorRawImagePsdReimportAccess {
             reboundTargets.add(binding.candidate().nativeSource());
         }
 
-        final RawImageId incomingRawId = readRawImageId(resolver, incomingLayeredImage);
-        final EditorRawImagePsdReplaceAccess replaceAccess = new EditorRawImagePsdReplaceAccess(resolver, currentGuard);
+        final RawImageId incomingRawId = readRawImageId(handles, incomingLayeredImage);
+        final EditorRawImagePsdReplaceAccess replaceAccess =
+                new EditorRawImagePsdReplaceAccess(resolver, currentGuard, handles);
         final EditorRawImagePsdReplaceAccess.ReplaceResult replaceResult = replaceAccess.replacePsd(
                 "reimport-psd:" + commandId,
                 modelSource,
@@ -539,12 +554,12 @@ public final class EditorRawImagePsdReimportAccess {
         };
     }
 
-    private static RawImageId readRawImageId(final VerifiedMemberResolver resolver, final Object layeredImage) {
+    private static RawImageId readRawImageId(final EditorTextureCallSites handles, final Object layeredImage) {
         try {
             final Object guid =
-                    resolver.invoke(EditorRawImagePsdSelectorContract.LAYERED_IMAGE_GUID_ALIAS, layeredImage);
+                    handles.invoke(EditorRawImagePsdSelectorContract.LAYERED_IMAGE_GUID_ALIAS, layeredImage);
             final Object value =
-                    guid == null ? null : resolver.invoke(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS, guid);
+                    guid == null ? null : handles.invoke(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS, guid);
             if (value instanceof String text && !text.isBlank()) {
                 return new RawImageId(text);
             }
@@ -578,15 +593,15 @@ public final class EditorRawImagePsdReimportAccess {
     }
 
     private static EditorCommandResult checkNotEditing(
-            final VerifiedMemberResolver resolver, final Object document, final String commandId) {
+            final EditorTextureCallSites handles, final Object document, final String commandId) {
         final Object editMode;
         final Object editingValue;
         try {
-            editMode = resolver.invoke(EditorRawImagePsdReplaceSelectorContract.CURRENT_EDIT_MODE_ALIAS, document);
+            editMode = handles.invoke(EditorRawImagePsdReplaceSelectorContract.CURRENT_EDIT_MODE_ALIAS, document);
             if (editMode == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
             }
-            editingValue = resolver.invoke(EditorRawImagePsdReplaceSelectorContract.EDITING_STATE_ALIAS, editMode);
+            editingValue = handles.invoke(EditorRawImagePsdReplaceSelectorContract.EDITING_STATE_ALIAS, editMode);
         } catch (RuntimeException failure) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }

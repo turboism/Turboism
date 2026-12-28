@@ -21,14 +21,32 @@ import java.util.Set;
  * source PSD document is not required: a raw image with a valid native layer resource may be
  * exported, while the absence of that document does not classify the resource as PSD.</p>
  */
-final class EditorRawImagePsdSourceBinding {
+final class EditorRawImagePsdSourceBinding implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
+    private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorRawImagePsdIntegrityAccess integrityAccess;
 
     EditorRawImagePsdSourceBinding(
             final VerifiedMemberResolver resolver, final EditorRawImagePsdIntegrityAccess integrityAccess) {
+        this(resolver, integrityAccess, null);
+    }
+
+    EditorRawImagePsdSourceBinding(
+            final VerifiedMemberResolver resolver,
+            final EditorRawImagePsdIntegrityAccess integrityAccess,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.integrityAccess = Objects.requireNonNull(integrityAccess, "integrityAccess");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**
@@ -53,10 +71,10 @@ final class EditorRawImagePsdSourceBinding {
         Objects.requireNonNull(targetId, "targetId");
         try {
             final Object textureManager = requireObject(
-                    resolver.invoke("cubism.editor-model.model-source.texture-manager", modelSource),
+                    callSites.invoke("cubism.editor-model.model-source.texture-manager", modelSource),
                     "Editor texture manager");
             final List<?> wrappers = snapshotList(
-                    resolver.invoke("cubism.editor-model.texture-manager.raw-images", textureManager),
+                    callSites.invoke("cubism.editor-model.texture-manager.raw-images", textureManager),
                     "Editor raw image collection");
             final ArrayList<EditorRawImagePsdAccess.RawImageCandidate<Object>> candidates =
                     new ArrayList<>(wrappers.size());
@@ -64,19 +82,19 @@ final class EditorRawImagePsdSourceBinding {
             for (final Object wrapper : wrappers) {
                 if (wrapper == null) throw unavailable("Editor raw image collection contains null");
                 final Object layeredImage = requireObject(
-                        resolver.invoke("cubism.editor-model.layered-image-wrapper.image", wrapper),
+                        callSites.invoke("cubism.editor-model.layered-image-wrapper.image", wrapper),
                         "Editor raw layered image");
-                if (!resolver.isInstance("cubism.editor-model.layered-image.class", layeredImage)) {
+                if (!callSites.isInstance("cubism.editor-model.layered-image.class", layeredImage)) {
                     throw unavailable("Editor raw image collection contains an invalid CLayeredImage");
                 }
                 final RawImageId id = new RawImageId(guidValue(
-                        resolver.invoke("cubism.editor-model.layered-image.guid", layeredImage), "Editor raw image"));
+                        callSites.invoke("cubism.editor-model.layered-image.guid", layeredImage), "Editor raw image"));
                 if (!ids.add(id)) {
                     return new BindingResult(
                             BindingStatus.DUPLICATE_ID, null, null, "Editor raw image identifiers are not unique");
                 }
                 if (!targetId.equals(id)) continue;
-                final Object nameValue = resolver.invoke("cubism.editor-model.layered-image.name", layeredImage);
+                final Object nameValue = callSites.invoke("cubism.editor-model.layered-image.name", layeredImage);
                 if (!(nameValue instanceof String name)) {
                     throw unavailable("Editor raw image name is invalid");
                 }
@@ -131,7 +149,7 @@ final class EditorRawImagePsdSourceBinding {
 
     private String guidValue(final Object guid, final String label) {
         final Object value = requireObject(guid, label + " GUID");
-        final Object raw = resolver.invoke("cubism.editor-model.guid.value", value);
+        final Object raw = callSites.invoke("cubism.editor-model.guid.value", value);
         if (!(raw instanceof String text) || text.isBlank()) {
             throw unavailable(label + " GUID is invalid");
         }
