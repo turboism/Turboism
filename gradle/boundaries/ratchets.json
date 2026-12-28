@@ -44,7 +44,7 @@
     "lineCountGuidance": "decompose collaborators instead of growing script monoliths"
   } ],
   "runtimeTopPackages": {
-    "adapter": 2914,
+    "adapter": 2918,
     "automesh": 1556,
     "cleanup": 1000,
     "config": 1571,
