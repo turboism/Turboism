@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 219 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 222 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -329,6 +329,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.skinning.apply` | 带原生 Undo 沿相连旋转变形器链对单个 ArtMesh 应用原生蒙皮。 |
 | `turboism.authoring.skinning.apply_from_deform_path` | 带原生 Undo 根据 ArtMesh 变形路径生成旋转变形器链并应用原生蒙皮。 |
 | `turboism.authoring.skinning.apply_multi` | 在单次原生 Undo 步骤中对共享相连旋转变形器链的多个 ArtMesh 应用原生蒙皮。 |
+| `turboism.authoring.skinning.transfer_weights.preview` | 以只读方式预览跨 ArtMesh 的 Glue 蒙皮权重传递（支持 INTERPOLATE、NEAREST 与 TOPOLOGY），不写入模型或 Undo 历史。 |
+| `turboism.authoring.skinning.transfer_weights.apply` | 在校验 `expectedState` 后于单次原生 Undo 组内将源 ArtMesh 的 Glue 蒙皮权重传递到目标 ArtMesh。 |
+| `turboism.authoring.skinning.cleanup_weights` | 裁剪 ArtMesh 上的低权重与超限 Glue 影响并确定性归一化剩余权重，支持 `dryRun` 只读预览。 |
 | `turboism.render.art_mesh` | 渲染单个 ArtMesh 的隔离只读视觉检查 PNG（支持可选线框与 UV/边界叠加层）。 |
 | `turboism.render.texture_atlas` | 渲染带网格 UV 轮廓与标签的纹理图集页面只读视觉检查 PNG。 |
 | `turboism.render.deformer` | 渲染当前姿态下变形器子树及其网格/轴心叠加层的只读视觉检查 PNG。 |
@@ -445,7 +448,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 219 个类型化工具工作流。 |
+| `mcp.tools` | 发布 222 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

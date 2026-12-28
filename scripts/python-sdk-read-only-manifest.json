@@ -187,6 +187,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "skinningWeightTransfer",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "templates",
     "readOnly": true
   }, {
@@ -5982,6 +5986,30 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/skinning/SkinningService",
     "method": "inspect",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "applyWeightTransfer",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "cleanupWeights",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "forFacade",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "forModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "previewWeightTransfer",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$EmptyVertexWeightsException",
+    "method": "vertexIndex",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/template/ModelTemplateService",
