@@ -2581,6 +2581,97 @@ def self_test_affected_selector() -> None:
         == []
     )
 
+    # Audit rule check: scripts/check-workflows.py must enforce single-writer setup-gradle cache governance.
+    setup_gradle_sha = "e8fca55a592a1b6a1217db26eec54c8faaf5aceb"
+    bad_non_allowlisted_writable_yaml = (
+        "jobs:\n"
+        "  release-gates:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+    )
+    non_allowlisted_violations = check_workflows.audit_workflow_text(
+        bad_non_allowlisted_writable_yaml, ".github/workflows/unified-channel-checks.yml"
+    )
+    assert any("cache-read-only: true" in v for v in non_allowlisted_violations), (
+        non_allowlisted_violations
+    )
+    good_non_allowlisted_readonly_yaml = bad_non_allowlisted_writable_yaml.replace(
+        "${{ github.ref != 'refs/heads/main' }}", "true"
+    )
+    assert (
+        check_workflows.audit_workflow_text(
+            good_non_allowlisted_readonly_yaml, ".github/workflows/unified-channel-checks.yml"
+        )
+        == []
+    )
+
+    bad_ci_other_job_yaml = (
+        "jobs:\n"
+        "  extra-job:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        f"      - uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+        "          cache-cleanup: on-success\n"
+    )
+    ci_other_job_violations = check_workflows.audit_workflow_text(
+        bad_ci_other_job_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("cache-read-only: true" in v for v in ci_other_job_violations), (
+        ci_other_job_violations
+    )
+
+    bad_writer_missing_cleanup_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+    )
+    missing_cleanup_violations = check_workflows.audit_workflow_text(
+        bad_writer_missing_cleanup_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("cache-cleanup" in v for v in missing_cleanup_violations), missing_cleanup_violations
+
+    bad_writer_unrestricted_write_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: false\n"
+        "          cache-cleanup: on-success\n"
+    )
+    unrestricted_write_violations = check_workflows.audit_workflow_text(
+        bad_writer_unrestricted_write_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("refs/heads/main" in v for v in unrestricted_write_violations), (
+        unrestricted_write_violations
+    )
+
+    good_writer_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+        "          cache-cleanup: on-success\n"
+    )
+    assert check_workflows.audit_workflow_text(good_writer_yaml, ".github/workflows/ci.yml") == []
+
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
     runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
     assert "pythonRuntimeTests" in runtime_bodies, (

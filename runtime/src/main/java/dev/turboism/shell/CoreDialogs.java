@@ -1,11 +1,12 @@
 package dev.turboism.shell;
 
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
+import dev.turboism.sdk.ui.window.TurboismWindowBounds;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.SystemDirectoryOpener;
+import java.awt.Component;
 import java.awt.Frame;
-import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.io.IOException;
@@ -20,16 +21,12 @@ final class CoreDialogs {
     private CoreDialogs() {}
 
     static JDialog create(final String title, final int width, final int height) {
-        final JDialog dialog = TurboismWindowFactory.dialog(owner(), title, false);
+        final Frame hostOwner = owner();
+        final JDialog dialog = TurboismWindowFactory.dialog(hostOwner, title, false);
         if (dialog == null) return null;
         dialog.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
-        final Rectangle usable = usableBounds();
-        final int fittedWidth = Math.min(width, usable.width);
-        final int fittedHeight = Math.min(height, usable.height);
-        dialog.setSize(fittedWidth, fittedHeight);
-        dialog.setLocation(
-                usable.x + Math.max(0, (usable.width - fittedWidth) / 2),
-                usable.y + Math.max(0, (usable.height - fittedHeight) / 2));
+        final Rectangle initial = TurboismWindowBounds.center(width, height, usableBounds(hostOwner));
+        dialog.setBounds(initial);
         return dialog;
     }
 
@@ -38,19 +35,16 @@ final class CoreDialogs {
         final JFrame frame = TurboismWindowFactory.frame(title);
         if (frame == null) return null;
         frame.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
-        final Rectangle usable = usableBounds();
-        final int fittedWidth = Math.min(width, usable.width);
-        final int fittedHeight = Math.min(height, usable.height);
-        frame.setSize(fittedWidth, fittedHeight);
-        frame.setLocation(
-                usable.x + Math.max(0, (usable.width - fittedWidth) / 2),
-                usable.y + Math.max(0, (usable.height - fittedHeight) / 2));
+        final Rectangle initial = TurboismWindowBounds.center(width, height, usableBounds(owner()));
+        frame.setBounds(initial);
         return frame;
     }
 
     static void show(final JDialog dialog) {
         if (dialog == null) return;
-        dialog.setLocationRelativeTo(dialog.getOwner());
+        if (!dialog.isVisible()) {
+            dialog.setLocationRelativeTo(dialog.getOwner());
+        }
         fitIntoUsableArea(dialog);
         dialog.setVisible(true);
         dialog.toFront();
@@ -60,10 +54,11 @@ final class CoreDialogs {
     /** Shows or focuses an independent top-level frame without forcing it to stay always-on-top. */
     static void show(final JFrame frame) {
         if (frame == null) return;
+        final Frame hostOwner = owner();
         if (!frame.isVisible()) {
-            frame.setLocationRelativeTo(owner());
+            frame.setLocationRelativeTo(hostOwner);
         }
-        fitIntoUsableArea(frame);
+        TurboismWindowBounds.fitIntoUsableArea(frame, hostOwner);
         final int state = frame.getExtendedState();
         if ((state & Frame.ICONIFIED) != 0) {
             frame.setExtendedState(state & ~Frame.ICONIFIED);
@@ -74,30 +69,26 @@ final class CoreDialogs {
     }
 
     /**
-     * Keeps a window inside the usable desktop area (screen minus taskbar).
+     * Keeps a window inside the usable desktop area (screen minus taskbar) of its active display.
      *
      * <p>High display scaling plus a maximized window can push a dialog footer - the install and
      * restart buttons of the update window, for example - behind the taskbar. Windows are resized
      * and repositioned, never re-laid out, so their content keeps its own scrolling behavior.</p>
      */
     static void fitIntoUsableArea(final Window window) {
-        final Rectangle usable = usableBounds();
-        final Rectangle bounds = window.getBounds();
-        final int width = Math.min(bounds.width, usable.width);
-        final int height = Math.min(bounds.height, usable.height);
-        final int x = Math.min(Math.max(bounds.x, usable.x), usable.x + usable.width - width);
-        final int y = Math.min(Math.max(bounds.y, usable.y), usable.y + usable.height - height);
-        if (!bounds.equals(new Rectangle(x, y, width, height))) window.setBounds(x, y, width, height);
+        if (window == null) return;
+        final Window fallback = window.getOwner() != null ? window.getOwner() : owner();
+        TurboismWindowBounds.fitIntoUsableArea(window, fallback);
     }
 
-    /** Usable desktop rectangle for the default screen; falls back to the full screen when unknown. */
+    /** Usable desktop rectangle for the active host owner's screen; falls back to the default screen. */
     static Rectangle usableBounds() {
-        final Rectangle usable =
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        if (usable == null || usable.width <= 0 || usable.height <= 0) {
-            return new Rectangle(java.awt.Toolkit.getDefaultToolkit().getScreenSize());
-        }
-        return usable;
+        return usableBounds(owner());
+    }
+
+    /** Usable desktop rectangle for the screen containing {@code reference}; falls back to the default screen. */
+    static Rectangle usableBounds(final Component reference) {
+        return TurboismWindowBounds.usableBounds(reference);
     }
 
     /** Opens a directory in the system file manager or reports failure to the user. */
