@@ -55,18 +55,28 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
     @Override
     public void close() {
         RuntimeException first = null;
-        try {
-            writes.close();
-        } catch (RuntimeException failure) {
-            first = failure;
-        }
-        try {
-            core.close();
-        } catch (RuntimeException failure) {
-            if (first == null) {
-                first = failure;
-            } else {
-                first.addSuppressed(failure);
+        for (final AutoCloseable resource :
+                new AutoCloseable[] {writes, core, clipMasks, bindingReads, ownsObjectCallSites ? objectCallSites : null
+                }) {
+            if (resource == null) {
+                continue;
+            }
+            try {
+                resource.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            } catch (Exception failure) {
+                final RuntimeException wrapped =
+                        new IllegalStateException("Editor object read access close failed", failure);
+                if (first == null) {
+                    first = wrapped;
+                } else {
+                    first.addSuppressed(wrapped);
+                }
             }
         }
         if (first != null) {
@@ -90,7 +100,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorCurrentGuard currentGuard,
             final EditorMorphTargetAccess morphTargetAccess,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin) {
-        this(resolver, currentGuard, morphTargetAccess, evaluatedJoin, null, null, null, null);
+        this(resolver, currentGuard, morphTargetAccess, evaluatedJoin, null, null, null, null, null);
     }
 
     public EditorObjectReadAccess(
@@ -118,7 +128,29 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 null,
                 hierarchyEditAccess,
                 authoringCoordinator,
-                authoringBinding);
+                authoringBinding,
+                null);
+    }
+
+    public EditorObjectReadAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorMorphTargetAccess morphTargetAccess,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorObjectCallSites sharedObjectCallSites) {
+        this(
+                resolver,
+                currentGuard,
+                morphTargetAccess,
+                evaluatedJoin,
+                null,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                sharedObjectCallSites);
     }
 
     public EditorObjectReadAccess(
@@ -130,7 +162,32 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding) {
+        this(
+                resolver,
+                currentGuard,
+                morphTargetAccess,
+                evaluatedJoin,
+                lazyPublish,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                null);
+    }
+
+    public EditorObjectReadAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorMorphTargetAccess morphTargetAccess,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final java.util.function.Function<String, Boolean> lazyPublish,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorObjectCallSites sharedObjectCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsObjectCallSites = sharedObjectCallSites == null;
+        this.objectCallSites =
+                sharedObjectCallSites != null ? sharedObjectCallSites : EditorObjectCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.morphTargetAccess = Objects.requireNonNull(morphTargetAccess, "morphTargetAccess");
         this.core = new EditorObjectReadCore(resolver, currentGuard, evaluatedJoin, lazyPublish, authoringCoordinator);
@@ -149,9 +206,10 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding,
-                authoringWriter);
-        this.clipMasks = new EditorObjectClipMaskAccess(resolver, currentGuard, core, writes);
-        this.bindingReads = new EditorObjectBindingReadAccess(resolver, morphTargetAccess, core);
+                authoringWriter,
+                this.objectCallSites);
+        this.clipMasks = new EditorObjectClipMaskAccess(resolver, currentGuard, core, writes, this.objectCallSites);
+        this.bindingReads = new EditorObjectBindingReadAccess(resolver, morphTargetAccess, core, this.objectCallSites);
         this.hierarchyEditAccess = hierarchyEditAccess;
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;

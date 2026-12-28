@@ -2552,10 +2552,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.3.03",
+      "versions": "5.3.03-",
       "mappingId": [
         {
-          "versions": "5.3.03",
+          "versions": "5.3.03-",
           "id": "cubism.mapping.v5_3_03.ui_top_menu.typed_file_open-model"
         }
       ]
@@ -3267,7 +3267,7 @@
       ]
     },
     {
-      "versions": "5.2.00-5.3.02,5.3.04-",
+      "versions": "5.2.00-5.3.02",
       "value": [
         0,
         1,
@@ -3360,7 +3360,7 @@
       ]
     },
     {
-      "versions": "5.3.03",
+      "versions": "5.3.03-",
       "value": [
         0,
         1,

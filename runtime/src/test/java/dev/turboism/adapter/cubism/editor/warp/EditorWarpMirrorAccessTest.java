@@ -324,6 +324,94 @@ class EditorWarpMirrorAccessTest {
         }
     }
 
+    @Test
+    void executeWithGridLifecyclePropagatesDeferredSemanticScopeAcrossEditorHostThread() {
+        org.junit.jupiter.api.Assertions.assertFalse(javax.swing.SwingUtilities.isEventDispatchThread());
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.warp.mirror.cross.edt");
+            owner.activate();
+
+            final var vetoNext = new java.util.concurrent.atomic.AtomicBoolean(false);
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.Before.class, e -> {
+                if (vetoNext.get()) {
+                    e.cancel("grid locked on edt");
+                }
+            });
+
+            final float[] before = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+            final float[] after = new float[] {0f, 0f, -1f, 0f, 0f, 1f, -1f, 1f};
+
+            // 1. Admitted APPLIED across EDT claims deferred scope with confirmed=true.
+            final var claims = new java.util.concurrent.atomic.AtomicInteger();
+            final var confirmed = new java.util.concurrent.atomic.AtomicBoolean(false);
+            final var ranOnEdt = new java.util.concurrent.atomic.AtomicBoolean(false);
+            final var applied = dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        claims.incrementAndGet();
+                        confirmed.set(outcome.getAsBoolean());
+                    },
+                    () -> dev.turboism.adapter.cubism.editor.host.EditorHostThread.dispatch(
+                            "warp-mirror-applied",
+                            () -> EditorWarpMirrorAccess.executeWithGridLifecycle(
+                                    broker, "WarpHead", 1, 1, before, after, effective -> {
+                                        ranOnEdt.set(javax.swing.SwingUtilities.isEventDispatchThread());
+                                        return dev.turboism.sdk.cubism.mirror.WarpMirrorResult.applied(4, 0);
+                                    })));
+            assertEquals(dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED, applied.outcome());
+            assertTrue(ranOnEdt.get());
+            assertEquals(1, claims.get());
+            assertTrue(confirmed.get());
+
+            // 2. NO_CHANGE across EDT claims deferred scope with confirmed=false.
+            claims.set(0);
+            confirmed.set(true);
+            final var noChange = dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        claims.incrementAndGet();
+                        confirmed.set(outcome.getAsBoolean());
+                    },
+                    () -> dev.turboism.adapter.cubism.editor.host.EditorHostThread.dispatch(
+                            "warp-mirror-nochange",
+                            () -> EditorWarpMirrorAccess.executeWithGridLifecycle(
+                                    broker,
+                                    "WarpHead",
+                                    1,
+                                    1,
+                                    before,
+                                    after,
+                                    effective -> dev.turboism.sdk.cubism.mirror.WarpMirrorResult.noChange())));
+            assertEquals(dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.NO_CHANGE, noChange.outcome());
+            assertEquals(1, claims.get());
+            org.junit.jupiter.api.Assertions.assertFalse(confirmed.get());
+
+            // 3. Cancelled Before event across EDT never claims deferred scope.
+            vetoNext.set(true);
+            claims.set(0);
+            final var blocked = dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        claims.incrementAndGet();
+                        outcome.getAsBoolean();
+                    },
+                    () -> dev.turboism.adapter.cubism.editor.host.EditorHostThread.dispatch(
+                            "warp-mirror-vetoed",
+                            () -> EditorWarpMirrorAccess.executeWithGridLifecycle(
+                                    broker,
+                                    "WarpHead",
+                                    1,
+                                    1,
+                                    before,
+                                    after,
+                                    effective -> dev.turboism.sdk.cubism.mirror.WarpMirrorResult.applied(4, 0))));
+            assertEquals(dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.BLOCKED, blocked.outcome());
+            assertEquals(0, claims.get());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static EditorNativeObjectSummary node(final String id, final String kind, final String targetDeformerId) {
         return new EditorNativeObjectSummary(id, new Object(), new Object(), kind, targetDeformerId, false);
     }

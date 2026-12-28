@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.bridge;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
@@ -133,6 +134,23 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     final VerifiedMethodCallSite guidValue;
     final VerifiedClassCheck paramCtrlTrackProviderClass;
     final VerifiedMethodCallSite paramCtrlTrackProviderAllTracks;
+    final VerifiedConstructorCallSite parameterIdCreate;
+    final VerifiedConstructorCallSite simpleUndoCreate;
+    final VerifiedConstructorCallSite paramCtrlSingleMarkerCreate;
+    final VerifiedConstructorCallSite paramCtrlLineMarkerCreate;
+    final VerifiedConstructorCallSite paramCtrlSingleAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlDirectionAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlAimAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlAreaAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlJsonSerializerCreate;
+    final VerifiedConstructorCallSite cArrayListCreate;
+    final VerifiedConstructorCallSite paramCtrlSingleMarkerCreateWithPoint;
+    final VerifiedConstructorCallSite paramCtrlLineMarkerCreateWithPoints;
+    final VerifiedConstructorCallSite drawableIdCreate;
+    final VerifiedConstructorCallSite vector2Create;
+    final VerifiedConstructorCallSite artMeshParamCtrlPointCreate;
+    final VerifiedConstructorCallSite instantDragEditPointCreate;
+    final VerifiedConstructorCallSite pointInTriangleCreate;
 
     private NativeParameterControllerCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
@@ -315,6 +333,34 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
                 bundle.bindClassOptional("cubism.editor-model.param-ctrl-track-provider.class");
         this.paramCtrlTrackProviderAllTracks =
                 bundle.bindOptional("cubism.editor-model.param-ctrl-track-provider.all-tracks");
+        this.parameterIdCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PARAMETER_ID_CREATE);
+        this.simpleUndoCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_SIMPLE_UNDO_CREATE);
+        this.paramCtrlSingleMarkerCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE);
+        this.paramCtrlLineMarkerCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_LINE_CREATE);
+        this.paramCtrlSingleAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_SINGLE_ASSESSOR_CREATE);
+        this.paramCtrlDirectionAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_DIRECTION_ASSESSOR_CREATE);
+        this.paramCtrlAimAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_AIM_ASSESSOR_CREATE);
+        this.paramCtrlAreaAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_AREA_ASSESSOR_CREATE);
+        this.paramCtrlJsonSerializerCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_JSON_CREATE);
+        this.cArrayListCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_C_ARRAY_LIST_CREATE);
+        this.paramCtrlSingleMarkerCreateWithPoint =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE_WITH_POINT);
+        this.paramCtrlLineMarkerCreateWithPoints =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_LINE_CREATE_WITH_POINTS);
+        this.drawableIdCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_DRAWABLE_ID_CREATE);
+        this.vector2Create = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_VECTOR2_CREATE);
+        this.artMeshParamCtrlPointCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_ART_MESH_POINT_CREATE);
+        this.instantDragEditPointCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_INSTANT_DRAG_POINT_CREATE);
+        this.pointInTriangleCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_TRIANGLE_CREATE);
     }
 
     static NativeParameterControllerCallSites bind(final VerifiedMemberResolver resolver) {
@@ -845,6 +891,76 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite paramCtrlTrackProviderAllTracks() {
         return require(paramCtrlTrackProviderAllTracks, "cubism.editor-model.param-ctrl-track-provider.all-tracks");
+    }
+
+    VerifiedConstructorCallSite parameterIdCreate() {
+        return require(parameterIdCreate, ParameterControllerAliases.ALIAS_PARAMETER_ID_CREATE);
+    }
+
+    VerifiedConstructorCallSite simpleUndoCreate() {
+        return require(simpleUndoCreate, ParameterControllerAliases.ALIAS_SIMPLE_UNDO_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlSingleMarkerCreate() {
+        return require(paramCtrlSingleMarkerCreate, ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlLineMarkerCreate() {
+        return require(paramCtrlLineMarkerCreate, ParameterControllerAliases.ALIAS_PC_LINE_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlSingleAssessorCreate() {
+        return require(paramCtrlSingleAssessorCreate, ParameterControllerAliases.ALIAS_PC_SINGLE_ASSESSOR_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlDirectionAssessorCreate() {
+        return require(paramCtrlDirectionAssessorCreate, ParameterControllerAliases.ALIAS_PC_DIRECTION_ASSESSOR_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlAimAssessorCreate() {
+        return require(paramCtrlAimAssessorCreate, ParameterControllerAliases.ALIAS_PC_AIM_ASSESSOR_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlAreaAssessorCreate() {
+        return require(paramCtrlAreaAssessorCreate, ParameterControllerAliases.ALIAS_PC_AREA_ASSESSOR_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlJsonSerializerCreate() {
+        return require(paramCtrlJsonSerializerCreate, ParameterControllerAliases.ALIAS_PC_JSON_CREATE);
+    }
+
+    VerifiedConstructorCallSite cArrayListCreate() {
+        return require(cArrayListCreate, ParameterControllerAliases.ALIAS_C_ARRAY_LIST_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlSingleMarkerCreateWithPoint() {
+        return require(
+                paramCtrlSingleMarkerCreateWithPoint, ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE_WITH_POINT);
+    }
+
+    VerifiedConstructorCallSite paramCtrlLineMarkerCreateWithPoints() {
+        return require(
+                paramCtrlLineMarkerCreateWithPoints, ParameterControllerAliases.ALIAS_PC_LINE_CREATE_WITH_POINTS);
+    }
+
+    VerifiedConstructorCallSite drawableIdCreate() {
+        return require(drawableIdCreate, ParameterControllerAliases.ALIAS_DRAWABLE_ID_CREATE);
+    }
+
+    VerifiedConstructorCallSite vector2Create() {
+        return require(vector2Create, ParameterControllerAliases.ALIAS_VECTOR2_CREATE);
+    }
+
+    VerifiedConstructorCallSite artMeshParamCtrlPointCreate() {
+        return require(artMeshParamCtrlPointCreate, ParameterControllerAliases.ALIAS_ART_MESH_POINT_CREATE);
+    }
+
+    VerifiedConstructorCallSite instantDragEditPointCreate() {
+        return require(instantDragEditPointCreate, ParameterControllerAliases.ALIAS_INSTANT_DRAG_POINT_CREATE);
+    }
+
+    VerifiedConstructorCallSite pointInTriangleCreate() {
+        return require(pointInTriangleCreate, ParameterControllerAliases.ALIAS_TRIANGLE_CREATE);
     }
 
     @Override

@@ -60,7 +60,8 @@ public final class GatewayAdapterSurfaceTestFixtures {
 
     public static AnimationDocument newPermissionCheckedAnimationDocument(
             final CubismFacadeImpl facade, final AnimationDocument delegate) {
-        return new PermissionCheckedAnimationDocument(facade, delegate);
+        return dev.turboism.adapter.cubism.permission.PermissionCheckedWrappers.wrapAnimationDocument(
+                facade.permissionSupport(), delegate);
     }
 
     private static final class AdapterPanelSurface implements HostPanelSurface {

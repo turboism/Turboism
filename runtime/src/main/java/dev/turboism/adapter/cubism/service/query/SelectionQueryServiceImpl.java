@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.service.query;
 
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
-import dev.turboism.adapter.cubism.SelectionObservation;
-import dev.turboism.adapter.cubism.SelectionSummaries;
 import dev.turboism.adapter.cubism.SnapshotWithVersion;
+import dev.turboism.adapter.cubism.workspace.SelectionObservation;
+import dev.turboism.adapter.cubism.workspace.SelectionSummaries;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.CubismServiceException;
@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * matches none of those remains only in the generic model-object list.
  *
  * <p>Two producers share the runtime-owned observation baseline: fresh queries (this class) and
- * the session-scoped {@link dev.turboism.adapter.cubism.SelectionObservationPublisher}, which
+ * the session-scoped {@link dev.turboism.adapter.cubism.workspace.SelectionObservationPublisher}, which
  * observes the host's raw selection while {@link SelectionChangedEvent} subscriptions exist.
  * Both commit through {@link SelectionObservation#commit} on
  * {@link SelectionSummaries#observedIdentity} — the project-less identity — so identical host

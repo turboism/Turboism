@@ -960,11 +960,17 @@ val legacyCubismEvidenceTest by
                 "turboism.test.cubism5304Jar",
                 "turboism.test.cubism5305Jar",
                 "turboism.test.cubismRefDir",
-                "turboism.test.verificationDir",
             )
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
             }
+        systemProperty(
+            "turboism.test.verificationDir",
+            providers
+                .systemProperty("turboism.test.verificationDir")
+                .orElse(materializedVerificationDir.absolutePath)
+                .get(),
+        )
         filter {
             legacyEvidenceTests.forEach { includeTestsMatching(it) }
             isFailOnNoMatchingTests = true
@@ -1017,7 +1023,6 @@ tasks.named<Test>("test") {
             "turboism.test.cubism5304Jar",
             "turboism.test.cubism5305Jar",
             "turboism.test.cubismRefDir",
-            "turboism.test.verificationDir",
         )
         .forEach { name ->
             providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
@@ -1087,7 +1092,6 @@ val admissionUnitTests by
                 "turboism.test.cubism5304Jar",
                 "turboism.test.cubism5305Jar",
                 "turboism.test.cubismRefDir",
-                "turboism.test.verificationDir",
             )
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
@@ -1327,10 +1331,26 @@ listOf("admissionPreflightTest", "corePublicApiProviderTest").forEach { name ->
     }
 }
 
-// Live-tree mapping/profile fixtures require the complete generated DRAFT view.
+// Live-tree mapping/profile fixtures require the complete generated DRAFT view and materialized
+// static verification records.
+val materializedVerificationDir = rootProject.file("build/generated/verification")
+
 tasks.withType<Test>().configureEach {
-    dependsOn(rootProject.tasks.named("materializeDraftContracts"))
-    inputs.files(rootProject.tasks.named("materializeDraftContracts"))
+    dependsOn(
+        rootProject.tasks.named("materializeDraftContracts"),
+        rootProject.tasks.named("materializeVerificationRecords"),
+    )
+    inputs.files(
+        rootProject.tasks.named("materializeDraftContracts"),
+        rootProject.tasks.named("materializeVerificationRecords"),
+    )
+    systemProperty(
+        "turboism.test.verificationDir",
+        providers
+            .systemProperty("turboism.test.verificationDir")
+            .orElse(materializedVerificationDir.absolutePath)
+            .get(),
+    )
 }
 
 val bootstrapReceiptTestClasspathFile =

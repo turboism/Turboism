@@ -77,6 +77,7 @@ public final class McpConnectionWindow {
     private final Clock clock;
     private final JFrame frame;
     private final JLabel unavailableBanner = new JLabel();
+    private final JLabel portFallbackBanner = new JLabel();
     private final JTextField endpoint = new JTextField();
     private final JTextField stdioConfig = new JTextField();
     private final JTextArea agentPrompt = new JTextArea(PROMPT_ROWS, PROMPT_COLUMNS);
@@ -226,6 +227,13 @@ public final class McpConnectionWindow {
         constraints.gridwidth = 3;
         constraints.weightx = 1;
         credentials.add(unavailableBanner, constraints);
+
+        constraints.gridy++;
+        portFallbackBanner.setName("turboism-mcp.port-fallback-banner");
+        portFallbackBanner.setFont(portFallbackBanner.getFont().deriveFont(Font.BOLD));
+        portFallbackBanner.setForeground(dark ? WARNING_DARK : WARNING_LIGHT);
+        portFallbackBanner.setVisible(false);
+        credentials.add(portFallbackBanner, constraints);
 
         constraints.gridy++;
         configureCopyButton(
@@ -381,6 +389,19 @@ public final class McpConnectionWindow {
 
         final boolean unavailable = endpointText.isBlank() || stdioText.isBlank();
         unavailableBanner.setVisible(unavailable);
+        final int actualPort =
+                current.endpoint() == null ? -1 : current.endpoint().getPort();
+        final boolean showPortFallback =
+                !unavailable && current.portFallback() && current.preferredPort() > 0 && actualPort > 0;
+        if (showPortFallback) {
+            portFallbackBanner.setText(formatMessage(
+                    localization,
+                    "status.port-fallback",
+                    "Preferred port {0} was already in use; listening on port {1} instead.",
+                    String.valueOf(current.preferredPort()),
+                    String.valueOf(actualPort)));
+        }
+        portFallbackBanner.setVisible(showPortFallback);
         copyEndpoint.setEnabled(!endpointText.isBlank());
         copyStdioConfig.setEnabled(!stdioText.isBlank());
         copyAgentPrompt.setEnabled(!promptText.isBlank());
@@ -482,16 +503,35 @@ public final class McpConnectionWindow {
     }
 
     /** Cross-package type {@code McpConnectionSnapshot}. */
-    public record McpConnectionSnapshot(URI endpoint, String stdioConfig, List<McpConnectionHistory.Entry> history) {
+    public record McpConnectionSnapshot(
+            URI endpoint,
+            String stdioConfig,
+            List<McpConnectionHistory.Entry> history,
+            int preferredPort,
+            boolean portFallback) {
         /**
          * Creates a new {@code McpConnectionSnapshot} instance.
          *
          * @param endpoint the endpoint
          * @param stdioConfig the stdio config
          * @param history the history
+         * @param preferredPort the configured preferred port
+         * @param portFallback whether binding fell back from the preferred port
          */
         public McpConnectionSnapshot {
             history = List.copyOf(Objects.requireNonNull(history, "history"));
+        }
+
+        /**
+         * Creates a new {@code McpConnectionSnapshot} instance without port fallback metadata.
+         *
+         * @param endpoint the endpoint
+         * @param stdioConfig the stdio config
+         * @param history the history
+         */
+        public McpConnectionSnapshot(
+                final URI endpoint, final String stdioConfig, final List<McpConnectionHistory.Entry> history) {
+            this(endpoint, stdioConfig, history, endpoint == null ? 0 : Math.max(0, endpoint.getPort()), false);
         }
     }
 

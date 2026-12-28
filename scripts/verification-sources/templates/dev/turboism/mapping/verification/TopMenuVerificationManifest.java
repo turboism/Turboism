@@ -314,7 +314,7 @@ public final class TopMenuVerificationManifest {
         final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "top-menu");
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(
                 record.cubismVersion().compareTo("5.2.00") >= 0 ? cubism52PlusAliases() : REQUIRED_ALIASES);
-        if (record.cubismVersion().equals(CUBISM_VERSION_5_3_03)) {
+        if (record.cubismVersion().compareTo(CUBISM_VERSION_5_3_03) >= 0) {
             aliases.add("cubism.editor-command.file.open-model");
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.41` |
+| 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 220 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 224 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -62,9 +62,9 @@ interface: swing
 
 1. 通过 Turboism 的官方发布包和**插件管理**安装并启用插件。
 2. 打开 **Turboism → MCP 连接**。该窗口集中显示当前本地地址以及有界的进程内连接/请求历史。
-3. 将 **stdio 客户端配置** 行复制到本地 MCP 客户端（推荐），将 HTTP **地址** 复制到直连 HTTP 客户端，或将 **给智能体的提示词** 复制给需要自行配置客户端的智能体。默认地址为 `http://127.0.0.1:43123/mcp`。stdio 客户端无需感知令牌；直连 HTTP 客户端进行写操作工具调用或关闭会话时，必须携带 `Authorization: Bearer <令牌>`（即插件状态目录中 `mcp.token` 的内容）。
+3. 将 **stdio 客户端配置** 行复制到本地 MCP 客户端（推荐），将 HTTP **地址** 复制到直连 HTTP 客户端，或将 **给智能体的提示词** 复制给需要自行配置客户端的智能体。默认首选地址为 `http://127.0.0.1:43123/mcp`；若端口已被占用（例如同时运行多个 Cubism 实例），服务器会自动顺延至下一个空闲本地环回端口（可通过插件设置或 `-Dturboism.mcp.autoPortFallback=true|false`、`-Dturboism.mcp.maxPortProbeCount=64` 调整）。stdio 客户端无需感知令牌；直连 HTTP 客户端进行写操作工具调用或关闭会话时，必须携带 `Authorization: Bearer <令牌>`（即插件状态目录中 `mcp.token` 的内容）。
 4. 排查连接时可保持窗口打开，并点击**刷新**读取最新历史记录。
-5. 程序化本地使用者仍可读取每用户插件状态目录中受所有者权限保护的 `mcp-connection.json`。
+5. 程序化本地使用者可读取每用户插件状态目录下的实例注册表 `instances/<instanceId>.json` 或受所有者权限保护的 `mcp-connection.json`。多实例并行时，`TurboismMcpBridge` 支持 `--list-instances`、`--instance <id|pid>`（`TURBOISM_MCP_INSTANCE`）、`--project <名称|路径|documentId>`（`TURBOISM_MCP_PROJECT`）与 `--endpoint <环回地址>`（`TURBOISM_MCP_ENDPOINT`），默认路由至最近活跃的存活实例。
 6. 完成 `initialize`，保留 `MCP-Session-Id`，发送 `notifications/initialized`，并在后续请求中包含协商后的协议版本。
 
 服务器只绑定回环接口，连接文件仍使用所有者权限保护。可见历史不会包含 MCP 会话 ID，并会在进程退出时丢弃。
@@ -323,12 +323,16 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.apply_auto_mesh_preset` | 在单次原生 Undo 步骤中将命名原生 `MeshGeneratePreset` 应用到 ArtMesh 持久化的 `MeshGenerateSetting`。 |
 | `turboism.authoring.meshes.algorithms_inspect` | 列出 `AutoMeshAlgorithmRegistry` 中已注册的 AutoMesh 算法及其参数、预设与当前选定项。 |
 | `turboism.authoring.meshes.algorithms_configure` | 在会话中选择已注册的 AutoMesh 算法、选择预设或更新算法参数值。 |
-| `turboism.authoring.meshes.edit_snapshot` | 读取显式 `artMeshId` 或活动 `MeshEditService` 会话的点与边拓扑。 |
+| `turboism.authoring.meshes.edit_snapshot` | 读取显式 `artMeshId` 的点边拓扑或分页的 `vertices`/`triangles`/`outline` 分段及乐观并发 `state` 令牌，或在省略 `artMeshId` 时读取活动 `MeshEditService` 会话。 |
 | `turboism.authoring.meshes.edit_points_edges` | 带原生 Undo 向 ArtMesh 或活动网格编辑会话应用 `add_points`、`move_points`、`delete_points`、`add_edges` 或 `delete_edges`。 |
+| `turboism.authoring.meshes.topology_edit` | 在单次原生 Undo 事务中对 ArtMesh 应用保绑定局部网格拓扑编辑（`knife`、`subdivide`、`merge`、`connect`、`delete_with_fill`、`local_retriangulate`），支持乐观并发 `expectedState`、`dryRun` 预览、跨静息/普通/形态关键形的凸性校验及 Glue 绑定迁移。 |
 | `turboism.authoring.skinning.inspect` | 列出用于蒙皮工作流的 ArtMesh 身份、父级优先的相连旋转变形器链候选与现有 Glue 身份。 |
 | `turboism.authoring.skinning.apply` | 带原生 Undo 沿相连旋转变形器链对单个 ArtMesh 应用原生蒙皮。 |
 | `turboism.authoring.skinning.apply_from_deform_path` | 带原生 Undo 根据 ArtMesh 变形路径生成旋转变形器链并应用原生蒙皮。 |
 | `turboism.authoring.skinning.apply_multi` | 在单次原生 Undo 步骤中对共享相连旋转变形器链的多个 ArtMesh 应用原生蒙皮。 |
+| `turboism.authoring.skinning.transfer_weights.preview` | 以只读方式预览跨 ArtMesh 的 Glue 蒙皮权重传递（支持 INTERPOLATE、NEAREST 与 TOPOLOGY），不写入模型或 Undo 历史。 |
+| `turboism.authoring.skinning.transfer_weights.apply` | 在校验 `expectedState` 后于单次原生 Undo 组内将源 ArtMesh 的 Glue 蒙皮权重传递到目标 ArtMesh。 |
+| `turboism.authoring.skinning.cleanup_weights` | 裁剪 ArtMesh 上的低权重与超限 Glue 影响并确定性归一化剩余权重，支持 `dryRun` 只读预览。 |
 | `turboism.render.art_mesh` | 渲染单个 ArtMesh 的隔离只读视觉检查 PNG（支持可选线框与 UV/边界叠加层）。 |
 | `turboism.render.texture_atlas` | 渲染带网格 UV 轮廓与标签的纹理图集页面只读视觉检查 PNG。 |
 | `turboism.render.deformer` | 渲染当前姿态下变形器子树及其网格/轴心叠加层的只读视觉检查 PNG。 |
@@ -446,7 +450,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 220 个类型化工具工作流。 |
+| `mcp.tools` | 发布 224 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -527,6 +531,11 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.42
+
+- 新增自动连续回环端口回退（`autoPortFallback`，默认 `true`）和位于 `instances/<instanceId>.json` 的按实例发现注册表（带所有权校验清理），支持多个 Cubism Editor 实例同时运行 MCP 服务。
+- 扩展 `TurboismMcpBridge`，支持 `--list-instances`、`--instance`、`--project` 与 `--endpoint` 目标选择（及 `TURBOISM_MCP_*` 环境变量）、双目录 `WatchService` 发现以及 ACP 实例自动固定。
 
 ### 0.68.41
 

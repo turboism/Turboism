@@ -125,6 +125,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents();
     private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents =
             new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
+    private final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents =
+            new dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
             psdTextureReplaceLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents();
@@ -240,6 +242,7 @@ final class HostSessionCoordinators {
             physicsBakeLifecycleEvents.attachEventBroker(target);
             modelTemplateLifecycleEvents.attachEventBroker(target);
             meshEditLifecycleEvents.attachEventBroker(target);
+            mirrorRelationLifecycleEvents.attachEventBroker(target);
             psdTextureReplaceLifecycleEvents.attachEventBroker(target);
             animationResourceLifecycleEvents.attachEventBroker(target);
             animationParameterBookmarkLifecycleEvents.attachEventBroker(target);
@@ -350,6 +353,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
         return meshEditLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
+        return mirrorRelationLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
@@ -790,6 +797,7 @@ final class HostSessionCoordinators {
             animationResourceLifecycleEvents.detachEventBroker();
             animationParameterBookmarkLifecycleEvents.detachEventBroker();
             shapeCopyPasteLifecycleEvents.detachEventBroker();
+            mirrorRelationLifecycleEvents.detachEventBroker();
         }
         for (Registration registration : toClose) {
             registration.close();

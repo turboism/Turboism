@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;

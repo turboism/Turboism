@@ -255,25 +255,27 @@ public final class EditorKeyformSelectionSupport {
             final String keyformsAlias,
             final String formGuid,
             final Supplier<IllegalStateException> stale) {
-        final Object raw = resolver.invoke(keyformsAlias, source);
-        if (!(raw instanceof List<?> forms)) {
-            throw stale.get();
-        }
-        Object found = null;
-        for (final Object candidate : forms) {
-            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
-            final Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (formGuid.equals(value)) {
-                if (found != null) {
-                    throw stale.get();
-                }
-                found = candidate;
+        return EditorObjectCallSites.withHandles(resolver, handles -> {
+            final Object raw = handles.invoke(keyformsAlias, source);
+            if (!(raw instanceof List<?> forms)) {
+                throw stale.get();
             }
-        }
-        if (found == null) {
-            throw stale.get();
-        }
-        return found;
+            Object found = null;
+            for (final Object candidate : forms) {
+                final Object nativeGuid = handles.invoke("cubism.editor-history.semantic.form.guid", candidate);
+                final Object value = handles.invoke("cubism.editor-model.form-guid.value", nativeGuid);
+                if (formGuid.equals(value)) {
+                    if (found != null) {
+                        throw stale.get();
+                    }
+                    found = candidate;
+                }
+            }
+            if (found == null) {
+                throw stale.get();
+            }
+            return found;
+        });
     }
 
     /**
@@ -316,29 +318,31 @@ public final class EditorKeyformSelectionSupport {
             final String keyformsAlias,
             final boolean filterByGrid,
             final Supplier<IllegalStateException> stale) {
-        final Object grid = filterByGrid
-                ? resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source)
-                : null;
-        final Object raw = resolver.invoke(keyformsAlias, source);
-        if (!(raw instanceof List<?> forms)) {
-            throw stale.get();
-        }
-        final var result = new HashMap<String, Object>();
-        for (final Object candidate : forms) {
-            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
-            if (filterByGrid) {
-                final Object gridRows =
-                        resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
-                if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) {
-                    continue;
-                }
-            }
-            final Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (!(value instanceof String text) || result.putIfAbsent(text, candidate) != null) {
+        return EditorObjectCallSites.withHandles(resolver, handles -> {
+            final Object grid = filterByGrid
+                    ? handles.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source)
+                    : null;
+            final Object raw = handles.invoke(keyformsAlias, source);
+            if (!(raw instanceof List<?> forms)) {
                 throw stale.get();
             }
-        }
-        return result;
+            final var result = new HashMap<String, Object>();
+            for (final Object candidate : forms) {
+                final Object nativeGuid = handles.invoke("cubism.editor-history.semantic.form.guid", candidate);
+                if (filterByGrid) {
+                    final Object gridRows = handles.invoke(
+                            "cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
+                    if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) {
+                        continue;
+                    }
+                }
+                final Object value = handles.invoke("cubism.editor-model.form-guid.value", nativeGuid);
+                if (!(value instanceof String text) || result.putIfAbsent(text, candidate) != null) {
+                    throw stale.get();
+                }
+            }
+            return result;
+        });
     }
 
     /**
@@ -422,13 +426,16 @@ public final class EditorKeyformSelectionSupport {
             final Object target,
             final Color color,
             final String nullColorMessage) {
-        final Object nativeColor = resolver.invoke(colorAlias, target);
-        if (nativeColor == null) {
-            throw new IllegalStateException(nullColorMessage);
-        }
-        resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
-        resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
-        resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
-        resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+        EditorObjectCallSites.withHandles(resolver, handles -> {
+            final Object nativeColor = handles.invoke(colorAlias, target);
+            if (nativeColor == null) {
+                throw new IllegalStateException(nullColorMessage);
+            }
+            handles.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
+            handles.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
+            handles.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
+            handles.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+            return null;
+        });
     }
 }

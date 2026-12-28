@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.jogamp.opengl.GL;
 import com.jogamp.opengl.GL2ES3;
+import dev.turboism.adapter.cubism.workspace.PreviewCaptureHostOperations;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;

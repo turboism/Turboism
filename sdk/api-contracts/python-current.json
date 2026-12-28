@@ -5640,6 +5640,14 @@
                 "return_annotation": "_sdk_cubism_skinning.SkinningService"
               }
             ],
+            "skinning_weight_transfer": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_skinning.SkinningWeightTransferService"
+              }
+            ],
             "templates": [
               {
                 "is_async": false,
@@ -23578,6 +23586,15 @@
             "SdkEnum"
           ],
           "fields": {
+            "ACTIVATE_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 152,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "ACTIVATE_MIRROR_RELATION"
+              ]
+            },
             "APPLY_TEMPLATE_TRANSFORM": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -23855,6 +23872,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "DETACH_HIERARCHY_PARENT"
+              ]
+            },
+            "DUPLICATE_MIRRORED_OBJECT": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 150,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "DUPLICATE_MIRRORED_OBJECT"
               ]
             },
             "EXECUTE_EDITOR_COMMAND": {
@@ -24658,6 +24684,15 @@
                 "SWITCH_DOCUMENT"
               ]
             },
+            "SYNC_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 151,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SYNC_MIRROR_RELATION"
+              ]
+            },
             "TRANSFER_PARAMETER_BINDINGS": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -24836,6 +24871,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "UPDATE_GLUE_PROPERTIES"
+              ]
+            },
+            "UPDATE_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 153,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_MIRROR_RELATION"
               ]
             },
             "UPDATE_MODEL": {
@@ -28859,6 +28903,397 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
                 "RESIZE_WITH_SCALE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.Operation"
+              }
+            ],
+            "relation_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "MirrorRelationLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MirrorRelationLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "relation_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "MirrorRelationLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "relation_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "MirrorRelationLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.Operation"
+              }
+            ],
+            "relation_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ACTIVATE_RELATION": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "ACTIVATE_RELATION"
+              ]
+            },
+            "DUPLICATE_MIRRORED": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "DUPLICATE_MIRRORED"
+              ]
+            },
+            "SELECT_TARGETS": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "SELECT_TARGETS"
+              ]
+            },
+            "SYNC_NOW": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "SYNC_NOW"
+              ]
+            },
+            "UPDATE_RELATION": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "UPDATE_RELATION"
               ]
             }
           },
@@ -34233,6 +34668,7 @@
         "HistoryLifecycleEvent",
         "Kind",
         "MeshEditLifecycleEvent",
+        "MirrorRelationLifecycleEvent",
         "Mode",
         "ModelObjectLifecycleEvent",
         "ModelTemplateLifecycleEvent",
@@ -90516,10 +90952,670 @@
           },
           "is_dataclass": false,
           "methods": {}
+        },
+        "SkinningWeightTransferService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "apply_weight_transfer": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningWeightTransferService.WeightTransferRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningWeightTransferService.WeightTransferApplyResult"
+              }
+            ],
+            "cleanup_weights": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningWeightTransferService.WeightCleanupRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningWeightTransferService.WeightCleanupResult"
+              }
+            ],
+            "for_facade": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism.CubismFacade",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "facade"
+                  }
+                ],
+                "return_annotation": "SkinningWeightTransferService"
+              }
+            ],
+            "for_model": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_transaction.AuthoringTransactionService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "transactions"
+                  }
+                ],
+                "return_annotation": "SkinningWeightTransferService"
+              }
+            ],
+            "preview_weight_transfer": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningWeightTransferService.WeightTransferRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningWeightTransferService.WeightTransferPreview"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "SkinningWeightTransferService"
+              }
+            ]
+          }
+        },
+        "SkinningWeightTransferService.BudgetExceededException": {
+          "bases": [
+            "SdkException"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.EmptyVertexPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "KEEP_DOMINANT": {
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$EmptyVertexPolicy",
+                "KEEP_DOMINANT"
+              ]
+            },
+            "REJECT": {
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$EmptyVertexPolicy",
+                "REJECT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.EmptyVertexWeightsException": {
+          "bases": [
+            "SdkException"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "vertex_index": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "SkinningWeightTransferService.GeometrySpace": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CURRENT_KEYFORM": {
+              "annotation": "SkinningWeightTransferService.GeometrySpace",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$GeometrySpace",
+                "CURRENT_KEYFORM"
+              ]
+            },
+            "SOURCE": {
+              "annotation": "SkinningWeightTransferService.GeometrySpace",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$GeometrySpace",
+                "SOURCE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.TransferMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "INTERPOLATE": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$TransferMode",
+                "INTERPOLATE"
+              ]
+            },
+            "NEAREST": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$TransferMode",
+                "NEAREST"
+              ]
+            },
+            "TOPOLOGY": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$TransferMode",
+                "TOPOLOGY"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightCleanupOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "cutoff": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "empty_vertex_policy": {
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "max_influences": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "restrict_to_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightCleanupRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "cutoff": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "dry_run": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "empty_vertex_policy": {
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "max_influences": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "restrict_to_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "vertex_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightCleanupResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "changed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "dry_run": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "fallback_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "modified_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "processed_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "pruned_binding_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "total_bindings_after": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "total_bindings_before": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightTransferApplyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "changed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "changed_weight_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "created_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "geometry_space": {
+              "annotation": "SkinningWeightTransferService.GeometrySpace",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "matched_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "mode": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "unmatched_vertex_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "unmatched_vertex_indices_truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "unmatched_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "updated_binding_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightTransferPreview": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "changed_weight_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "geometry_space": {
+              "annotation": "SkinningWeightTransferService.GeometrySpace",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "matched_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "mode": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "planned_new_glue_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "source_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "unmatched_vertex_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "unmatched_vertex_indices_truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "unmatched_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "updated_binding_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightTransferRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "cleanup": {
+              "annotation": "SkinningWeightTransferService.WeightCleanupOptions | None",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "create_missing_glues": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "geometry_space": {
+              "annotation": "SkinningWeightTransferService.GeometrySpace",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "glue_mapping": {
+              "annotation": "dict[str, str]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "mirror_axis": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "mode": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "tolerance": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "vertex_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
         "ApplyRequest": {
+          "annotation": null
+        },
+        "BudgetExceededException": {
           "annotation": null
         },
         "CurveExtensionElement": {
@@ -90529,6 +91625,15 @@
           "annotation": null
         },
         "DeformPathSkinningResult": {
+          "annotation": null
+        },
+        "EmptyVertexPolicy": {
+          "annotation": null
+        },
+        "EmptyVertexWeightsException": {
+          "annotation": null
+        },
+        "GeometrySpace": {
           "annotation": null
         },
         "Inspection": {
@@ -90546,16 +91651,41 @@
         "SkinningOptions": {
           "annotation": null
         },
+        "TransferMode": {
+          "annotation": null
+        },
         "WeightAlgorithm": {
+          "annotation": null
+        },
+        "WeightCleanupOptions": {
+          "annotation": null
+        },
+        "WeightCleanupRequest": {
+          "annotation": null
+        },
+        "WeightCleanupResult": {
+          "annotation": null
+        },
+        "WeightTransferApplyResult": {
+          "annotation": null
+        },
+        "WeightTransferPreview": {
+          "annotation": null
+        },
+        "WeightTransferRequest": {
           "annotation": null
         }
       },
       "exports": [
         "ApplyRequest",
+        "BudgetExceededException",
         "ClosableSdkObject",
         "CurveExtensionElement",
         "DeformPathSkinningRequest",
         "DeformPathSkinningResult",
+        "EmptyVertexPolicy",
+        "EmptyVertexWeightsException",
+        "GeometrySpace",
         "Inspection",
         "MultiApplyRequest",
         "MultiApplyResult",
@@ -90566,7 +91696,15 @@
         "SdkRecord",
         "SkinningOptions",
         "SkinningService",
-        "WeightAlgorithm"
+        "SkinningWeightTransferService",
+        "TransferMode",
+        "WeightAlgorithm",
+        "WeightCleanupOptions",
+        "WeightCleanupRequest",
+        "WeightCleanupResult",
+        "WeightTransferApplyResult",
+        "WeightTransferPreview",
+        "WeightTransferRequest"
       ],
       "functions": {}
     },
@@ -92656,6 +93794,666 @@
     },
     "turboism.cubism.textureatlas": {
       "classes": {
+        "ArtMeshTexelDensity": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "art_mesh_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "atlas_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "canvas_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "effective_texels_per_canvas_unit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "evaluated_triangle_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "heat": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "native_texels_per_canvas_unit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "status": {
+              "annotation": "TexelDensityStatus",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "texture_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "texture_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "uv_pixel_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TexelDensityAnalyzer": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "COLOR_BALANCED_HEX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 5,
+              "value": "#4CB86A"
+            },
+            "COLOR_OVER_SAMPLED_HEX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 6,
+              "value": "#E5683B"
+            },
+            "COLOR_UNDER_SAMPLED_HEX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 4,
+              "value": "#3D7BE0"
+            },
+            "DEFAULT_MAX_OUTLIERS": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 20
+            },
+            "DEFAULT_REFERENCE_DENSITY": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 0,
+              "value": 1.0
+            },
+            "OVER_SAMPLED_RATIO_THRESHOLD": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 2,
+              "value": 2.0
+            },
+            "UNDER_SAMPLED_RATIO_THRESHOLD": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 1,
+              "value": 0.5
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "analyze": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "list[TextureAtlasEditorPage]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_pages"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "list[TextureAtlasEditorPage]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_pages"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "custom_reference_density"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_median_reference"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_outliers"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ],
+            "analyze_with_scale_map": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "dict[str, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_scales_by_texture_id"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "custom_reference_density"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_median_reference"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_outliers"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ],
+            "classify": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texels_per_canvas_unit"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference_density"
+                  }
+                ],
+                "return_annotation": "TexelDensityStatus"
+              }
+            ],
+            "compute_heat": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texels_per_canvas_unit"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference_density"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
+            "heat_to_rgb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "heat"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "measure_mesh": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.FloatSequence",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.FloatSequence",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.IntSequence",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "indices"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_height"
+                  }
+                ],
+                "return_annotation": "TexelDensityAnalyzer.MeshMeasurement"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "indices"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "texture_height"
+                  }
+                ],
+                "return_annotation": "TexelDensityAnalyzer.MeshMeasurement"
+              }
+            ],
+            "summarize": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[TexelDensityAnalyzer.MeshSample]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "samples"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "custom_reference_density"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "use_median_reference"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_outliers"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ]
+          }
+        },
+        "TexelDensityAnalyzer.MeshMeasurement": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "canvas_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "evaluated_triangle_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "native_texels_per_canvas_unit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "uv_pixel_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "TexelDensityAnalyzer.MeshSample": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "art_mesh_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "atlas_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "indices": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "positions": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "texture_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "texture_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "uvs": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TexelDensityStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BALANCED": {
+              "annotation": "TexelDensityStatus",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus",
+                "BALANCED"
+              ]
+            },
+            "OVER_SAMPLED": {
+              "annotation": "TexelDensityStatus",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus",
+                "OVER_SAMPLED"
+              ]
+            },
+            "UNDER_SAMPLED": {
+              "annotation": "TexelDensityStatus",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus",
+                "UNDER_SAMPLED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "TexelDensitySummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "balanced_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "entries": {
+              "annotation": "list[ArtMeshTexelDensity]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "evaluated_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "max": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "median": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "min": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "outliers": {
+              "annotation": "list[ArtMeshTexelDensity]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "over_sampled_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "reference_density": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "under_sampled_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference_density"
+                  }
+                ],
+                "return_annotation": "TexelDensitySummary"
+              }
+            ]
+          }
+        },
         "TextureAtlasAutoLayoutOptions": {
           "bases": [
             "SdkRecord"
@@ -95266,17 +97064,29 @@
         }
       },
       "constants": {
+        "MeshMeasurement": {
+          "annotation": null
+        },
+        "MeshSample": {
+          "annotation": null
+        },
         "Reason": {
           "annotation": null
         }
       },
       "exports": [
+        "ArtMeshTexelDensity",
         "ClosableSdkObject",
+        "MeshMeasurement",
+        "MeshSample",
         "Reason",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "TexelDensityAnalyzer",
+        "TexelDensityStatus",
+        "TexelDensitySummary",
         "TextureAtlasAutoLayoutOptions",
         "TextureAtlasEditorItem",
         "TextureAtlasEditorPage",
@@ -96934,6 +98744,57 @@
                 ],
                 "return_annotation": "None"
               }
+            ],
+            "register_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "method_ordinal"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "canonical_signature"
+                  },
+                  {
+                    "annotation": "EventSubscriberHandler[PluginCustomEvent]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handler"
+                  }
+                ],
+                "return_annotation": "None"
+              }
             ]
           }
         },
@@ -97378,6 +99239,434 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "LocalMeshTopologyKernel": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "MAX_VERTICES": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0,
+              "value": 4096
+            },
+            "MIN_VERTICES": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 1,
+              "value": 3
+            },
+            "TRIANGLE_STRIDE": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 3
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "connect": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_vertex"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_vertex"
+                  }
+                ],
+                "return_annotation": "LocalMeshTopologyKernel.Result"
+              }
+            ],
+            "delete_with_fill": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  },
+                  {
+                    "annotation": "set[int] | list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "vertex_indices"
+                  },
+                  {
+                    "annotation": "set[int] | list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_set"
+                  },
+                  {
+                    "annotation": "LocalMeshTopologyKernel.DeleteFillMode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fill_mode"
+                  }
+                ],
+                "return_annotation": "LocalMeshTopologyKernel.Result"
+              }
+            ],
+            "extract_outline_edges": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  }
+                ],
+                "return_annotation": "list[Sequence[float | int] | Any]"
+              }
+            ],
+            "knife": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "polyline"
+                  }
+                ],
+                "return_annotation": "LocalMeshTopologyKernel.Result"
+              }
+            ],
+            "local_retriangulate": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  },
+                  {
+                    "annotation": "set[int] | list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_triangles"
+                  },
+                  {
+                    "annotation": "set[int] | list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_vertices"
+                  },
+                  {
+                    "annotation": "list[Sequence[float | int] | Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preserved_constraints"
+                  }
+                ],
+                "return_annotation": "LocalMeshTopologyKernel.Result"
+              }
+            ],
+            "merge": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "vertex_indices"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_position"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_vertex_index"
+                  }
+                ],
+                "return_annotation": "LocalMeshTopologyKernel.Result"
+              }
+            ],
+            "subdivide": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "positions"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "uvs"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "triangle_indices"
+                  },
+                  {
+                    "annotation": "list[Sequence[float | int] | Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_edges"
+                  },
+                  {
+                    "annotation": "set[int] | list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_triangles"
+                  }
+                ],
+                "return_annotation": "LocalMeshTopologyKernel.Result"
+              }
+            ]
+          }
+        },
+        "LocalMeshTopologyKernel.DeleteFillMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "RETRIANGULATE_HOLE": {
+              "annotation": "LocalMeshTopologyKernel.DeleteFillMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.geometry.LocalMeshTopologyKernel$DeleteFillMode",
+                "RETRIANGULATE_HOLE"
+              ]
+            },
+            "VERTEX_FAN": {
+              "annotation": "LocalMeshTopologyKernel.DeleteFillMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.geometry.LocalMeshTopologyKernel$DeleteFillMode",
+                "VERTEX_FAN"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "LocalMeshTopologyKernel.Result": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "positions": {
+              "annotation": "list[_sdk_cubism_model.Point2]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "provenances": {
+              "annotation": "list[VertexProvenance]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "summary": {
+              "annotation": "LocalMeshTopologyKernel.TopologySummary",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "triangle_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "uvs": {
+              "annotation": "list[_sdk_cubism_model.Point2]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "LocalMeshTopologyKernel.TopologySummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "added_triangles": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "added_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "original_triangle_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "original_vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "removed_triangles": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "removed_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "result_triangle_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "result_vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "MeshRefiner": {
           "bases": [
             "SdkObject"
@@ -97603,30 +99892,742 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "RigPreservingTransferEngine": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "MAX_ORDINARY_KEYFORMS": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0,
+              "value": 4096
+            },
+            "MAX_ORDINARY_VERTEX_COORDINATES": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 1,
+              "value": 2000000
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "plan": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.ArtMeshAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "snapshot"
+                  },
+                  {
+                    "annotation": "LocalMeshTopologyKernel.Result",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "topology_result"
+                  },
+                  {
+                    "annotation": "list[RigPreservingTransferEngine.GlueInput]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "glues"
+                  },
+                  {
+                    "annotation": "RigPreservingTransferEngine.ValidationMode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "validation_mode"
+                  },
+                  {
+                    "annotation": "RigPreservingTransferEngine.GlueMigrationPolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "glue_policy"
+                  }
+                ],
+                "return_annotation": "RigPreservingTransferEngine.TransferPlan"
+              }
+            ]
+          }
+        },
+        "RigPreservingTransferEngine.ConvexityReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "checked_shapes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "valid": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "violations": {
+              "annotation": "list[RigPreservingTransferEngine.ConvexityViolation]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.ConvexityViolation": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "coordinates": {
+              "annotation": "list[_sdk_cubism_model.ArtMeshAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "morph_key_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "morph_parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "shape_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "signed_area": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "triangle_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.GlueInput": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "bindings": {
+              "annotation": "list[_sdk_cubism_model.GlueVertexBinding]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "glue_id": {
+              "annotation": "_sdk_cubism_model.GlueId",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_is_drawable_a": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_is_drawable_b": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.GlueMigrationPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "REMAP_AND_INTERPOLATE": {
+              "annotation": "RigPreservingTransferEngine.GlueMigrationPolicy",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.geometry.RigPreservingTransferEngine$GlueMigrationPolicy",
+                "REMAP_AND_INTERPOLATE"
+              ]
+            },
+            "STRICT_REJECT_ON_SEAM_LOSS": {
+              "annotation": "RigPreservingTransferEngine.GlueMigrationPolicy",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.geometry.RigPreservingTransferEngine$GlueMigrationPolicy",
+                "STRICT_REJECT_ON_SEAM_LOSS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.GlueTransfer": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "dropped_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "glue_id": {
+              "annotation": "_sdk_cubism_model.GlueId",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "interpolated_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "lost_seam_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "next_bindings": {
+              "annotation": "list[_sdk_cubism_model.GlueVertexBinding]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "remapped_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.MorphKeyformTransfer": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "key_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "positions": {
+              "annotation": "list[_sdk_cubism_model.Point2]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.TransferPlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "admitted": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "blocking_error_code": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "blocking_errors": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "convexity_report": {
+              "annotation": "RigPreservingTransferEngine.ConvexityReport",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "glue_updates": {
+              "annotation": "list[RigPreservingTransferEngine.GlueTransfer]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "morph_keyform_updates": {
+              "annotation": "list[RigPreservingTransferEngine.MorphKeyformTransfer]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "next_source_geometry": {
+              "annotation": "_sdk_cubism_model.ArtMeshGeometry",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "ordinary_keyform_updates": {
+              "annotation": "list[_sdk_cubism_model.ArtMeshKeyformPositions]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "warnings": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RigPreservingTransferEngine.ValidationMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "STRICT": {
+              "annotation": "RigPreservingTransferEngine.ValidationMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.geometry.RigPreservingTransferEngine$ValidationMode",
+                "STRICT"
+              ]
+            },
+            "WARN": {
+              "annotation": "RigPreservingTransferEngine.ValidationMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.geometry.RigPreservingTransferEngine$ValidationMode",
+                "WARN"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "VertexProvenance": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "interpolate": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_positions"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model.Point2"
+              }
+            ]
+          }
+        },
+        "VertexProvenance.Barycentric": {
+          "bases": [
+            "SdkRecord",
+            "VertexProvenance"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "vertex_a": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "vertex_b": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "vertex_c": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "weight_a": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "weight_b": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "weight_c": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "interpolate": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_positions"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model.Point2"
+              }
+            ]
+          }
+        },
+        "VertexProvenance.EdgeLerp": {
+          "bases": [
+            "SdkRecord",
+            "VertexProvenance"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "end_vertex_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "start_vertex_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "t": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "interpolate": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_positions"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model.Point2"
+              }
+            ]
+          }
+        },
+        "VertexProvenance.MergedCluster": {
+          "bases": [
+            "SdkRecord",
+            "VertexProvenance"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "source_vertex_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "weights": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "interpolate": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_positions"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model.Point2"
+              }
+            ]
+          }
+        },
+        "VertexProvenance.Original": {
+          "bases": [
+            "SdkRecord",
+            "VertexProvenance"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "source_vertex_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "interpolate": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_positions"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model.Point2"
+              }
+            ]
+          }
         }
       },
       "constants": {
+        "Barycentric": {
+          "annotation": null
+        },
         "BarycentricWeight": {
+          "annotation": null
+        },
+        "ConvexityReport": {
+          "annotation": null
+        },
+        "ConvexityViolation": {
+          "annotation": null
+        },
+        "DeleteFillMode": {
           "annotation": null
         },
         "DomainFilter": {
           "annotation": null
         },
+        "EdgeLerp": {
+          "annotation": null
+        },
+        "GlueInput": {
+          "annotation": null
+        },
+        "GlueMigrationPolicy": {
+          "annotation": null
+        },
+        "GlueTransfer": {
+          "annotation": null
+        },
+        "MergedCluster": {
+          "annotation": null
+        },
+        "MorphKeyformTransfer": {
+          "annotation": null
+        },
         "Options": {
+          "annotation": null
+        },
+        "Original": {
+          "annotation": null
+        },
+        "TopologySummary": {
+          "annotation": null
+        },
+        "TransferPlan": {
+          "annotation": null
+        },
+        "ValidationMode": {
           "annotation": null
         }
       },
       "exports": [
+        "Barycentric",
         "BarycentricWeight",
         "ClosableSdkObject",
         "ConstrainedDelaunay",
+        "ConvexityReport",
+        "ConvexityViolation",
+        "DeleteFillMode",
         "DomainFilter",
+        "EdgeLerp",
+        "GlueInput",
+        "GlueMigrationPolicy",
+        "GlueTransfer",
+        "LocalMeshTopologyKernel",
+        "MergedCluster",
         "MeshRefiner",
+        "MorphKeyformTransfer",
         "Options",
+        "Original",
+        "RigPreservingTransferEngine",
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TopologySummary",
+        "TransferPlan",
+        "ValidationMode",
+        "VertexProvenance"
       ],
       "functions": {}
     },
@@ -99498,7 +102499,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 74
+              "order": 75
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -99637,6 +102638,12 @@
               "has_default": false,
               "order": 29,
               "value": "turboism.cubism.mesh.read"
+            },
+            "TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 71,
+              "value": "turboism.cubism.mirror-relation.intercept"
             },
             "TURBOISM_CUBISM_MODEL_INTERCEPT": {
               "annotation": "Final[str]",
@@ -99779,13 +102786,13 @@
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 73,
+              "order": 74,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 72,
+              "order": 73,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
@@ -99815,7 +102822,7 @@
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 71,
+              "order": 72,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {

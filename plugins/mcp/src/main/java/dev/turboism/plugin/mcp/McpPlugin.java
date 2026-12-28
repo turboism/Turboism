@@ -204,7 +204,11 @@ public final class McpPlugin extends AbstractTurboismPlugin {
             return new McpConnectionWindow.McpConnectionSnapshot(null, null, java.util.List.of());
         }
         return new McpConnectionWindow.McpConnectionSnapshot(
-                current.endpoint(), current.stdioClientConfig(), current.connectionHistory());
+                current.endpoint(),
+                current.stdioClientConfig(),
+                current.connectionHistory(),
+                current.preferredPort(),
+                current.portFallback());
     }
 
     private void stop() throws Exception {

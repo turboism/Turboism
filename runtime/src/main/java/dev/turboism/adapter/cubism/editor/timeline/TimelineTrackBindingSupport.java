@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
+import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -102,7 +102,7 @@ final class TimelineTrackBindingSupport {
         switch (kind) {
             case SOUND -> {
                 final Object resource =
-                        core.resolver.construct("cubism.editor-model.resource-linked-sound.create", resolvedFile);
+                        core.handles().construct("cubism.editor-model.resource-linked-sound.create", resolvedFile);
                 final Object movieInfo = sceneMovieInfo(core, sceneSource);
                 if (isInitialBinding || core.handles().trackSourceSoundEffect().invoke(trackSource) == null) {
                     final Object center = sceneCenter(core, movieInfo);
@@ -118,7 +118,7 @@ final class TimelineTrackBindingSupport {
             }
             case IMAGE -> {
                 final Object resource =
-                        core.resolver.construct("cubism.editor-model.resource-linked-image.create", resolvedFile);
+                        core.handles().construct("cubism.editor-model.resource-linked-image.create", resolvedFile);
                 if (isInitialBinding || core.handles().trackSourceVisualEffect().invoke(trackSource) == null) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
@@ -128,8 +128,8 @@ final class TimelineTrackBindingSupport {
                 }
             }
             case GUIDE_IMAGE -> {
-                final Object resource = core.resolver.construct(
-                        "cubism.editor-model.resource-linked-guide-images.create", resolvedFile);
+                final Object resource = core.handles()
+                        .construct("cubism.editor-model.resource-linked-guide-images.create", resolvedFile);
                 if (isInitialBinding || core.handles().trackSourceVisualEffect().invoke(trackSource) == null) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
@@ -141,12 +141,12 @@ final class TimelineTrackBindingSupport {
             }
             case LIVE2D_MODEL -> {
                 final Object resource =
-                        core.resolver.construct("cubism.editor-model.resource-linked-model.create", resolvedFile);
+                        core.handles().construct("cubism.editor-model.resource-linked-model.create", resolvedFile);
                 core.handles().trackModelSetModel().invoke(trackSource, resource);
             }
             case MOC3 -> {
                 final Object resource =
-                        core.resolver.construct("cubism.editor-model.resource-linked-moc3.create", resolvedFile);
+                        core.handles().construct("cubism.editor-model.resource-linked-moc3.create", resolvedFile);
                 core.handles().trackMoc3SetMoc3().invoke(trackSource, resource);
             }
             case TEXT -> {
@@ -180,7 +180,7 @@ final class TimelineTrackBindingSupport {
                         (AnimationTrackAssetBinding.SceneReference) binding;
                 final String targetSceneGuid = sceneReference.sceneGuid();
                 final Object sceneGuid =
-                        core.resolver.construct("cubism.editor-model.scene-guid.from-string", targetSceneGuid);
+                        core.handles().construct("cubism.editor-model.scene-guid.from-string", targetSceneGuid);
                 core.handles().trackSceneReplaceScene().invoke(trackSource, sceneGuid, sceneReference.resetEffects());
             }
             case GROUP, OTHER ->
@@ -310,12 +310,13 @@ final class TimelineTrackBindingSupport {
     }
 
     static Object createLdColor(final EditorTimelineAccessCore core, final Color color) {
-        return core.resolver.construct(
-                "cubism.editor-model.ld-color.create-rgba",
-                quantizeChannel(color.red()),
-                quantizeChannel(color.green()),
-                quantizeChannel(color.blue()),
-                quantizeChannel(color.alpha()));
+        return core.handles()
+                .construct(
+                        "cubism.editor-model.ld-color.create-rgba",
+                        quantizeChannel(color.red()),
+                        quantizeChannel(color.green()),
+                        quantizeChannel(color.blue()),
+                        quantizeChannel(color.alpha()));
     }
 
     static boolean colorsMatchQuantized(final Color expected, final Color actual) {
@@ -352,8 +353,8 @@ final class TimelineTrackBindingSupport {
             final EditorTimelineAccessCore core, final Object trackSource, final Object sceneSource) {
         final Object movieInfo = sceneMovieInfo(core, sceneSource);
         final Object center = sceneCenter(core, movieInfo);
-        final Object zero = core.resolver.construct("cubism.editor-model.vector2.create", 0.0f, 0.0f);
-        final Object one = core.resolver.construct("cubism.editor-model.vector2.create", 1.0f, 1.0f);
+        final Object zero = core.handles().construct("cubism.editor-model.vector2.create", 0.0f, 0.0f);
+        final Object one = core.handles().construct("cubism.editor-model.vector2.create", 1.0f, 1.0f);
         core.handles().trackSourceSetupVisualHandler().invoke(trackSource, center, zero, one);
     }
 
@@ -363,7 +364,7 @@ final class TimelineTrackBindingSupport {
             return;
         }
         final Object effect =
-                core.resolver.construct("cubism.editor-model.effect-guide-image-default.create", trackSource);
+                core.handles().construct("cubism.editor-model.effect-guide-image-default.create", trackSource);
         core.handles().trackGuideImageSetGuideImageEffect().invoke(trackSource, effect);
         final Object effectManager = core.handles().trackSourceEffectManager().invoke(trackSource);
         if (effectManager != null) {
@@ -386,13 +387,13 @@ final class TimelineTrackBindingSupport {
             final boolean forBoundCreation) {
         return switch (kind) {
             case GROUP -> {
-                final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
-                yield core.resolver.construct(
-                        "cubism.editor-model.track-group.create", sceneSource, trackName, trackGuid);
+                final Object trackGuid = core.handles().construct("cubism.editor-model.track-guid.create");
+                yield core.handles()
+                        .construct("cubism.editor-model.track-group.create", sceneSource, trackName, trackGuid);
             }
             case LIVE2D_MODEL ->
-                core.resolver.construct("cubism.editor-model.track-model.create", sceneSource, trackName);
-            case MOC3 -> core.resolver.construct("cubism.editor-model.track-moc3.create", sceneSource, trackName);
+                core.handles().construct("cubism.editor-model.track-model.create", sceneSource, trackName);
+            case MOC3 -> core.handles().construct("cubism.editor-model.track-moc3.create", sceneSource, trackName);
             case SCENE -> initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-scene.create", trackName);
             case IMAGE -> {
                 final Object track =
@@ -411,7 +412,7 @@ final class TimelineTrackBindingSupport {
                 if (!forBoundCreation) {
                     setupDefaultVisualHandler(core, track, sceneSource);
                     final Object emptyResource =
-                            core.resolver.construct("cubism.editor-model.resource-linked-guide-images.create-empty");
+                            core.handles().construct("cubism.editor-model.resource-linked-guide-images.create-empty");
                     core.handles().trackGuideImageReplaceResource().invoke(track, emptyResource);
                     ensureGuideImageEffect(core, track);
                     core.handles()
@@ -453,8 +454,8 @@ final class TimelineTrackBindingSupport {
             final Object sceneSource,
             final String constructorAlias,
             final String trackName) {
-        final Object track = core.resolver.construct(constructorAlias);
-        final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
+        final Object track = core.handles().construct(constructorAlias);
+        final Object trackGuid = core.handles().construct("cubism.editor-model.track-guid.create");
         core.handles().trackSourceSetGuid().invoke(track, trackGuid);
         core.handles().trackSourceSetName().invoke(track, trackName);
         core.handles().trackSourceSetup().invoke(track, sceneSource);
@@ -541,6 +542,6 @@ final class TimelineTrackBindingSupport {
 
     static List<Object> newNativeList(final EditorTimelineAccessCore core, final String label) {
         return EditorAnimationTimelineAccess.rawMutableList(
-                core, core.resolver.construct("cubism.editor-model.carray-list.create"), label);
+                core, core.handles().construct("cubism.editor-model.carray-list.create"), label);
     }
 }

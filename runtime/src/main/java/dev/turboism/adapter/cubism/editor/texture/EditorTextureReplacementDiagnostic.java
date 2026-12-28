@@ -83,13 +83,15 @@ final class EditorTextureReplacementDiagnostic {
             if (!enabled()) return RawIdentity.unavailable("diagnostic-disabled");
             if (resolver == null) return RawIdentity.unavailable("resolver-unavailable");
             if (incoming == null) return RawIdentity.unavailable("incoming-layered-image-null");
-            final Object guid = resolver.invoke(LAYERED_IMAGE_GUID, incoming);
-            if (guid == null) return RawIdentity.unavailable("incoming-guid-null");
-            final Object value = resolver.invoke(GUID_VALUE, guid);
-            if (!(value instanceof String text) || text.isBlank()) {
-                return RawIdentity.unavailable("incoming-guid-invalid");
-            }
-            return RawIdentity.available(text);
+            return EditorTextureCallSites.withHandles(resolver, handles -> {
+                final Object guid = handles.invoke(LAYERED_IMAGE_GUID, incoming);
+                if (guid == null) return RawIdentity.unavailable("incoming-guid-null");
+                final Object value = handles.invoke(GUID_VALUE, guid);
+                if (!(value instanceof String text) || text.isBlank()) {
+                    return RawIdentity.unavailable("incoming-guid-invalid");
+                }
+                return RawIdentity.available(text);
+            });
         } catch (RuntimeException | LinkageError failure) {
             return RawIdentity.unavailable("incoming-guid-unavailable:" + message(failure));
         }
@@ -717,112 +719,114 @@ final class EditorTextureReplacementDiagnostic {
                     return unavailable("native-relation-aliases-unavailable");
                 }
 
-                final Object textureManager =
-                        requireObject(resolver.invoke(TEXTURE_MANAGER, source), "texture-manager");
-                final List<?> allImages = list(resolver.invoke(ALL_MODEL_IMAGES, textureManager), "model-images");
-                final List<NativeModelImage> modelValues = new ArrayList<>();
-                for (final Object image : allImages) {
-                    requireInstance(resolver, MODEL_IMAGE_CLASS, image, "model-image");
-                    final String id = guidValue(resolver, resolver.invoke(MODEL_IMAGE_GUID, image), "model-image");
-                    final ValueList linkedRaw = readGuidList(
-                            resolver,
-                            resolver.invoke(MODEL_IMAGE_LINKED_RAW, image),
-                            oldRaw,
-                            incomingRaw,
-                            "model-image-linked-raw");
-                    final NativeFilter filter = readFilter(resolver, image, oldRaw, incomingRaw);
-                    modelValues.add(new NativeModelImage(
-                            id,
-                            referencesTarget(linkedRaw, filter.currentImageGuid(), oldRaw, incomingRaw),
-                            filter.hasLayerInputData(),
-                            filter.selectorKeys(),
-                            filter.currentImageGuid(),
-                            linkedRaw,
-                            linkedRaw.containsOld(),
-                            linkedRaw.containsIncoming()));
-                }
-                modelValues.sort((left, right) -> Boolean.compare(right.target(), left.target()));
-                final boolean modelTruncated = modelValues.size() > MAX_ITEMS;
-                final List<NativeModelImage> boundedModelValues = modelValues.size() > MAX_ITEMS
-                        ? List.copyOf(modelValues.subList(0, MAX_ITEMS))
-                        : List.copyOf(modelValues);
-                final Set<String> nativeTargetIds = new HashSet<>();
-                for (final NativeModelImage value : modelValues) {
-                    if (value.target()) nativeTargetIds.add(value.id());
-                }
+                return EditorTextureCallSites.withHandles(resolver, handles -> {
+                    final Object textureManager =
+                            requireObject(handles.invoke(TEXTURE_MANAGER, source), "texture-manager");
+                    final List<?> allImages = list(handles.invoke(ALL_MODEL_IMAGES, textureManager), "model-images");
+                    final List<NativeModelImage> modelValues = new ArrayList<>();
+                    for (final Object image : allImages) {
+                        requireInstance(handles, MODEL_IMAGE_CLASS, image, "model-image");
+                        final String id = guidValue(handles, handles.invoke(MODEL_IMAGE_GUID, image), "model-image");
+                        final ValueList linkedRaw = readGuidList(
+                                handles,
+                                handles.invoke(MODEL_IMAGE_LINKED_RAW, image),
+                                oldRaw,
+                                incomingRaw,
+                                "model-image-linked-raw");
+                        final NativeFilter filter = readFilter(handles, image, oldRaw, incomingRaw);
+                        modelValues.add(new NativeModelImage(
+                                id,
+                                referencesTarget(linkedRaw, filter.currentImageGuid(), oldRaw, incomingRaw),
+                                filter.hasLayerInputData(),
+                                filter.selectorKeys(),
+                                filter.currentImageGuid(),
+                                linkedRaw,
+                                linkedRaw.containsOld(),
+                                linkedRaw.containsIncoming()));
+                    }
+                    modelValues.sort((left, right) -> Boolean.compare(right.target(), left.target()));
+                    final boolean modelTruncated = modelValues.size() > MAX_ITEMS;
+                    final List<NativeModelImage> boundedModelValues = modelValues.size() > MAX_ITEMS
+                            ? List.copyOf(modelValues.subList(0, MAX_ITEMS))
+                            : List.copyOf(modelValues);
+                    final Set<String> nativeTargetIds = new HashSet<>();
+                    for (final NativeModelImage value : modelValues) {
+                        if (value.target()) nativeTargetIds.add(value.id());
+                    }
 
-                final List<?> rawGroups =
-                        list(resolver.invoke(MODEL_IMAGE_GROUPS, textureManager), "model-image-groups");
-                final List<NativeGroup> groupValues = new ArrayList<>();
-                for (final Object group : rawGroups) {
-                    requireInstance(resolver, GROUP_CLASS, group, "model-image-group");
-                    final String name = stringValue(resolver.invoke(GROUP_NAME, group), "model-image-group-name");
-                    final ValueList ids = readModelImageIds(resolver, resolver.invoke(GROUP_IMAGES, group));
-                    final ValueList linkedRaw = readGuidList(
-                            resolver,
-                            resolver.invoke(GROUP_LINKED_RAW, group),
-                            oldRaw,
-                            incomingRaw,
-                            "model-image-group-linked-raw");
-                    final boolean target = intersects(nativeTargetIds, ids.values())
-                            || linkedRaw.containsOld()
-                            || linkedRaw.containsIncoming();
-                    groupValues.add(new NativeGroup(name, target, ids, linkedRaw));
-                }
-                groupValues.sort((left, right) -> Boolean.compare(right.target(), left.target()));
-                final boolean groupTruncated = groupValues.size() > MAX_ITEMS;
-                final List<NativeGroup> boundedGroupValues = groupValues.size() > MAX_ITEMS
-                        ? List.copyOf(groupValues.subList(0, MAX_ITEMS))
-                        : List.copyOf(groupValues);
+                    final List<?> rawGroups =
+                            list(handles.invoke(MODEL_IMAGE_GROUPS, textureManager), "model-image-groups");
+                    final List<NativeGroup> groupValues = new ArrayList<>();
+                    for (final Object group : rawGroups) {
+                        requireInstance(handles, GROUP_CLASS, group, "model-image-group");
+                        final String name = stringValue(handles.invoke(GROUP_NAME, group), "model-image-group-name");
+                        final ValueList ids = readModelImageIds(handles, handles.invoke(GROUP_IMAGES, group));
+                        final ValueList linkedRaw = readGuidList(
+                                handles,
+                                handles.invoke(GROUP_LINKED_RAW, group),
+                                oldRaw,
+                                incomingRaw,
+                                "model-image-group-linked-raw");
+                        final boolean target = intersects(nativeTargetIds, ids.values())
+                                || linkedRaw.containsOld()
+                                || linkedRaw.containsIncoming();
+                        groupValues.add(new NativeGroup(name, target, ids, linkedRaw));
+                    }
+                    groupValues.sort((left, right) -> Boolean.compare(right.target(), left.target()));
+                    final boolean groupTruncated = groupValues.size() > MAX_ITEMS;
+                    final List<NativeGroup> boundedGroupValues = groupValues.size() > MAX_ITEMS
+                            ? List.copyOf(groupValues.subList(0, MAX_ITEMS))
+                            : List.copyOf(groupValues);
 
-                final List<?> wrappers = list(resolver.invoke(RAW_IMAGES, textureManager), "raw-image-wrappers");
-                final List<NativeRawWrapper> rawValues = new ArrayList<>();
-                boolean rawTruncated = false;
-                final Set<String> requested = new LinkedHashSet<>();
-                if (oldRaw != null) requested.add(oldRaw.value());
-                if (incomingRaw.isAvailable()) requested.add(incomingRaw.value());
-                final Set<String> found = new HashSet<>();
-                int rawTotal = 0;
-                for (final Object wrapper : wrappers) {
-                    rawTotal++;
-                    final Object image = requireObject(resolver.invoke(WRAPPER_IMAGE, wrapper), "raw-layered-image");
-                    requireInstance(resolver, LAYERED_IMAGE_CLASS, image, "raw-layered-image");
-                    final String id =
-                            guidValue(resolver, resolver.invoke(LAYERED_IMAGE_GUID, image), "raw-layered-image");
-                    if (!requested.contains(id)) continue;
-                    if (!found.add(id)) {
-                        throw EditorTextureReplacementDiagnostic.unavailable("duplicate-raw-image-id");
+                    final List<?> wrappers = list(handles.invoke(RAW_IMAGES, textureManager), "raw-image-wrappers");
+                    final List<NativeRawWrapper> rawValues = new ArrayList<>();
+                    boolean rawTruncated = false;
+                    final Set<String> requested = new LinkedHashSet<>();
+                    if (oldRaw != null) requested.add(oldRaw.value());
+                    if (incomingRaw.isAvailable()) requested.add(incomingRaw.value());
+                    final Set<String> found = new HashSet<>();
+                    int rawTotal = 0;
+                    for (final Object wrapper : wrappers) {
+                        rawTotal++;
+                        final Object image = requireObject(handles.invoke(WRAPPER_IMAGE, wrapper), "raw-layered-image");
+                        requireInstance(handles, LAYERED_IMAGE_CLASS, image, "raw-layered-image");
+                        final String id =
+                                guidValue(handles, handles.invoke(LAYERED_IMAGE_GUID, image), "raw-layered-image");
+                        if (!requested.contains(id)) continue;
+                        if (!found.add(id)) {
+                            throw EditorTextureReplacementDiagnostic.unavailable("duplicate-raw-image-id");
+                        }
+                        if (rawValues.size() >= MAX_ITEMS) {
+                            rawTruncated = true;
+                            continue;
+                        }
+                        final Object replaced = handles.invoke(WRAPPER_REPLACED, wrapper);
+                        if (!(replaced instanceof Boolean value)) {
+                            throw EditorTextureReplacementDiagnostic.unavailable("raw-image-replaced-is-not-boolean");
+                        }
+                        rawValues.add(new NativeRawWrapper(id, true, Boolean.toString(value)));
                     }
-                    if (rawValues.size() >= MAX_ITEMS) {
-                        rawTruncated = true;
-                        continue;
+                    for (final String requestedId : requested) {
+                        if (found.contains(requestedId)) continue;
+                        if (rawValues.size() >= MAX_ITEMS) {
+                            rawTruncated = true;
+                            continue;
+                        }
+                        rawValues.add(new NativeRawWrapper(requestedId, false, "UNAVAILABLE"));
                     }
-                    final Object replaced = resolver.invoke(WRAPPER_REPLACED, wrapper);
-                    if (!(replaced instanceof Boolean value)) {
-                        throw EditorTextureReplacementDiagnostic.unavailable("raw-image-replaced-is-not-boolean");
-                    }
-                    rawValues.add(new NativeRawWrapper(id, true, Boolean.toString(value)));
-                }
-                for (final String requestedId : requested) {
-                    if (found.contains(requestedId)) continue;
-                    if (rawValues.size() >= MAX_ITEMS) {
-                        rawTruncated = true;
-                        continue;
-                    }
-                    rawValues.add(new NativeRawWrapper(requestedId, false, "UNAVAILABLE"));
-                }
-                return new NativeRelationObservation(
-                        "AVAILABLE",
-                        "",
-                        allImages.size(),
-                        modelTruncated,
-                        boundedModelValues,
-                        rawGroups.size(),
-                        groupTruncated,
-                        boundedGroupValues,
-                        rawTotal,
-                        rawTruncated,
-                        rawValues);
+                    return new NativeRelationObservation(
+                            "AVAILABLE",
+                            "",
+                            allImages.size(),
+                            modelTruncated,
+                            boundedModelValues,
+                            rawGroups.size(),
+                            groupTruncated,
+                            boundedGroupValues,
+                            rawTotal,
+                            rawTruncated,
+                            rawValues);
+                });
             } catch (RuntimeException | LinkageError failure) {
                 return unavailable("native-relation-observation-failed:" + message(failure));
             }
@@ -840,66 +844,66 @@ final class EditorTextureReplacementDiagnostic {
         }
 
         private static NativeFilter readFilter(
-                final VerifiedMemberResolver resolver,
+                final EditorTextureCallSites handles,
                 final Object image,
                 final RawImageId oldRaw,
                 final RawIdentity incomingRaw) {
-            final Object filterEnv = resolver.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image);
+            final Object filterEnv = handles.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image);
             if (filterEnv == null) {
                 return new NativeFilter(
                         Value.unavailable("filter-env-null"),
                         ValueList.unavailable("filter-env-null"),
                         Value.unavailable("filter-env-null"));
             }
-            requireInstance(resolver, FILTER_ENV_CLASS, filterEnv, "model-image-filter-env");
-            final Object hasValue = resolver.invoke(FILTER_ENV_HAS_LAYER_INPUT, filterEnv);
+            requireInstance(handles, FILTER_ENV_CLASS, filterEnv, "model-image-filter-env");
+            final Object hasValue = handles.invoke(FILTER_ENV_HAS_LAYER_INPUT, filterEnv);
             final Value hasLayerInputData = hasValue instanceof Boolean value
                     ? Value.available(Boolean.toString(value))
                     : Value.unavailable("has-layer-input-data-is-not-boolean");
 
             final ValueList selectorKeys;
-            final Object selectorMap = resolver.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
+            final Object selectorMap = handles.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
             if (selectorMap == null) {
                 selectorKeys = ValueList.unavailable("selector-map-null");
-            } else if (!resolver.isInstance(SELECTOR_MAP_CLASS, selectorMap)) {
+            } else if (!handles.isInstance(SELECTOR_MAP_CLASS, selectorMap)) {
                 selectorKeys = ValueList.unavailable("selector-map-invalid");
             } else {
-                final Object rawMap = resolver.invoke(SELECTOR_MAP_IMAGE_INPUTS, selectorMap);
+                final Object rawMap = handles.invoke(SELECTOR_MAP_IMAGE_INPUTS, selectorMap);
                 if (!(rawMap instanceof Map<?, ?> map)) {
                     selectorKeys = ValueList.unavailable("selector-map-values-not-map");
                 } else {
-                    selectorKeys = readGuidList(resolver, map.keySet(), oldRaw, incomingRaw, "selector-key");
+                    selectorKeys = readGuidList(handles, map.keySet(), oldRaw, incomingRaw, "selector-key");
                 }
             }
 
-            final Object hasCurrentValue = resolver.invoke(FILTER_ENV_HAS_CURRENT, filterEnv);
+            final Object hasCurrentValue = handles.invoke(FILTER_ENV_HAS_CURRENT, filterEnv);
             final Value currentImageGuid;
             if (!(hasCurrentValue instanceof Boolean hasCurrent)) {
                 currentImageGuid = Value.unavailable("has-current-image-guid-is-not-boolean");
             } else if (!hasCurrent) {
                 currentImageGuid = Value.available("NONE");
             } else {
-                final Object guid = resolver.invoke(FILTER_ENV_CURRENT, filterEnv);
+                final Object guid = handles.invoke(FILTER_ENV_CURRENT, filterEnv);
                 currentImageGuid = guid == null
                         ? Value.unavailable("current-image-guid-null")
-                        : Value.available(guidValue(resolver, guid, "current-image-guid"));
+                        : Value.available(guidValue(handles, guid, "current-image-guid"));
             }
             return new NativeFilter(hasLayerInputData, selectorKeys, currentImageGuid);
         }
 
-        private static ValueList readModelImageIds(final VerifiedMemberResolver resolver, final Object value) {
+        private static ValueList readModelImageIds(final EditorTextureCallSites handles, final Object value) {
             final List<?> values = list(value, "group-model-images");
             final List<String> ids = new ArrayList<>();
             for (final Object image : values) {
-                requireInstance(resolver, MODEL_IMAGE_CLASS, image, "group-model-image");
-                final String id = guidValue(resolver, resolver.invoke(MODEL_IMAGE_GUID, image), "group-model-image");
+                requireInstance(handles, MODEL_IMAGE_CLASS, image, "group-model-image");
+                final String id = guidValue(handles, handles.invoke(MODEL_IMAGE_GUID, image), "group-model-image");
                 if (ids.size() < MAX_ITEMS) ids.add(id);
             }
             return ValueList.available(ids, values.size(), values.size() > MAX_ITEMS, false, false);
         }
 
         private static ValueList readGuidList(
-                final VerifiedMemberResolver resolver,
+                final EditorTextureCallSites handles,
                 final Object value,
                 final RawImageId oldRaw,
                 final RawIdentity incomingRaw,
@@ -909,7 +913,7 @@ final class EditorTextureReplacementDiagnostic {
             boolean containsOld = false;
             boolean containsIncoming = false;
             for (final Object guid : values) {
-                final String id = guidValue(resolver, guid, label);
+                final String id = guidValue(handles, guid, label);
                 containsOld |= oldRaw != null && id.equals(oldRaw.value());
                 containsIncoming |= incomingRaw.isAvailable() && id.equals(incomingRaw.value());
                 if (ids.size() < MAX_ITEMS) ids.add(id);
@@ -926,8 +930,8 @@ final class EditorTextureReplacementDiagnostic {
     private record NativeFilter(Value hasLayerInputData, ValueList selectorKeys, Value currentImageGuid) {}
 
     private static void requireInstance(
-            final VerifiedMemberResolver resolver, final String alias, final Object value, final String label) {
-        if (!resolver.isInstance(alias, value)) throw unavailable(label + " has invalid type");
+            final EditorTextureCallSites handles, final String alias, final Object value, final String label) {
+        if (!handles.isInstance(alias, value)) throw unavailable(label + " has invalid type");
     }
 
     private static Object requireObject(final Object value, final String label) {
@@ -935,9 +939,9 @@ final class EditorTextureReplacementDiagnostic {
         return value;
     }
 
-    private static String guidValue(final VerifiedMemberResolver resolver, final Object guid, final String label) {
+    private static String guidValue(final EditorTextureCallSites handles, final Object guid, final String label) {
         final Object value = requireObject(guid, label + " GUID");
-        final Object text = resolver.invoke(GUID_VALUE, value);
+        final Object text = handles.invoke(GUID_VALUE, value);
         if (!(text instanceof String result) || result.isBlank()) {
             throw unavailable(label + " GUID is invalid");
         }

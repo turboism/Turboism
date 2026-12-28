@@ -56,6 +56,8 @@ abstract class EditorObjectReadAccessSupport {
     static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
 
     VerifiedMemberResolver resolver;
+    EditorObjectCallSites objectCallSites;
+    boolean ownsObjectCallSites;
     EditorCurrentGuard currentGuard;
     EditorMorphTargetAccess morphTargetAccess;
 
