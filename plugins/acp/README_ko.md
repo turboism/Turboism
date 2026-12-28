@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -51,7 +51,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- Turboism SDK API 범위 `[0.70.19,)`.
+- Turboism SDK API 범위 `[0.70.20,)`.
 - `PATH`에서 접근 가능하거나 **에이전트 관리…**에 사용자 정의 명령으로 구성된 ACP v1 호환 에이전트 실행 파일.
 - MCP 도구 접근이 필요할 때 번들된 `dev.turboism.plugin.mcp` 플러그인이 로컬 Turboism MCP 서버를 제공합니다.
 - 설치된 Cubism Editor 호스트가 필요하며 단독 미리보기에서는 실행되지 않습니다.

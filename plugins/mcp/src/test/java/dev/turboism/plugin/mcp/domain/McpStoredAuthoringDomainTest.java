@@ -2,15 +2,27 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.*;
 import dev.turboism.sdk.cubism.history.*;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class McpStoredAuthoringDomainTest {
@@ -293,6 +305,109 @@ final class McpStoredAuthoringDomainTest {
         assertFalse(denied.toString().contains("do-not-leak"));
     }
 
+    @Test
+    void offloadsProjectionStorePutAndPaginationOffUiThreadAndRejectsInvalidRequestsBeforeEdt() {
+        final var ui = new ThreadCheckingUiScheduler();
+        try {
+            final var storeClockOnUi = new AtomicBoolean(false);
+            final var hostReadOffUi = new AtomicBoolean(false);
+            final var now = new AtomicLong(1_000L);
+            final var store = new McpAuthoringSnapshotStore(() -> {
+                if (ui.isOnUiThread()) storeClockOnUi.set(true);
+                return now.get();
+            });
+            final var fixture = new Fixture(new McpExecutionBridge(ui), store, () -> {
+                if (!ui.isOnUiThread()) hostReadOffUi.set(true);
+            });
+
+            for (String toolName : List.of(
+                    McpStoredAuthoringDomain.MESHES_READ,
+                    McpStoredAuthoringDomain.ART_PATHS_READ,
+                    McpStoredAuthoringDomain.WARPS_READ,
+                    McpStoredAuthoringDomain.ROTATIONS_READ,
+                    McpStoredAuthoringDomain.GLUES_READ,
+                    McpStoredAuthoringDomain.PARTS_READ,
+                    McpStoredAuthoringDomain.ALIASES_READ)) {
+                final McpRegisteredTool tool = fixture.tools.registration(toolName);
+                assertEquals(McpExecutionAffinity.UI_THREAD, tool.affinity(), toolName);
+                assertTrue(tool.transactionEligible(), toolName);
+            }
+
+            // Invalid arguments fail in prepare without hopping onto the UI thread.
+            ui.reset();
+            assertError(fixture.read(McpStoredAuthoringDomain.MESHES_READ, Map.of("offset", 1)), "INVALID_ARGUMENT");
+            assertEquals(0, ui.dispatches(), "Invalid page-0 offset must not touch the UI thread");
+
+            // Missing snapshotId fails in prepare without hopping onto the UI thread.
+            ui.reset();
+            assertError(
+                    fixture.read(McpStoredAuthoringDomain.MESHES_READ, Map.of("snapshotId", "missing-snapshot")),
+                    "NOT_FOUND");
+            assertEquals(0, ui.dispatches(), "Missing snapshotId must not touch the UI thread");
+
+            // Page-0 read captures on UI thread and projects/stores/encodes off UI thread.
+            ui.reset();
+            storeClockOnUi.set(false);
+            hostReadOffUi.set(false);
+            final var first = McpRequestRegistry.inSession(
+                    "session-1", () -> fixture.read(McpStoredAuthoringDomain.MESHES_READ, Map.of("limit", 2)));
+            assertEquals(true, first.get("ok"), first.toString());
+            assertEquals(1, ui.dispatches(), "Page-0 read should dispatch onto UI thread exactly once");
+            assertFalse(hostReadOffUi.get(), "Host reads must run on the UI thread");
+            assertFalse(storeClockOnUi.get(), "Snapshot store put must run off the UI thread");
+
+            // Cross-session snapshot lookup fails in prepare without hopping onto the UI thread.
+            ui.reset();
+            assertError(
+                    McpRequestRegistry.inSession(
+                            "session-2",
+                            () -> fixture.read(
+                                    McpStoredAuthoringDomain.MESHES_READ,
+                                    Map.of("snapshotId", first.get("snapshotId"), "offset", 2, "limit", 2))),
+                    "NOT_FOUND");
+            assertEquals(0, ui.dispatches(), "Cross-session snapshot lookup must not touch the UI thread");
+
+            // Cached pagination verifies binding on UI thread and encodes off UI thread.
+            ui.reset();
+            storeClockOnUi.set(false);
+            hostReadOffUi.set(false);
+            final var page2 = McpRequestRegistry.inSession(
+                    "session-1",
+                    () -> fixture.read(
+                            McpStoredAuthoringDomain.MESHES_READ,
+                            Map.of("snapshotId", first.get("snapshotId"), "offset", 2, "limit", 2)));
+            assertEquals(true, page2.get("ok"), page2.toString());
+            assertEquals(1, ui.dispatches(), "Cached pagination should dispatch onto UI thread once for binding check");
+            assertEquals(1, fixture.nativeReads, "Cached pagination must not re-read native authoring snapshot");
+            assertFalse(hostReadOffUi.get(), "Context binding check must run on the UI thread");
+            assertFalse(storeClockOnUi.get(), "Snapshot store get must run off the UI thread");
+
+            // In-process invokeRaw runs sequentially on caller thread without re-enqueuing onto UiScheduler.
+            ui.reset();
+            final var raw = McpRequestRegistry.inSession(
+                    "session-1",
+                    () -> fixture.tools
+                            .registration(McpStoredAuthoringDomain.MESHES_READ)
+                            .invokeRaw(Map.of(
+                                    "documentId",
+                                    "document-1",
+                                    "modelId",
+                                    "model-1",
+                                    "objectId",
+                                    "object-1",
+                                    "snapshotId",
+                                    first.get("snapshotId"),
+                                    "offset",
+                                    0,
+                                    "limit",
+                                    2)));
+            assertEquals(true, ((Map<?, ?>) raw.get("structuredContent")).get("ok"));
+            assertEquals(0, ui.dispatches(), "invokeRaw must not enqueue onto UiScheduler");
+        } finally {
+            ui.close();
+        }
+    }
+
     private static ArtMeshAuthoringSnapshot mesh(String source) {
         return new ArtMeshAuthoringSnapshot(
                 new ArtMeshId("object-1"),
@@ -320,7 +435,53 @@ final class McpStoredAuthoringDomainTest {
                 (instance, method, args) -> call.apply(method.getName(), args));
     }
 
+    private static final class ThreadCheckingUiScheduler implements UiScheduler, AutoCloseable {
+        private final AtomicReference<Thread> uiThread = new AtomicReference<>();
+        private final AtomicInteger dispatches = new AtomicInteger();
+        private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            final Thread thread = new Thread(runnable, "test-stored-authoring-ui");
+            thread.setDaemon(true);
+            uiThread.set(thread);
+            return thread;
+        });
+
+        boolean isOnUiThread() {
+            return Thread.currentThread() == uiThread.get();
+        }
+
+        int dispatches() {
+            return dispatches.get();
+        }
+
+        void reset() {
+            dispatches.set(0);
+        }
+
+        @Override
+        public Registration runOnUiThread(final Runnable work) {
+            dispatches.incrementAndGet();
+            final var future = executor.submit(work);
+            return () -> future.cancel(false);
+        }
+
+        @Override
+        public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+            throw new UnsupportedOperationException("Delayed UI scheduling is not used");
+        }
+
+        @Override
+        public void close() {
+            executor.shutdownNow();
+            try {
+                executor.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     private static final class Fixture {
+        Runnable onHostAccess = () -> {};
         boolean present = true;
         boolean requestingRotation;
         long revision = 2;
@@ -412,26 +573,41 @@ final class McpStoredAuthoringDomainTest {
                         HistorySnapshot.Availability.AVAILABLE, 1, revision, 0, List.of(), false, false);
             throw new UnsupportedOperationException(method);
         });
-        final CubismFacade facade = proxy(CubismFacade.class, (method, args) -> switch (method) {
-            case "activeModelDocument" ->
-                present
-                        ? Optional.of(new DocumentSnapshot(
-                                "document-1", "Model", "model.cmo3", Optional.empty(), Optional.of(modelSnapshot)))
-                        : Optional.empty();
-            case "activeModel" -> present ? Optional.of(modelSnapshot) : Optional.empty();
-            case "model" -> (CubismModelAccess) () -> model;
-            case "history" -> history;
-            default -> throw new UnsupportedOperationException(method);
+        final CubismFacade facade = proxy(CubismFacade.class, (method, args) -> {
+            onHostAccess.run();
+            return switch (method) {
+                case "activeModelDocument" ->
+                    present
+                            ? Optional.of(new DocumentSnapshot(
+                                    "document-1", "Model", "model.cmo3", Optional.empty(), Optional.of(modelSnapshot)))
+                            : Optional.empty();
+                case "activeModel" -> present ? Optional.of(modelSnapshot) : Optional.empty();
+                case "model" -> (CubismModelAccess) () -> model;
+                case "history" -> history;
+                default -> throw new UnsupportedOperationException(method);
+            };
         });
-        final McpAuthoringSnapshotStore store = new McpAuthoringSnapshotStore();
-        final McpToolCatalog tools = new McpStoredAuthoringDomain(
-                        facade, new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater()), store)
-                .tools();
+        final McpAuthoringSnapshotStore store;
+        final McpToolCatalog tools;
+
+        Fixture() {
+            this(
+                    new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater()),
+                    new McpAuthoringSnapshotStore(),
+                    () -> {});
+        }
+
+        Fixture(McpExecutionBridge execution, McpAuthoringSnapshotStore store, Runnable onHostAccess) {
+            this.onHostAccess = onHostAccess;
+            this.store = store;
+            this.tools = new McpStoredAuthoringDomain(facade, execution, store).tools();
+        }
 
         OrdinaryKeyformWriteSupport writeSupport = OrdinaryKeyformWriteSupport.unknown();
         boolean supportUnavailable;
 
         private Object readObject(String method, Object state) {
+            onHostAccess.run();
             return switch (method) {
                 case "ordinaryKeyformWriteSupport" -> {
                     if (supportUnavailable) throw new UnsupportedOperationException();

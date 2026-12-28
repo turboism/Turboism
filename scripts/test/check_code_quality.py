@@ -395,6 +395,31 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bLockSupport\.parkNanos\s*\("
     r"|\.wait\s*\((?=\s*[^)\s])"
 )
+PYTHON_TIMER_RUNTIME_ROOT = "scripts/python_sdk_template"
+PYTHON_TIMER_EXCLUDED_PLUGIN_DIRS = frozenset(
+    {
+        "build",
+        ".gradle",
+        ".git",
+        "__pycache__",
+        "node_modules",
+        "prototypes",
+        "fixtures",
+        "selfcheck",
+        "regression-src",
+        "isolationFixtures",
+        "artwork",
+        "tests",
+        "test",
+        "scripts",
+    }
+)
+PYTHON_FORBIDDEN_TIMER_ATTRS: dict[str, frozenset[str]] = {
+    "time": frozenset({"sleep"}),
+    "asyncio": frozenset({"sleep"}),
+    "threading": frozenset({"Timer"}),
+    "sched": frozenset({"scheduler"}),
+}
 
 # License/startup/version-warning answering has exactly one audited implementation,
 # dev.turboism.validation.NativeFreeStartup. A file is suspect only when it both names an
@@ -968,6 +993,157 @@ def _load_timer_allowlist(root: Path) -> dict[str, dict[str, object]]:
     return entries
 
 
+def python_runtime_and_plugin_sources(root: Path) -> list[Path]:
+    """Return sorted Python runtime and production plugin source files under ``root``."""
+    candidates: list[Path] = []
+    runtime_template_dir = root / PYTHON_TIMER_RUNTIME_ROOT
+    if runtime_template_dir.is_dir():
+        candidates.extend(sorted(runtime_template_dir.rglob("*.py")))
+    runtime_resources_dir = root / "runtime/src/main/resources"
+    if runtime_resources_dir.is_dir():
+        candidates.extend(sorted(runtime_resources_dir.rglob("*.py")))
+    plugins_dir = root / PLUGIN_ROOT
+    if plugins_dir.is_dir():
+        for current, dirnames, filenames in os.walk(plugins_dir):
+            current_path = Path(current)
+            if current_path.name == "src":
+                dirnames[:] = [name for name in sorted(dirnames) if name == "main"]
+            else:
+                dirnames[:] = sorted(
+                    name
+                    for name in dirnames
+                    if not name.startswith(".") and name not in PYTHON_TIMER_EXCLUDED_PLUGIN_DIRS
+                )
+            for filename in sorted(filenames):
+                if filename.endswith(".py"):
+                    candidates.append(current_path / filename)
+    return sorted(set(candidates))
+
+
+def _is_none_literal(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+def _has_wait_timeout_argument(call: ast.Call) -> bool:
+    if call.args and not _is_none_literal(call.args[0]):
+        return True
+    for keyword in call.keywords:
+        if keyword.arg == "timeout" and not _is_none_literal(keyword.value):
+            return True
+    return False
+
+
+def _find_python_timer_violations(source_text: str, relative_path: str) -> list[tuple[int, str]]:
+    """Parse a Python source file and return ``(lineno, token)`` timer/polling violations."""
+    try:
+        tree = ast.parse(source_text, filename=relative_path)
+    except SyntaxError as error:
+        raise QualityToolError(f"failed to parse Python source {relative_path}: {error}") from error
+
+    module_aliases: dict[str, str] = {}
+    symbol_aliases: dict[str, str] = {}
+    violations: list[tuple[int, str]] = []
+
+    class _Visitor(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.loop_depth = 0
+
+        def visit_Import(self, node: ast.Import) -> None:
+            for alias in node.names:
+                if alias.name in PYTHON_FORBIDDEN_TIMER_ATTRS:
+                    local_name = alias.asname or alias.name
+                    module_aliases[local_name] = alias.name
+            self.generic_visit(node)
+
+        def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+            if node.level == 0 and node.module in PYTHON_FORBIDDEN_TIMER_ATTRS:
+                forbidden_attrs = PYTHON_FORBIDDEN_TIMER_ATTRS[node.module]
+                for alias in node.names:
+                    if alias.name in forbidden_attrs:
+                        local_name = alias.asname or alias.name
+                        symbol_aliases[local_name] = f"{node.module}.{alias.name}"
+            self.generic_visit(node)
+
+        def visit_While(self, node: ast.While) -> None:
+            self.loop_depth += 1
+            try:
+                self.generic_visit(node)
+            finally:
+                self.loop_depth -= 1
+
+        def visit_For(self, node: ast.For) -> None:
+            self.loop_depth += 1
+            try:
+                self.generic_visit(node)
+            finally:
+                self.loop_depth -= 1
+
+        def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+            self.loop_depth += 1
+            try:
+                self.generic_visit(node)
+            finally:
+                self.loop_depth -= 1
+
+        def visit_Call(self, node: ast.Call) -> None:
+            func = node.func
+            if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+                canonical_module = module_aliases.get(func.value.id)
+                if canonical_module and func.attr in PYTHON_FORBIDDEN_TIMER_ATTRS[canonical_module]:
+                    violations.append((node.lineno, f"{canonical_module}.{func.attr}()"))
+                elif (
+                    self.loop_depth > 0 and func.attr == "wait" and _has_wait_timeout_argument(node)
+                ):
+                    violations.append((node.lineno, "polling-loop .wait(timeout)"))
+            elif isinstance(func, ast.Name) and func.id in symbol_aliases:
+                violations.append((node.lineno, f"{symbol_aliases[func.id]}()"))
+            elif (
+                self.loop_depth > 0
+                and isinstance(func, ast.Attribute)
+                and func.attr == "wait"
+                and _has_wait_timeout_argument(node)
+            ):
+                violations.append((node.lineno, "polling-loop .wait(timeout)"))
+            self.generic_visit(node)
+
+    _Visitor().visit(tree)
+    return sorted(violations)
+
+
+def _record_timer_findings(
+    relative_path: str,
+    findings: list[tuple[int, str]],
+    allowlist: dict[str, dict[str, object]],
+    matched_allowlisted: set[str],
+    failures: list[str],
+    *,
+    guidance: str,
+) -> None:
+    if not findings:
+        return
+    if relative_path in allowlist:
+        matched_allowlisted.add(relative_path)
+        max_matches = int(allowlist[relative_path]["max_matches"])
+        actual = len(findings)
+        if actual > max_matches:
+            details = ", ".join(f"L{line}:{token}" for line, token in findings)
+            failures.append(
+                f"timer-guardrail allowlist count exceeded for {relative_path}: "
+                f"found {actual} forbidden token(s), max_matches={max_matches} ({details})"
+            )
+        elif actual < max_matches:
+            failures.append(
+                f"stale timer-guardrail allowlist max_matches for {relative_path}: "
+                f"found {actual} forbidden token(s), lower max_matches from {max_matches} "
+                f"to {actual} in {TIMER_GUARDRAIL_ALLOWLIST_PATH}"
+            )
+        return
+    for line, token in findings:
+        failures.append(
+            f"timer or polling-loop primitive ({token}) in {guidance}: {relative_path}:{line}"
+        )
+
+
 def check_no_timers(root: Path) -> list[str]:
     allowlist = _load_timer_allowlist(root)
     candidates: list[Path] = []
@@ -980,36 +1156,32 @@ def check_no_timers(root: Path) -> list[str]:
     for source in sorted(set(candidates)):
         relative_path = source.relative_to(root).as_posix()
         stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
-        matches = list(FORBIDDEN_TIMER_PATTERN.finditer(stripped))
-        if not matches:
-            continue
-        if relative_path in allowlist:
-            matched_allowlisted.add(relative_path)
-            max_matches = int(allowlist[relative_path]["max_matches"])
-            actual = len(matches)
-            if actual > max_matches:
-                details = ", ".join(
-                    f"L{stripped.count(chr(10), 0, match.start()) + 1}:{match.group().strip()}"
-                    for match in matches
-                )
-                failures.append(
-                    f"timer-guardrail allowlist count exceeded for {relative_path}: "
-                    f"found {actual} forbidden token(s), max_matches={max_matches} ({details})"
-                )
-            elif actual < max_matches:
-                failures.append(
-                    f"stale timer-guardrail allowlist max_matches for {relative_path}: "
-                    f"found {actual} forbidden token(s), lower max_matches from {max_matches} "
-                    f"to {actual} in {TIMER_GUARDRAIL_ALLOWLIST_PATH}"
-                )
-            continue
-        for match in matches:
-            line = stripped.count("\n", 0, match.start()) + 1
-            token = match.group().strip()
-            failures.append(
-                f"timer or polling-loop primitive ({token}) in production source "
-                f"(use event-driven hooks/listeners instead): {relative_path}:{line}"
-            )
+        matches = [
+            (stripped.count("\n", 0, match.start()) + 1, match.group().strip())
+            for match in FORBIDDEN_TIMER_PATTERN.finditer(stripped)
+        ]
+        _record_timer_findings(
+            relative_path,
+            matches,
+            allowlist,
+            matched_allowlisted,
+            failures,
+            guidance="production source (use event-driven hooks/listeners instead)",
+        )
+
+    for source in python_runtime_and_plugin_sources(root):
+        relative_path = source.relative_to(root).as_posix()
+        violations = _find_python_timer_violations(
+            source.read_text(encoding="utf-8"), relative_path
+        )
+        _record_timer_findings(
+            relative_path,
+            violations,
+            allowlist,
+            matched_allowlisted,
+            failures,
+            guidance="Python runtime/plugin source (use event callbacks or async completion signals instead)",
+        )
 
     for rel_path in sorted(set(allowlist) - matched_allowlisted):
         failures.append(
