@@ -251,6 +251,208 @@ class NativePhysicsSimulatorBridgeTest {
     }
 
     @Test
+    void transientAuditPassesForDampedResponseAndRestoresPoseAndPeaks() {
+        final StubHostModel model = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.outputMultiplier = 0.5F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+        final float originalPeakMin = model.groups.get(0).outputs.get(0).valueBelowMinimum;
+        final float originalPeakMax = model.groups.get(0).outputs.get(0).valueExceededMaximum;
+
+        final PhysicsSimulatorService.TransientSimulationRequest request =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                        List.of("sine_1_0hz", "nod"),
+                        30,
+                        120,
+                        150,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        true,
+                        10,
+                        24000);
+        final PhysicsSimulatorService.TransientSimulationResult result =
+                NativePhysicsSimulationEngine.runTransientAudit(model.context(), request, null);
+
+        assertTrue(result.available(), "transient audit is available");
+        assertEquals(60, result.effectiveFps(), "transient audit steps at fixed 60Hz");
+        assertTrue(result.totalSteps() > 0, "transient audit executes 60Hz frames");
+        assertTrue(result.passed(), "damped response passes saturation and residual gates: " + result.violations());
+        assertTrue(result.violations().isEmpty(), "no violations for damped response");
+        assertEquals(2, result.channels().size(), "one channel metric per requested scenario");
+        for (final PhysicsSimulatorService.TransientChannelMetric channel : result.channels()) {
+            assertTrue(channel.saturationPassed(), "saturation gate passes");
+            assertTrue(channel.residualPassed(), "residual gate passes");
+            assertTrue(channel.saturationTimeRatio() < 0.05F, "saturation ratio below 5%");
+            assertTrue(channel.residualAfter2sStop() < 5.0F, "residual after 2s stop below 5%");
+            assertFalse(channel.sampledTrace().isEmpty(), "trace included when requested");
+        }
+        // Strict finally pose and peak restoration
+        for (int i = 0; i < model.parameters.size(); i++) {
+            assertEquals(
+                    model.initialParameterValues[i],
+                    model.parameters.get(i).value,
+                    TOLERANCE,
+                    "parameter " + i + " restored after read-only transient audit");
+        }
+        assertEquals(
+                originalPeakMin,
+                model.groups.get(0).outputs.get(0).valueBelowMinimum,
+                TOLERANCE,
+                "negative peak tracker restored when applyToLiveOutputs=false");
+        assertEquals(
+                originalPeakMax,
+                model.groups.get(0).outputs.get(0).valueExceededMaximum,
+                TOLERANCE,
+                "positive peak tracker restored when applyToLiveOutputs=false");
+    }
+
+    @Test
+    void transientAuditFlagsHighScaleSaturationAndUnderdampedResidual() {
+        // High-scale clipping -> saturationTimeRatio >= 0.05
+        final StubHostModel clippingModel = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.outputMultiplier = 4.0F;
+        StubEvaluatorBase.decayFactor = 0.70F;
+        final PhysicsSimulatorService.TransientSimulationResult clipped =
+                NativePhysicsSimulationEngine.runTransientAudit(
+                        clippingModel.context(),
+                        new PhysicsSimulatorService.TransientSimulationRequest(
+                                List.of("Group_0"),
+                                PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                                List.of("sine_1_0hz"),
+                                20,
+                                120,
+                                140,
+                                1.0F,
+                                false,
+                                0.05F,
+                                5.0F,
+                                false,
+                                6,
+                                24000),
+                        null);
+        assertFalse(clipped.passed(), "clipping model fails transient audit");
+        assertFalse(clipped.channels().get(0).saturationPassed(), "saturation gate fails on clipping");
+        assertTrue(clipped.channels().get(0).saturationTimeRatio() >= 0.05F, "saturation ratio >= 5%");
+
+        // Underdamped ringing -> residualAfter2sStop >= 5%
+        final StubHostModel ringingModel = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.outputMultiplier = 0.5F;
+        StubEvaluatorBase.decayFactor = 0.70F;
+        StubEvaluatorBase.ringAmplitude = 6.0F;
+        final PhysicsSimulatorService.TransientSimulationResult ringing =
+                NativePhysicsSimulationEngine.runTransientAudit(
+                        ringingModel.context(),
+                        new PhysicsSimulatorService.TransientSimulationRequest(
+                                List.of("Group_0"),
+                                PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                                List.of("sine_1_0hz"),
+                                20,
+                                120,
+                                160,
+                                1.0F,
+                                false,
+                                0.05F,
+                                5.0F,
+                                false,
+                                6,
+                                24000),
+                        null);
+        assertFalse(ringing.passed(), "underdamped model fails transient audit");
+        assertFalse(ringing.channels().get(0).residualPassed(), "residual gate fails on underdamped ringing");
+        assertTrue(ringing.channels().get(0).residualAfter2sStop() >= 5.0F, "residual after 2s >= 5%");
+    }
+
+    @Test
+    void releaseResponseAuditComputesRampStepAndMirrorMetrics() {
+        final StubHostModel model = StubHostModel.create(1, 1, 2, 60);
+        // Add a second moving vertex so root and tip are distinct
+        model.groups
+                .get(0)
+                .vertices
+                .add(new StubVertex(
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F)));
+        StubEvaluatorBase.outputMultiplier = 0.6F;
+        StubEvaluatorBase.decayFactor = 0.85F;
+
+        final PhysicsSimulatorService.TransientSimulationResult result =
+                NativePhysicsSimulationEngine.runTransientAudit(
+                        model.context(),
+                        new PhysicsSimulatorService.TransientSimulationRequest(
+                                List.of("Group_0"),
+                                PhysicsSimulatorService.TransientSimulationRequest.MODE_RELEASE_RESPONSE,
+                                List.of("release_1f", "release_15f", "release_30f"),
+                                20,
+                                60,
+                                120,
+                                1.0F,
+                                false,
+                                0.05F,
+                                5.0F,
+                                true,
+                                10,
+                                24000),
+                        null);
+
+        assertTrue(result.available(), "release response audit is available");
+        assertEquals(60, result.effectiveFps(), "runs at 60Hz");
+        assertEquals(3, result.releaseResponses().size(), "returns 1f, 15f, and 30f release metrics");
+        for (final PhysicsSimulatorService.ReleaseResponseMetric metric : result.releaseResponses()) {
+            assertTrue(metric.maxTipStep() > 0.0F, "tip moves during release");
+            assertTrue(metric.mirroredTipSpan() > 0.0F, "mirrored tip span is positive");
+            assertTrue(metric.halfMirrorError() >= 0.0F, "half mirror error is non-negative");
+            assertFalse(metric.sampledPositiveTrace().isEmpty(), "positive trace captured");
+            assertFalse(metric.sampledNegativeTrace().isEmpty(), "negative trace captured");
+        }
+        // Pose restored after release audit
+        for (int i = 0; i < model.parameters.size(); i++) {
+            assertEquals(model.initialParameterValues[i], model.parameters.get(i).value, TOLERANCE);
+        }
+    }
+
+    @Test
+    void transientAuditRestoresPoseOnInterruptCancellation() {
+        final StubHostModel model = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.outputMultiplier = 0.5F;
+        StubEvaluatorBase.decayFactor = 0.85F;
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(
+                    java.util.concurrent.CancellationException.class,
+                    () -> NativePhysicsSimulationEngine.runTransientAudit(
+                            model.context(),
+                            new PhysicsSimulatorService.TransientSimulationRequest(
+                                    List.of("Group_0"),
+                                    PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                                    List.of("sine_1_0hz"),
+                                    30,
+                                    120,
+                                    120,
+                                    1.0F,
+                                    false,
+                                    0.05F,
+                                    5.0F,
+                                    false,
+                                    6,
+                                    24000),
+                            null));
+        } finally {
+            Thread.interrupted();
+        }
+        for (int i = 0; i < model.parameters.size(); i++) {
+            assertEquals(
+                    model.initialParameterValues[i],
+                    model.parameters.get(i).value,
+                    TOLERANCE,
+                    "parameter restored even after cancellation");
+        }
+    }
+
+    @Test
     void invokeFloatUsesPrimitiveFastPathAndFallsBackToBoxedFloat() {
         final PrimitiveFloatReceiver primitive = new PrimitiveFloatReceiver();
         NativePhysicsSimulatorBridge.invokeFloat(primitive, "setValue", 3.5F);
@@ -979,12 +1181,20 @@ class NativePhysicsSimulatorBridgeTest {
         static final AtomicInteger nonEmptyScratchMapCount = new AtomicInteger();
         static final Map<StubGroup, Integer> distinctMapsPerGroup = new IdentityHashMap<>();
         private static final Map<StubGroup, Object> lastMapByGroup = new IdentityHashMap<>();
+        private static final Map<StubGroup, Float> stateByGroup = new IdentityHashMap<>();
+        static float outputMultiplier = 1.0F;
+        static float decayFactor = 0.0F;
+        static float ringAmplitude = 0.0F;
 
         static void reset() {
             totalSteps.set(0);
             nonEmptyScratchMapCount.set(0);
             distinctMapsPerGroup.clear();
             lastMapByGroup.clear();
+            stateByGroup.clear();
+            outputMultiplier = 1.0F;
+            decayFactor = 0.0F;
+            ringAmplitude = 0.0F;
         }
 
         public void a(
@@ -1022,8 +1232,25 @@ class NativePhysicsSimulatorBridgeTest {
                     boundInputs++;
                 }
             }
-            final float response = boundInputs == 0 ? 0.0F : sum / boundInputs;
+            final float rawResponse = boundInputs == 0 ? 0.0F : (sum / boundInputs) * outputMultiplier;
+            final float prevState = stateByGroup.getOrDefault(group, 0.0F);
+            final float damped = decayFactor > 0.0F
+                    ? prevState * decayFactor + rawResponse * (1.0F - decayFactor)
+                    : rawResponse;
+            final float ring = ringAmplitude > 0.0F
+                    ? ringAmplitude * (float) Math.sin(totalSteps.get() * 0.45)
+                    : 0.0F;
+            final float response = damped + ring;
+            stateByGroup.put(group, damped);
             for (final StubOutput output : group.outputs) {
+                final StubParameter outParam = output.destination == null
+                        ? null
+                        : parameterSet.byGuid.get(output.destination.uuid);
+                float clamped = response;
+                if (outParam != null) {
+                    clamped = Math.max(outParam.source.min, Math.min(outParam.source.max, response));
+                    outMap.put(outParam.id, Float.valueOf(clamped));
+                }
                 if (response < output.valueBelowMinimum) {
                     output.valueBelowMinimum = response;
                 }
@@ -1031,10 +1258,12 @@ class NativePhysicsSimulatorBridgeTest {
                     output.valueExceededMaximum = response;
                 }
             }
-            for (final StubVertex vertex : group.vertices) {
-                vertex.position = new StubVector2Base(response, -response);
-                vertex.oldPosition = new StubVector2Base(response * 0.5F, -response * 0.5F);
-                vertex.localPosition = new StubVector2Base(response * 0.25F, -response * 0.25F);
+            for (int v = 0; v < group.vertices.size(); v++) {
+                final StubVertex vertex = group.vertices.get(v);
+                final float scale = 1.0F + v * 0.5F;
+                vertex.position = new StubVector2Base(response * scale, -response * scale);
+                vertex.oldPosition = new StubVector2Base(response * 0.5F * scale, -response * 0.5F * scale);
+                vertex.localPosition = new StubVector2Base(response * 0.25F * scale, -response * 0.25F * scale);
             }
         }
     }

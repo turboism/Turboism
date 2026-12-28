@@ -15962,6 +15962,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Runs a physics simulation pass through turboism.physics.simulate."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#simulateTransient(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$TransientSimulationRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$TransientSimulationResult;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.physics.simulate",
+    "operation": "audit_transient",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs read-only deterministic 60Hz transient and release-response physics audits through turboism.physics.simulate."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#updatePreset(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$CreatePresetRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetEntry;",
     "classification": "MCP_COMMAND_NON_UNDOABLE",
     "endpoint": "turboism.physics.presets",

@@ -249,6 +249,13 @@ public final class NativePhysicsSimulatorBridge {
         return NativePhysicsSimulationEngine.simulate(request);
     }
 
+    /** Runs a deterministic 60Hz transient or hold-and-release physics audit on the active model. */
+    public static PhysicsSimulatorService.TransientSimulationResult simulateTransient(
+            final PhysicsSimulatorService.TransientSimulationRequest request) {
+        requireHost();
+        return NativePhysicsSimulationEngine.simulateTransient(request);
+    }
+
     /** Boosts, reduces, fits, or resets physics output scale factors. */
     public static PhysicsSimulatorService.OutputAdjustmentResult adjustOutputScale(
             final PhysicsSimulatorService.OutputAdjustmentRequest request) {

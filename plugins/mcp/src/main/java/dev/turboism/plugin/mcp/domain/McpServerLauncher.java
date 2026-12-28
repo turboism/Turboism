@@ -291,7 +291,8 @@ public final class McpServerLauncher {
                 new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
         final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
                 checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
-        final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
+        final McpValidationDomain validation =
+                new McpValidationDomain(checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
                 checked.editorCommands(),

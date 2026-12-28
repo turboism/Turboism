@@ -584,6 +584,130 @@ final class McpPhysicsDomainTest {
     }
 
     @Test
+    void auditsTransientAndReleaseResponseThroughSimulateTool() {
+        final FakeSimulatorState state = emptyState();
+        state.transientResult = new PhysicsSimulatorService.TransientSimulationResult(
+                true,
+                60,
+                1200,
+                true,
+                List.of(),
+                List.of(new PhysicsSimulatorService.TransientChannelMetric(
+                        "sine_1_0hz",
+                        "Hair",
+                        "ParamHair",
+                        1,
+                        "ANGLE",
+                        1.0F,
+                        2.5F,
+                        -12.0F,
+                        12.0F,
+                        0.40F,
+                        0.0F,
+                        1.2F,
+                        0.85F,
+                        0.04F,
+                        true,
+                        true,
+                        List.of(0.0F, 5.0F, 12.0F))),
+                List.of());
+        final Fixture fixture = fixture(state);
+
+        final Map<String, Object> transientResponse = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.SIMULATE,
+                Map.of(
+                        "action",
+                        "audit_transient",
+                        "groupIds",
+                        List.of("Hair"),
+                        "scenarios",
+                        List.of("sine_1_0hz"),
+                        "maxSaturationTimeRatio",
+                        0.04,
+                        "maxResidualAfter2sPercent",
+                        4.5,
+                        "includeTrace",
+                        true));
+        assertEquals(true, transientResponse.get("ok"), transientResponse.toString());
+        assertEquals(true, transientResponse.get("passed"));
+        assertEquals(60, transientResponse.get("effectiveFps"));
+        assertEquals("transient", transientResponse.get("mode"));
+        final PhysicsSimulatorService.TransientSimulationRequest capturedReq =
+                (PhysicsSimulatorService.TransientSimulationRequest) state.captured.get("simulateTransient");
+        assertFalse(capturedReq.applyToLiveOutputs(), "audit_transient defaults to read-only applyToLiveOutputs=false");
+        assertEquals(0.04F, capturedReq.maxSaturationTimeRatio(), 1e-6F);
+        assertEquals(4.5F, capturedReq.maxResidualAfter2sPercent(), 1e-6F);
+        assertEquals(1, list(transientResponse.get("channels")).size());
+
+        // Release-response action
+        state.transientResult = new PhysicsSimulatorService.TransientSimulationResult(
+                true,
+                60,
+                900,
+                true,
+                List.of(),
+                List.of(),
+                List.of(new PhysicsSimulatorService.ReleaseResponseMetric(
+                        "release_15f",
+                        15,
+                        "Hair",
+                        "ParamAngleX",
+                        0.5F,
+                        1.8F,
+                        4.2F,
+                        0.02F,
+                        0.01F,
+                        0.75F,
+                        List.of(0.0F, 1.0F),
+                        List.of(0.0F, -1.0F))));
+        final Map<String, Object> releaseResponse = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.SIMULATE,
+                Map.of("action", "audit_release_response", "scenarios", List.of("release_15f")));
+        assertEquals(true, releaseResponse.get("ok"), releaseResponse.toString());
+        assertEquals("release_response", releaseResponse.get("mode"));
+        assertEquals(1, list(releaseResponse.get("releaseResponses")).size());
+
+        // Budget exceeded when returned traces blow past 240 KiB
+        final List<Float> hugeTrace = new ArrayList<>(40000);
+        for (int i = 0; i < 40000; i++) {
+            hugeTrace.add(0.1234567F);
+        }
+        state.transientResult = new PhysicsSimulatorService.TransientSimulationResult(
+                true,
+                60,
+                40000,
+                true,
+                List.of(),
+                List.of(new PhysicsSimulatorService.TransientChannelMetric(
+                        "sine_1_0hz",
+                        "Hair",
+                        "ParamHair",
+                        1,
+                        "ANGLE",
+                        1.0F,
+                        2.5F,
+                        -12.0F,
+                        12.0F,
+                        0.40F,
+                        0.0F,
+                        1.2F,
+                        0.85F,
+                        0.04F,
+                        true,
+                        true,
+                        hugeTrace)),
+                List.of());
+        final Map<String, Object> overBudget = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.SIMULATE,
+                Map.of("action", "audit_transient", "includeTrace", true));
+        assertEquals(false, overBudget.get("ok"));
+        assertEquals("BUDGET_EXCEEDED", overBudget.get("error"));
+    }
+
+    @Test
     void controlsSimulatorWindowTrackingAndPlaylists() {
         final FakeSimulatorState state = emptyState();
         state.window = new SimulatorWindowState(
@@ -1013,6 +1137,10 @@ final class McpPhysicsDomainTest {
                         state.captured.put("simulate", arguments[0]);
                         yield state.simulation;
                     }
+                    case "simulateTransient" -> {
+                        state.captured.put("simulateTransient", arguments[0]);
+                        yield state.transientResult;
+                    }
                     case "adjustOutputScale" -> {
                         state.captured.put("adjustOutputScale", arguments[0]);
                         yield state.adjustment;
@@ -1294,6 +1422,9 @@ final class McpPhysicsDomainTest {
         final Map<String, Object> captured = new LinkedHashMap<>();
         PresetCatalog presets = new PresetCatalog(false, List.of(), List.of());
         SimulationResult simulation = new SimulationResult(true, 30, 240, List.of());
+        PhysicsSimulatorService.TransientSimulationResult transientResult =
+                new PhysicsSimulatorService.TransientSimulationResult(
+                        true, 60, 0, true, List.of(), List.of(), List.of());
         OutputAdjustmentResult adjustment = new OutputAdjustmentResult(false, OutputAdjustmentAction.BOOST, List.of());
         PhysicsSimulatorService.PhysicsJsonExportResult jsonExport =
                 new PhysicsSimulatorService.PhysicsJsonExportResult(true, "{}", List.of());
