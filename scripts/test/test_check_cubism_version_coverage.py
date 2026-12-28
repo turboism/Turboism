@@ -998,15 +998,23 @@ class CubismVersionCoverageTests(unittest.TestCase):
 
             failures, _ = check_cubism_version_coverage(root)
             self.assertTrue(
-                any("orphan-table.json" in f and "orphaned target-classes table" in f for f in failures),
+                any(
+                    "orphan-table.json" in f and "orphaned target-classes table" in f
+                    for f in failures
+                ),
                 f"expected orphan target-classes failure, got: {failures}",
             )
             self.assertTrue(
-                any("orphan-binding.json" in f and "orphaned host-bindings table" in f for f in failures),
+                any(
+                    "orphan-binding.json" in f and "orphaned host-bindings table" in f
+                    for f in failures
+                ),
                 f"expected orphan host-bindings failure, got: {failures}",
             )
             self.assertFalse(
-                any("referenced-table.json" in f or "referenced-binding.json" in f for f in failures),
+                any(
+                    "referenced-table.json" in f or "referenced-binding.json" in f for f in failures
+                ),
                 f"referenced tables should not fail orphan gate: {failures}",
             )
 
