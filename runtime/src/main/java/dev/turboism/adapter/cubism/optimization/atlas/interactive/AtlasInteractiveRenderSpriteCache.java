@@ -21,7 +21,7 @@ import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +50,14 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final float STROKE_DIRECT_LINE_MAX_WIDTH = 1.25f;
     private static final int OPAQUE_ALPHA = 255;
     private static final int INITIAL_SLICE_PATH_CAPACITY = 16;
+    private static final int MAX_RETAINED_SCRATCH_EDGES = 16_384;
+    private static final int INITIAL_EDGE_TABLE_CAPACITY = 256;
+    private static final int MAX_RETAINED_EDGE_TABLE_CAPACITY = 32_768;
+    private static final int MAX_EDGE_TABLE_CAPACITY = 1 << 29;
+    private static final int SCALE_TIERS_PER_OCTAVE = 8;
+    private static final double SCALE_TIER_LOG_FACTOR = SCALE_TIERS_PER_OCTAVE / Math.log(2.0d);
+    private static final double SCALE_TIER_EPSILON = 1.0e-9d;
+    private static final long LOWER_32_MASK = 0xFFFF_FFFFL;
     private static final int COORDS_BUFFER_SIZE = 6;
     private static final int DEFAULT_STROKE_WIDTH_BITS = Float.floatToRawIntBits(1.0f);
     private static final double MIN_VISIBLE_SPAN_PX = 2.0d;
@@ -79,6 +87,10 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final ThreadLocal<Rectangle> SCRATCH_CLIP = ThreadLocal.withInitial(Rectangle::new);
     private static final ThreadLocal<AffineTransform> SCRATCH_TRANSLATE_TX =
             ThreadLocal.withInitial(AffineTransform::new);
+    private static final ThreadLocal<Path2D.Float> SCRATCH_PATH =
+            ThreadLocal.withInitial(() -> new Path2D.Float(Path2D.WIND_NON_ZERO, INITIAL_SLICE_PATH_CAPACITY));
+    private static final ThreadLocal<PrimitiveEdgeSet> SCRATCH_EDGE_SET =
+            ThreadLocal.withInitial(() -> new PrimitiveEdgeSet(INITIAL_EDGE_TABLE_CAPACITY));
     private static final ThreadLocal<SpriteKeyProbe> SPRITE_KEY_PROBE = ThreadLocal.withInitial(SpriteKeyProbe::new);
     private static final float BOUND_INIT_MIN = Float.POSITIVE_INFINITY;
     private static final float BOUND_INIT_MAX = Float.NEGATIVE_INFINITY;
@@ -91,6 +103,7 @@ final class AtlasInteractiveRenderSpriteCache {
     private final AtomicLong geometryEpoch = new AtomicLong(1L);
 
     private long totalEstimatedBytes;
+    private long spriteEvictions;
 
     /**
      * Advances the monotonic geometry epoch in response to a global host mutation or fallback event.
@@ -219,15 +232,31 @@ final class AtlasInteractiveRenderSpriteCache {
         final int fillArgb = fillColor != null ? fillColor.getRGB() : 0;
         final int strokeArgb = strokeColor != null ? strokeColor.getRGB() : 0;
         final int strokeBits = Float.floatToRawIntBits(strokeWidth);
-        final long m00Bits = Double.doubleToLongBits(currentTx.getScaleX());
-        final long m10Bits = Double.doubleToLongBits(currentTx.getShearY());
-        final long m01Bits = Double.doubleToLongBits(currentTx.getShearX());
-        final long m11Bits = Double.doubleToLongBits(currentTx.getScaleY());
+        final double m00 = currentTx.getScaleX();
+        final double m10 = currentTx.getShearY();
+        final double m01 = currentTx.getShearX();
+        final double m11 = currentTx.getScaleY();
+        final boolean quantized = isQuantizableLinearTransform(m00, m10, m01, m11);
+        final long keyM00;
+        final long keyM10;
+        final long keyM01;
+        final long keyM11;
+        if (quantized) {
+            keyM00 = quantizeScaleTier(m00);
+            keyM10 = 0L;
+            keyM01 = 0L;
+            keyM11 = quantizeScaleTier(m11);
+        } else {
+            keyM00 = Double.doubleToLongBits(m00);
+            keyM10 = Double.doubleToLongBits(m10);
+            keyM01 = Double.doubleToLongBits(m01);
+            keyM11 = Double.doubleToLongBits(m11);
+        }
 
-        final CachedSprite exactHit =
-                lookupSprite(compiled, fillArgb, strokeArgb, strokeBits, aaOn, m00Bits, m10Bits, m01Bits, m11Bits);
-        if (exactHit != null) {
-            blitExactSprite(g2d, exactHit, currentTx);
+        final CachedSprite hit = lookupSprite(
+                compiled, fillArgb, strokeArgb, strokeBits, aaOn, quantized, keyM00, keyM10, keyM01, keyM11);
+        if (hit != null) {
+            blitSprite(g2d, hit, currentTx);
             g2d.setTransform(currentTx);
             if (metrics != null) {
                 metrics.spriteHits++;
@@ -235,8 +264,7 @@ final class AtlasInteractiveRenderSpriteCache {
             return true;
         }
 
-        final AffineTransform linearTx = new AffineTransform(
-                currentTx.getScaleX(), currentTx.getShearY(), currentTx.getShearX(), currentTx.getScaleY(), 0.0d, 0.0d);
+        final AffineTransform linearTx = new AffineTransform(m00, m10, m01, m11, 0.0d, 0.0d);
         final Rectangle2D linearBounds = transformBounds(linearTx, compiled.bounds);
         final double spanW = linearBounds.getWidth();
         final double spanH = linearBounds.getHeight();
@@ -250,12 +278,22 @@ final class AtlasInteractiveRenderSpriteCache {
                 && spriteW <= SPRITE_MAX_DIMENSION_PX
                 && spriteH <= SPRITE_MAX_DIMENSION_PX
                 && (long) spriteW * spriteH <= SPRITE_MAX_AREA_PX) {
-            final SpriteKey key =
-                    new SpriteKey(compiled, fillArgb, strokeArgb, strokeBits, aaOn, m00Bits, m10Bits, m01Bits, m11Bits);
+            final SpriteKey key = new SpriteKey(
+                    compiled, fillArgb, strokeArgb, strokeBits, aaOn, quantized, keyM00, keyM10, keyM01, keyM11);
             final CachedSprite built = buildSprite(
-                    compiled, linearTx, linearBounds, spriteW, spriteH, fillColor, strokeColor, strokeWidth, aaOn, key);
+                    compiled,
+                    linearTx,
+                    linearBounds,
+                    spriteW,
+                    spriteH,
+                    fillColor,
+                    strokeColor,
+                    strokeWidth,
+                    aaOn,
+                    quantized,
+                    key);
             if (built != null) {
-                blitExactSprite(g2d, built, currentTx);
+                blitSprite(g2d, built, currentTx);
                 g2d.setTransform(currentTx);
                 if (metrics != null) {
                     metrics.spriteBuilds++;
@@ -539,7 +577,8 @@ final class AtlasInteractiveRenderSpriteCache {
         }
         final List<ShapeEntry> shapeEntries = new ArrayList<>(size);
         final List<Shape> nonSegmentShapes = new ArrayList<>(0);
-        final HashSet<EdgeKey> seenEdges = new HashSet<>(Math.max(16, size * 64));
+        final PrimitiveEdgeSet seenEdges = SCRATCH_EDGE_SET.get();
+        seenEdges.reset();
         final FloatArray edgeCoords = new FloatArray(Math.max(64, size * 128));
         final FingerprintHasher hasher = new FingerprintHasher(size);
 
@@ -549,30 +588,34 @@ final class AtlasInteractiveRenderSpriteCache {
         double unionMaxY = Double.NEGATIVE_INFINITY;
 
         final float[] coords = FINGERPRINT_COORDS.get();
-        for (final Object item : snapshot) {
-            if (!(item instanceof Shape shape)) {
-                hasher.mixInt(FINGERPRINT_NON_SHAPE_TAG);
-                continue;
-            }
-            final boolean primitiveFingerprinted = fingerprintPrimitiveShape(shape, hasher);
-            final Rectangle2D b = shape.getBounds2D();
-            if (b.isEmpty() && b.getWidth() == 0.0d && b.getHeight() == 0.0d) {
-                if (!primitiveFingerprinted) {
-                    fingerprintGeneralShape(shape, coords, hasher);
+        try {
+            for (final Object item : snapshot) {
+                if (!(item instanceof Shape shape)) {
+                    hasher.mixInt(FINGERPRINT_NON_SHAPE_TAG);
+                    continue;
                 }
-                continue;
-            }
-            unionMinX = Math.min(unionMinX, b.getMinX());
-            unionMinY = Math.min(unionMinY, b.getMinY());
-            unionMaxX = Math.max(unionMaxX, b.getMaxX());
-            unionMaxY = Math.max(unionMaxY, b.getMaxY());
-            shapeEntries.add(new ShapeEntry(shape, b));
+                final boolean primitiveFingerprinted = fingerprintPrimitiveShape(shape, hasher);
+                final Rectangle2D b = shape.getBounds2D();
+                if (b.isEmpty() && b.getWidth() == 0.0d && b.getHeight() == 0.0d) {
+                    if (!primitiveFingerprinted) {
+                        fingerprintGeneralShape(shape, coords, hasher);
+                    }
+                    continue;
+                }
+                unionMinX = Math.min(unionMinX, b.getMinX());
+                unionMinY = Math.min(unionMinY, b.getMinY());
+                unionMaxX = Math.max(unionMaxX, b.getMaxX());
+                unionMaxY = Math.max(unionMaxY, b.getMaxY());
+                shapeEntries.add(new ShapeEntry(shape, b));
 
-            final boolean segmentsOnly =
-                    extractSegments(shape, coords, seenEdges, edgeCoords, primitiveFingerprinted ? null : hasher);
-            if (!segmentsOnly) {
-                nonSegmentShapes.add(shape);
+                final boolean segmentsOnly =
+                        extractSegments(shape, coords, seenEdges, edgeCoords, primitiveFingerprinted ? null : hasher);
+                if (!segmentsOnly) {
+                    nonSegmentShapes.add(shape);
+                }
             }
+        } finally {
+            seenEdges.reset();
         }
 
         if (shapeEntries.isEmpty() || !Double.isFinite(unionMinX)) {
@@ -581,23 +624,17 @@ final class AtlasInteractiveRenderSpriteCache {
 
         final float[] packedEdges = edgeCoords.toArray();
         final float[] chunkBounds = buildChunkBounds(packedEdges);
-        final Path2D.Float edgePath = buildEdgePath(packedEdges);
         final Rectangle2D.Double unionBounds = new Rectangle2D.Double(
                 unionMinX, unionMinY, Math.max(0.0d, unionMaxX - unionMinX), Math.max(0.0d, unionMaxY - unionMinY));
         final CompiledOverlay overlay = new CompiledOverlay(
-                unionBounds,
-                List.copyOf(shapeEntries),
-                packedEdges,
-                chunkBounds,
-                edgePath,
-                List.copyOf(nonSegmentShapes));
+                unionBounds, List.copyOf(shapeEntries), packedEdges, chunkBounds, List.copyOf(nonSegmentShapes));
         return new CompiledEntry(snapshot, hasher.finish(), overlay, validatedEpoch);
     }
 
     private static boolean extractSegments(
             final Shape shape,
             final float[] coords,
-            final HashSet<EdgeKey> seenEdges,
+            final PrimitiveEdgeSet seenEdges,
             final FloatArray edgeCoords,
             final FingerprintHasher hasher) {
         final PathIterator it = shape.getPathIterator(null);
@@ -655,15 +692,32 @@ final class AtlasInteractiveRenderSpriteCache {
             final float y0,
             final float x1,
             final float y1,
-            final HashSet<EdgeKey> seenEdges,
+            final PrimitiveEdgeSet seenEdges,
             final FloatArray edgeCoords) {
         if (x0 == x1 && y0 == y1) {
             return;
         }
-        final EdgeKey key = EdgeKey.of(x0, y0, x1, y1);
-        if (seenEdges.add(key)) {
+        final int ix0 = Float.floatToIntBits(x0 == 0.0f ? 0.0f : x0);
+        final int iy0 = Float.floatToIntBits(y0 == 0.0f ? 0.0f : y0);
+        final int ix1 = Float.floatToIntBits(x1 == 0.0f ? 0.0f : x1);
+        final int iy1 = Float.floatToIntBits(y1 == 0.0f ? 0.0f : y1);
+        final boolean firstLess = ix0 < ix1 || (ix0 == ix1 && iy0 <= iy1);
+        final long endpointA;
+        final long endpointB;
+        if (firstLess) {
+            endpointA = packEndpoint(ix0, iy0);
+            endpointB = packEndpoint(ix1, iy1);
+        } else {
+            endpointA = packEndpoint(ix1, iy1);
+            endpointB = packEndpoint(ix0, iy0);
+        }
+        if (seenEdges.add(endpointA, endpointB)) {
             edgeCoords.add(x0, y0, x1, y1);
         }
+    }
+
+    private static long packEndpoint(final int ix, final int iy) {
+        return (((long) ix) << LONG_HIGH_WORD_SHIFT) | (iy & LOWER_32_MASK);
     }
 
     private static float[] buildChunkBounds(final float[] packedEdges) {
@@ -697,14 +751,13 @@ final class AtlasInteractiveRenderSpriteCache {
         return bounds;
     }
 
-    private static Path2D.Float buildEdgePath(final float[] packedEdges) {
-        final int edgeCount = packedEdges.length / COORDS_PER_EDGE;
-        final Path2D.Float path = new Path2D.Float(Path2D.WIND_NON_ZERO, Math.max(16, edgeCount * 2));
-        for (int i = 0; i < packedEdges.length; i += COORDS_PER_EDGE) {
-            path.moveTo(packedEdges[i], packedEdges[i + 1]);
-            path.lineTo(packedEdges[i + 2], packedEdges[i + 3]);
-        }
-        return path;
+    private static boolean isQuantizableLinearTransform(
+            final double m00, final double m10, final double m01, final double m11) {
+        return m10 == 0.0d && m01 == 0.0d && m00 > 0.0d && m11 > 0.0d && Double.isFinite(m00) && Double.isFinite(m11);
+    }
+
+    static int quantizeScaleTier(final double scale) {
+        return (int) Math.floor(Math.log(scale) * SCALE_TIER_LOG_FACTOR + SCALE_TIER_EPSILON);
     }
 
     private CachedSprite lookupSprite(
@@ -713,6 +766,7 @@ final class AtlasInteractiveRenderSpriteCache {
             final int strokeArgb,
             final int strokeBits,
             final boolean aaOn,
+            final boolean quantized,
             final long m00Bits,
             final long m10Bits,
             final long m01Bits,
@@ -720,7 +774,16 @@ final class AtlasInteractiveRenderSpriteCache {
         final SpriteSoftRef fastRef = compiled.recentSprite;
         if (fastRef != null
                 && fastRef.key.matches(
-                        compiled, fillArgb, strokeArgb, strokeBits, aaOn, m00Bits, m10Bits, m01Bits, m11Bits)) {
+                        compiled,
+                        fillArgb,
+                        strokeArgb,
+                        strokeBits,
+                        aaOn,
+                        quantized,
+                        m00Bits,
+                        m10Bits,
+                        m01Bits,
+                        m11Bits)) {
             final CachedSprite fastSprite = fastRef.get();
             if (fastSprite != null) {
                 return fastSprite;
@@ -728,7 +791,7 @@ final class AtlasInteractiveRenderSpriteCache {
             compiled.clearRecentIfSame(fastRef);
         }
         final SpriteKeyProbe probe = SPRITE_KEY_PROBE.get();
-        probe.set(compiled, fillArgb, strokeArgb, strokeBits, aaOn, m00Bits, m10Bits, m01Bits, m11Bits);
+        probe.set(compiled, fillArgb, strokeArgb, strokeBits, aaOn, quantized, m00Bits, m10Bits, m01Bits, m11Bits);
         try {
             synchronized (spritesByKey) {
                 drainClearedSprites();
@@ -762,6 +825,7 @@ final class AtlasInteractiveRenderSpriteCache {
             final Color strokeColor,
             final float strokeWidth,
             final boolean aaOn,
+            final boolean quantized,
             final SpriteKey key) {
         final double originX = Math.floor(linearBounds.getMinX()) - SPRITE_PADDING_PX;
         final double originY = Math.floor(linearBounds.getMinY()) - SPRITE_PADDING_PX;
@@ -786,7 +850,8 @@ final class AtlasInteractiveRenderSpriteCache {
         }
 
         final long byteCost = (long) spriteW * spriteH * BYTES_PER_PIXEL;
-        final CachedSprite cached = new CachedSprite(image, originX, originY, byteCost);
+        final CachedSprite cached = new CachedSprite(
+                image, originX, originY, linearTx.getScaleX(), linearTx.getScaleY(), quantized, byteCost);
         synchronized (spritesByKey) {
             drainClearedSprites();
             final SpriteSoftRef ref = new SpriteSoftRef(key, cached, spriteRefQueue);
@@ -835,6 +900,36 @@ final class AtlasInteractiveRenderSpriteCache {
             it.remove();
             totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - ref.byteCost);
             ref.key.overlay.detachSpriteLocked(ref);
+            spriteEvictions++;
+        }
+    }
+
+    private static void blitSprite(final Graphics2D g2d, final CachedSprite sprite, final AffineTransform currentTx) {
+        final double curScaleX = currentTx.getScaleX();
+        final double curScaleY = currentTx.getScaleY();
+        if (!sprite.quantized
+                || (Double.doubleToRawLongBits(curScaleX) == Double.doubleToRawLongBits(sprite.scaleX)
+                        && Double.doubleToRawLongBits(curScaleY) == Double.doubleToRawLongBits(sprite.scaleY))) {
+            blitExactSprite(g2d, sprite, currentTx);
+            return;
+        }
+        final double relScaleX = curScaleX / sprite.scaleX;
+        final double relScaleY = curScaleY / sprite.scaleY;
+        final double drawX = currentTx.getTranslateX() + relScaleX * sprite.originX;
+        final double drawY = currentTx.getTranslateY() + relScaleY * sprite.originY;
+        final AffineTransform blitTx = SCRATCH_TRANSLATE_TX.get();
+        blitTx.setTransform(relScaleX, 0.0d, 0.0d, relScaleY, drawX, drawY);
+        final Object prevInterpolation = g2d.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        try {
+            g2d.setTransform(blitTx);
+            g2d.drawImage(sprite.image, 0, 0, null);
+        } finally {
+            g2d.setRenderingHint(
+                    RenderingHints.KEY_INTERPOLATION,
+                    prevInterpolation != null
+                            ? prevInterpolation
+                            : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         }
     }
 
@@ -871,20 +966,17 @@ final class AtlasInteractiveRenderSpriteCache {
         }
         if (strokeColor != null) {
             g2d.setColor(strokeColor);
+            final int totalEdges = compiled.edgeCoords.length / COORDS_PER_EDGE;
             if (strokeColor.getAlpha() < OPAQUE_ALPHA) {
                 // Single-pass Path2D stroke prevents translucent SrcOver alpha accumulation on overlapping edges.
-                if (compiled.edgeCoords.length > 0) {
-                    g2d.setTransform(IDENTITY);
-                    g2d.draw(tx.createTransformedShape(compiled.edgePath));
+                if (totalEdges > 0) {
+                    drawTransformedEdges(g2d, compiled.edgeCoords, 0, totalEdges, tx, null);
                 }
             } else {
-                drawEdgesRange(g2d, compiled, tx, null, strokeWidth, 0, compiled.edgeCoords.length / COORDS_PER_EDGE);
+                drawEdgesRange(g2d, compiled, tx, null, strokeWidth, 0, totalEdges);
             }
             if (!compiled.nonSegmentShapes.isEmpty()) {
-                g2d.setTransform(IDENTITY);
-                for (int i = 0, n = compiled.nonSegmentShapes.size(); i < n; i++) {
-                    g2d.draw(tx.createTransformedShape(compiled.nonSegmentShapes.get(i)));
-                }
+                drawTransformedNonSegmentShapes(g2d, compiled.nonSegmentShapes, tx);
             }
         }
     }
@@ -937,10 +1029,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 }
             }
             if (!compiled.nonSegmentShapes.isEmpty()) {
-                g2d.setTransform(IDENTITY);
-                for (int i = 0, n = compiled.nonSegmentShapes.size(); i < n; i++) {
-                    g2d.draw(tx.createTransformedShape(compiled.nonSegmentShapes.get(i)));
-                }
+                drawTransformedNonSegmentShapes(g2d, compiled.nonSegmentShapes, tx);
             }
         }
     }
@@ -952,7 +1041,8 @@ final class AtlasInteractiveRenderSpriteCache {
             final AffineTransform tx,
             final Rectangle2D localClip) {
         final float[] edges = compiled.edgeCoords;
-        if (edges.length == 0) {
+        final int totalEdges = edges.length / COORDS_PER_EDGE;
+        if (totalEdges == 0) {
             return;
         }
         if (localClip == null
@@ -960,53 +1050,61 @@ final class AtlasInteractiveRenderSpriteCache {
                         && compiled.bounds.getMaxX() <= localClip.getMaxX()
                         && compiled.bounds.getMinY() >= localClip.getMinY()
                         && compiled.bounds.getMaxY() <= localClip.getMaxY())) {
-            g2d.setTransform(IDENTITY);
-            g2d.draw(tx.createTransformedShape(compiled.edgePath));
+            drawTransformedEdges(g2d, edges, 0, totalEdges, tx, null);
             return;
         }
 
         final float[] chunks = compiled.chunkBounds;
-        final int totalEdges = edges.length / COORDS_PER_EDGE;
         final int chunkCount = chunks.length / COORDS_PER_EDGE;
         final double minX = localClip.getMinX();
         final double minY = localClip.getMinY();
         final double maxX = localClip.getMaxX();
         final double maxY = localClip.getMaxY();
+        final double m00 = tx.getScaleX();
+        final double m01 = tx.getShearX();
+        final double m02 = tx.getTranslateX();
+        final double m10 = tx.getShearY();
+        final double m11 = tx.getScaleY();
+        final double m12 = tx.getTranslateY();
 
-        Path2D.Float visible = null;
-        for (int c = 0; c < chunkCount; c++) {
-            final int bBase = c * COORDS_PER_EDGE;
-            if (!localClip.intersects(
-                    chunks[bBase],
-                    chunks[bBase + 1],
-                    Math.max(SUBPIXEL_EPSILON, chunks[bBase + 2] - chunks[bBase]),
-                    Math.max(SUBPIXEL_EPSILON, chunks[bBase + 3] - chunks[bBase + 1]))) {
-                continue;
-            }
-            final int start = c * EDGE_CHUNK_SEGMENTS;
-            final int end = Math.min(totalEdges, start + EDGE_CHUNK_SEGMENTS);
-            for (int e = start; e < end; e++) {
-                final int base = e * COORDS_PER_EDGE;
-                final float x0 = edges[base];
-                final float y0 = edges[base + 1];
-                final float x1 = edges[base + 2];
-                final float y1 = edges[base + 3];
-                if ((x0 < minX && x1 < minX)
-                        || (x0 > maxX && x1 > maxX)
-                        || (y0 < minY && y1 < minY)
-                        || (y0 > maxY && y1 > maxY)) {
+        final Path2D.Float scratch = SCRATCH_PATH.get();
+        scratch.reset();
+        int visibleEdges = 0;
+        try {
+            for (int c = 0; c < chunkCount; c++) {
+                final int bBase = c * COORDS_PER_EDGE;
+                if (!localClip.intersects(
+                        chunks[bBase],
+                        chunks[bBase + 1],
+                        Math.max(SUBPIXEL_EPSILON, chunks[bBase + 2] - chunks[bBase]),
+                        Math.max(SUBPIXEL_EPSILON, chunks[bBase + 3] - chunks[bBase + 1]))) {
                     continue;
                 }
-                if (visible == null) {
-                    visible = new Path2D.Float(Path2D.WIND_NON_ZERO, INITIAL_SLICE_PATH_CAPACITY);
+                final int start = c * EDGE_CHUNK_SEGMENTS;
+                final int end = Math.min(totalEdges, start + EDGE_CHUNK_SEGMENTS);
+                for (int e = start; e < end; e++) {
+                    final int base = e * COORDS_PER_EDGE;
+                    final float x0 = edges[base];
+                    final float y0 = edges[base + 1];
+                    final float x1 = edges[base + 2];
+                    final float y1 = edges[base + 3];
+                    if ((x0 < minX && x1 < minX)
+                            || (x0 > maxX && x1 > maxX)
+                            || (y0 < minY && y1 < minY)
+                            || (y0 > maxY && y1 > maxY)) {
+                        continue;
+                    }
+                    scratch.moveTo((float) (m00 * x0 + m01 * y0 + m02), (float) (m10 * x0 + m11 * y0 + m12));
+                    scratch.lineTo((float) (m00 * x1 + m01 * y1 + m02), (float) (m10 * x1 + m11 * y1 + m12));
+                    visibleEdges++;
                 }
-                visible.moveTo(x0, y0);
-                visible.lineTo(x1, y1);
             }
-        }
-        if (visible != null) {
-            g2d.setTransform(IDENTITY);
-            g2d.draw(tx.createTransformedShape(visible));
+            if (visibleEdges > 0) {
+                g2d.setTransform(IDENTITY);
+                g2d.draw(scratch);
+            }
+        } finally {
+            resetScratchPath(scratch, visibleEdges);
         }
     }
 
@@ -1054,18 +1152,81 @@ final class AtlasInteractiveRenderSpriteCache {
             }
             return;
         }
-        g2d.setTransform(IDENTITY);
-        if (startEdge == 0 && endEdge == edges.length / COORDS_PER_EDGE && localClip == null) {
-            g2d.draw(tx.createTransformedShape(compiled.edgePath));
+        drawTransformedEdges(g2d, edges, startEdge, endEdge, tx, localClip);
+    }
+
+    private static void drawTransformedEdges(
+            final Graphics2D g2d,
+            final float[] edges,
+            final int startEdge,
+            final int endEdge,
+            final AffineTransform tx,
+            final Rectangle2D localClip) {
+        if (startEdge >= endEdge) {
             return;
         }
-        final Path2D.Float slice = new Path2D.Float(Path2D.WIND_NON_ZERO, Math.max(16, (endEdge - startEdge) * 2));
-        for (int e = startEdge; e < endEdge; e++) {
-            final int base = e * COORDS_PER_EDGE;
-            slice.moveTo(edges[base], edges[base + 1]);
-            slice.lineTo(edges[base + 2], edges[base + 3]);
+        final double m00 = tx.getScaleX();
+        final double m01 = tx.getShearX();
+        final double m02 = tx.getTranslateX();
+        final double m10 = tx.getShearY();
+        final double m11 = tx.getScaleY();
+        final double m12 = tx.getTranslateY();
+        final boolean clip = localClip != null;
+        final double minX = clip ? localClip.getMinX() : 0.0d;
+        final double minY = clip ? localClip.getMinY() : 0.0d;
+        final double maxX = clip ? localClip.getMaxX() : 0.0d;
+        final double maxY = clip ? localClip.getMaxY() : 0.0d;
+
+        final Path2D.Float scratch = SCRATCH_PATH.get();
+        scratch.reset();
+        int addedEdges = 0;
+        try {
+            for (int e = startEdge; e < endEdge; e++) {
+                final int base = e * COORDS_PER_EDGE;
+                final float x0 = edges[base];
+                final float y0 = edges[base + 1];
+                final float x1 = edges[base + 2];
+                final float y1 = edges[base + 3];
+                if (clip
+                        && ((x0 < minX && x1 < minX)
+                                || (x0 > maxX && x1 > maxX)
+                                || (y0 < minY && y1 < minY)
+                                || (y0 > maxY && y1 > maxY))) {
+                    continue;
+                }
+                scratch.moveTo((float) (m00 * x0 + m01 * y0 + m02), (float) (m10 * x0 + m11 * y0 + m12));
+                scratch.lineTo((float) (m00 * x1 + m01 * y1 + m02), (float) (m10 * x1 + m11 * y1 + m12));
+                addedEdges++;
+            }
+            if (addedEdges > 0) {
+                g2d.setTransform(IDENTITY);
+                g2d.draw(scratch);
+            }
+        } finally {
+            resetScratchPath(scratch, addedEdges);
         }
-        g2d.draw(tx.createTransformedShape(slice));
+    }
+
+    private static void drawTransformedNonSegmentShapes(
+            final Graphics2D g2d, final List<Shape> nonSegmentShapes, final AffineTransform tx) {
+        g2d.setTransform(IDENTITY);
+        final Path2D.Float scratch = SCRATCH_PATH.get();
+        for (int i = 0, n = nonSegmentShapes.size(); i < n; i++) {
+            scratch.reset();
+            try {
+                scratch.append(nonSegmentShapes.get(i).getPathIterator(tx), false);
+                g2d.draw(scratch);
+            } finally {
+                scratch.reset();
+            }
+        }
+    }
+
+    private static void resetScratchPath(final Path2D.Float scratch, final int edgeCount) {
+        scratch.reset();
+        if (edgeCount > MAX_RETAINED_SCRATCH_EDGES) {
+            SCRATCH_PATH.remove();
+        }
     }
 
     private static Rectangle2D transformBounds(final AffineTransform tx, final Rectangle2D bounds) {
@@ -1192,6 +1353,17 @@ final class AtlasInteractiveRenderSpriteCache {
         return geometryEpoch.get();
     }
 
+    long spriteEvictionCountForTest() {
+        synchronized (spritesByKey) {
+            return spriteEvictions;
+        }
+    }
+
+    float[] compiledEdgeCoordsForTest(final ArrayList<?> shapes) {
+        final CompiledEntry entry = compiledByList.get(shapes);
+        return entry != null ? entry.overlay.edgeCoords.clone() : new float[0];
+    }
+
     /** Tracks cache performance counters during overlay rendering. */
     static final class RenderMetrics {
         long spriteHits;
@@ -1260,7 +1432,6 @@ final class AtlasInteractiveRenderSpriteCache {
         private final List<ShapeEntry> shapeEntries;
         private final float[] edgeCoords;
         private final float[] chunkBounds;
-        private final Path2D.Float edgePath;
         private final List<Shape> nonSegmentShapes;
         private final List<SpriteSoftRef> overlaySprites = new ArrayList<>(2);
         private volatile SpriteSoftRef recentSprite;
@@ -1270,13 +1441,11 @@ final class AtlasInteractiveRenderSpriteCache {
                 final List<ShapeEntry> shapeEntries,
                 final float[] edgeCoords,
                 final float[] chunkBounds,
-                final Path2D.Float edgePath,
                 final List<Shape> nonSegmentShapes) {
             this.bounds = bounds;
             this.shapeEntries = shapeEntries;
             this.edgeCoords = edgeCoords;
             this.chunkBounds = chunkBounds;
-            this.edgePath = edgePath;
             this.nonSegmentShapes = nonSegmentShapes;
         }
 
@@ -1319,6 +1488,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 int strokeArgb,
                 int strokeBits,
                 boolean aaOn,
+                boolean quantized,
                 long m00Bits,
                 long m10Bits,
                 long m01Bits,
@@ -1331,6 +1501,7 @@ final class AtlasInteractiveRenderSpriteCache {
             final int strokeArgb,
             final int strokeBits,
             final boolean aaOn,
+            final boolean quantized,
             final long m00Bits,
             final long m10Bits,
             final long m01Bits,
@@ -1340,6 +1511,7 @@ final class AtlasInteractiveRenderSpriteCache {
         h = 31 * h + strokeArgb;
         h = 31 * h + strokeBits;
         h = 31 * h + (aaOn ? 1231 : 1237);
+        h = 31 * h + (quantized ? 1231 : 1237);
         h = 31 * h + Long.hashCode(m00Bits);
         h = 31 * h + Long.hashCode(m10Bits);
         h = 31 * h + Long.hashCode(m01Bits);
@@ -1353,6 +1525,7 @@ final class AtlasInteractiveRenderSpriteCache {
         private final int strokeArgb;
         private final int strokeBits;
         private final boolean aaOn;
+        private final boolean quantized;
         private final long m00Bits;
         private final long m10Bits;
         private final long m01Bits;
@@ -1365,6 +1538,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 final int strokeArgb,
                 final int strokeBits,
                 final boolean aaOn,
+                final boolean quantized,
                 final long m00Bits,
                 final long m10Bits,
                 final long m01Bits,
@@ -1374,12 +1548,13 @@ final class AtlasInteractiveRenderSpriteCache {
             this.strokeArgb = strokeArgb;
             this.strokeBits = strokeBits;
             this.aaOn = aaOn;
+            this.quantized = quantized;
             this.m00Bits = m00Bits;
             this.m10Bits = m10Bits;
             this.m01Bits = m01Bits;
             this.m11Bits = m11Bits;
             this.hash = computeSpriteKeyHash(
-                    overlay, fillArgb, strokeArgb, strokeBits, aaOn, m00Bits, m10Bits, m01Bits, m11Bits);
+                    overlay, fillArgb, strokeArgb, strokeBits, aaOn, quantized, m00Bits, m10Bits, m01Bits, m11Bits);
         }
 
         @Override
@@ -1389,6 +1564,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 final int otherStrokeArgb,
                 final int otherStrokeBits,
                 final boolean otherAaOn,
+                final boolean otherQuantized,
                 final long otherM00Bits,
                 final long otherM10Bits,
                 final long otherM01Bits,
@@ -1398,6 +1574,7 @@ final class AtlasInteractiveRenderSpriteCache {
                     && strokeArgb == otherStrokeArgb
                     && strokeBits == otherStrokeBits
                     && aaOn == otherAaOn
+                    && quantized == otherQuantized
                     && m00Bits == otherM00Bits
                     && m10Bits == otherM10Bits
                     && m01Bits == otherM01Bits
@@ -1419,6 +1596,7 @@ final class AtlasInteractiveRenderSpriteCache {
                                     strokeArgb,
                                     strokeBits,
                                     aaOn,
+                                    quantized,
                                     m00Bits,
                                     m10Bits,
                                     m01Bits,
@@ -1432,6 +1610,7 @@ final class AtlasInteractiveRenderSpriteCache {
         private int strokeArgb;
         private int strokeBits;
         private boolean aaOn;
+        private boolean quantized;
         private long m00Bits;
         private long m10Bits;
         private long m01Bits;
@@ -1444,6 +1623,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 final int strokeArgb,
                 final int strokeBits,
                 final boolean aaOn,
+                final boolean quantized,
                 final long m00Bits,
                 final long m10Bits,
                 final long m01Bits,
@@ -1453,12 +1633,13 @@ final class AtlasInteractiveRenderSpriteCache {
             this.strokeArgb = strokeArgb;
             this.strokeBits = strokeBits;
             this.aaOn = aaOn;
+            this.quantized = quantized;
             this.m00Bits = m00Bits;
             this.m10Bits = m10Bits;
             this.m01Bits = m01Bits;
             this.m11Bits = m11Bits;
             this.hash = computeSpriteKeyHash(
-                    overlay, fillArgb, strokeArgb, strokeBits, aaOn, m00Bits, m10Bits, m01Bits, m11Bits);
+                    overlay, fillArgb, strokeArgb, strokeBits, aaOn, quantized, m00Bits, m10Bits, m01Bits, m11Bits);
         }
 
         private void clear() {
@@ -1473,6 +1654,7 @@ final class AtlasInteractiveRenderSpriteCache {
                 final int otherStrokeArgb,
                 final int otherStrokeBits,
                 final boolean otherAaOn,
+                final boolean otherQuantized,
                 final long otherM00Bits,
                 final long otherM10Bits,
                 final long otherM01Bits,
@@ -1482,6 +1664,7 @@ final class AtlasInteractiveRenderSpriteCache {
                     && strokeArgb == otherStrokeArgb
                     && strokeBits == otherStrokeBits
                     && aaOn == otherAaOn
+                    && quantized == otherQuantized
                     && m00Bits == otherM00Bits
                     && m10Bits == otherM10Bits
                     && m01Bits == otherM01Bits
@@ -1503,6 +1686,7 @@ final class AtlasInteractiveRenderSpriteCache {
                                     strokeArgb,
                                     strokeBits,
                                     aaOn,
+                                    quantized,
                                     m00Bits,
                                     m10Bits,
                                     m01Bits,
@@ -1510,7 +1694,14 @@ final class AtlasInteractiveRenderSpriteCache {
         }
     }
 
-    private record CachedSprite(BufferedImage image, double originX, double originY, long byteCost) {}
+    private record CachedSprite(
+            BufferedImage image,
+            double originX,
+            double originY,
+            double scaleX,
+            double scaleY,
+            boolean quantized,
+            long byteCost) {}
 
     private static final class SpriteSoftRef extends SoftReference<CachedSprite> {
         private final SpriteKey key;
@@ -1524,23 +1715,99 @@ final class AtlasInteractiveRenderSpriteCache {
         }
     }
 
-    private record EdgeKey(int ax, int ay, int bx, int by) {
-        static EdgeKey of(final float x0, final float y0, final float x1, final float y1) {
-            final int ix0 = Float.floatToIntBits(x0 == 0.0f ? 0.0f : x0);
-            final int iy0 = Float.floatToIntBits(y0 == 0.0f ? 0.0f : y0);
-            final int ix1 = Float.floatToIntBits(x1 == 0.0f ? 0.0f : x1);
-            final int iy1 = Float.floatToIntBits(y1 == 0.0f ? 0.0f : y1);
-            final boolean firstLess = ix0 < ix1 || (ix0 == ix1 && iy0 <= iy1);
-            return firstLess ? new EdgeKey(ix0, iy0, ix1, iy1) : new EdgeKey(ix1, iy1, ix0, iy0);
+    /**
+     * Unboxed open-addressing hash set for canonicalized 128-bit edge endpoint pairs {@code (a, b)}.
+     *
+     * <p>The all-zero pair {@code (0L, 0L)} is reserved as the empty slot sentinel because zero-length
+     * edges (including {@code (0.0f, 0.0f) -> (0.0f, 0.0f)} after {@code -0.0f} normalization) are
+     * filtered out before insertion.</p>
+     */
+    private static final class PrimitiveEdgeSet {
+        private long[] table;
+        private int mask;
+        private int size;
+        private int threshold;
+
+        private PrimitiveEdgeSet(final int initialCapacity) {
+            final int cap = Integer.highestOneBit(Math.max(16, initialCapacity) - 1) << 1;
+            this.table = new long[cap << 1];
+            this.mask = cap - 1;
+            this.threshold = cap >>> 1;
         }
 
-        @Override
-        public int hashCode() {
-            long h = ax * EDGE_HASH_PRIME;
-            h = (h ^ ay) * EDGE_HASH_PRIME;
-            h = (h ^ bx) * EDGE_HASH_PRIME;
-            h ^= by;
-            return Long.hashCode(h);
+        private boolean add(final long a, final long b) {
+            if (size >= threshold) {
+                rehash();
+            }
+            int slot = hashSlot(a, b, mask);
+            while (true) {
+                final int idx = slot << 1;
+                final long ea = table[idx];
+                final long eb = table[idx + 1];
+                if (ea == 0L && eb == 0L) {
+                    table[idx] = a;
+                    table[idx + 1] = b;
+                    size++;
+                    return true;
+                }
+                if (ea == a && eb == b) {
+                    return false;
+                }
+                slot = (slot + 1) & mask;
+            }
+        }
+
+        private void rehash() {
+            final int oldCap = table.length >>> 1;
+            if (oldCap >= MAX_EDGE_TABLE_CAPACITY) {
+                throw new IllegalStateException("Edge deduplication table exceeded maximum capacity");
+            }
+            final int newCap = oldCap << 1;
+            final int newMask = newCap - 1;
+            final long[] newTable = new long[newCap << 1];
+            for (int i = 0; i < table.length; i += 2) {
+                final long a = table[i];
+                final long b = table[i + 1];
+                if (a == 0L && b == 0L) {
+                    continue;
+                }
+                int slot = hashSlot(a, b, newMask);
+                while (true) {
+                    final int idx = slot << 1;
+                    if (newTable[idx] == 0L && newTable[idx + 1] == 0L) {
+                        newTable[idx] = a;
+                        newTable[idx + 1] = b;
+                        break;
+                    }
+                    slot = (slot + 1) & newMask;
+                }
+            }
+            this.table = newTable;
+            this.mask = newMask;
+            this.threshold = newCap >>> 1;
+        }
+
+        private void reset() {
+            if (size == 0) {
+                return;
+            }
+            final int currentCap = table.length >>> 1;
+            if (currentCap > MAX_RETAINED_EDGE_TABLE_CAPACITY) {
+                this.table = new long[INITIAL_EDGE_TABLE_CAPACITY << 1];
+                this.mask = INITIAL_EDGE_TABLE_CAPACITY - 1;
+                this.threshold = INITIAL_EDGE_TABLE_CAPACITY >>> 1;
+            } else {
+                Arrays.fill(table, 0L);
+            }
+            this.size = 0;
+        }
+
+        private static int hashSlot(final long a, final long b, final int mask) {
+            long h = a * EDGE_HASH_PRIME ^ b;
+            h ^= h >>> FINGERPRINT_FINAL_SHIFT;
+            h *= FINGERPRINT_FINAL_MUL_1;
+            h ^= h >>> FINGERPRINT_FINAL_SHIFT;
+            return ((int) h) & mask;
         }
     }
 

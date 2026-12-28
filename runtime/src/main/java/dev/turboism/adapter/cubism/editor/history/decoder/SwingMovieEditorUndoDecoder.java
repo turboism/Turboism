@@ -3,18 +3,17 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.fullDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.partialDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
-import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
@@ -185,7 +184,8 @@ final class SwingMovieEditorUndoDecoder {
                     OBJECT_CONTEXT);
             return Optional.of(fullDetail(label, target, List.of(change)));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.movie-editor.effect-partial"));
+        return Optional.of(
+                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.effect-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeSceneBounds(
@@ -207,7 +207,8 @@ final class SwingMovieEditorUndoDecoder {
             final String after = a1.orElseThrow() + "," + a2.orElseThrow() + "," + a3.orElseThrow();
             return Optional.of(fullDetail(label, target, List.of(HistoryChange.set(0, "sceneBounds", before, after))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.movie-editor.scene-partial"));
+        return Optional.of(
+                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.scene-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeGroupMembership(
@@ -230,7 +231,8 @@ final class SwingMovieEditorUndoDecoder {
                     OBJECT_CONTEXT);
             return Optional.of(fullDetail(label, target, List.of(change)));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.movie-editor.group-member-partial"));
+        return Optional.of(
+                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.group-member-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeEffectSettings(
@@ -250,7 +252,8 @@ final class SwingMovieEditorUndoDecoder {
                     target,
                     List.of(HistoryChange.set(0, "effectSettings", before.orElseThrow(), after.orElseThrow()))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.movie-editor.effect-settings-partial"));
+        return Optional.of(
+                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.effect-settings-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeGroupReorder(
@@ -272,7 +275,8 @@ final class SwingMovieEditorUndoDecoder {
                             String.valueOf(before.orElseThrow()),
                             String.valueOf(after.orElseThrow())))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.movie-editor.reorder-partial"));
+        return Optional.of(
+                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.reorder-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeTextTrack(
@@ -291,7 +295,7 @@ final class SwingMovieEditorUndoDecoder {
                     target,
                     List.of(HistoryChange.set(0, "textLayer", before.orElseThrow(), after.orElseThrow()))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.movie-editor.text-partial"));
+        return Optional.of(partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.text-partial"));
     }
 
     private static HistoryTarget trackTarget(
@@ -303,35 +307,5 @@ final class SwingMovieEditorUndoDecoder {
                         t -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS, t))
                 .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
         return new HistoryTarget(type, id, name);
-    }
-
-    private static HistoryEntryDetail fullDetail(
-            final String label, final HistoryTarget target, final List<HistoryChange> changes) {
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.FULL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                changes,
-                Optional.empty(),
-                Optional.empty());
-    }
-
-    private static HistoryEntryDetail partialDetail(
-            final String label, final HistoryTarget target, final String degradationCode) {
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("movieEditorState"),
-                        Optional.empty(),
-                        Optional.empty(),
-                        OBJECT_CONTEXT)),
-                Optional.empty(),
-                Optional.of(degradationCode));
     }
 }

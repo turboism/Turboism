@@ -12,14 +12,21 @@ import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -524,6 +531,8 @@ class CollectedAnimationExporterTest {
                 Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
         assertEquals(EditorCommandResult.Status.EXECUTED, singleZipResult.status());
 
+        FakeSerializer.resetCounts();
+        FakeAnimation.resetCounts();
         final ResolvedEditorFileCommand twoPhaseZipCmd = new ResolvedEditorFileCommand(
                 EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
                 twoPhaseZip,
@@ -532,12 +541,24 @@ class CollectedAnimationExporterTest {
                 Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
         final CollectedAnimationExporter.CollectedAnimationStaging zipStaging = exporter.prepareOnEdt(twoPhaseZipCmd);
         assertNull(zipStaging.immediateResult());
-        assertNotNull(zipStaging.clonedAnimation());
-        assertNotSame(liveAnimation, zipStaging.clonedAnimation());
+        assertNotNull(zipStaging.serializer());
+        assertNotNull(zipStaging.xmlSnapshot());
+        assertNotSame(liveAnimation, zipStaging.xmlSnapshot());
+        assertEquals(1, FakeSerializer.writeXmlCalls.get(), "prepareOnEdt must invoke SERIALIZE_WRITE_XML once");
+        assertEquals(0, FakeSerializer.readXmlCalls.get(), "prepareOnEdt must NOT invoke SERIALIZE_READ_XML");
+        assertEquals(
+                0,
+                FakeAnimation.resourceManagerCalls.get(),
+                "prepareOnEdt must NOT resolve ANIMATION_RESOURCE_MANAGER");
         assertFalse(Files.exists(twoPhaseZip), "prepareOnEdt must not write output files");
 
         final EditorCommandResult twoPhaseZipResult = exporter.executeOffEdt(twoPhaseZipCmd, zipStaging);
         assertEquals(EditorCommandResult.Status.EXECUTED, twoPhaseZipResult.status());
+        assertEquals(1, FakeSerializer.readXmlCalls.get(), "executeOffEdt must invoke SERIALIZE_READ_XML once");
+        assertEquals(
+                1,
+                FakeAnimation.resourceManagerCalls.get(),
+                "executeOffEdt must resolve ANIMATION_RESOURCE_MANAGER once");
         assertArrayEquals(
                 Files.readAllBytes(singleZip),
                 Files.readAllBytes(twoPhaseZip),
@@ -642,6 +663,245 @@ class CollectedAnimationExporterTest {
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 exporter.export(command).status());
+    }
+
+    @Test
+    void exportsAdaptiveZipWithStoredForPrecompressedAndDeflatedForCompressibleAssets() throws Exception {
+        final Path workDir = tempDir.resolve("adaptive-zip-src");
+        Files.createDirectories(workDir);
+
+        final Map<String, byte[]> precompressedAssets = new LinkedHashMap<>();
+        precompressedAssets.put("hero.cmo3", "CMO3-BINARY-PAYLOAD-0123456789".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("texture.PNG", "PNG-BINARY-PAYLOAD-UPPERCASE-EXT".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("photo.jpg", "JPG-BINARY-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("cover.jpeg", "JPEG-BINARY-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("sprite.webp", "WEBP-BINARY-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("bgm.mp3", "MP3-AUDIO-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("sfx.ogg", "OGG-AUDIO-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("voice.aac", "AAC-AUDIO-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("track.m4a", "M4A-AUDIO-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        precompressedAssets.put("nested.zip", "ZIP-ARCHIVE-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+
+        final Map<String, byte[]> compressibleAssets = new LinkedHashMap<>();
+        compressibleAssets.put(
+                "config.json", ("{\"repeat\":\"" + "A".repeat(256) + "\"}").getBytes(StandardCharsets.UTF_8));
+        compressibleAssets.put("meta.xml", ("<meta>" + "B".repeat(256) + "</meta>").getBytes(StandardCharsets.UTF_8));
+        compressibleAssets.put("notes.txt", ("line\n".repeat(128)).getBytes(StandardCharsets.UTF_8));
+        compressibleAssets.put("raw.wav", ("RIFF" + "0".repeat(256)).getBytes(StandardCharsets.UTF_8));
+
+        final List<FakeResourceData> resourceRefs = new ArrayList<>();
+        for (Map.Entry<String, byte[]> entry : precompressedAssets.entrySet()) {
+            final Path file = workDir.resolve(entry.getKey());
+            Files.write(file, entry.getValue());
+            resourceRefs.add(new FakeResourceData(new FakeResourceFile(file.toFile())));
+        }
+        for (Map.Entry<String, byte[]> entry : compressibleAssets.entrySet()) {
+            final Path file = workDir.resolve(entry.getKey());
+            Files.write(file, entry.getValue());
+            resourceRefs.add(new FakeResourceData(new FakeResourceFile(file.toFile())));
+        }
+
+        final FakeAnimation liveAnimation =
+                new FakeAnimation("Adaptive", workDir.resolve("Adaptive.can3").toFile(), resourceRefs);
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+        final Path zip1 = tempDir.resolve("adaptive-1.zip");
+        final Path zip2 = tempDir.resolve("adaptive-2.zip");
+
+        for (Path zipOut : List.of(zip1, zip2)) {
+            final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                    zipOut,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        }
+
+        assertArrayEquals(
+                Files.readAllBytes(zip1),
+                Files.readAllBytes(zip2),
+                "Adaptive deterministic ZIP archives must be byte-for-byte identical");
+
+        try (ZipFile zipFile = new ZipFile(zip1.toFile(), StandardCharsets.UTF_8)) {
+            final List<String> entryNames = new ArrayList<>();
+            final Enumeration<? extends ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                final ZipEntry entry = entries.nextElement();
+                entryNames.add(entry.getName());
+                assertEquals(0L, entry.getLastModifiedTime().toMillis(), "Deterministic timestamp must be 0");
+                final byte[] actualBytes = zipFile.getInputStream(entry).readAllBytes();
+                final CRC32 crc = new CRC32();
+                crc.update(actualBytes);
+
+                if (entry.getName().equals("Adaptive.can3")
+                        || precompressedAssets.containsKey(entry.getName().replaceFirst("^src/", ""))) {
+                    assertEquals(
+                            ZipEntry.STORED,
+                            entry.getMethod(),
+                            "Expected ZipEntry.STORED for precompressed entry " + entry.getName());
+                    assertEquals(actualBytes.length, entry.getSize());
+                    assertEquals(actualBytes.length, entry.getCompressedSize());
+                    assertEquals(crc.getValue(), entry.getCrc());
+                } else {
+                    final String baseName = entry.getName().replaceFirst("^src/", "");
+                    assertTrue(compressibleAssets.containsKey(baseName), "Unexpected ZIP entry: " + entry.getName());
+                    assertEquals(
+                            ZipEntry.DEFLATED,
+                            entry.getMethod(),
+                            "Expected ZipEntry.DEFLATED for compressible entry " + entry.getName());
+                    assertArrayEquals(compressibleAssets.get(baseName), actualBytes);
+                }
+            }
+            final List<String> sorted = new ArrayList<>(entryNames);
+            sorted.sort(String::compareTo);
+            assertEquals(sorted, entryNames, "ZIP entries must be sorted lexicographically");
+        }
+    }
+
+    @Test
+    void directoryBundleUsesSamePartitionStagingAndFilesMoveWithRejectExistingPreCheck() throws Exception {
+        final Path workDir = tempDir.resolve("move-src");
+        Files.createDirectories(workDir);
+        final Path cmo3 = workDir.resolve("hero.cmo3");
+        Files.writeString(cmo3, "CMO3-MOVE-DATA", StandardCharsets.UTF_8);
+        final Path audio = workDir.resolve("bgm.mp3");
+        Files.writeString(audio, "MP3-MOVE-DATA", StandardCharsets.UTF_8);
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "MoveTest",
+                workDir.resolve("MoveTest.can3").toFile(),
+                List.of(
+                        new FakeResourceData(new FakeResourceFile(cmo3.toFile())),
+                        new FakeResourceData(new FakeResourceFile(audio.toFile()))));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+        final List<Path> movedSources = new ArrayList<>();
+        final CollectedAnimationExporter exporter =
+                new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS, (source, target) -> {
+                    movedSources.add(source);
+                    Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                });
+
+        final Path outputParent = tempDir.resolve("bundle-parent");
+        final Path outputDir = outputParent.resolve("bundle-out");
+        Files.createDirectories(outputDir);
+        final Path targetCan3 = outputDir.resolve("MoveTest.can3");
+
+        final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                targetCan3,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertEquals(3, movedSources.size(), "Expected Files.move for .can3 and both resource files");
+        for (Path src : movedSources) {
+            assertTrue(
+                    src.startsWith(outputParent),
+                    "Staging directory should be created under outputDir parent for same-partition move: " + src);
+            assertFalse(Files.exists(src), "Moved staged file must no longer exist at staging path");
+        }
+        assertEquals("CMO3-MOVE-DATA", Files.readString(outputDir.resolve("src/hero.cmo3"), StandardCharsets.UTF_8));
+        assertEquals("MP3-MOVE-DATA", Files.readString(outputDir.resolve("src/bgm.mp3"), StandardCharsets.UTF_8));
+        assertTrue(Files.isRegularFile(targetCan3));
+
+        // Pre-check REJECT_EXISTING when a nested src/ file conflicts while .can3 does not exist yet
+        final Path conflictDir = outputParent.resolve("conflict-bundle");
+        Files.createDirectories(conflictDir.resolve("src"));
+        final Path existingAsset = conflictDir.resolve("src/hero.cmo3");
+        Files.writeString(existingAsset, "EXISTING-SENTINEL", StandardCharsets.UTF_8);
+
+        movedSources.clear();
+        final EditorCommandResult rejected = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                conflictDir.resolve("MoveTest.can3"),
+                EditorOverwritePolicy.REJECT_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+
+        assertEquals(EditorCommandResult.Status.REJECTED, rejected.status());
+        assertTrue(movedSources.isEmpty(), "REJECT_EXISTING pre-check must reject before moving any file");
+        assertFalse(
+                Files.exists(conflictDir.resolve("MoveTest.can3")),
+                "REJECT_EXISTING must not partially write .can3 when a resource file conflicts");
+        assertFalse(
+                Files.exists(conflictDir.resolve("src/bgm.mp3")),
+                "REJECT_EXISTING must not partially write non-conflicting files");
+        assertEquals("EXISTING-SENTINEL", Files.readString(existingAsset, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void directoryBundleFallsBackToCopyOnAtomicMoveNotSupportedAndCrossDeviceFailure() throws Exception {
+        final Path workDir = tempDir.resolve("fallback-src");
+        Files.createDirectories(workDir);
+        final Path cmo3 = workDir.resolve("model.cmo3");
+        Files.writeString(cmo3, "MODEL-FALLBACK", StandardCharsets.UTF_8);
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "Fallback",
+                workDir.resolve("Fallback.can3").toFile(),
+                List.of(new FakeResourceData(new FakeResourceFile(cmo3.toFile()))));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+        // 1. AtomicMoveNotSupportedException -> falls back to Files.copy
+        final AtomicInteger atomicFallbackAttempts = new AtomicInteger();
+        final CollectedAnimationExporter atomicFallbackExporter =
+                new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS, (source, target) -> {
+                    atomicFallbackAttempts.incrementAndGet();
+                    throw new AtomicMoveNotSupportedException(source.toString(), target.toString(), "simulated");
+                });
+        final Path atomicOutDir = tempDir.resolve("atomic-fallback-out");
+        Files.createDirectories(atomicOutDir);
+        final EditorCommandResult atomicResult = atomicFallbackExporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                atomicOutDir.resolve("Fallback.can3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, atomicResult.status());
+        assertEquals(2, atomicFallbackAttempts.get());
+        assertEquals(
+                "MODEL-FALLBACK", Files.readString(atomicOutDir.resolve("src/model.cmo3"), StandardCharsets.UTF_8));
+        assertTrue(Files.isRegularFile(atomicOutDir.resolve("Fallback.can3")));
+
+        // 2. Cross-device FileSystemException (EXDEV) -> falls back to Files.copy
+        final AtomicInteger exdevFallbackAttempts = new AtomicInteger();
+        final CollectedAnimationExporter exdevFallbackExporter =
+                new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS, (source, target) -> {
+                    exdevFallbackAttempts.incrementAndGet();
+                    throw new FileSystemException(
+                            source.toString(), target.toString(), "Invalid cross-device link (EXDEV)");
+                });
+        final Path exdevOutDir = tempDir.resolve("exdev-fallback-out");
+        Files.createDirectories(exdevOutDir);
+        final EditorCommandResult exdevResult = exdevFallbackExporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                exdevOutDir.resolve("Fallback.can3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, exdevResult.status());
+        assertEquals(2, exdevFallbackAttempts.get());
+        assertEquals("MODEL-FALLBACK", Files.readString(exdevOutDir.resolve("src/model.cmo3"), StandardCharsets.UTF_8));
+        assertTrue(Files.isRegularFile(exdevOutDir.resolve("Fallback.can3")));
+
+        // 3. Non-cross-device FileSystemException (e.g., Permission denied) -> fails closed
+        final CollectedAnimationExporter permissionFailureExporter =
+                new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS, (source, target) -> {
+                    throw new FileSystemException(source.toString(), target.toString(), "Permission denied");
+                });
+        final Path deniedOutDir = tempDir.resolve("denied-out");
+        Files.createDirectories(deniedOutDir);
+        final EditorCommandResult deniedResult = permissionFailureExporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                deniedOutDir.resolve("Fallback.can3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+        assertEquals(EditorCommandResult.Status.FAILED, deniedResult.status());
     }
 
     private static void createSymbolicLinkOrSkip(final Path link, final Path target) {
@@ -813,9 +1073,14 @@ class CollectedAnimationExporterTest {
     }
 
     public static final class FakeAnimation {
+        static final AtomicInteger resourceManagerCalls = new AtomicInteger();
         private final String name;
         private final File file;
         private final FakeResourceManager resourceManager;
+
+        static void resetCounts() {
+            resourceManagerCalls.set(0);
+        }
 
         FakeAnimation(final String name, final File file, final List<FakeResourceData> refs) {
             this.name = name;
@@ -832,6 +1097,7 @@ class CollectedAnimationExporterTest {
         }
 
         public FakeResourceManager getResourceManager() {
+            resourceManagerCalls.incrementAndGet();
             return resourceManager;
         }
 
@@ -925,12 +1191,21 @@ class CollectedAnimationExporterTest {
 
     public static final class FakeSerializer {
         public static final FakeSerializer INSTANCE = new FakeSerializer();
+        static final AtomicInteger writeXmlCalls = new AtomicInteger();
+        static final AtomicInteger readXmlCalls = new AtomicInteger();
+
+        static void resetCounts() {
+            writeXmlCalls.set(0);
+            readXmlCalls.set(0);
+        }
 
         public Object writeXml(final Object target, final Map<Object, Object> options) {
+            writeXmlCalls.incrementAndGet();
             return ((FakeAnimation) target).deepCopy();
         }
 
         public Object readXml(final Object xmlDoc, final Map<Object, Object> options) {
+            readXmlCalls.incrementAndGet();
             return xmlDoc;
         }
     }

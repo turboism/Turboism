@@ -1,20 +1,14 @@
 package dev.turboism.ui.appearance.control;
 
-import dev.turboism.sdk.plugin.Registration;
 import java.awt.Component;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Applies and restores bounded palette entries on native deformer control rows. */
 public final class DeformerControlRowAppearanceProvider implements AutoCloseable {
-    private final PaletteAppearanceCoordinator coordinator;
-    private final NativeStyleTracker styles = new NativeStyleTracker();
-    private final Registration changeSubscription;
-    private final AtomicBoolean restorePending = new AtomicBoolean();
+    private final NativeRendererAppearanceSupport support;
 
     public DeformerControlRowAppearanceProvider(final PaletteAppearanceCoordinator coordinator) {
-        this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
-        this.changeSubscription = coordinator.onChange(this::restore);
+        this.support = new NativeRendererAppearanceSupport(coordinator, PaletteAppearanceCoordinator.Palette.DEFORMER);
     }
 
     /**
@@ -34,14 +28,11 @@ public final class DeformerControlRowAppearanceProvider implements AutoCloseable
     public Component apply(final long hostGeneration, final String id, final Component component) {
         Objects.requireNonNull(id, "id");
         final Component target = Objects.requireNonNull(component, "component");
-        if (!javax.swing.SwingUtilities.isEventDispatchThread()) return target;
-        styles.apply(
-                target, coordinator.resolveCurrent(hostGeneration, PaletteAppearanceCoordinator.Palette.DEFORMER, id));
-        return target;
+        return support.apply(hostGeneration, PaletteAppearanceCoordinator.Palette.DEFORMER, id, target);
     }
 
     void restoreRenderer(final Component component) {
-        styles.restoreRenderer(component);
+        support.restoreRenderer(component);
     }
 
     /**
@@ -56,32 +47,15 @@ public final class DeformerControlRowAppearanceProvider implements AutoCloseable
      * @return {@code true} when styling may apply or a restore is still outstanding
      */
     boolean hasWork(final long hostGeneration) {
-        return styles.hasTrackedStyles()
-                || coordinator.hasActiveOverrides(hostGeneration, PaletteAppearanceCoordinator.Palette.DEFORMER);
+        return support.hasWork(hostGeneration);
     }
 
     void restore() {
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
-            restorePending.set(false);
-            runRestore();
-            return;
-        }
-        if (!restorePending.compareAndSet(false, true)) return;
-        javax.swing.SwingUtilities.invokeLater(() -> {
-            if (restorePending.compareAndSet(true, false)) {
-                runRestore();
-            }
-        });
-    }
-
-    private void runRestore() {
-        styles.restoreAll();
-        PaletteTableRepaint.request();
+        support.restore();
     }
 
     @Override
     public void close() {
-        changeSubscription.close();
-        restore();
+        support.close();
     }
 }

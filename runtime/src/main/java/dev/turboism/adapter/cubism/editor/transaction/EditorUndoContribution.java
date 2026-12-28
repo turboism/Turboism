@@ -174,6 +174,36 @@ public record EditorUndoContribution(
                 Objects.requireNonNull(callback, "callback"));
     }
 
+    /**
+     * Verifies that this contribution's pre-mutation state was restored, invoking
+     * {@link #compensation()} once if needed and re-verifying {@link #restored()} afterwards.
+     *
+     * @throws IllegalStateException when {@link #restored()} remains {@code false} after compensation
+     */
+    public void verifyRestoredOrCompensate() {
+        if (!restored.getAsBoolean()) {
+            compensation.run();
+        }
+        if (!restored.getAsBoolean()) {
+            throw new IllegalStateException(
+                    "Authoring rollback verification failed: " + operationId + " on " + targetIdentity);
+        }
+    }
+
+    /**
+     * Runs {@link #afterCommit()} and contains any {@link RuntimeException} via
+     * {@link dev.turboism.runtime.log.RuntimeDiagnostics} so a post-commit notification failure
+     * never masks a committed native edit.
+     */
+    public void runAfterCommitSafely() {
+        try {
+            afterCommit.run();
+        } catch (RuntimeException failure) {
+            dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                    "authoring-transaction", "Post-commit callback failed safely for " + operationId, failure);
+        }
+    }
+
     /** Freezes readback without retaining its native-reading callback in the completed scope. */
     EditorUndoContribution captureActual() {
         HistoryEntryDetail captured;
