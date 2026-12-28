@@ -9,6 +9,11 @@ import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
  */
 public final class PaletteSurfaceCoordinator extends PaletteFilterHostOperations {
 
+    /**
+     * Creates a new {@code PaletteSurfaceCoordinator} instance.
+     *
+     * @param resources the resources
+     */
     public PaletteSurfaceCoordinator(final EditorUiPluginResourceRegistry resources) {
         super(resources);
     }

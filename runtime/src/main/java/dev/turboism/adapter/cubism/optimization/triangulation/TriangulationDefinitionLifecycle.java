@@ -112,7 +112,13 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
                 });
     }
 
-    /** Call only from the sole trusted Agent's premain, before any installer receives a handle. */
+    /**
+     * Call only from the sole trusted Agent's premain, before any installer receives a handle.
+     *
+     * @param supplied the supplied
+     * @param premainClass the premain class
+     * @return the for premain
+     */
     public static TriangulationDefinitionLifecycle forPremain(Instrumentation supplied, String premainClass) {
         String reason;
         try {
@@ -161,17 +167,30 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
         return SUPPORTED_PREMAIN;
     }
 
-    /** Verified startup admission or the stable reason this protocol is unavailable. */
+    /**
+     * Verified startup admission or the stable reason this protocol is unavailable.
+     *
+     * @return the startup reason
+     */
     public String startupReason() {
         return startupReason;
     }
 
-    /** Null means there is no verified ownership protocol for the supplied handle. */
+    /**
+     * Null means there is no verified ownership protocol for the supplied handle.
+     *
+     * @param instrumentation the instrumentation
+     * @return the owned by
+     */
     public static TriangulationDefinitionLifecycle ownedBy(Instrumentation instrumentation) {
         return instrumentation instanceof Ownership ownership ? ownership.lifecycle() : null;
     }
 
-    /** Unverified startup retains ordinary instrumentation behavior and can never admit a gate. */
+    /**
+     * Unverified startup retains ordinary instrumentation behavior and can never admit a gate.
+     *
+     * @return the instrumentation
+     */
     public Instrumentation instrumentation() {
         return startupReason.equals(SUPPORTED_PREMAIN) ? owned : raw;
     }
@@ -186,7 +205,11 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
         private Gate(TriangulationDefinitionLifecycle owner) {
             this.owner = owner;
         }
-        /** Latest capture or permanent revocation reason; this observation grants no lease. */
+        /**
+         * Latest capture or permanent revocation reason; this observation grants no lease.
+         *
+         * @return the reason
+         */
         public String reason() {
             return reason;
         }
@@ -197,7 +220,11 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
             return actual != null && actual.get() == type;
         }
 
-        /** Null means native fallback. The lease is confined to its acquiring thread. */
+        /**
+         * Null means native fallback. The lease is confined to its acquiring thread.
+         *
+         * @return the acquire
+         */
         public Lease acquire() {
             if (!admitted || inTransformerCallback()) return null;
             owner.lock.readLock().lock();

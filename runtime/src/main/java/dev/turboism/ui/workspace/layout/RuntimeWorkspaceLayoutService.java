@@ -28,6 +28,12 @@ public final class RuntimeWorkspaceLayoutService implements WorkspaceLayoutServi
     private final WorkspaceLayoutCoordinator coordinator;
     private volatile boolean closed;
 
+    /**
+     * Creates a new {@code RuntimeWorkspaceLayoutService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param coordinator the coordinator
+     */
     public RuntimeWorkspaceLayoutService(
             final PermissionChecker permissionChecker, final WorkspaceLayoutCoordinator coordinator) {
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");

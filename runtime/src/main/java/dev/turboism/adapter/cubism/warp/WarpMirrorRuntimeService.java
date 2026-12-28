@@ -20,6 +20,11 @@ public final class WarpMirrorRuntimeService implements WarpMirrorService, Deferr
 
     private final Port port;
 
+    /**
+     * Creates a new {@code WarpMirrorRuntimeService} instance.
+     *
+     * @param port the port
+     */
     public WarpMirrorRuntimeService(final Port port) {
         this.port = Objects.requireNonNull(port, "port");
     }

@@ -47,6 +47,13 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
     private final ResilientListenerSet<Runnable> weaveListeners =
             new ResilientListenerSet<>("PerformanceProbeMethodTransformer.weaveListeners");
 
+    /**
+     * Creates a new {@code PerformanceProbeMethodTransformer} instance.
+     *
+     * @param expectedLoader the expected loader
+     * @param expectedArtifact the expected artifact
+     * @param targets the targets
+     */
     public PerformanceProbeMethodTransformer(
             final ClassLoader expectedLoader, final Path expectedArtifact, final List<Target> targets) {
         this.expectedLoader = expectedLoader;
@@ -123,7 +130,11 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
         return Map.copyOf(copy);
     }
 
-    /** Internal names this transformer actually instrumented. */
+    /**
+     * Internal names this transformer actually instrumented.
+     *
+     * @return the woven owners
+     */
     public java.util.Set<String> wovenOwners() {
         return java.util.Set.copyOf(wovenOwners);
     }
@@ -227,6 +238,14 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
      */
     public record Target(
             String ownerInternalName, String methodName, String descriptor, PerformanceProbeMetric metric) {
+        /**
+         * Creates a new {@code Target} instance.
+         *
+         * @param ownerInternalName the owner internal name
+         * @param methodName the method name
+         * @param descriptor the descriptor
+         * @param metric the metric
+         */
         public Target {
             Objects.requireNonNull(ownerInternalName, "ownerInternalName");
             Objects.requireNonNull(methodName, "methodName");

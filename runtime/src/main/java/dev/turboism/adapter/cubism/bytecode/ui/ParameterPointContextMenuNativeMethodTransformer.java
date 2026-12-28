@@ -34,6 +34,15 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
     private final String menuGetter;
     private final ClassLoader loader;
 
+    /**
+     * Creates a new {@code ParameterPointContextMenuNativeMethodTransformer} instance.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     * @param menuGetter the menu getter
+     * @param loader the loader
+     */
     public ParameterPointContextMenuNativeMethodTransformer(
             final String owner,
             final String method,

@@ -40,6 +40,10 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
      * 5.3.02 or 5.3.03) status slice: wraps the
      * package-private native operations over a resolver-backed access. Per-call
      * capability gating still applies through {@link #notifyStatus}.
+     *
+     * @param hostVersion the host version
+     * @param access the access
+     * @return the connected verified cx
      */
     public static StatusToolbarAdapter connectedVerifiedCx(
             final String hostVersion, final CxStatusBarHostAccess access) {

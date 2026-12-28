@@ -60,10 +60,15 @@ public class CoordinatedPluginUpdateService {
      * by this updater.</p>
      */
     public enum CompatibilityStatus {
+        /** Dual compatible. */
         DUAL_COMPATIBLE,
+        /** Future only. */
         FUTURE_ONLY,
+        /** Target incompatible. */
         TARGET_INCOMPATIBLE,
+        /** Up to date. */
         UP_TO_DATE,
+        /** Not official. */
         NOT_OFFICIAL
     }
 
@@ -92,6 +97,7 @@ public class CoordinatedPluginUpdateService {
         /** Error code thrown when pending plugin changes require user review before planning updates. */
         public static final String CODE_PENDING_REVIEW_REQUIRED = "PLUGIN_PENDING_REVIEW_REQUIRED";
 
+        /** Code. */
         private final String code;
 
         /**
@@ -327,6 +333,16 @@ public class CoordinatedPluginUpdateService {
     private final PluginVersion currentApiVersion;
     private final ThreadPoolExecutor downloadExecutor;
 
+    /**
+     * Creates a new {@code CoordinatedPluginUpdateService} instance.
+     *
+     * @param home the home
+     * @param client the client
+     * @param pending the pending
+     * @param channel the channel
+     * @param cubismVersion the cubism version
+     * @param currentApiVersion the current api version
+     */
     public CoordinatedPluginUpdateService(
             final Path home,
             final PluginCatalogClient client,
@@ -388,6 +404,11 @@ public class CoordinatedPluginUpdateService {
     /**
      * Plans dual-API-compatible updates for all installed plugins against a prospective target API.
      * Enforces dependency closure so that enabled plugins and their required dependencies are selected together.
+     *
+     * @param catalog the catalog
+     * @param installedPlugins the installed plugins
+     * @param targetApiVersion the target api version
+     * @return the plan coordinated updates
      */
     public List<PluginUpdateRow> planCoordinatedUpdates(
             final PluginCatalog catalog,
@@ -595,6 +616,11 @@ public class CoordinatedPluginUpdateService {
 
     /**
      * Recursively updates selection state to enforce dependency relationships.
+     *
+     * @param currentRows the current rows
+     * @param toggledId the toggled id
+     * @param newSelected whether new selected is enabled
+     * @return the toggle selection
      */
     public List<PluginUpdateRow> toggleSelection(
             final List<PluginUpdateRow> currentRows, final String toggledId, final boolean newSelected) {
@@ -642,6 +668,11 @@ public class CoordinatedPluginUpdateService {
     /**
      * Downloads and prepares selected plugins into staging files WITHOUT modifying pending.json.
      * Uses strict inspectDownloadedJar verification. On failure or cancel, uncommitted files are deleted.
+     *
+     * @param rows the rows
+     * @param targetApiVersion the target api version
+     * @param cancelled the cancelled
+     * @return the download and prepare
      */
     public DownloadResult downloadAndPrepare(
             final List<PluginUpdateRow> rows,
@@ -1050,6 +1081,11 @@ public class CoordinatedPluginUpdateService {
      * <p>Automatic updates reject downgrades by default. Callers performing an explicitly user-confirmed
      * rollback must use {@link #commitStagedBatch(List, PluginVersion, List, boolean)} with
      * {@code allowDowngrade == true}.
+     *
+     * @param preparedBatch the prepared batch
+     * @param certifiedTargetApi the certified target api
+     * @param installedPlugins the installed plugins
+     * @return the commit staged batch
      */
     public CommitResult commitStagedBatch(
             final List<PreparedPluginJar> preparedBatch,
@@ -1291,7 +1327,11 @@ public class CoordinatedPluginUpdateService {
         return CommitResult.success(preparedBatch);
     }
 
-    /** Safely cleans up uncommitted prepared packages using discardIfUnreferenced. */
+    /**
+     * Safely cleans up uncommitted prepared packages using discardIfUnreferenced.
+     *
+     * @param preparedBatch the prepared batch
+     */
     public void discardUncommitted(final List<PreparedPluginJar> preparedBatch) {
         if (preparedBatch == null) return;
         for (PreparedPluginJar prep : preparedBatch) {

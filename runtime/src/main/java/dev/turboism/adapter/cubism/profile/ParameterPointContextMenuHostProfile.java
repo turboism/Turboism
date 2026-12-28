@@ -74,6 +74,13 @@ public record ParameterPointContextMenuHostProfile(String owner, String contextD
         }
     }
 
+    /**
+     * Creates a new {@code ParameterPointContextMenuHostProfile} instance.
+     *
+     * @param owner the owner
+     * @param contextDescriptor the context descriptor
+     * @param bindings the bindings
+     */
     public ParameterPointContextMenuHostProfile {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(contextDescriptor, "contextDescriptor");

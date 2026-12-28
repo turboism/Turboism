@@ -50,11 +50,25 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
     private final ModelingToolbarCoordinator modeling;
     private final java.util.Map<Object, Object> installedParents = new java.util.IdentityHashMap<>();
 
+    /**
+     * Creates a new {@code VerifiedMainToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     */
     public VerifiedMainToolbarHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiPluginResourceRegistry resources) {
         this(resolver, resources, null, null);
     }
 
+    /**
+     * Creates a new {@code VerifiedMainToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     * @param modelingResolver the modeling resolver
+     * @param modeling the modeling
+     */
     public VerifiedMainToolbarHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,

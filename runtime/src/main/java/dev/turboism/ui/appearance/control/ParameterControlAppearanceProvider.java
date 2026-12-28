@@ -27,6 +27,12 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
     private final CoalescedEdtAction reapplyAction = new CoalescedEdtAction(this::runReapply);
     private volatile long hostGeneration;
 
+    /**
+     * Creates a new {@code ParameterControlAppearanceProvider} instance.
+     *
+     * @param hostGeneration the host generation
+     * @param coordinator the coordinator
+     */
     public ParameterControlAppearanceProvider(
             final long hostGeneration, final PaletteAppearanceCoordinator coordinator) {
         if (hostGeneration <= 0) throw new IllegalArgumentException("hostGeneration must be positive");

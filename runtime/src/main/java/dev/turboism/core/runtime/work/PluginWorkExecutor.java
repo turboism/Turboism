@@ -60,6 +60,15 @@ public final class PluginWorkExecutor {
     private final CopyOnWriteArrayList<CompletionLaneListener> completionLaneListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
+    /**
+     * Creates a new {@code PluginWorkExecutor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param workerCount the worker count
+     * @param queueCapacity the queue capacity
+     * @param diagnosticSink the diagnostic sink
+     * @param clock the clock
+     */
     public PluginWorkExecutor(
             String pluginId,
             int workerCount,
@@ -81,7 +90,15 @@ public final class PluginWorkExecutor {
         this(pluginId, configuration, diagnosticSink, clock, createTimeoutScheduler(pluginId));
     }
 
-    /** Creates a work executor that owns and shuts down the supplied timeout scheduler. */
+    /**
+     * Creates a work executor that owns and shuts down the supplied timeout scheduler.
+     *
+     * @param pluginId the plugin id
+     * @param configuration the configuration
+     * @param diagnosticSink the diagnostic sink
+     * @param clock the clock
+     * @param timeoutScheduler the timeout scheduler
+     */
     public PluginWorkExecutor(
             String pluginId,
             PluginWorkExecutorConfiguration configuration,

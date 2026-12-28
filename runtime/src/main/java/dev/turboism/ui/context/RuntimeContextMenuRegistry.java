@@ -30,10 +30,23 @@ public final class RuntimeContextMenuRegistry implements ContextMenuRegistry {
     private EditorUiContributionAuthority contributionAuthority;
     private final CopyOnWriteArrayList<StoredContribution> contributions = new CopyOnWriteArrayList<>();
 
+    /**
+     * Creates a new {@code RuntimeContextMenuRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     */
     public RuntimeContextMenuRegistry(final PermissionChecker permissionChecker, final String pluginId) {
         this(permissionChecker, pluginId, new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimeContextMenuRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param contributionAuthority the contribution authority
+     */
     public RuntimeContextMenuRegistry(
             final PermissionChecker permissionChecker,
             final String pluginId,

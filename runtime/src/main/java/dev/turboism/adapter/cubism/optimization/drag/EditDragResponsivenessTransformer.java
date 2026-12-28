@@ -179,12 +179,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         }
     }
 
-    /** Returns the first failure reason recorded by this transformer, or {@code null}. */
+    /**
+     * Returns the first failure reason recorded by this transformer, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns total rewritten classes verified across all owners. */
+    /**
+     * Returns total rewritten classes verified across all owners.
+     *
+     * @return the matches
+     */
     public int matches() {
         synchronized (ownerMatches) {
             int sum = 0;
@@ -207,12 +215,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         }
     }
 
-    /** Returns the total injected site count across all transformed classes. */
+    /**
+     * Returns the total injected site count across all transformed classes.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }
 
-    /** Returns total expected site injections when every reviewed owner transforms once. */
+    /**
+     * Returns total expected site injections when every reviewed owner transforms once.
+     *
+     * @return the expected total sites
+     */
     public int expectedTotalSites() {
         return EXPECTED_MOUSE_SITES + EXPECTED_WIDGET_SITES + 5 * EXPECTED_SINGLE_SITE;
     }

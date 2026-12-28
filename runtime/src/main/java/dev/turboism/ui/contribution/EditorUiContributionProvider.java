@@ -12,7 +12,11 @@ public interface EditorUiContributionProvider {
      */
     EditorUiFamily family();
 
-    /** Admission is explicit; production providers cannot inherit test-only availability. */
+    /**
+     * Admission is explicit; production providers cannot inherit test-only availability.
+     *
+     * @return the admission
+     */
     EditorUiProviderAdmission admission();
 
     /**
@@ -23,7 +27,11 @@ public interface EditorUiContributionProvider {
         return admission().isAdmitted();
     }
 
-    /** True only when the provider can safely retain its current native registration. */
+    /**
+     * True only when the provider can safely retain its current native registration.
+     *
+     * @return {@code true} if supports incremental reconcile
+     */
     default boolean supportsIncrementalReconcile() {
         return false;
     }
@@ -40,6 +48,11 @@ public interface EditorUiContributionProvider {
     /**
      * Reconciles a changed logical snapshot while retaining the existing native registration.
      * Called only when {@link #supportsIncrementalReconcile()} returns true.
+     *
+     * @param hostGeneration the host generation
+     * @param contributions the contributions
+     * @param existing the existing
+     * @return the reconcile
      */
     default Registration reconcile(
             final long hostGeneration, final List<EditorUiContribution<?>> contributions, final Registration existing) {

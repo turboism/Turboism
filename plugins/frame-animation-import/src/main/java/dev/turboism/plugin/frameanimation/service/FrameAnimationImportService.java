@@ -31,10 +31,16 @@ public final class FrameAnimationImportService {
 
     private final PluginLogger logger;
 
+    /** Creates a new {@code FrameAnimationImportService} instance. */
     public FrameAnimationImportService() {
         this(null);
     }
 
+    /**
+     * Creates a new {@code FrameAnimationImportService} instance.
+     *
+     * @param logger the logger
+     */
     public FrameAnimationImportService(final PluginLogger logger) {
         this.logger = logger;
     }
@@ -54,7 +60,15 @@ public final class FrameAnimationImportService {
         return execute(model, plan, transactions, FrameProgress.NONE);
     }
 
-    /** Reports progress through the final transaction outcome. */
+    /**
+     * Reports progress through the final transaction outcome.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param transactions the transactions
+     * @param progress the progress
+     * @return the execute
+     */
     public AuthoringTransactionResult<FrameAnimationImportResult> execute(
             final CubismModel model,
             final FrameAnimationImportPlan plan,

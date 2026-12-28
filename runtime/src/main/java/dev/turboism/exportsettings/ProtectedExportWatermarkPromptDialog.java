@@ -88,7 +88,22 @@ public final class ProtectedExportWatermarkPromptDialog {
 
     private ProtectedExportWatermarkPromptDialog() {}
 
-    /** Input values provided to populate the per-export watermark dialog. */
+    /**
+     * Input values provided to populate the per-export watermark dialog.
+     *
+     * @param exportedAt the exported at
+     * @param modelGuid the model guid
+     * @param modelName the model name
+     * @param initialAuthor the initial author
+     * @param initialRecipient the initial recipient
+     * @param initialNote the initial note
+     * @param initialTemplate the initial template
+     * @param watermarkSecret the watermark secret
+     * @param locale the locale
+     * @param invisibleWatermarkEnabled whether invisible watermark enabled is enabled
+     * @param visibleWatermarkEnabled whether visible watermark enabled is enabled
+     * @param initialVisibleWatermarkText the initial visible watermark text
+     */
     public record PromptRequest(
             Instant exportedAt,
             String modelGuid,
@@ -103,7 +118,22 @@ public final class ProtectedExportWatermarkPromptDialog {
             boolean visibleWatermarkEnabled,
             String initialVisibleWatermarkText) {
 
-        /** Normalizes null inputs so dialog rendering and preview stay safe. */
+        /**
+         * Normalizes null inputs so dialog rendering and preview stay safe.
+         *
+         * @param exportedAt the exported at
+         * @param modelGuid the model guid
+         * @param modelName the model name
+         * @param initialAuthor the initial author
+         * @param initialRecipient the initial recipient
+         * @param initialNote the initial note
+         * @param initialTemplate the initial template
+         * @param watermarkSecret the watermark secret
+         * @param locale the locale
+         * @param invisibleWatermarkEnabled whether invisible watermark enabled is enabled
+         * @param visibleWatermarkEnabled whether visible watermark enabled is enabled
+         * @param initialVisibleWatermarkText the initial visible watermark text
+         */
         public PromptRequest {
             exportedAt = exportedAt == null ? Instant.now() : exportedAt;
             modelGuid = modelGuid == null ? "" : modelGuid.strip();
@@ -121,7 +151,19 @@ public final class ProtectedExportWatermarkPromptDialog {
                     : initialVisibleWatermarkText.strip();
         }
 
-        /** Convenience constructor preserving the 9-parameter signature for invisible-watermark callers. */
+        /**
+         * Convenience constructor preserving the 9-parameter signature for invisible-watermark callers.
+         *
+         * @param exportedAt the exported at
+         * @param modelGuid the model guid
+         * @param modelName the model name
+         * @param initialAuthor the initial author
+         * @param initialRecipient the initial recipient
+         * @param initialNote the initial note
+         * @param initialTemplate the initial template
+         * @param watermarkSecret the watermark secret
+         * @param locale the locale
+         */
         public PromptRequest(
                 final Instant exportedAt,
                 final String modelGuid,
@@ -148,10 +190,26 @@ public final class ProtectedExportWatermarkPromptDialog {
         }
     }
 
-    /** Confirmed per-export watermark field values returned to the orchestrator. */
+    /**
+     * Confirmed per-export watermark field values returned to the orchestrator.
+     *
+     * @param author the author
+     * @param recipient the recipient
+     * @param note the note
+     * @param payloadTemplate the payload template
+     * @param visibleWatermarkText the visible watermark text
+     */
     public record WatermarkInput(
             String author, String recipient, String note, String payloadTemplate, String visibleWatermarkText) {
-        /** Normalizes confirmed text fields. */
+        /**
+         * Normalizes confirmed text fields.
+         *
+         * @param author the author
+         * @param recipient the recipient
+         * @param note the note
+         * @param payloadTemplate the payload template
+         * @param visibleWatermarkText the visible watermark text
+         */
         public WatermarkInput {
             author = author == null ? "" : author.strip();
             recipient = recipient == null ? "" : recipient.strip();
@@ -160,7 +218,14 @@ public final class ProtectedExportWatermarkPromptDialog {
             visibleWatermarkText = visibleWatermarkText == null ? "" : visibleWatermarkText.strip();
         }
 
-        /** Convenience constructor preserving the 4-parameter signature when visible text is unchanged. */
+        /**
+         * Convenience constructor preserving the 4-parameter signature when visible text is unchanged.
+         *
+         * @param author the author
+         * @param recipient the recipient
+         * @param note the note
+         * @param payloadTemplate the payload template
+         */
         public WatermarkInput(
                 final String author, final String recipient, final String note, final String payloadTemplate) {
             this(author, recipient, note, payloadTemplate, "");

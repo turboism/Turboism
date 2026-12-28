@@ -6,7 +6,16 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Exact, generation-bound admission state for one Editor UI provider family. */
+/**
+ * Exact, generation-bound admission state for one Editor UI provider family.
+ *
+ * @param family the family
+ * @param status the status
+ * @param hostGeneration the host generation
+ * @param verificationEvidence the verification evidence
+ * @param failureCode the failure code
+ * @param diagnosticId the diagnostic id
+ */
 public record EditorUiProviderAdmission(
         EditorUiFamily family,
         Status status,
@@ -16,6 +25,16 @@ public record EditorUiProviderAdmission(
         Optional<String> diagnosticId) {
     private static final int DIAGNOSTIC_ID_MAX_LENGTH = 128;
 
+    /**
+     * Creates a new {@code EditorUiProviderAdmission} instance.
+     *
+     * @param family the family
+     * @param status the status
+     * @param hostGeneration the host generation
+     * @param verificationEvidence the verification evidence
+     * @param failureCode the failure code
+     * @param diagnosticId the diagnostic id
+     */
     public EditorUiProviderAdmission {
         family = Objects.requireNonNull(family, "family");
         status = Objects.requireNonNull(status, "status");
@@ -141,9 +160,24 @@ public record EditorUiProviderAdmission(
         ADMITTED
     }
 
-    /** Reviewed verification material for one exact provider implementation. */
+    /**
+     * Reviewed verification material for one exact provider implementation.
+     *
+     * @param hostVersion the host version
+     * @param artifactSize the artifact size
+     * @param artifactSha256 the artifact sha256
+     * @param verificationSlice the verification slice
+     */
     public record VerificationEvidence(
             String hostVersion, long artifactSize, String artifactSha256, String verificationSlice) {
+        /**
+         * Creates a new {@code VerificationEvidence} instance.
+         *
+         * @param hostVersion the host version
+         * @param artifactSize the artifact size
+         * @param artifactSha256 the artifact sha256
+         * @param verificationSlice the verification slice
+         */
         public VerificationEvidence {
             hostVersion = Requirements.text(hostVersion, "hostVersion");
             if (artifactSize < 0) {

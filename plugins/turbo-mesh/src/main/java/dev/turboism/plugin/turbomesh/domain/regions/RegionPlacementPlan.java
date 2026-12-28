@@ -20,6 +20,17 @@ import java.util.List;
  *
  * <p>{@code fallback} names the stage the planner had to drop to satisfy the coverage contract, so
  * a caller and its logs can see that the result differs from the requested pipeline.</p>
+ *
+ * @param vertices the vertices
+ * @param triangleIndices the triangle indices
+ * @param constraints the constraints
+ * @param domainRings the domain rings
+ * @param regions the regions
+ * @param vertexCountBeforeMerge the vertex count before merge
+ * @param vertexCountAfterMerge the vertex count after merge
+ * @param triangleIou the triangle iou
+ * @param shapeFamily the shape family
+ * @param fallback the fallback
  */
 public record RegionPlacementPlan(
         List<Point2> vertices,
@@ -33,6 +44,20 @@ public record RegionPlacementPlan(
         ShapeFamily shapeFamily,
         Fallback fallback) {
 
+    /**
+     * Creates a new {@code RegionPlacementPlan} instance.
+     *
+     * @param vertices the vertices
+     * @param triangleIndices the triangle indices
+     * @param constraints the constraints
+     * @param domainRings the domain rings
+     * @param regions the regions
+     * @param vertexCountBeforeMerge the vertex count before merge
+     * @param vertexCountAfterMerge the vertex count after merge
+     * @param triangleIou the triangle iou
+     * @param shapeFamily the shape family
+     * @param fallback the fallback
+     */
     public RegionPlacementPlan {
         vertices = List.copyOf(vertices);
         triangleIndices = triangleIndices.clone();
@@ -44,11 +69,21 @@ public record RegionPlacementPlan(
         domainRings = List.copyOf(rings);
     }
 
+    /**
+     * Triangle indices.
+     *
+     * @return the triangle indices
+     */
     @Override
     public int[] triangleIndices() {
         return triangleIndices.clone();
     }
 
+    /**
+     * Domain rings.
+     *
+     * @return the domain rings
+     */
     @Override
     public List<int[]> domainRings() {
         final List<int[]> copy = new ArrayList<>(domainRings.size());
@@ -58,12 +93,22 @@ public record RegionPlacementPlan(
         return copy;
     }
 
-    /** Number of triangles in the plan. */
+    /**
+     * Number of triangles in the plan.
+     *
+     * @return the triangle count
+     */
     public int triangleCount() {
         return triangleIndices.length / 3;
     }
 
-    /** One hard edge of the plan; {@code a} and {@code b} index {@link #vertices()}. */
+    /**
+     * One hard edge of the plan; {@code a} and {@code b} index {@link #vertices()}.
+     *
+     * @param a the a value
+     * @param b the b value
+     * @param role the role
+     */
     public record Constraint(int a, int b, ConstraintRole role) {}
 
     /** Planning stage that the planner had to drop to keep the coverage contract. */
@@ -85,9 +130,20 @@ public record RegionPlacementPlan(
      * @param labels row-major labels, {@code 0} marks pixels outside the solid silhouette
      * @param originX source-image x of raster column {@code 0}
      * @param originY source-image y of raster row {@code 0}
+     * @param width the width
+     * @param height the height
      */
     public record RegionGrid(int[] labels, int width, int height, int originX, int originY) {
 
+        /**
+         * Creates a new {@code RegionGrid} instance.
+         *
+         * @param labels the labels
+         * @param width the width
+         * @param height the height
+         * @param originX the origin x
+         * @param originY the origin y
+         */
         public RegionGrid {
             if (labels.length != width * height) {
                 throw new IllegalArgumentException(
@@ -96,12 +152,23 @@ public record RegionPlacementPlan(
             labels = labels.clone();
         }
 
+        /**
+         * Labels.
+         *
+         * @return the labels
+         */
         @Override
         public int[] labels() {
             return labels.clone();
         }
 
-        /** Region label at a source-image pixel position, or {@code 0} outside the solid area. */
+        /**
+         * Region label at a source-image pixel position, or {@code 0} outside the solid area.
+         *
+         * @param x the x-coordinate
+         * @param y the y-coordinate
+         * @return the label at
+         */
         public int labelAt(final double x, final double y) {
             final int column = (int) Math.floor(x) - originX;
             final int row = (int) Math.floor(y) - originY;
@@ -111,7 +178,11 @@ public record RegionPlacementPlan(
             return labels[row * width + column];
         }
 
-        /** Number of distinct non-zero labels inside the solid area. */
+        /**
+         * Number of distinct non-zero labels inside the solid area.
+         *
+         * @return the region count
+         */
         public int regionCount() {
             final boolean[] seen = new boolean[maxLabel() + 1];
             int count = 0;

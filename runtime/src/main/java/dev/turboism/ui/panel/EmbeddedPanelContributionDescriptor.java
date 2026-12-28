@@ -7,7 +7,17 @@ import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.host.EditorUiFamily;
 import java.util.Objects;
 
-/** Host-neutral descriptor consumed by the embedded-panel provider. */
+/**
+ * Host-neutral descriptor consumed by the embedded-panel provider.
+ *
+ * @param pluginId the plugin id
+ * @param contributionId the contribution id
+ * @param title the title
+ * @param placement the placement
+ * @param priority the priority
+ * @param content the content
+ * @param floatingByDefault whether floating by default is enabled
+ */
 public record EmbeddedPanelContributionDescriptor(
         String pluginId,
         String contributionId,
@@ -17,6 +27,17 @@ public record EmbeddedPanelContributionDescriptor(
         PanelView content,
         boolean floatingByDefault) {
 
+    /**
+     * Creates a new {@code EmbeddedPanelContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param title the title
+     * @param placement the placement
+     * @param priority the priority
+     * @param content the content
+     * @param floatingByDefault whether floating by default is enabled
+     */
     public EmbeddedPanelContributionDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         contributionId = Requirements.text(contributionId, "contributionId");

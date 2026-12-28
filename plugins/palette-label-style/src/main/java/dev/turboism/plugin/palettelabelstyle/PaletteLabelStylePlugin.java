@@ -42,7 +42,9 @@ import java.util.function.Consumer;
  */
 public final class PaletteLabelStylePlugin implements CubismPlugin {
 
+    /** Text action prefix. */
     public static final String TEXT_ACTION_PREFIX = "palette-label-style.text.";
+    /** Background action prefix. */
     public static final String BACKGROUND_ACTION_PREFIX = "palette-label-style.background.";
 
     private static final int MENU_PRIORITY = 100;

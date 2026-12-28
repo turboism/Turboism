@@ -90,17 +90,31 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
     /**
      * Records that this elision is installed for the given defining loader and
      * reviewed owner. Called by the verified installer only after admission.
+     *
+     * @param loader the loader
+     * @param owner the owner
      */
     public static void markInstalled(final ClassLoader loader, final String owner) {
         INSTALLED.add(new Installation(loader, owner));
     }
 
-    /** Drops the installation record when the verified installer restores. */
+    /**
+     * Drops the installation record when the verified installer restores.
+     *
+     * @param loader the loader
+     * @param owner the owner
+     */
     public static void clearInstalled(final ClassLoader loader, final String owner) {
         INSTALLED.remove(new Installation(loader, owner));
     }
 
-    /** Returns whether this elision is installed for the loader/owner pair. */
+    /**
+     * Returns whether this elision is installed for the loader/owner pair.
+     *
+     * @param loader the loader
+     * @param owner the owner
+     * @return {@code true} if is installed
+     */
     public static boolean isInstalled(final ClassLoader loader, final String owner) {
         return INSTALLED.contains(new Installation(loader, owner));
     }
@@ -110,6 +124,13 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
      * official body — the bytes a later transformer in the retransform chain
      * will observe. Computed by running a private probe instance over the
      * attested reference bytes; {@code null} when the rewrite cannot run.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param reference the reference
+     * @param target the target
+     * @param type the type
+     * @return the composed shape
      */
     public static List<String> composedShape(
             final ClassLoader loader,
@@ -131,15 +152,27 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
         }
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns the successful class transform count. */
+    /**
+     * Returns the successful class transform count.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
-    /** Returns the number of {@code glGetError} sites replaced so far. */
+    /**
+     * Returns the number of {@code glGetError} sites replaced so far.
+     *
+     * @return the elided
+     */
     public int elided() {
         return elided;
     }

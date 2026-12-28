@@ -33,11 +33,24 @@ public final class VerifiedRecentFileListHostOperations implements RecentFileAda
     private final Consumer<String> diagnostics;
     private final Map<RecentFileId, Path> paths = new LinkedHashMap<>();
 
+    /**
+     * Creates a new {@code VerifiedRecentFileListHostOperations} instance.
+     *
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     */
     public VerifiedRecentFileListHostOperations(
             final VerifiedMemberResolver projectResolver, final VerifiedMemberResolver panelResolver) {
         this(projectResolver, panelResolver, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code VerifiedRecentFileListHostOperations} instance.
+     *
+     * @param projectResolver the project resolver
+     * @param panelResolver the panel resolver
+     * @param diagnostics the diagnostics
+     */
     public VerifiedRecentFileListHostOperations(
             final VerifiedMemberResolver projectResolver,
             final VerifiedMemberResolver panelResolver,
@@ -141,12 +154,21 @@ public final class VerifiedRecentFileListHostOperations implements RecentFileAda
         return false;
     }
 
-    /** Resolved path for an id from the last {@link #list()} call; used by the capture pipeline. */
+    /**
+     * Resolved path for an id from the last {@link #list()} call; used by the capture pipeline.
+     *
+     * @param id the id
+     * @return the path for
+     */
     public synchronized Path pathFor(final RecentFileId id) {
         return paths.get(Objects.requireNonNull(id, "id"));
     }
 
-    /** The verified project resolver; shared with the capture and popup pipelines. */
+    /**
+     * The verified project resolver; shared with the capture and popup pipelines.
+     *
+     * @return the project resolver
+     */
     public VerifiedMemberResolver projectResolver() {
         return projectResolver;
     }
@@ -160,7 +182,12 @@ public final class VerifiedRecentFileListHostOperations implements RecentFileAda
         }
     }
 
-    /** Opaque, cross-session-stable id: lowercase SHA-256 hex of the normalized absolute path. */
+    /**
+     * Opaque, cross-session-stable id: lowercase SHA-256 hex of the normalized absolute path.
+     *
+     * @param path the path
+     * @return the id for
+     */
     public static RecentFileId idFor(final Path path) {
         return new RecentFileId(Sha256.hex(RecentMenuChain.pathKey(path)));
     }

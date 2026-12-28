@@ -54,7 +54,11 @@ public final class FrameworkInstallationReceiptLoader {
         loadedArtifact = () -> null;
     }
 
-    /** Default until the trusted installer, keyring and Windows file layer are deployed. */
+    /**
+     * Default until the trusted installer, keyring and Windows file layer are deployed.
+     *
+     * @return the disabled
+     */
     public static FrameworkInstallationReceiptLoader disabled() {
         return new FrameworkInstallationReceiptLoader();
     }
@@ -91,7 +95,14 @@ public final class FrameworkInstallationReceiptLoader {
         this.loaded = Objects.requireNonNull(loaded, "loaded");
     }
 
-    /** Performs IO and full old-file hashes on the caller's worker. Never scans for ownership. */
+    /**
+     * Performs IO and full old-file hashes on the caller's worker. Never scans for ownership.
+     *
+     * @return the load
+     * @throws InterruptedException if interrupted while loading
+     * @throws UpdateManifestVerifier.UpdateManifestVerificationException if receipt verification fails
+     * @throws IOException if an I/O error occurs
+     */
     public Evidence load()
             throws IOException, InterruptedException, UpdateManifestVerifier.UpdateManifestVerificationException {
         if (root == null)

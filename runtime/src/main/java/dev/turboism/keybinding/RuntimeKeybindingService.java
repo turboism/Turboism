@@ -94,6 +94,14 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     /** Set on the EDT while a translated event is being redispatched so it passes through. */
     private final ThreadLocal<Boolean> translating = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
+    /**
+     * Creates a new {@code RuntimeKeybindingService} instance.
+     *
+     * @param storeFile the store file
+     * @param actionRouter the action router
+     * @param pluginNames the plugin names
+     * @param diagnostic the diagnostic
+     */
     public RuntimeKeybindingService(
             final Path storeFile,
             final RuntimeEditorUiActionRouter actionRouter,

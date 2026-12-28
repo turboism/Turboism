@@ -96,6 +96,8 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
         /**
          * Returns the owner of a bundled third-party role. Editor roles carry no bundled
          * owner because their internal name is per-version reviewed data.
+         *
+         * @return the owner
          */
         public String owner() {
             if (bundledOwner == null) {
@@ -105,7 +107,12 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             return bundledOwner;
         }
 
-        /** Returns this role's independently verified exact-version class name. */
+        /**
+         * Returns this role's independently verified exact-version class name.
+         *
+         * @param editor the editor
+         * @return the owner
+         */
         public String owner(HostArtifactDigest editor) {
             return ReviewedHostArtifacts.cubismVersionOf(editor)
                     .map(this::ownerForVersion)
@@ -116,6 +123,9 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
          * Returns this role's owner for a declared reviewed version, independent of
          * the whole-artifact digest. The reviewed target-class table declares the
          * per-generation internal name, so no version range lives here.
+         *
+         * @param editorVersion the editor version
+         * @return the owner for version
          */
         public String ownerForVersion(String editorVersion) {
             if (!supportedEditorVersion(editorVersion)) {
@@ -123,11 +133,19 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             }
             return bundledOwner != null ? bundledOwner : GlFrameLifecycleOwners.ownerForVersion(editorVersion, ownerId);
         }
-        /** Returns the fixed target method descriptors. */
+        /**
+         * Returns the fixed target method descriptors.
+         *
+         * @return the methods
+         */
         public Map<String, String> methods() {
             return methods;
         }
-        /** Whether this role needs begin/finally-end program mutation accounting. */
+        /**
+         * Whether this role needs begin/finally-end program mutation accounting.
+         *
+         * @return {@code true} if program mutations succeeds
+         */
         public boolean programMutations() {
             return this == MUTATIONS || this == MUTATIONS_ES;
         }
@@ -183,7 +201,12 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
         this(role, role.ownerForVersion(editorVersion), loader, artifact, reference);
     }
 
-    /** Returns whether an Editor artifact has a reviewed lifecycle mapping. */
+    /**
+     * Returns whether an Editor artifact has a reviewed lifecycle mapping.
+     *
+     * @param editor the editor
+     * @return {@code true} if supported editor succeeds
+     */
     public static boolean supportedEditor(HostArtifactDigest editor) {
         // Digest and declared-version admission cover the same reviewed
         // generations; deriving one from the other keeps them from drifting.
@@ -192,7 +215,12 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                 .orElse(false);
     }
 
-    /** Returns whether a declared Editor version has a reviewed lifecycle mapping. */
+    /**
+     * Returns whether a declared Editor version has a reviewed lifecycle mapping.
+     *
+     * @param editorVersion the editor version
+     * @return {@code true} if supported editor version succeeds
+     */
     public static boolean supportedEditorVersion(String editorVersion) {
         return GlFrameLifecycleOwners.supportedEditorVersion(editorVersion);
     }
@@ -201,6 +229,8 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
      * Every Editor-side host class this hook rewrites or verifies, keyed by internal
      * name, per reviewed generation. The bundled JOGL artifact keeps its own
      * whole-artifact pin and is not part of this map.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;
@@ -395,20 +425,35 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
      * to produce. The installer computes the shape from the attested reference
      * bytes and only registers it while that upstream transform is installed;
      * anything else still fails the official-shape check below.
+     *
+     * @param method the method
+     * @param shape the shape
      */
     public void acceptComposedShape(String method, List<String> shape) {
         composedShapes.put(Objects.requireNonNull(method, "method"), List.copyOf(shape));
     }
 
-    /** Registers a fail-closed action before installing this transformer. */
+    /**
+     * Registers a fail-closed action before installing this transformer.
+     *
+     * @param action the action
+     */
     public void onRejection(Runnable action) {
         onRejection = Objects.requireNonNull(action, "action");
     }
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns successful class rewrites, not target method counts. */
+    /**
+     * Returns successful class rewrites, not target method counts.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

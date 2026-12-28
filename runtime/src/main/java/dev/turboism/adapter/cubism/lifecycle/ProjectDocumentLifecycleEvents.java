@@ -34,7 +34,11 @@ public final class ProjectDocumentLifecycleEvents {
 
     private volatile RuntimeEventBroker eventBroker;
 
-    /** Attaches the session broker used for runtime-owned document observations. */
+    /**
+     * Attaches the session broker used for runtime-owned document observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
@@ -45,7 +49,11 @@ public final class ProjectDocumentLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that the project-file operation is starting. */
+    /**
+     * Announces synchronously that the project-file operation is starting.
+     *
+     * @param operation the operation
+     */
     public void before(final ProjectFileOperation operation) {
         Objects.requireNonNull(operation, "operation");
         if (eventBroker == null) {
@@ -70,12 +78,21 @@ public final class ProjectDocumentLifecycleEvents {
         });
     }
 
-    /** Announces that the project-file operation took effect. */
+    /**
+     * Announces that the project-file operation took effect.
+     *
+     * @param operation the operation
+     */
     public void on(final ProjectFileOperation operation) {
         on(operation, Optional.empty());
     }
 
-    /** Announces that the project-file operation took effect with an optional resolved content id. */
+    /**
+     * Announces that the project-file operation took effect with an optional resolved content id.
+     *
+     * @param operation the operation
+     * @param resolvedContentId the resolved content id
+     */
     public void on(final ProjectFileOperation operation, final Optional<String> resolvedContentId) {
         Objects.requireNonNull(operation, "operation");
         final Optional<String> documentId = effectiveDocumentId(operation, resolvedContentId);
@@ -85,6 +102,9 @@ public final class ProjectDocumentLifecycleEvents {
     /**
      * Announces that the project-file operation settled, together with the semantic document
      * operation it proves.
+     *
+     * @param operation the operation
+     * @param succeeded whether succeeded is enabled
      */
     public void after(final ProjectFileOperation operation, final boolean succeeded) {
         after(operation, Optional.empty(), succeeded);
@@ -93,6 +113,10 @@ public final class ProjectDocumentLifecycleEvents {
     /**
      * Announces that the project-file operation settled with an optional resolved content id,
      * together with the semantic document operation it proves.
+     *
+     * @param operation the operation
+     * @param resolvedContentId the resolved content id
+     * @param succeeded whether succeeded is enabled
      */
     public void after(
             final ProjectFileOperation operation, final Optional<String> resolvedContentId, final boolean succeeded) {
@@ -111,7 +135,12 @@ public final class ProjectDocumentLifecycleEvents {
         return Objects.requireNonNull(resolvedContentId, "resolvedContentId").filter(id -> !id.isBlank());
     }
 
-    /** Announces that the active document identity changed. */
+    /**
+     * Announces that the active document identity changed.
+     *
+     * @param documentId the document id
+     * @param kind the kind
+     */
     public void switchedDocument(final Optional<String> documentId, final Optional<DocumentKind> kind) {
         final Optional<String> identity = Objects.requireNonNull(documentId, "documentId");
         final Optional<DocumentKind> documentKind = Objects.requireNonNull(kind, "kind");

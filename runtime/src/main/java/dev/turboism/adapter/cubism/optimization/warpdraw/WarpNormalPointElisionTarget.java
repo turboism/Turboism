@@ -18,6 +18,9 @@ import java.util.Set;
  * list to a float array, and uploading geometry onto the disabled point entity. Admitted hosts
  * from {@code 5.0.06} onward short-circuit after clearing {@code selectOutSideOfParentPoint}
  * whenever {@code eWarpGridNormalPointOutSideOfParent} remains disabled.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record WarpNormalPointElisionTarget(HostArtifactDigest digest, String version) {
 
@@ -67,12 +70,23 @@ public record WarpNormalPointElisionTarget(HostArtifactDigest digest, String ver
     /** Field storing the outside-of-parent selection point entity on {@code WarpDeformer_Draw}. */
     public static final String OUTSIDE_SELECT_POINT_FIELD = "selectOutSideOfParentPoint";
 
+    /**
+     * Creates a new {@code WarpNormalPointElisionTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public WarpNormalPointElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest from 5.0.06 onward. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest from 5.0.06 onward.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<WarpNormalPointElisionTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -100,22 +114,43 @@ public record WarpNormalPointElisionTarget(HostArtifactDigest digest, String ver
         return ReviewedHostArtifacts.allReviewed(WarpNormalPointElisionTarget::of);
     }
 
-    /** Returns the public methods verified on {@code GSimplePointsEntity} before arming the weave. */
+    /**
+     * Returns the public methods verified on {@code GSimplePointsEntity} before arming the weave.
+     *
+     * @return the method dependencies
+     */
     public List<MethodDep> methodDependencies() {
         return List.of(
                 new MethodDep(SIMPLE_POINTS_OWNER, GET_ENABLED_METHOD, BOOLEAN_GETTER_DESCRIPTOR),
                 new MethodDep(SIMPLE_POINTS_OWNER, SET_ENABLED_METHOD, SET_ENABLED_DESCRIPTOR));
     }
 
-    /** Returns the declared fields verified on {@code WarpDeformer_Draw} before arming the weave. */
+    /**
+     * Returns the declared fields verified on {@code WarpDeformer_Draw} before arming the weave.
+     *
+     * @return the field dependencies
+     */
     public List<FieldDep> fieldDependencies() {
         return List.of(
                 new FieldDep(OWNER, OUTSIDE_NORMAL_POINT_FIELD, SIMPLE_POINTS_DESCRIPTOR),
                 new FieldDep(OWNER, OUTSIDE_SELECT_POINT_FIELD, SIMPLE_POINTS_DESCRIPTOR));
     }
 
-    /** Identifies one reviewed dependency method verified before arming the weave. */
+    /**
+     * Identifies one reviewed dependency method verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record MethodDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code MethodDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -123,8 +158,21 @@ public record WarpNormalPointElisionTarget(HostArtifactDigest digest, String ver
         }
     }
 
-    /** Identifies one reviewed declared field verified before arming the weave. */
+    /**
+     * Identifies one reviewed declared field verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record FieldDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code FieldDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public FieldDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

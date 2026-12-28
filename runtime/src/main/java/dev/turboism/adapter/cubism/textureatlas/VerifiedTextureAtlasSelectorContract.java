@@ -17,20 +17,28 @@ import java.util.Set;
  */
 public final class VerifiedTextureAtlasSelectorContract {
 
+    /** Adapter slice id. */
     public static final String ADAPTER_SLICE_ID = TextureAtlasSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability id. */
     public static final String CAPABILITY_ID = TextureAtlasSelectorContract.LAYOUT_WRITE_CAPABILITY_ID;
 
+    /** Required aliases. */
     public static final Set<String> REQUIRED_ALIASES = TextureAtlasSelectorContract.REQUIRED_ALIASES;
 
+    /** Hook aliases. */
     public static final Set<String> HOOK_ALIASES = TextureAtlasSelectorContract.HOOK_ALIASES;
 
+    /** Auto layout hook aliases. */
     public static final Set<String> AUTO_LAYOUT_HOOK_ALIASES = TextureAtlasSelectorContract.AUTO_LAYOUT_HOOK_ALIASES;
 
+    /** Native invocation aliases. */
     public static final Set<String> NATIVE_INVOCATION_ALIASES = TextureAtlasSelectorContract.NATIVE_INVOCATION_ALIASES;
 
+    /** Dialog injection aliases. */
     public static final Set<String> DIALOG_INJECTION_ALIASES = TextureAtlasSelectorContract.DIALOG_INJECTION_ALIASES;
 
     // The statistics view contribution is verified across all reviewed 5.0–5.3 profiles.
+    /** Statistics aliases. */
     public static final Set<String> STATISTICS_ALIASES = TextureAtlasSelectorContract.STATISTICS_ALIASES;
 
     /** Verified native TAE_DataModel page-edit command, undo, and tab-rebuild aliases. */
@@ -39,6 +47,14 @@ public final class VerifiedTextureAtlasSelectorContract {
     /**
      * The complete reviewed selector scope bound to one exact Cubism version. All members are
      * immutable sets populated from the JSON-gated host-symbols table.
+     *
+     * @param cubismVersion the cubism version
+     * @param requiredAliases the required aliases
+     * @param hookAliases the hook aliases
+     * @param autoLayoutHookAliases the auto layout hook aliases
+     * @param nativeInvocationAliases the native invocation aliases
+     * @param dialogInjectionAliases the dialog injection aliases
+     * @param statisticsAliases the statistics aliases
      */
     public record Profile(
             String cubismVersion,

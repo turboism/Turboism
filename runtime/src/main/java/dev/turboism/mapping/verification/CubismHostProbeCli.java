@@ -113,6 +113,8 @@ public final class CubismHostProbeCli {
     /**
      * Usage: {@code CubismHostProbeCli <Live2D_Cubism.jar> [Live2D_CubismCore.jar]}.
      * Prints the JSON verdict on stdout.
+     *
+     * @param arguments the arguments
      */
     public static void main(final String[] arguments) {
         if (arguments.length < 1 || arguments.length > 2) {

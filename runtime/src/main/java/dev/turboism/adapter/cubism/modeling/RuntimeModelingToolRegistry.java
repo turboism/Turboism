@@ -18,7 +18,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Plugin-generation ownership for the ordinary modeling service. No lock crosses the EDT. */
 public final class RuntimeModelingToolRegistry implements ModelingToolRegistry {
+    /** Required capability. */
     public static final String REQUIRED_CAPABILITY = "cubism.modeling.custom-tools";
+
     private final String pluginId;
     private final long generation;
     private final PermissionChecker permissions;
@@ -28,6 +30,16 @@ public final class RuntimeModelingToolRegistry implements ModelingToolRegistry {
     private final Map<String, Registration> tools = new LinkedHashMap<>();
     private boolean closed;
 
+    /**
+     * Creates a new {@code RuntimeModelingToolRegistry} instance.
+     *
+     * @param pluginId the plugin id
+     * @param generation the generation
+     * @param permissions the permissions
+     * @param granted whether granted is enabled
+     * @param coordinator the coordinator
+     * @param authority the authority
+     */
     public RuntimeModelingToolRegistry(
             String pluginId,
             long generation,

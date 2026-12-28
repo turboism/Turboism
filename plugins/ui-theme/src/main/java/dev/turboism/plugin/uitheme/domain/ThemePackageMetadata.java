@@ -32,6 +32,20 @@ public record ThemePackageMetadata(
         ThemeBase base,
         ThemeIcons icons,
         Boolean builtIn) {
+    /**
+     * Creates a new {@code ThemePackageMetadata} instance.
+     *
+     * @param id the id
+     * @param name the name
+     * @param description the description
+     * @param author the author
+     * @param url the url
+     * @param version the version
+     * @param parentId the parent id
+     * @param base the base
+     * @param icons the icons
+     * @param builtIn whether built in is enabled
+     */
     public ThemePackageMetadata {
         description = description == null ? "" : description;
         author = author == null ? "" : author;

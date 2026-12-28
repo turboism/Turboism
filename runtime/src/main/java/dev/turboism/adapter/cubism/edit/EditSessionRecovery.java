@@ -22,6 +22,8 @@ public interface EditSessionRecovery {
     /**
      * Restores the pre-session state on the host UI thread.
      *
+     * @param host the host
+     * @param request the request
      * @throws EditSessionException when recovery could not be verified — the caller reports the
      *     session close as {@code FAILED} rather than claiming a clean cancellation
      */
@@ -36,6 +38,10 @@ public interface EditSessionRecovery {
         /**
          * Selects the recovery strategy for one session, evaluated at cancel time so the
          * decision follows the host's current verified capability state.
+         *
+         * @param host the host
+         * @param binding the binding
+         * @return the select
          */
         EditSessionRecovery select(EditorEditSessionHost host, EditorAuthoringTransactionCoordinator.Binding binding);
     }

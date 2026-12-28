@@ -18,6 +18,13 @@ public final class HorizontalToolbarContributionProvider implements EditorUiCont
     private final HorizontalToolbarHostOperations host;
     private final EditorUiActionRouter actionRouter;
 
+    /**
+     * Creates a new {@code HorizontalToolbarContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     */
     public HorizontalToolbarContributionProvider(
             final EditorUiProviderAdmission admission,
             final HorizontalToolbarHostOperations host,

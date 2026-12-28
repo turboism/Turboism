@@ -29,7 +29,14 @@ public final class DisjointTileWavePlanner {
         return PLAN_WAVES_INVOCATIONS.get();
     }
 
-    /** Clipped integer bounding box {@code [x0, y0, x1, y1)} of a transformed tile on the page. */
+    /**
+     * Clipped integer bounding box {@code [x0, y0, x1, y1)} of a transformed tile on the page.
+     *
+     * @param x0 the x0
+     * @param y0 the y0
+     * @param x1 the x1
+     * @param y1 the y1
+     */
     public record TileBounds(int x0, int y0, int x1, int y1) {
 
         /** Empty sentinel box when a tile lies completely outside the target atlas page. */

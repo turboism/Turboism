@@ -31,11 +31,17 @@ import java.util.Set;
  */
 public final class ThemePackageCodec {
 
+    /** Theme properties. */
     public static final String THEME_PROPERTIES = "theme.properties";
+    /** Colors properties. */
     public static final String COLORS_PROPERTIES = "colors.properties";
+    /** Generator metadata. */
     public static final String GENERATOR_METADATA = "generator-metadata.properties";
+    /** Readme. */
     public static final String README = "README.md";
+    /** License. */
     public static final String LICENSE = "LICENSE";
+
     private static final List<String> ENTRY_ORDER =
             List.of(THEME_PROPERTIES, COLORS_PROPERTIES, GENERATOR_METADATA, README, LICENSE);
     private static final Set<String> THEME_KEYS = Set.of(
@@ -479,6 +485,12 @@ public final class ThemePackageCodec {
      * @param issues the reasons decoding failed, defensively copied; empty on success
      */
     public record DecodeResult(Optional<ThemePackageData> theme, List<Issue> issues) {
+        /**
+         * Creates a new {@code DecodeResult} instance.
+         *
+         * @param theme the theme
+         * @param issues the issues
+         */
         public DecodeResult {
             theme = Objects.requireNonNull(theme, "theme");
             issues = List.copyOf(issues);
@@ -500,6 +512,12 @@ public final class ThemePackageCodec {
      * @param issues the reasons the decision was refused, defensively copied; empty on acceptance
      */
     public record ConflictResult(Optional<ThemePackageData> theme, List<Issue> issues) {
+        /**
+         * Creates a new {@code ConflictResult} instance.
+         *
+         * @param theme the theme
+         * @param issues the issues
+         */
         public ConflictResult {
             theme = Objects.requireNonNull(theme, "theme");
             issues = List.copyOf(issues);
@@ -522,6 +540,12 @@ public final class ThemePackageCodec {
      *                package as a whole
      */
     public record Issue(IssueCode code, String subject) {
+        /**
+         * Creates a new {@code Issue} instance.
+         *
+         * @param code the code
+         * @param subject the subject
+         */
         public Issue {
             code = Objects.requireNonNull(code, "code");
             subject = subject == null ? "" : subject;
@@ -533,8 +557,11 @@ public final class ThemePackageCodec {
      * existing package, save under a new id, or abandon the import.
      */
     public enum ConflictOutcome {
+        /** Overwrite. */
         OVERWRITE,
+        /** Save as new. */
         SAVE_AS_NEW,
+        /** Cancel. */
         CANCEL
     }
 
@@ -550,24 +577,43 @@ public final class ThemePackageCodec {
      * produced by {@link ThemePackageCodec#resolveConflict} rather than by decoding.</p>
      */
     public enum IssueCode {
+        /** Entry unknown. */
         ENTRY_UNKNOWN,
+        /** Entry duplicate. */
         ENTRY_DUPLICATE,
+        /** Entry missing. */
         ENTRY_MISSING,
+        /** Entry count limit. */
         ENTRY_COUNT_LIMIT,
+        /** Total size limit. */
         TOTAL_SIZE_LIMIT,
+        /** Entry size limit. */
         ENTRY_SIZE_LIMIT,
+        /** Path invalid. */
         PATH_INVALID,
+        /** Multiple roots. */
         MULTIPLE_ROOTS,
+        /** Utf8 invalid. */
         UTF8_INVALID,
+        /** Control forbidden. */
         CONTROL_FORBIDDEN,
+        /** Key duplicate. */
         KEY_DUPLICATE,
+        /** Key unknown. */
         KEY_UNKNOWN,
+        /** Key limit. */
         KEY_LIMIT,
+        /** Value limit. */
         VALUE_LIMIT,
+        /** Metadata invalid. */
         METADATA_INVALID,
+        /** Conflict cancelled. */
         CONFLICT_CANCELLED,
+        /** Conflict builtin. */
         CONFLICT_BUILTIN,
+        /** Save as id invalid. */
         SAVE_AS_ID_INVALID,
+        /** Save as id conflict. */
         SAVE_AS_ID_CONFLICT
     }
 }

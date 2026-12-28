@@ -42,7 +42,13 @@ public final class RuntimeCoreModelBackend implements AutoCloseable {
                 : new CoreBackedCubismModelAccess(source, provider, tracer);
     }
 
-    /** Admits exact Core metadata/owned-MOC evidence; complete geometry is enabled only when separately authorized. */
+    /**
+     * Admits exact Core metadata/owned-MOC evidence; complete geometry is enabled only when separately authorized.
+     *
+     * @param resolver the resolver
+     * @param expectation the expectation
+     * @return the admit
+     */
     public static CoreProviderResult<RuntimeCoreModelBackend> admit(
             final VerifiedMemberResolver resolver, final CoreVersionExpectation expectation) {
         Objects.requireNonNull(resolver, "resolver");
@@ -70,6 +76,10 @@ public final class RuntimeCoreModelBackend implements AutoCloseable {
      * Test-only admission seam mirroring {@link #admit} for resolvers whose verified plan is an
      * exact superset of the reviewed Core contract (additive test selectors and capabilities are
      * allowed, e.g. the MOC metadata capability). Never referenced by production wiring.
+     *
+     * @param resolver the resolver
+     * @param expectation the expectation
+     * @return the admit for testing
      */
     public static CoreProviderResult<RuntimeCoreModelBackend> admitForTesting(
             final VerifiedMemberResolver resolver, final CoreVersionExpectation expectation) {
@@ -94,17 +104,29 @@ public final class RuntimeCoreModelBackend implements AutoCloseable {
                 new BorrowedCoreModelSource(), tracerResult.value().orElseThrow(), provider, resolver));
     }
 
-    /** Returns the plugin-facing model access without exposing provider or host objects. */
+    /**
+     * Returns the plugin-facing model access without exposing provider or host objects.
+     *
+     * @return the model access
+     */
     public CubismModelAccess modelAccess() {
         return modelAccess;
     }
 
-    /** Returns normalized metadata for the admitted Core provider. */
+    /**
+     * Returns normalized metadata for the admitted Core provider.
+     *
+     * @return the core runtime info
+     */
     public dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo() {
         return runtimeInfo;
     }
 
-    /** Whether this admitted profile carries complete borrowed geometry evidence. */
+    /**
+     * Whether this admitted profile carries complete borrowed geometry evidence.
+     *
+     * @return {@code true} if complete geometry available succeeds
+     */
     public boolean completeGeometryAvailable() {
         requireOpen();
         return tracer != null;
@@ -114,6 +136,9 @@ public final class RuntimeCoreModelBackend implements AutoCloseable {
      * Publishes the current Editor-owned Core model after verified Runtime acquisition.
      * A receiver outside the verified Core model type is never published; evaluated
      * reads then keep reporting that no verified active Core model is available.
+     *
+     * @param borrowedModel the borrowed model
+     * @param modelIdentity the model identity
      */
     public void publishBorrowedModel(final Object borrowedModel, final String modelIdentity) {
         synchronized (lifecycle) {
@@ -136,6 +161,8 @@ public final class RuntimeCoreModelBackend implements AutoCloseable {
      * <p>The join reuses the backend's borrowed-model source, provider, and
      * structural tracer; it never writes to Core. Closing the backend invalidates
      * every later join access.</p>
+     *
+     * @return the evaluated join
      */
     public CoreEvaluatedJoin evaluatedJoin() {
         requireOpen();

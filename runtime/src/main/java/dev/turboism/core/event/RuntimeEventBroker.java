@@ -75,6 +75,11 @@ public final class RuntimeEventBroker {
         this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes);
     }
 
+    /**
+     * Creates a new {@code RuntimeEventBroker} instance.
+     *
+     * @param scheduler the scheduler
+     */
     public RuntimeEventBroker(final RuntimeScheduler scheduler) {
         this(scheduler, DEFAULT_MAILBOX_CAPACITY, ignored -> {}, ignored -> {});
     }
@@ -83,6 +88,13 @@ public final class RuntimeEventBroker {
         this(scheduler, mailboxCapacity, ignored -> {}, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code RuntimeEventBroker} instance.
+     *
+     * @param scheduler the scheduler
+     * @param mailboxCapacity the mailbox capacity
+     * @param diagnosticSink the diagnostic sink
+     */
     public RuntimeEventBroker(
             final RuntimeScheduler scheduler,
             final int mailboxCapacity,
@@ -90,6 +102,14 @@ public final class RuntimeEventBroker {
         this(scheduler, mailboxCapacity, diagnosticSink, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code RuntimeEventBroker} instance.
+     *
+     * @param scheduler the scheduler
+     * @param mailboxCapacity the mailbox capacity
+     * @param diagnosticSink the diagnostic sink
+     * @param subscriberFailureSink the subscriber failure sink
+     */
     public RuntimeEventBroker(
             final RuntimeScheduler scheduler,
             final int mailboxCapacity,
@@ -258,7 +278,11 @@ public final class RuntimeEventBroker {
         diagnostics.reportSlowDeliveryIfOverrun(key, eventTypeName, elapsedNanos);
     }
 
-    /** Validates shared public event payload classes before plugin code is initialized. */
+    /**
+     * Validates shared public event payload classes before plugin code is initialized.
+     *
+     * @param descriptor the descriptor
+     */
     public void preflight(final PluginDescriptor descriptor) {
         publicRoutes.preflight(descriptor);
     }
@@ -266,6 +290,10 @@ public final class RuntimeEventBroker {
     /**
      * Returns session-scoped mutable observation state owned by Runtime rather than any plugin
      * generation. The key type identifies one observation family and must be shared-parent code.
+     *
+     * @param <T> the element or value type
+     * @param keyType the key type
+     * @return the observation baseline
      */
     // Map keys are Class<T> tokens paired with matching AtomicReference<T> baselines.
     @SuppressWarnings("unchecked")
@@ -283,6 +311,8 @@ public final class RuntimeEventBroker {
      * themselves while no subscription can receive their events. Notifications always run outside
      * {@code subscriptionLock} and owner monitors. Listener failures are diagnosed as subscriber
      * failures and never abort registration or cleanup.
+     *
+     * @param listener the listener
      */
     public void addSubscriptionDemandListener(final Consumer<Class<?>> listener) {
         subscriptionDemandListeners.add(Objects.requireNonNull(listener, "listener"));
@@ -292,6 +322,9 @@ public final class RuntimeEventBroker {
      * True when at least one active subscription could receive deliveries of {@code eventType}
      * — that is, a subscription whose registered type is assignable from the concrete type.
      * This is a demand probe only; delivery-time permission filtering still applies per owner.
+     *
+     * @param eventType the event type
+     * @return {@code true} if has observers for
      */
     public boolean hasObserversFor(final Class<? extends EventBus.TurboismEvent> eventType) {
         Objects.requireNonNull(eventType, "eventType");
@@ -332,12 +365,22 @@ public final class RuntimeEventBroker {
         pipeline.bindOwnerPermissions(owner, permissionChecker);
     }
 
-    /** Admits one inactive plugin generation whose subscriptions can be staged before activation. */
+    /**
+     * Admits one inactive plugin generation whose subscriptions can be staged before activation.
+     *
+     * @param pluginId the plugin id
+     * @return the admit
+     */
     public Owner admit(final String pluginId) {
         return admit(Requirements.text(pluginId, "pluginId"), null);
     }
 
-    /** Admits one generation and registers its descriptor-declared public event contracts. */
+    /**
+     * Admits one generation and registers its descriptor-declared public event contracts.
+     *
+     * @param descriptor the descriptor
+     * @return the admit
+     */
     public Owner admit(final PluginDescriptor descriptor) {
         final PluginDescriptor value = Objects.requireNonNull(descriptor, "descriptor");
         return admit(Requirements.text(value.id(), "descriptor.id"), value);
@@ -357,14 +400,27 @@ public final class RuntimeEventBroker {
         }
     }
 
-    /** Returns the active generation-zero owner shared by plugin contexts and integrations. */
+    /**
+     * Returns the active generation-zero owner shared by plugin contexts and integrations.
+     *
+     * @param pluginId the plugin id
+     * @return the plugin owner
+     */
     public PluginEventOwnerKey pluginOwner(final String pluginId) {
         final PluginEventOwnerKey key = new PluginEventOwnerKey(Requirements.text(pluginId, "pluginId"), 0L);
         generations.registerActive(key);
         return key;
     }
 
-    /** Registers a typed subscription owned by an exact active plugin generation. */
+    /**
+     * Registers a typed subscription owned by an exact active plugin generation.
+     *
+     * @param <T> the element or value type
+     * @param owner the owner
+     * @param type the type
+     * @param listener the listener
+     * @return the subscribe
+     */
     public <T extends EventBus.TurboismEvent> Registration subscribe(
             final PluginEventOwnerKey owner, final Class<T> type, final Consumer<T> listener) {
         return subscribe(owner, type, EventPriority.NORMAL, EventThreadAffinity.ASYNC, listener);
@@ -378,6 +434,7 @@ public final class RuntimeEventBroker {
      * @param priority dispatch priority for {@code listener}
      * @param listener event callback invoked when matching events are published
      * @return registration handle that unsubscribes {@code listener} when closed
+     * @param <T> the element or value type
      */
     public <T extends EventBus.TurboismEvent> Registration subscribe(
             final PluginEventOwnerKey owner,
@@ -396,6 +453,7 @@ public final class RuntimeEventBroker {
      * @param threadAffinity delivery thread affinity for asynchronous observations
      * @param listener event callback invoked when matching events are published
      * @return registration handle that unsubscribes {@code listener} when closed
+     * @param <T> the element or value type
      */
     public <T extends EventBus.TurboismEvent> Registration subscribe(
             final PluginEventOwnerKey owner,
@@ -566,7 +624,17 @@ public final class RuntimeEventBroker {
                 listener);
     }
 
-    /** Registers a deterministically ordered adapter subscription for a legacy hook. */
+    /**
+     * Registers a deterministically ordered adapter subscription for a legacy hook.
+     *
+     * @param <T> the element or value type
+     * @param owner the owner
+     * @param type the type
+     * @param entrypointOrdinal the entrypoint ordinal
+     * @param methodOrdinal the method ordinal
+     * @param listener the listener
+     * @return the subscribe adapter
+     */
     public <T extends EventBus.TurboismEvent> Registration subscribeAdapter(
             final PluginEventOwnerKey owner,
             final Class<T> type,
@@ -675,7 +743,13 @@ public final class RuntimeEventBroker {
         }
     }
 
-    /** Registers validated annotated subscribers for an exact plugin generation. */
+    /**
+     * Registers validated annotated subscribers for an exact plugin generation.
+     *
+     * @param owner the owner
+     * @param descriptors the descriptors
+     * @return the register annotated
+     */
     public List<Registration> registerAnnotated(
             final PluginEventOwnerKey owner, final List<EventSubscriberDescriptor> descriptors) {
         return registerAnnotated(owner, descriptors, List.of());
@@ -710,7 +784,14 @@ public final class RuntimeEventBroker {
                 key, target, new EventSubscriberInvoker(), remoteAsyncDelivery || target.isBridged());
     }
 
-    /** Registers subscribers and their entrypoint failure advice for one plugin generation. */
+    /**
+     * Registers subscribers and their entrypoint failure advice for one plugin generation.
+     *
+     * @param owner the owner
+     * @param descriptors the descriptors
+     * @param entrypoints the entrypoints
+     * @return the register annotated
+     */
     public List<Registration> registerAnnotated(
             final PluginEventOwnerKey owner,
             final List<EventSubscriberDescriptor> descriptors,
@@ -1206,7 +1287,13 @@ public final class RuntimeEventBroker {
         return registry.clearQuarantine(Objects.requireNonNull(owner, "owner"));
     }
 
-    /** Publishes a plugin-owned event after exact-owner and contract validation. */
+    /**
+     * Publishes a plugin-owned event after exact-owner and contract validation.
+     *
+     * @param <T> the element or value type
+     * @param publisher the publisher
+     * @param event the event
+     */
     public <T extends EventBus.TurboismEvent> void publish(final PluginEventOwnerKey publisher, final T event) {
         generations.requireActive(publisher, "publish");
         final T value = Objects.requireNonNull(event, "event");
@@ -1237,7 +1324,12 @@ public final class RuntimeEventBroker {
         pipeline.publishCustom(event);
     }
 
-    /** Publishes a Runtime-owned event from a reviewed Runtime integration point. */
+    /**
+     * Publishes a Runtime-owned event from a reviewed Runtime integration point.
+     *
+     * @param <T> the element or value type
+     * @param event the event
+     */
     public <T extends EventBus.TurboismEvent> void publishRuntime(final T event) {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
@@ -1298,7 +1390,12 @@ public final class RuntimeEventBroker {
         pipeline.publishSynchronous(value, key, retained.sequence());
     }
 
-    /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
+    /**
+     * Publishes and retains the latest Runtime-owned observation for late subscriber replay.
+     *
+     * @param <T> the element or value type
+     * @param event the event
+     */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
@@ -1509,17 +1606,32 @@ public final class RuntimeEventBroker {
             this.key = key;
         }
 
-        /** Returns the exact plugin identifier and generation owned by this handle. */
+        /**
+         * Returns the exact plugin identifier and generation owned by this handle.
+         *
+         * @return the key
+         */
         public PluginEventOwnerKey key() {
             return key;
         }
 
-        /** Registers validated annotated subscribers owned by this generation. */
+        /**
+         * Registers validated annotated subscribers owned by this generation.
+         *
+         * @param descriptors the descriptors
+         * @return the register annotated
+         */
         public List<Registration> registerAnnotated(final List<EventSubscriberDescriptor> descriptors) {
             return broker.registerAnnotated(key, descriptors);
         }
 
-        /** Registers subscribers and entrypoint failure advice owned by this generation. */
+        /**
+         * Registers subscribers and entrypoint failure advice owned by this generation.
+         *
+         * @param descriptors the descriptors
+         * @param entrypoints the entrypoints
+         * @return the register annotated
+         */
         public List<Registration> registerAnnotated(
                 final List<EventSubscriberDescriptor> descriptors, final List<?> entrypoints) {
             return broker.registerAnnotated(key, descriptors, entrypoints);
@@ -1573,7 +1685,12 @@ public final class RuntimeEventBroker {
             broker.discardExecutors(key);
         }
 
-        /** Waits up to the timeout for this owner mailbox to become quiescent. */
+        /**
+         * Waits up to the timeout for this owner mailbox to become quiescent.
+         *
+         * @param timeout the timeout
+         * @return {@code true} if await quiescence succeeds
+         */
         public boolean awaitQuiescence(final Duration timeout) {
             return broker.awaitQuiescence(key, timeout);
         }
@@ -1592,12 +1709,20 @@ public final class RuntimeEventBroker {
             broker.close(key);
         }
 
-        /** Returns the current lifecycle state of this owner generation. */
+        /**
+         * Returns the current lifecycle state of this owner generation.
+         *
+         * @return the lifecycle
+         */
         public OwnerLifecycle lifecycle() {
             return broker.lifecycle(key);
         }
 
-        /** Returns the number of deliveries dropped by this owner mailbox. */
+        /**
+         * Returns the number of deliveries dropped by this owner mailbox.
+         *
+         * @return the dropped deliveries
+         */
         public long droppedDeliveries() {
             return broker.droppedDeliveries(key);
         }
@@ -1687,9 +1812,21 @@ public final class RuntimeEventBroker {
         }
     }
 
-    /** Structured diagnostic emitted when an event delivery cannot be admitted or completed. */
+    /**
+     * Structured diagnostic emitted when an event delivery cannot be admitted or completed.
+     *
+     * @param owner the owner
+     * @param eventType the event type
+     * @param code the code
+     */
     public record DeliveryDiagnostic(PluginEventOwnerKey owner, String eventType, Code code) {
-        /** Validates and normalizes one structured event delivery diagnostic. */
+        /**
+         * Validates and normalizes one structured event delivery diagnostic.
+         *
+         * @param owner the owner
+         * @param eventType the event type
+         * @param code the code
+         */
         public DeliveryDiagnostic {
             owner = Objects.requireNonNull(owner, "owner");
             eventType = Objects.requireNonNull(eventType, "eventType");

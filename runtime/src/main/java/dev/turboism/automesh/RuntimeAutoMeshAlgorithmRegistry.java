@@ -41,6 +41,15 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
     private final Object monitor = new Object();
     private final Map<String, Registration> registrations = new HashMap<>();
 
+    /**
+     * Creates a new {@code RuntimeAutoMeshAlgorithmRegistry} instance.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param permissions the permissions
+     * @param capabilityGranted whether capability granted is enabled
+     * @param catalog the catalog
+     */
     public RuntimeAutoMeshAlgorithmRegistry(
             final String pluginId,
             final long pluginGeneration,
@@ -50,6 +59,16 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
         this(pluginId, pluginGeneration, permissions, capabilityGranted, catalog, new AutoMeshSelectionState(catalog));
     }
 
+    /**
+     * Creates a new {@code RuntimeAutoMeshAlgorithmRegistry} instance.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param permissions the permissions
+     * @param capabilityGranted whether capability granted is enabled
+     * @param catalog the catalog
+     * @param selection the selection
+     */
     public RuntimeAutoMeshAlgorithmRegistry(
             final String pluginId,
             final long pluginGeneration,
@@ -68,12 +87,20 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
         this.selection = Objects.requireNonNull(selection, "selection");
     }
 
-    /** Returns the exact plugin generation owned by this registry. */
+    /**
+     * Returns the exact plugin generation owned by this registry.
+     *
+     * @return the plugin generation
+     */
     public long pluginGeneration() {
         return pluginGeneration;
     }
 
-    /** Binds registry cleanup to the plugin's disposable scope. */
+    /**
+     * Binds registry cleanup to the plugin's disposable scope.
+     *
+     * @param scope the scope
+     */
     public void bind(final DisposableScope scope) {
         Objects.requireNonNull(scope, "scope").register(this);
     }

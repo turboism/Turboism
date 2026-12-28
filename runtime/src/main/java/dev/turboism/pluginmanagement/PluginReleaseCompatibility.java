@@ -114,12 +114,22 @@ public final class PluginReleaseCompatibility {
             this(rejection, detail, Optional.empty());
         }
 
-        /** Returns a verdict that admits the release. */
+        /**
+         * Returns a verdict that admits the release.
+         *
+         * @return the admitted
+         */
         public static Verdict admitted() {
             return new Verdict(Optional.empty(), Optional.empty(), Optional.empty());
         }
 
-        /** Returns a verdict that rejects the release for the given rule. */
+        /**
+         * Returns a verdict that rejects the release for the given rule.
+         *
+         * @param rejection the rejection
+         * @param detail the detail
+         * @return the rejected
+         */
         public static Verdict rejected(final Rejection rejection, final String detail) {
             final Rejection nonNullRejection = Objects.requireNonNull(rejection, "rejection");
             return new Verdict(
@@ -149,7 +159,11 @@ public final class PluginReleaseCompatibility {
                     Optional.of(Objects.requireNonNull(structuredDetail, "structuredDetail")));
         }
 
-        /** Returns {@code true} when no rule rejected the release. */
+        /**
+         * Returns {@code true} when no rule rejected the release.
+         *
+         * @return {@code true} if compatible succeeds
+         */
         public boolean compatible() {
             return rejection.isEmpty();
         }

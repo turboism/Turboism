@@ -452,7 +452,15 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
      */
     public record NativeBinding(String identity, long generation, Object document, Object source, Object model) {
 
-        /** Validates one native binding. */
+        /**
+         * Validates one native binding.
+         *
+         * @param identity the identity
+         * @param generation the generation
+         * @param document the document
+         * @param source the source
+         * @param model the model
+         */
         public NativeBinding {
             identity = Objects.requireNonNull(identity, "identity").strip();
             if (identity.isEmpty()) {

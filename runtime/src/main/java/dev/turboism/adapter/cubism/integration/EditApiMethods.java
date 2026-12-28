@@ -12,6 +12,7 @@ import java.util.Set;
  */
 public final class EditApiMethods {
 
+    /** All. */
     public static final Set<String> ALL = Set.of(
             "AddParameter",
             "AddParameterGroup",
@@ -52,7 +53,11 @@ public final class EditApiMethods {
 
     private EditApiMethods() {}
 
-    /** {@return whether {@code method} is one of the 36 editing-API method names} */
+    /**
+     * {@return whether {@code method} is one of the 36 editing-API method names}
+     *
+     * @param method the method
+     */
     public static boolean isEditApiMethod(final String method) {
         return method != null && ALL.contains(method);
     }

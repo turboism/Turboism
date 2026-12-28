@@ -95,14 +95,32 @@ public final class VerifiedRecentPreviewPopupHostOperations
     private volatile JPopupMenu activePopupMenu;
     private volatile Popup activePopup;
 
+    /**
+     * Creates a new {@code VerifiedRecentPreviewPopupHostOperations} instance.
+     *
+     * @param panelResolver the panel resolver
+     */
     public VerifiedRecentPreviewPopupHostOperations(final VerifiedMemberResolver panelResolver) {
         this(panelResolver, dev.turboism.i18n.CubismHostLocale::resolve, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code VerifiedRecentPreviewPopupHostOperations} instance.
+     *
+     * @param panelResolver the panel resolver
+     * @param locale the locale
+     */
     public VerifiedRecentPreviewPopupHostOperations(final VerifiedMemberResolver panelResolver, final Locale locale) {
         this(panelResolver, locale, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code VerifiedRecentPreviewPopupHostOperations} instance.
+     *
+     * @param panelResolver the panel resolver
+     * @param locale the locale
+     * @param diagnostics the diagnostics
+     */
     public VerifiedRecentPreviewPopupHostOperations(
             final VerifiedMemberResolver panelResolver, final Locale locale, final Consumer<String> diagnostics) {
         this(panelResolver, fixedLocale(locale), diagnostics);
@@ -111,6 +129,8 @@ public final class VerifiedRecentPreviewPopupHostOperations
     /**
      * @param locale resolves the effective locale at render time, so a locale
      *     settled after this operations object's construction is honored
+     * @param panelResolver the panel resolver
+     * @param diagnostics the diagnostics
      */
     public VerifiedRecentPreviewPopupHostOperations(
             final VerifiedMemberResolver panelResolver,

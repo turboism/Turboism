@@ -36,7 +36,12 @@ public enum PolygonLayoutLockPreset {
         this.fixScale = fixScale;
     }
 
-    /** The default per-item policy this preset implies. */
+    /**
+     * The default per-item policy this preset implies.
+     *
+     * @param textureId the texture id
+     * @return the policy representation
+     */
     public TextureAtlasItemLayoutPolicy toPolicy(final String textureId) {
         return new TextureAtlasItemLayoutPolicy(textureId, true, fixRotate, fixScale, fixPosition);
     }

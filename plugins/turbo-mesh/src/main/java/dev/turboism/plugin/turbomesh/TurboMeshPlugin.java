@@ -16,7 +16,9 @@ import java.util.Set;
  */
 public final class TurboMeshPlugin implements TurboismPlugin {
 
+    /** Generate action id. */
     public static final String GENERATE_ACTION_ID = "turbo-mesh.generate";
+    /** Apply action id. */
     public static final String APPLY_ACTION_ID = "turbo-mesh.apply";
 
     private PluginContext context;

@@ -132,7 +132,14 @@ public final class DirectEdgeFillOp {
         return modified ? EdgeFillOutcome.MODIFIED : EdgeFillOutcome.UNCHANGED;
     }
 
-    /** Executes horizontal and vertical edge fill directly over raw ARGB {@code int[]} pixels. */
+    /**
+     * Executes horizontal and vertical edge fill directly over raw ARGB {@code int[]} pixels.
+     *
+     * @param pixels the pixels
+     * @param width the width
+     * @param height the height
+     * @param distance the distance
+     */
     public static void edgeFillRowMajor(final int[] pixels, final int width, final int height, final int distance) {
         edgeFillRowMajor(pixels, width, height, distance, true);
     }

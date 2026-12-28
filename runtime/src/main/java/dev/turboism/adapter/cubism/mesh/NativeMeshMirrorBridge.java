@@ -64,12 +64,20 @@ public final class NativeMeshMirrorBridge {
 
     private NativeMeshMirrorBridge() {}
 
-    /** Routes host-path markers into the installer log; resets to stderr on uninstall. */
+    /**
+     * Routes host-path markers into the installer log; resets to stderr on uninstall.
+     *
+     * @param sink the sink
+     */
     public static void diagnostics(final Consumer<String> sink) {
         DIAGNOSTIC.set(sink == null ? DEFAULT_DIAGNOSTIC : sink);
     }
 
-    /** True once a control was actually inserted since installation, not merely registered. */
+    /**
+     * True once a control was actually inserted since installation, not merely registered.
+     *
+     * @return {@code true} if control attached succeeds
+     */
     public static boolean controlAttached() {
         return CONTROL_ATTACHED.get();
     }
@@ -87,12 +95,23 @@ public final class NativeMeshMirrorBridge {
         }
     }
 
-    /** Installs an enabled bridge using the supplied axis and UI services. */
+    /**
+     * Installs an enabled bridge using the supplied axis and UI services.
+     *
+     * @param axis the axis
+     * @param ui the ui
+     */
     public static void install(final RuntimeMeshMirrorAxisService axis, final RuntimeMeshEditUiService ui) {
         install(axis, ui, true);
     }
 
-    /** Installs a bridge using the supplied services and enabled-state policy. */
+    /**
+     * Installs a bridge using the supplied services and enabled-state policy.
+     *
+     * @param axis the axis
+     * @param ui the ui
+     * @param enabled whether enabled is enabled
+     */
     public static void install(
             final RuntimeMeshMirrorAxisService axis, final RuntimeMeshEditUiService ui, final boolean enabled) {
         if (!INSTALLED.compareAndSet(null, new Binding(axis, ui, enabled, PARTICIPATION, COUNTERPARTS))) {
@@ -155,17 +174,37 @@ public final class NativeMeshMirrorBridge {
         attachNow(binding, pending.widget(), pending.panel());
     }
 
-    /** Returns the reflected source point when the installed bridge can resolve one. */
+    /**
+     * Returns the reflected source point when the installed bridge can resolve one.
+     *
+     * @param original the original
+     * @param mirrorState the mirror state
+     * @param source the source
+     * @return the adjust point
+     */
     public static Object adjustPoint(final Object original, final Object mirrorState, final Object source) {
         return adjust(original, mirrorState, source, false);
     }
 
-    /** Returns the source point projected onto the resolved mirror axis when possible. */
+    /**
+     * Returns the source point projected onto the resolved mirror axis when possible.
+     *
+     * @param original the original
+     * @param mirrorState the mirror state
+     * @param source the source
+     * @return the adjust axis point
+     */
     public static Object adjustAxisPoint(final Object original, final Object mirrorState, final Object source) {
         return adjust(original, mirrorState, source, true);
     }
 
-    /** Widens the exact 5.2.03 native predicate only for plugin-registered host-neutral tools. */
+    /**
+     * Widens the exact 5.2.03 native predicate only for plugin-registered host-neutral tools.
+     *
+     * @param original whether original is enabled
+     * @param nativeTool the native tool
+     * @return {@code true} if adjust tool eligibility succeeds
+     */
     public static boolean adjustToolEligibility(final boolean original, final Object nativeTool) {
         if (original || INSTALLED.get() == null || nativeTool == null) return original;
         try {
@@ -187,7 +226,15 @@ public final class NativeMeshMirrorBridge {
         }
     }
 
-    /** Extends native hit detection to the resolved mirror line when a bridge is enabled. */
+    /**
+     * Extends native hit detection to the resolved mirror line when a bridge is enabled.
+     *
+     * @param original whether original is enabled
+     * @param mirrorState the mirror state
+     * @param source the source
+     * @param threshold the threshold
+     * @return {@code true} if adjust hit succeeds
+     */
     public static boolean adjustHit(
             final boolean original, final Object mirrorState, final Object source, final float threshold) {
         final Binding binding = INSTALLED.get();
@@ -200,7 +247,13 @@ public final class NativeMeshMirrorBridge {
         }
     }
 
-    /** Records or attaches the host mirror control, preserving the original widget result. */
+    /**
+     * Records or attaches the host mirror control, preserving the original widget result.
+     *
+     * @param widget the widget
+     * @param panel the panel
+     * @return the attach control
+     */
     public static Object attachControl(final Object widget, final Object panel) {
         final Binding binding = INSTALLED.get();
         diagnostic("WIDGET_CALLBACK_ENTER bound=" + (binding != null));
@@ -235,7 +288,12 @@ public final class NativeMeshMirrorBridge {
         return widget;
     }
 
-    /** Updates the mirror-axis pivot observed from the host canvas. */
+    /**
+     * Updates the mirror-axis pivot observed from the host canvas.
+     *
+     * @param pivotX the pivot x
+     * @param pivotY the pivot y
+     */
     public static void observePivot(final float pivotX, final float pivotY) {
         final Binding binding = INSTALLED.get();
         if (binding != null && binding.enabled) binding.axis.observePivot(pivotX, pivotY);
@@ -260,7 +318,16 @@ public final class NativeMeshMirrorBridge {
                 && (hasAxisHandles(binding) || binding.axis.currentAngleDegrees() != 0.0f);
     }
 
-    /** Draws the resolved mirror axis with host-native drawing facilities when available. */
+    /**
+     * Draws the resolved mirror axis with host-native drawing facilities when available.
+     *
+     * @param drawImpl the draw impl
+     * @param axisValue the axis value
+     * @param vertical whether vertical is enabled
+     * @param lineWidth the line width
+     * @param color the color
+     * @return {@code true} if draw axis succeeds
+     */
     public static boolean drawAxis(
             final Object drawImpl,
             final float axisValue,
@@ -308,6 +375,15 @@ public final class NativeMeshMirrorBridge {
      * dedicated method, so the weave replaces that call. With a custom axis active the
      * resolved segment is redrawn through the same host helper; otherwise the original
      * call is re-issued verbatim so native rendering is unchanged.
+     *
+     * @param drawer the drawer
+     * @param start the start
+     * @param end the end
+     * @param color the color
+     * @param first the first
+     * @param second the second
+     * @param flags the flags
+     * @param defaults the defaults
      */
     public static void legacyAxisDraw(
             final Object drawer,
@@ -404,7 +480,13 @@ public final class NativeMeshMirrorBridge {
         return binding != null && binding.enabled && binding.ui.contribution() != null && CURRENT_PANEL.get() != null;
     }
 
-    /** Captures a handle gesture before the native mesh editor can modify points. */
+    /**
+     * Captures a handle gesture before the native mesh editor can modify points.
+     *
+     * @param view the view
+     * @param event the event
+     * @return {@code true} if axis input succeeds
+     */
     public static boolean axisInput(final Object view, final Object event) {
         final Binding binding = INSTALLED.get();
         return binding != null
@@ -670,12 +752,20 @@ public final class NativeMeshMirrorBridge {
     private static final RuntimeMeshMirrorMoveParticipation MOVE_PARTICIPATION =
             new RuntimeMeshMirrorMoveParticipation();
 
-    /** The services a plugin reaches through its context; owned here so the bridge can dispatch. */
+    /**
+     * The services a plugin reaches through its context; owned here so the bridge can dispatch.
+     *
+     * @return the participation
+     */
     public static RuntimeMeshEditParticipation participation() {
         return PARTICIPATION;
     }
 
-    /** Returns the plugin-facing resolver registry for mirror counterparts. */
+    /**
+     * Returns the plugin-facing resolver registry for mirror counterparts.
+     *
+     * @return the counterparts
+     */
     public static RuntimeMeshMirrorCounterparts counterparts() {
         return COUNTERPARTS;
     }
@@ -683,17 +773,27 @@ public final class NativeMeshMirrorBridge {
     /**
      * Returns the per-plugin mirror-counterpart view that owns its own resolver override over
      * this session's shared resolution.
+     *
+     * @return the plugin counterparts
      */
     public static PluginMeshMirrorCounterparts pluginCounterparts() {
         return new PluginMeshMirrorCounterparts(counterparts());
     }
 
-    /** Returns the registry that extends native mirror-tool eligibility. */
+    /**
+     * Returns the registry that extends native mirror-tool eligibility.
+     *
+     * @return the tool eligibility
+     */
     public static RuntimeMeshMirrorToolEligibility toolEligibility() {
         return TOOL_ELIGIBILITY;
     }
 
-    /** Returns the registry for participant-controlled mirror movement. */
+    /**
+     * Returns the registry for participant-controlled mirror movement.
+     *
+     * @return the move participation
+     */
     public static RuntimeMeshMirrorMoveParticipation moveParticipation() {
         return MOVE_PARTICIPATION;
     }
@@ -824,6 +924,8 @@ public final class NativeMeshMirrorBridge {
      * Moves unselected mirror counterparts immediately before the exact 5.2.03 host loop moves
      * its selected source points. The enclosing native drag already owns the whole-mesh Undo
      * snapshots, so this deliberately opens no second edit group.
+     *
+     * @param pack the pack
      */
     public static void mirrorMoveSelected(final Object pack) {
         try {
@@ -893,17 +995,33 @@ public final class NativeMeshMirrorBridge {
     /**
      * Point-tool route: native 5.3 deletes mirror points and every incident mirror edge.
      * The argument order mirrors the operands already on the stack at the host deletion call.
+     *
+     * @param sources the sources
+     * @param groupUndo the group undo
+     * @param pack the pack
      */
     public static void mirrorDeletePointAction(final Object sources, final Object groupUndo, final Object pack) {
         mirrorDeletePoints(sources, groupUndo, pack, true);
     }
 
-    /** Deletes mirror points for an edge-driven host deletion within the supplied undo group. */
+    /**
+     * Deletes mirror points for an edge-driven host deletion within the supplied undo group.
+     *
+     * @param sources the sources
+     * @param groupUndo the group undo
+     * @param pack the pack
+     */
     public static void mirrorDeletePoints(final Object sources, final Object groupUndo, final Object pack) {
         mirrorDeletePoints(sources, groupUndo, pack, false);
     }
 
-    /** Eraser route: source points are candidate-mesh handles, resolved by id in each live mesh. */
+    /**
+     * Eraser route: source points are candidate-mesh handles, resolved by id in each live mesh.
+     *
+     * @param sources the sources
+     * @param pack the pack
+     * @param groupUndo the group undo
+     */
     public static void mirrorDeleteEraserPoints(final Object sources, final Object pack, final Object groupUndo) {
         mirrorDeletePoints(sources, groupUndo, pack, true, true);
     }
@@ -1030,7 +1148,11 @@ public final class NativeMeshMirrorBridge {
         return refs;
     }
 
-    /** Records the edge action's undo group as the host creates it, for the removal site below. */
+    /**
+     * Records the edge action's undo group as the host creates it, for the removal site below.
+     *
+     * @param groupUndo the group undo
+     */
     public static void rememberEdgeUndoGroup(final Object groupUndo) {
         EDGE_UNDO_GROUP.set(groupUndo);
     }
@@ -1050,6 +1172,10 @@ public final class NativeMeshMirrorBridge {
      * separately through every context's live edit mesh, and every child Undo is attached to the
      * current outer "Eraser" group. The caller's source list is never changed; the original
      * 5.2.03 handler call therefore proceeds exactly as before after this method returns.
+     *
+     * @param sources the sources
+     * @param pack the pack
+     * @param groupUndo the group undo
      */
     public static void mirrorDeleteEraserEdges(final Object sources, final Object pack, final Object groupUndo) {
         try {
@@ -1129,6 +1255,9 @@ public final class NativeMeshMirrorBridge {
      * host method rather than on the stack here, so it is captured at the point the host
      * creates it and consumed once. Capture happens after the host registers its own snapshot
      * undo, so a single Undo still restores both sides.
+     *
+     * @param edge the edge
+     * @param pack the pack
      */
     public static void mirrorDeleteEdge(final Object edge, final Object pack) {
         final Object groupUndo = EDGE_UNDO_GROUP.get();

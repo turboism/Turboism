@@ -19,15 +19,26 @@ import java.util.Optional;
  */
 public final class ThemePackageStatusService {
 
+    /** Theme status read capability. */
     public static final String THEME_STATUS_READ_CAPABILITY = "cubism.theme.status.read";
+    /** Ui dialog contribute capability. */
     public static final String UI_DIALOG_CONTRIBUTE_CAPABILITY = "ui.dialog.contribute";
+    /** Ui file chooser request capability. */
     public static final String UI_FILE_CHOOSER_REQUEST_CAPABILITY = "ui.file-chooser.request";
+    /** Ui status notify capability. */
     public static final String UI_STATUS_NOTIFY_CAPABILITY = "ui.status.notify";
 
     private final ThemeStatusReadCapability statusReadCapability;
     private final UiHostCapabilityService uiHost;
     private final PluginLocalization localization;
 
+    /**
+     * Creates a new {@code ThemePackageStatusService} instance.
+     *
+     * @param statusReadCapability the status read capability
+     * @param uiHost the ui host
+     * @param localization the localization
+     */
     public ThemePackageStatusService(
             final ThemeStatusReadCapability statusReadCapability,
             final UiHostCapabilityService uiHost,

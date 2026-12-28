@@ -268,7 +268,13 @@ public final class PsdRleBridge {
         }
     }
 
-    /** Result of decoding a contiguous multi-channel PackBits RLE block. */
+    /**
+     * Result of decoding a contiguous multi-channel PackBits RLE block.
+     *
+     * @param scanlineLengths the scanline lengths
+     * @param rleHeaders the rle headers
+     * @param nextOffset the next offset
+     */
     public record DecodeResult(int[] scanlineLengths, int[] rleHeaders, int nextOffset) {}
 
     private record Handles(

@@ -112,7 +112,11 @@ public final class NativeEditToggleInjector {
         return Optional.of(new NativeEditToggleInjector(verified, state));
     }
 
-    /** {@return an injector carrying its own fail-closed toggle state} */
+    /**
+     * {@return an injector carrying its own fail-closed toggle state}
+     *
+     * @param resolver the resolver
+     */
     public static Optional<NativeEditToggleInjector> fromVerifiedResolver(final VerifiedMemberResolver resolver) {
         return fromVerifiedResolver(resolver, new EditToggleState());
     }
@@ -188,6 +192,8 @@ public final class NativeEditToggleInjector {
     /**
      * {@link #ensureInjected()} from any thread. Returns {@code false} on dispatch failure —
      * the dialog is never left half-mutated.
+     *
+     * @return {@code true} if ensure injected on edt succeeds
      */
     public boolean ensureInjectedOnEdt() {
         try {

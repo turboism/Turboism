@@ -43,6 +43,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     private boolean enabled;
     private long generation;
 
+    /** Creates a new {@code CommandPalettePlugin} instance. */
     public CommandPalettePlugin() {}
 
     @Override

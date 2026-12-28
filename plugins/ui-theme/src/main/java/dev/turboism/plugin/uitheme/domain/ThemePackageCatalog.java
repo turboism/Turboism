@@ -241,6 +241,12 @@ public final class ThemePackageCatalog {
      * @param metadata the package header; must not be null
      */
     public record Candidate(int ordinal, ThemePackageMetadata metadata) {
+        /**
+         * Creates a new {@code Candidate} instance.
+         *
+         * @param ordinal the ordinal
+         * @param metadata the metadata
+         */
         public Candidate {
             metadata = Objects.requireNonNull(metadata, "metadata");
         }
@@ -262,6 +268,13 @@ public final class ThemePackageCatalog {
      * @param ordinal the rejected candidate's position in the input list
      */
     public record Issue(String id, IssueCode code, int ordinal) {
+        /**
+         * Creates a new {@code Issue} instance.
+         *
+         * @param id the id
+         * @param code the code
+         * @param ordinal the ordinal
+         */
         public Issue {
             id = id == null ? "" : id;
             code = Objects.requireNonNull(code, "code");
@@ -280,6 +293,13 @@ public final class ThemePackageCatalog {
      * @param issues one issue per rejected candidate, sorted by id, code then input position
      */
     public record Result(List<Candidate> accepted, List<Candidate> rejected, List<Issue> issues) {
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param accepted the accepted
+         * @param rejected the rejected
+         * @param issues the issues
+         */
         public Result {
             accepted = List.copyOf(accepted);
             rejected = List.copyOf(rejected);
@@ -299,15 +319,25 @@ public final class ThemePackageCatalog {
      * package.</p>
      */
     public enum IssueCode {
+        /** Invalid id. */
         INVALID_ID,
+        /** Invalid name. */
         INVALID_NAME,
+        /** Field limit. */
         FIELD_LIMIT,
+        /** Catalog limit. */
         CATALOG_LIMIT,
+        /** Duplicate id. */
         DUPLICATE_ID,
+        /** Missing parent. */
         MISSING_PARENT,
+        /** Self parent. */
         SELF_PARENT,
+        /** Inheritance cycle. */
         INHERITANCE_CYCLE,
+        /** Inheritance depth. */
         INHERITANCE_DEPTH,
+        /** Invalid parent. */
         INVALID_PARENT
     }
 }

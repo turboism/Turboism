@@ -35,23 +35,36 @@ import javax.imageio.ImageIO;
  */
 public final class MainToolbarHomeEntryService {
 
+    /** Action id. */
     public static final String ACTION_ID = "turboism.core.open";
     /** English compatibility value; external consumers must never see a raw resource key. */
     public static final String ACTION_LABEL = "Open Turboism";
     /** Internal catalog key for the home action label; used only by production localization. */
     public static final String ACTION_LABEL_KEY = "main-toolbar.home.action";
 
+    /** Market action id. */
     public static final String MARKET_ACTION_ID = "turboism.core.market.open";
+    /** Market menu label key. */
     public static final String MARKET_MENU_LABEL_KEY = "main-toolbar.market-menu.label";
+    /** Plugin settings action id. */
     public static final String PLUGIN_SETTINGS_ACTION_ID = "turboism.core.plugin-settings.open";
+    /** Plugin settings menu label key. */
     public static final String PLUGIN_SETTINGS_MENU_LABEL_KEY = "main-toolbar.plugin-settings-menu.label";
+    /** Settings action id. */
     public static final String SETTINGS_ACTION_ID = "turboism.core.settings.open";
+    /** Plugins action id. */
     public static final String PLUGINS_ACTION_ID = "turboism.core.plugins.open";
+    /** Logs action id. */
     public static final String LOGS_ACTION_ID = "turboism.core.logs.open";
+    /** Keybindings action id. */
     public static final String KEYBINDINGS_ACTION_ID = "turboism.core.keybindings.open";
+    /** About action id. */
     public static final String ABOUT_ACTION_ID = "turboism.core.about.open";
+    /** Guide action id. */
     public static final String GUIDE_ACTION_ID = "turboism.core.guide.open";
+    /** Install action id. */
     public static final String INSTALL_ACTION_ID = "turboism.core.plugins.install";
+    /** Turboism panel id. */
     public static final EmbeddedPanelId TURBOISM_PANEL_ID = EmbeddedPanelId.of("turboism.panel.main");
 
     private static final String CONTRIBUTION_ID = "turboism.core.home-entry";
@@ -75,6 +88,14 @@ public final class MainToolbarHomeEntryService {
     private final RuntimeSettingsService runtimeSettings;
     private final CorePluginManagement plugins;
 
+    /**
+     * Creates a new {@code MainToolbarHomeEntryService} instance.
+     *
+     * @param uiHost the ui host
+     * @param mainToolbar the main toolbar
+     * @param menus the menus
+     * @param localization the localization
+     */
     public MainToolbarHomeEntryService(
             final UiHostCapabilityService uiHost,
             final MainToolbarRegistry mainToolbar,
@@ -127,6 +148,16 @@ public final class MainToolbarHomeEntryService {
                 });
     }
 
+    /**
+     * Creates a new {@code MainToolbarHomeEntryService} instance.
+     *
+     * @param uiHost the ui host
+     * @param mainToolbar the main toolbar
+     * @param menus the menus
+     * @param localization the localization
+     * @param runtimeSettings the runtime settings
+     * @param plugins the plugins
+     */
     public MainToolbarHomeEntryService(
             final UiHostCapabilityService uiHost,
             final MainToolbarRegistry mainToolbar,

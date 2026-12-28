@@ -7,6 +7,12 @@ import dev.turboism.sdk.ui.settings.SettingsContribution;
 @FunctionalInterface
 public interface SettingsContributionRegistrar {
 
-    /** Registers one settings contribution for the given plugin and returns its revocation handle. */
+    /**
+     * Registers one settings contribution for the given plugin and returns its revocation handle.
+     *
+     * @param pluginId the plugin id
+     * @param contribution the contribution
+     * @return the register
+     */
     Registration register(String pluginId, SettingsContribution contribution);
 }

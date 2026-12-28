@@ -27,6 +27,14 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
     private final CubismPermissionGate permissionGate;
     private final PluginLogger logger;
 
+    /**
+     * Creates a new {@code RuntimeActionCatalogService} instance.
+     *
+     * @param callerPluginId the caller plugin id
+     * @param actionRouter the action router
+     * @param permissionGate the permission gate
+     * @param logger the logger
+     */
     public RuntimeActionCatalogService(
             final String callerPluginId,
             final RuntimeEditorUiActionRouter actionRouter,

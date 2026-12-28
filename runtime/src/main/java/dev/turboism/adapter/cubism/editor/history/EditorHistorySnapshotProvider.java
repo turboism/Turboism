@@ -69,6 +69,12 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private OptionalInt primaryTipGroupCount = OptionalInt.empty();
     private List<WeakReference<Object>> primaryNativeEntries = List.of();
 
+    /**
+     * Creates a new {@code EditorHistorySnapshotProvider} instance.
+     *
+     * @param resolver the resolver
+     * @param generation the generation
+     */
     public EditorHistorySnapshotProvider(
             final Supplier<Optional<VerifiedMemberResolver>> resolver, final LongSupplier generation) {
         this(resolver, generation, Optional::empty);
@@ -163,7 +169,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
     }
 
-    /** Attaches the session broker used for runtime-owned history observations. */
+    /**
+     * Attaches the session broker used for runtime-owned history observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
     }

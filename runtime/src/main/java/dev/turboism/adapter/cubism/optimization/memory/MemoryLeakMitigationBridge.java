@@ -454,7 +454,11 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
         }
     }
 
-    /** Returns an immutable snapshot of memory and GL mitigation diagnostic counters. */
+    /**
+     * Returns an immutable snapshot of memory and GL mitigation diagnostic counters.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.ofEntries(
                 Map.entry("partsTreesDetached", partsTreesDetached.sum()),

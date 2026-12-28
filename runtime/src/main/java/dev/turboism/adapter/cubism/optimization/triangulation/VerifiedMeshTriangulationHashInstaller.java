@@ -23,9 +23,13 @@ public final class VerifiedMeshTriangulationHashInstaller {
 
     /** Lifecycle outcome of one installation attempt. */
     public enum Status {
+        /** Installed. */
         INSTALLED,
+        /** Target already loaded. */
         TARGET_ALREADY_LOADED,
+        /** Install failed. */
         INSTALL_FAILED,
+        /** Closed. */
         CLOSED
     }
 
@@ -37,18 +41,30 @@ public final class VerifiedMeshTriangulationHashInstaller {
             this.handle = handle;
         }
 
-        /** Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}. */
+        /**
+         * Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}.
+         *
+         * @return the status
+         */
         public Status status() {
             return mapStatus(handle.status());
         }
 
-        /** Outcome of the transform itself, which is only meaningful once the target was defined. */
+        /**
+         * Outcome of the transform itself, which is only meaningful once the target was defined.
+         *
+         * @return the transform outcome
+         */
         public MeshTriangulationHashTransformer.Outcome transformOutcome() {
             final MeshTriangulationHashTransformer transformer = handle.transformer();
             return transformer == null ? MeshTriangulationHashTransformer.Outcome.NONE : transformer.outcome();
         }
 
-        /** Transformer diagnostic detail, or the empty string when none was installed. */
+        /**
+         * Transformer diagnostic detail, or the empty string when none was installed.
+         *
+         * @return the diagnostic
+         */
         public String diagnostic() {
             final MeshTriangulationHashTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.diagnostic();
@@ -76,7 +92,13 @@ public final class VerifiedMeshTriangulationHashInstaller {
                 diagnostic));
     }
 
-    /** Exposes the transformer directly to tests without an {@link Instrumentation} instance. */
+    /**
+     * Exposes the transformer directly to tests without an {@link Instrumentation} instance.
+     *
+     * @param classFileBuffer the class file buffer
+     * @param domain the domain
+     * @return the transform for testing
+     */
     public static byte[] transformForTesting(final byte[] classFileBuffer, final ProtectionDomain domain) {
         return new MeshTriangulationHashTransformer()
                 .transform(null, TARGET_CLASS_NAME.replace('.', '/'), null, domain, classFileBuffer);

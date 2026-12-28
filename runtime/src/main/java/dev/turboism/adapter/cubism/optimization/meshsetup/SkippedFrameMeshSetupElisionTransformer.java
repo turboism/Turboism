@@ -75,17 +75,29 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
         }
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the successful class transform count. */
+    /**
+     * Returns the successful class transform count.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the number of rewritten setup entry guards. */
+    /**
+     * Returns the number of rewritten setup entry guards.
+     *
+     * @return the guarded
+     */
     public int guarded() {
         return guarded;
     }

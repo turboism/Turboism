@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
  * an unparseable document as an unavailable check, never as up to date.</p>
  */
 public final class UpdateDiscoveryParser {
+    /** Max bytes. */
     public static final int MAX_BYTES = 256 * 1024;
+
     private static final String STATUS_READY = "ready";
     private static final String STATUS_NOT_PUBLISHED = "not_published";
     private static final String STATUS_UNAVAILABLE = "unavailable";
@@ -45,7 +47,11 @@ public final class UpdateDiscoveryParser {
         this(UpdateDiscovery.CHANNEL_STABLE);
     }
 
-    /** Creates a parser bound to a specific release channel wire name. */
+    /**
+     * Creates a parser bound to a specific release channel wire name.
+     *
+     * @param expectedChannel the expected channel
+     */
     public UpdateDiscoveryParser(final String expectedChannel) {
         this.expectedChannel = Objects.requireNonNull(expectedChannel, "expectedChannel");
         if (!UpdateDiscovery.isSupportedChannel(expectedChannel)) {
@@ -53,17 +59,30 @@ public final class UpdateDiscoveryParser {
         }
     }
 
-    /** Creates a parser bound to the release channel of the installed framework build. */
+    /**
+     * Creates a parser bound to the release channel of the installed framework build.
+     *
+     * @param channel the channel
+     */
     public UpdateDiscoveryParser(final FrameworkBuildInfo.Channel channel) {
         this(InstalledBuild.channelFor(channel));
     }
 
-    /** Returns the release channel wire name this parser accepts. */
+    /**
+     * Returns the release channel wire name this parser accepts.
+     *
+     * @return the expected channel
+     */
     public String expectedChannel() {
         return expectedChannel;
     }
 
-    /** Parses bounded UTF-8 discovery bytes into a validated discovery record. */
+    /**
+     * Parses bounded UTF-8 discovery bytes into a validated discovery record.
+     *
+     * @param bytes the bytes
+     * @return the resulting update discovery
+     */
     public UpdateDiscovery parse(final byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length == 0 || bytes.length > MAX_BYTES) {
@@ -85,7 +104,12 @@ public final class UpdateDiscoveryParser {
         }
     }
 
-    /** Parses an already detached JSON node, used for the validated restart cache. */
+    /**
+     * Parses an already detached JSON node, used for the validated restart cache.
+     *
+     * @param root the root
+     * @return the parse node
+     */
     public UpdateDiscovery parseNode(final JsonNode root) {
         if (!(root instanceof ObjectNode object)) {
             throw invalid("discovery document must be a JSON object");

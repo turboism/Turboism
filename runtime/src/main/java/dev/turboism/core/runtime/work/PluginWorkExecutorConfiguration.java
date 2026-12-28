@@ -47,7 +47,12 @@ public final class PluginWorkExecutorConfiguration {
         this.longRunningReportInterval = Objects.requireNonNull(longRunningReportInterval, "longRunningReportInterval");
     }
 
-    /** Returns the same work budgets with a different bounded pool shutdown wait. */
+    /**
+     * Returns the same work budgets with a different bounded pool shutdown wait.
+     *
+     * @param timeout the timeout
+     * @return the updated instance with shutdown timeout
+     */
     public PluginWorkExecutorConfiguration withShutdownTimeout(Duration timeout) {
         return new PluginWorkExecutorConfiguration(
                 timeoutDuration,
@@ -64,7 +69,15 @@ public final class PluginWorkExecutorConfiguration {
         return shutdownTimeout;
     }
 
-    /** Creates work budgets with the production long-lane defaults. */
+    /**
+     * Creates work budgets with the production long-lane defaults.
+     *
+     * @param timeoutMillis the timeout millis
+     * @param bulkheadPoolSize the bulkhead pool size
+     * @param queueCapacity the queue capacity
+     * @param circuitBreakerFailureRateThreshold the circuit breaker failure rate threshold
+     * @return the resulting plugin work executor configuration
+     */
     public static PluginWorkExecutorConfiguration of(
             long timeoutMillis, int bulkheadPoolSize, int queueCapacity, float circuitBreakerFailureRateThreshold) {
         return of(

@@ -14,6 +14,7 @@ import java.util.function.Function;
 
 /** Keeps a mirror axis widget available in both lock states. */
 public final class MirrorAxisLockBadge {
+    /** Sort order. */
     public static final int SORT_ORDER = 96;
 
     private static final String COMPONENT_ROOT = hostSymbol("gSceneGraph.getObjectsOnComponent");
@@ -40,6 +41,12 @@ public final class MirrorAxisLockBadge {
     private MirrorAxisImage lockedImage;
     private MirrorAxisImage unlockedImage;
 
+    /**
+     * Creates a new {@code MirrorAxisLockBadge} instance.
+     *
+     * @param lockedEntityName the locked entity name
+     * @param unlockedEntityName the unlocked entity name
+     */
     public MirrorAxisLockBadge(String lockedEntityName, String unlockedEntityName) {
         this(lockedEntityName, unlockedEntityName, MirrorAxisIcons::lockIcon, SORT_ORDER);
     }
@@ -68,7 +75,18 @@ public final class MirrorAxisLockBadge {
         return false;
     }
 
-    /** Displays the badge without changing the host line drawer's current layer. */
+    /**
+     * Displays the badge without changing the host line drawer's current layer.
+     *
+     * @param graph the graph
+     * @param root the root
+     * @param layer the layer
+     * @param images the images
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     * @param locked whether locked is enabled
+     * @throws java.lang.Throwable if an error occurs
+     */
     public synchronized void draw(
             Object graph, Object root, Object layer, MirrorAxisImage.Host images, float x, float y, boolean locked)
             throws Throwable {

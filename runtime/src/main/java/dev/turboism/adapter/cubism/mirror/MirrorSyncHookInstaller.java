@@ -49,7 +49,11 @@ public final class MirrorSyncHookInstaller implements AutoCloseable {
         this.transformer = new MirrorSyncTransformer(hostLoader);
     }
 
-    /** Installs bridge slots, binds the native engine, and retransforms Cubism edit/update classes. */
+    /**
+     * Installs bridge slots, binds the native engine, and retransforms Cubism edit/update classes.
+     *
+     * @throws java.lang.Exception if installation or retransformation fails
+     */
     public synchronized void install() throws Exception {
         if (installed) {
             return;

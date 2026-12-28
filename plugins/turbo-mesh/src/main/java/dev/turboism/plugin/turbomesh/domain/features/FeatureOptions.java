@@ -2,7 +2,25 @@ package dev.turboism.plugin.turbomesh.domain.features;
 
 import dev.turboism.plugin.turbomesh.domain.model.PropertyOverrides;
 
-/** Tunables for the 0.2.0 feature-aware placement path. All lengths are UV units. */
+/**
+ * Tunables for the 0.2.0 feature-aware placement path. All lengths are UV units.
+ *
+ * @param enabled whether enabled is enabled
+ * @param preset the preset
+ * @param boundaryBandUv the boundary band uv
+ * @param cornerBandUv the corner band uv
+ * @param narrowWidthUv the narrow width uv
+ * @param weightBoundary the weight boundary
+ * @param weightCorner the weight corner
+ * @param weightNarrow the weight narrow
+ * @param weightTexture the weight texture
+ * @param textureContrast the texture contrast
+ * @param directionInfluence the direction influence
+ * @param baseDensity the base density
+ * @param minRadiusFactor the min radius factor
+ * @param cornerTurnRadians the corner turn radians
+ * @param cornerScales the corner scales
+ */
 public record FeatureOptions(
         boolean enabled,
         DensityPreset preset,
@@ -20,6 +38,25 @@ public record FeatureOptions(
         double cornerTurnRadians,
         int cornerScales) {
 
+    /**
+     * Creates a new {@code FeatureOptions} instance.
+     *
+     * @param enabled whether enabled is enabled
+     * @param preset the preset
+     * @param boundaryBandUv the boundary band uv
+     * @param cornerBandUv the corner band uv
+     * @param narrowWidthUv the narrow width uv
+     * @param weightBoundary the weight boundary
+     * @param weightCorner the weight corner
+     * @param weightNarrow the weight narrow
+     * @param weightTexture the weight texture
+     * @param textureContrast the texture contrast
+     * @param directionInfluence the direction influence
+     * @param baseDensity the base density
+     * @param minRadiusFactor the min radius factor
+     * @param cornerTurnRadians the corner turn radians
+     * @param cornerScales the corner scales
+     */
     public FeatureOptions {
         if (preset == null) {
             throw new IllegalArgumentException("preset is required");
@@ -47,7 +84,11 @@ public record FeatureOptions(
         }
     }
 
-    /** The feature path is off: the planner must reproduce the 0.1.0 output exactly. */
+    /**
+     * The feature path is off: the planner must reproduce the 0.1.0 output exactly.
+     *
+     * @return the disabled
+     */
     public static FeatureOptions disabled() {
         return new FeatureOptions(
                 false,
@@ -67,12 +108,21 @@ public record FeatureOptions(
                 3);
     }
 
-    /** Sensible defaults for geometry-aware adaptive placement. */
+    /**
+     * Sensible defaults for geometry-aware adaptive placement.
+     *
+     * @return the defaults
+     */
     public static FeatureOptions defaults() {
         return forPreset(DensityPreset.AUTO_BLEND);
     }
 
-    /** Preset-fixed starting points; every knob stays overridable through the factory below. */
+    /**
+     * Preset-fixed starting points; every knob stays overridable through the factory below.
+     *
+     * @param preset the preset
+     * @return the for preset
+     */
     public static FeatureOptions forPreset(final DensityPreset preset) {
         return switch (preset) {
             case AUTO_BLEND ->
@@ -146,7 +196,12 @@ public record FeatureOptions(
         };
     }
 
-    /** Copy of this option set with {@code enabled} replaced. */
+    /**
+     * Copy of this option set with {@code enabled} replaced.
+     *
+     * @param value whether value is enabled
+     * @return the updated instance with enabled
+     */
     public FeatureOptions withEnabled(final boolean value) {
         return new FeatureOptions(
                 value,
@@ -166,7 +221,12 @@ public record FeatureOptions(
                 cornerScales);
     }
 
-    /** Copy of this option set with {@code directionInfluence} replaced. */
+    /**
+     * Copy of this option set with {@code directionInfluence} replaced.
+     *
+     * @param value the value
+     * @return the updated instance with direction influence
+     */
     public FeatureOptions withDirectionInfluence(final double value) {
         return new FeatureOptions(
                 enabled,
@@ -186,7 +246,11 @@ public record FeatureOptions(
                 cornerScales);
     }
 
-    /** System-property overrides; the feature path stays opt-in until the 0.2.0 settings UX. */
+    /**
+     * System-property overrides; the feature path stays opt-in until the 0.2.0 settings UX.
+     *
+     * @return the from system properties
+     */
     public static FeatureOptions fromSystemProperties() {
         final FeatureOptions base = defaults();
         final boolean enabled = Boolean.parseBoolean(

@@ -12,6 +12,11 @@ import java.lang.invoke.MethodType;
  *
  * <p>{@code null} keeps deferred checkpoints inert so emitted checkpoints fall back to the real
  * inline {@code glGetError()}.</p>
+ *
+ * @param glGetError the gl get error
+ * @param logger the logger
+ * @param log the log
+ * @param exceptionNew the exception new
  */
 public record DeferredGlErrorAccessors(
         MethodHandle glGetError, Object logger, MethodHandle log, MethodHandle exceptionNew) {

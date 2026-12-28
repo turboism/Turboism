@@ -189,12 +189,20 @@ public final class AsyncReadbackTransformer implements ClassFileTransformer {
         return count[0];
     }
 
-    /** Returns why the last transform refused, or {@code null}. */
+    /**
+     * Returns why the last transform refused, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns successful class rewrites, not method counts. */
+    /**
+     * Returns successful class rewrites, not method counts.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

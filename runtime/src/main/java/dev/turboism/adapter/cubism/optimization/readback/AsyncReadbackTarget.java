@@ -56,12 +56,20 @@ public final class AsyncReadbackTarget {
      * <p>Only digests declared in {@code reviewed-releases.json} are admitted. The class shape is
      * still re-verified per artifact, so a future review that adds another JOGL build gets the same
      * fail-closed protection.</p>
+     *
+     * @param joglDigest the jogl digest
+     * @return {@code true} if admitted succeeds
      */
     public static boolean admitted(final HostArtifactDigest joglDigest) {
         return ReviewedHostArtifacts.isReviewedJogl(Objects.requireNonNull(joglDigest, "joglDigest"));
     }
 
-    /** Human-readable identity used in diagnostics. */
+    /**
+     * Human-readable identity used in diagnostics.
+     *
+     * @param joglDigest the jogl digest
+     * @return the describe
+     */
     public static String describe(final HostArtifactDigest joglDigest) {
         return "jogl=" + joglDigest.size() + ":" + joglDigest.sha256().substring(0, 16);
     }

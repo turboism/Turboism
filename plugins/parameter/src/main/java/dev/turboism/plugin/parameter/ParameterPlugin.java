@@ -24,8 +24,11 @@ import java.util.function.Consumer;
  */
 public final class ParameterPlugin implements CubismPlugin {
 
+    /** Invert bindings action id. */
     public static final String INVERT_BINDINGS_ACTION_ID = "parameter.bindings.invert";
+    /** Transfer bindings action id. */
     public static final String TRANSFER_BINDINGS_ACTION_ID = "parameter.bindings.transfer";
+
     private static final String TRANSFER_PARAMETER_CONTEXT_MENU_ID = "parameter.bindings.transfer.parameter";
     private static final String TRANSFER_DEFORMER_CONTEXT_MENU_ID = "parameter.bindings.transfer.deformer";
     private static final String TRANSFER_PART_CONTEXT_MENU_ID = "parameter.bindings.transfer.part";
@@ -36,10 +39,16 @@ public final class ParameterPlugin implements CubismPlugin {
     private ParameterCsvService csvService;
     private PluginLocalization localization;
 
+    /** Creates a new {@code ParameterPlugin} instance. */
     public ParameterPlugin() {
         this(ParameterCsvService.CsvContentProvider.unavailable());
     }
 
+    /**
+     * Creates a new {@code ParameterPlugin} instance.
+     *
+     * @param csvContentProvider the csv content provider
+     */
     public ParameterPlugin(final ParameterCsvService.CsvContentProvider csvContentProvider) {
         this.csvContentProvider = java.util.Objects.requireNonNull(csvContentProvider, "csvContentProvider");
     }

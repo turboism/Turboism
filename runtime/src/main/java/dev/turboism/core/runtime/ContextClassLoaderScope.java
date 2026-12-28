@@ -14,7 +14,12 @@ public final class ContextClassLoaderScope implements AutoCloseable {
         thread.setContextClassLoader(Objects.requireNonNull(classLoader, "classLoader"));
     }
 
-    /** Binds the current thread context ClassLoader until the returned scope is closed. */
+    /**
+     * Binds the current thread context ClassLoader until the returned scope is closed.
+     *
+     * @param classLoader the class loader
+     * @return the bind
+     */
     public static ContextClassLoaderScope bind(final ClassLoader classLoader) {
         return new ContextClassLoaderScope(classLoader);
     }

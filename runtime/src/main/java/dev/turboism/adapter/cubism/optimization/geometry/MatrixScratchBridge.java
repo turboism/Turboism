@@ -340,17 +340,29 @@ public final class MatrixScratchBridge implements AutoCloseable {
         threadState.remove();
     }
 
-    /** Returns the callback registered under {@link #CALLBACK_PROPERTY}. */
+    /**
+     * Returns the callback registered under {@link #CALLBACK_PROPERTY}.
+     *
+     * @return the callback
+     */
     public Function<Object, Object> callback() {
         return callback;
     }
 
-    /** Returns the non-escaping render scratch callback registered under {@link #RENDER_CALLBACK_PROPERTY}. */
+    /**
+     * Returns the non-escaping render scratch callback registered under {@link #RENDER_CALLBACK_PROPERTY}.
+     *
+     * @return the render callback
+     */
     public Function<Object, Object> renderCallback() {
         return renderCallback;
     }
 
-    /** Returns the scalar sorting-Z callback registered under {@link #SORTING_CALLBACK_PROPERTY}. */
+    /**
+     * Returns the scalar sorting-Z callback registered under {@link #SORTING_CALLBACK_PROPERTY}.
+     *
+     * @return the sorting callback
+     */
     public ToLongBiFunction<Object, Object> sortingCallback() {
         return sortingCallback;
     }
@@ -373,7 +385,11 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return sortBatchEndCallback;
     }
 
-    /** Returns the counter snapshot supplier registered under {@link #STATS_PROPERTY}. */
+    /**
+     * Returns the counter snapshot supplier registered under {@link #STATS_PROPERTY}.
+     *
+     * @return the statistics
+     */
     public Supplier<Map<String, Long>> statistics() {
         return statistics;
     }
@@ -383,7 +399,11 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return active.get() ? threadState.get().sortScopeDepth : 0;
     }
 
-    /** Returns whether optional renderer and camera fast-path accessors resolved on this loader. */
+    /**
+     * Returns whether optional renderer and camera fast-path accessors resolved on this loader.
+     *
+     * @return {@code true} if supports render fast paths
+     */
     public boolean supportsRenderFastPaths() {
         return renderAccessors != null;
     }
@@ -398,7 +418,11 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return threadCounters.size();
     }
 
-    /** Returns an immutable snapshot of bridge telemetry counters across all threads. */
+    /**
+     * Returns an immutable snapshot of bridge telemetry counters across all threads.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         pruneDeadThreadCounters();
         long totalCalls = retiredCalls.get();

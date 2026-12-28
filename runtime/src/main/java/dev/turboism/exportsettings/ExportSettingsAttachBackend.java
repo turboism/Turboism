@@ -45,15 +45,25 @@ public final class ExportSettingsAttachBackend {
     /** Stable rejection identities surfaced through {@link ExportSettingsAttachException}. */
     public static final String NULL_CONTAINER_KEY = "export-settings.attach.null-container";
 
+    /** Null contributions key. */
     public static final String NULL_CONTRIBUTIONS_KEY = "export-settings.attach.null-contributions";
+    /** Null contribution key. */
     public static final String NULL_CONTRIBUTION_KEY = "export-settings.attach.null-contribution";
+    /** Duplicate option key. */
     public static final String DUPLICATE_OPTION_KEY = "export-settings.attach.duplicate-option";
+    /** Already attached key. */
     public static final String ALREADY_ATTACHED_KEY = "export-settings.attach.already-attached";
+    /** Closed key. */
     public static final String CLOSED_KEY = "export-settings.attach.closed";
+    /** Not attached key. */
     public static final String NOT_ATTACHED_KEY = "export-settings.attach.not-attached";
+    /** Interrupted key. */
     public static final String INTERRUPTED_KEY = "export-settings.attach.interrupted";
+    /** Edt timeout key. */
     public static final String EDT_TIMEOUT_KEY = "export-settings.attach.edt-timeout";
+    /** Boundary failure key. */
     public static final String BOUNDARY_FAILURE_KEY = "export-settings.attach.boundary-failure";
+    /** Options container key. */
     public static final String OPTIONS_CONTAINER_KEY = "export-settings.attach.options-container";
 
     /** Component-name prefix assigned to inline plugin-settings buttons for deterministic lookup. */
@@ -75,6 +85,7 @@ public final class ExportSettingsAttachBackend {
     private Map<String, JCheckBox> checkboxes;
     private DialogGrowth growth;
 
+    /** Creates a new {@code ExportSettingsAttachBackend} instance. */
     public ExportSettingsAttachBackend() {
         this(JCheckBox::new);
     }
@@ -91,17 +102,33 @@ public final class ExportSettingsAttachBackend {
         this.topLevelResolver = Objects.requireNonNull(topLevelResolver, "topLevelResolver");
     }
 
-    /** Materializes one owned panel from contribution descriptors. */
+    /**
+     * Materializes one owned panel from contribution descriptors.
+     *
+     * @param container the container
+     * @param contributions the contributions
+     * @return the attach
+     */
     public Registration attach(final Container container, final List<ExportSettingsContribution> contributions) {
         return attachInternal(container, validatedSnapshot(contributions), false);
     }
 
-    /** Materializes one owned panel from a localized, plugin-owned option snapshot. */
+    /**
+     * Materializes one owned panel from a localized, plugin-owned option snapshot.
+     *
+     * @param container the container
+     * @param options the options
+     * @return the attach resolved
+     */
     public Registration attachResolved(final Container container, final List<ExportSettingsOptionSnapshot> options) {
         return attachInternal(container, validatedOptionSnapshot(options), true);
     }
 
-    /** Returns the current checkbox selection, keyed by the supplied option ids. */
+    /**
+     * Returns the current checkbox selection, keyed by the supplied option ids.
+     *
+     * @return the selected snapshot
+     */
     public Map<String, Boolean> selectedSnapshot() {
         final Map<String, JCheckBox> boxes;
         synchronized (lifecycleLock) {

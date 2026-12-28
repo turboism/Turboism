@@ -6,6 +6,15 @@ package dev.turboism.plugin.turbomesh.domain.regions;
  * <p>Optional values accept {@code null} and then inherit silhouette-scaled defaults derived from
  * the longest solid bounding-box extent. This type carries no resolved pixels, so callers can
  * reuse one instance for images of different sizes.</p>
+ *
+ * @param minRegionRatio the min region ratio
+ * @param contrast the contrast
+ * @param level the level
+ * @param bleedMargin the bleed margin
+ * @param maxSpacing the max spacing
+ * @param interiorSpacing the interior spacing
+ * @param simplifyTolerance the simplify tolerance
+ * @param minSpacing the min spacing
  */
 public record RegionPlacementParams(
         Double minRegionRatio,
@@ -17,7 +26,17 @@ public record RegionPlacementParams(
         Double simplifyTolerance,
         Double minSpacing) {
 
-    /** Legacy 7-argument constructor that ties interior spacing to boundary spacing. */
+    /**
+     * Legacy 7-argument constructor that ties interior spacing to boundary spacing.
+     *
+     * @param minRegionRatio the min region ratio
+     * @param contrast the contrast
+     * @param level the level
+     * @param bleedMargin the bleed margin
+     * @param maxSpacing the max spacing
+     * @param simplifyTolerance the simplify tolerance
+     * @param minSpacing the min spacing
+     */
     public RegionPlacementParams(
             final Double minRegionRatio,
             final Double contrast,
@@ -123,6 +142,7 @@ public record RegionPlacementParams(
      * Resolves every optional value against the silhouette span.
      *
      * @param silhouetteSpan longest bounding-box extent of the solid alpha area in pixels
+     * @return the resolve
      */
     public Resolved resolve(final double silhouetteSpan) {
         if (!(silhouetteSpan > 0.0) || !Double.isFinite(silhouetteSpan)) {
@@ -155,7 +175,18 @@ public record RegionPlacementParams(
                         : minSpacing);
     }
 
-    /** Params with every auto value replaced by a concrete pixel quantity. */
+    /**
+     * Params with every auto value replaced by a concrete pixel quantity.
+     *
+     * @param minRegionRatio the min region ratio
+     * @param contrast the contrast
+     * @param level the level
+     * @param bleedMargin the bleed margin
+     * @param maxSpacing the max spacing
+     * @param interiorSpacing the interior spacing
+     * @param simplifyTolerance the simplify tolerance
+     * @param minSpacing the min spacing
+     */
     public record Resolved(
             double minRegionRatio,
             double contrast,

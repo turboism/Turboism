@@ -76,12 +76,20 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
         specs = Map.copyOf(built);
     }
 
-    /** Rewritten classes observed so far. */
+    /**
+     * Rewritten classes observed so far.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches.get();
     }
 
-    /** Most recent rejection, or null when none has occurred. */
+    /**
+     * Most recent rejection, or null when none has occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }

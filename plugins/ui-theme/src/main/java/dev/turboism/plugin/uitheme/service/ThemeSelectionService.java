@@ -16,6 +16,12 @@ public final class ThemeSelectionService {
     private final AppearanceService appearance;
     private final SelectionStore selections;
 
+    /**
+     * Creates a new {@code ThemeSelectionService} instance.
+     *
+     * @param appearance the appearance
+     * @param selections the selections
+     */
     public ThemeSelectionService(final AppearanceService appearance, final SelectionStore selections) {
         this.appearance = Objects.requireNonNull(appearance, "appearance");
         this.selections = Objects.requireNonNull(selections, "selections");
@@ -61,7 +67,11 @@ public final class ThemeSelectionService {
         return new SelectionResult(SelectionOutcome.RESTORED_NATIVE, applied.diagnosticId());
     }
 
-    /** Restores the host's native appearance and clears the persisted selection. */
+    /**
+     * Restores the host's native appearance and clears the persisted selection.
+     *
+     * @return the restore native
+     */
     public SelectionResult restoreNative() {
         final AppearanceRestoreResult restored =
                 appearance.restoreOwnedAppearance().toCompletableFuture().join();
@@ -146,12 +156,19 @@ public final class ThemeSelectionService {
      * the persisted selection was already absent or still valid.</p>
      */
     public enum SelectionOutcome {
+        /** Selected. */
         SELECTED,
+        /** Apply failed. */
         APPLY_FAILED,
+        /** Invalid selection cleared. */
         INVALID_SELECTION_CLEARED,
+        /** Restored native. */
         RESTORED_NATIVE,
+        /** Restore failed. */
         RESTORE_FAILED,
+        /** No change. */
         NO_CHANGE,
+        /** Deleted. */
         DELETED
     }
 
@@ -162,6 +179,12 @@ public final class ThemeSelectionService {
      * @param diagnosticId the appearance host's diagnostic reference when it supplied one
      */
     public record SelectionResult(SelectionOutcome outcome, Optional<String> diagnosticId) {
+        /**
+         * Creates a new {@code SelectionResult} instance.
+         *
+         * @param outcome the outcome
+         * @param diagnosticId the diagnostic id
+         */
         public SelectionResult {
             outcome = Objects.requireNonNull(outcome, "outcome");
             diagnosticId = Objects.requireNonNull(diagnosticId, "diagnosticId");

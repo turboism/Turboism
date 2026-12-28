@@ -110,6 +110,13 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
         }
     }
 
+    /**
+     * Creates a new {@code VerifiedMeshToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     * @param coordinator the coordinator
+     */
     public VerifiedMeshToolbarHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,

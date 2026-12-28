@@ -21,6 +21,7 @@ import java.util.Optional;
  */
 public final class CompatibilityResolution {
 
+    /** Workspace control slice. */
     public static final String WORKSPACE_CONTROL_SLICE = "workspace-control";
 
     /** Slice identifier for headless shape copy/paste verification records. */
@@ -246,6 +247,15 @@ public final class CompatibilityResolution {
             Optional<SliceContract> contract,
             List<String> matchedCandidates,
             String detail) {
+        /**
+         * Creates a new {@code SliceResolution} instance.
+         *
+         * @param sliceId the slice id
+         * @param status the status
+         * @param contract the contract
+         * @param matchedCandidates the matched candidates
+         * @param detail the detail
+         */
         public SliceResolution {
             Objects.requireNonNull(sliceId, "sliceId");
             status = Objects.requireNonNull(status, "status");

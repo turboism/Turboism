@@ -17,6 +17,13 @@ import java.util.Objects;
  */
 public record DispatchResult(Status status, String message, List<ArtMeshId> writtenTargets) {
 
+    /**
+     * Creates a new {@code DispatchResult} instance.
+     *
+     * @param status the status
+     * @param message the message
+     * @param writtenTargets the written targets
+     */
     public DispatchResult {
         status = Objects.requireNonNull(status, "status");
         message = Objects.requireNonNull(message, "message");

@@ -37,7 +37,13 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
     private volatile String failure;
     private volatile int matches;
 
-    /** The installer supplies reference bytes from its verified target-class snapshot. */
+    /**
+     * The installer supplies reference bytes from its verified target-class snapshot.
+     *
+     * @param loader the loader
+     * @param artifact the artifact
+     * @param reviewedClass the reviewed class
+     */
     public FloatArrayParseTransformer(ClassLoader loader, Path artifact, byte[] reviewedClass) {
         expectedLoader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
@@ -143,11 +149,19 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
         }
     }
 
-    /** Successful transformations in the attested loader. */
+    /**
+     * Successful transformations in the attested loader.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
-    /** Admission/transformation failure, if any. */
+    /**
+     * Admission/transformation failure, if any.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
@@ -279,6 +293,8 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
      * reviewed generation. A repackaged or differently-declared artifact binds this
      * hook only when one distinct contract's class list matches every entry;
      * identical contracts merge.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;

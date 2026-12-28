@@ -226,7 +226,11 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         return slot instanceof MethodHandle ? morphCache.morphEpoch() : ParameterRowPass.UNAVAILABLE_EPOCH;
     }
 
-    /** Returns an immutable snapshot of diagnostic counters. */
+    /**
+     * Returns an immutable snapshot of diagnostic counters.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         synchronized (lock) {
             return Map.ofEntries(

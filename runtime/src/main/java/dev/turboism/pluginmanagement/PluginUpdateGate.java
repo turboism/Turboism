@@ -28,7 +28,12 @@ public final class PluginUpdateGate {
 
     private PluginUpdateGate() {}
 
-    /** Returns the synchronization monitor for the specified installation home. */
+    /**
+     * Returns the synchronization monitor for the specified installation home.
+     *
+     * @param home the home
+     * @return the root lock
+     */
     public static Object rootLock(final Path home) {
         final Path key = normalizeKey(home);
         return ROOT_LOCKS.computeIfAbsent(key, k -> new Object());
@@ -52,7 +57,12 @@ public final class PluginUpdateGate {
         }
     }
 
-    /** Returns whether a manual update lease is currently held for the home. */
+    /**
+     * Returns whether a manual update lease is currently held for the home.
+     *
+     * @param home the home
+     * @return {@code true} if is held
+     */
     public static boolean isHeld(final Path home) {
         final Path key = normalizeKey(home);
         synchronized (rootLock(home)) {
@@ -64,6 +74,9 @@ public final class PluginUpdateGate {
      * Checks whether background plugin auto-updates are blocked.
      *
      * <p>Blocked if an active lease exists OR if a framework update pending/journal file exists on disk.</p>
+     *
+     * @param home the home
+     * @return {@code true} if is auto update blocked
      */
     public static boolean isAutoUpdateBlocked(final Path home) {
         final Path key = normalizeKey(home);

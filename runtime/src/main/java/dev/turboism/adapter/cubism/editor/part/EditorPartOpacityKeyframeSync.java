@@ -997,6 +997,17 @@ abstract class EditorPartOpacityKeyframeSync {
             final Object expectedPart,
             final float opacity);
 
+    /**
+     * Set part id.
+     *
+     * @param model the model
+     * @param expectedPart the expected part
+     * @param expectedSource the expected source
+     * @param identity the identity
+     * @param requestedId the requested id
+     * @param source the source
+     * @param id the id
+     */
     public abstract void setPartId(
             final String identity,
             final Object source,
@@ -1006,6 +1017,17 @@ abstract class EditorPartOpacityKeyframeSync {
             final Object expectedPart,
             final String requestedId);
 
+    /**
+     * Set part mask ids.
+     *
+     * @param source the source
+     * @param id the id
+     * @param model the model
+     * @param masks the masks
+     * @param expectedPart the expected part
+     * @param expectedSource the expected source
+     * @param identity the identity
+     */
     public abstract void setPartMaskIds(
             final String identity,
             final Object source,
@@ -1015,6 +1037,17 @@ abstract class EditorPartOpacityKeyframeSync {
             final Object expectedPart,
             final List<ArtMeshId> masks);
 
+    /**
+     * Set part alpha composition.
+     *
+     * @param expectedPart the expected part
+     * @param expectedSource the expected source
+     * @param identity the identity
+     * @param source the source
+     * @param id the id
+     * @param model the model
+     * @param composition the composition
+     */
     public abstract void setPartAlphaComposition(
             final String identity,
             final Object source,
@@ -1024,9 +1057,24 @@ abstract class EditorPartOpacityKeyframeSync {
             final Object expectedPart,
             final AlphaComposition composition);
 
+    /**
+     * Mask ids.
+     *
+     * @param model the model
+     * @param binding the binding
+     * @param identity the identity
+     * @param source the source
+     * @return the mask ids
+     */
     public abstract List<ArtMeshId> maskIds(
             final String identity, final Object source, final Object model, final PartBinding binding);
 
+    /**
+     * Binding.
+     *
+     * @param binding the binding
+     * @return the alpha composition
+     */
     public abstract AlphaComposition alphaComposition(final PartBinding binding);
 
     abstract boolean extendedPartBoolean(final PartBinding binding, final String alias, final String featureLabel);

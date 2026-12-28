@@ -16,6 +16,13 @@ import java.util.Objects;
  */
 public record SafeModeDiagnostic(Code code, String capability, String message) {
 
+    /**
+     * Creates a new {@code SafeModeDiagnostic} instance.
+     *
+     * @param code the code
+     * @param capability the capability
+     * @param message the message
+     */
     public SafeModeDiagnostic {
         code = Objects.requireNonNull(code, "code");
         capability = Requirements.text(capability, "capability");

@@ -48,7 +48,14 @@ public final class NativeEditIngress implements AutoCloseable {
      */
     @FunctionalInterface
     public interface Publisher {
-        /** Publishes one observed native edit into the Turboism ingress pipeline. */
+        /**
+         * Publishes one observed native edit into the Turboism ingress pipeline.
+         *
+         * @param operation the operation
+         * @param origin the origin
+         * @param subjectId the subject id
+         * @param label the label
+         */
         void publish(
                 CubismOperation operation,
                 CubismOperationOrigin origin,
@@ -99,6 +106,9 @@ public final class NativeEditIngress implements AutoCloseable {
      *
      * @param onNotification enqueue-only signal delivered from inside the host listener loop; it
      *     must never read the host and never run plugin logic
+     * @param resolver the resolver
+     * @param manager the manager
+     * @param publisher the publisher
      */
     public NativeEditIngress(
             final VerifiedMemberResolver resolver,

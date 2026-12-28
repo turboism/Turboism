@@ -44,6 +44,11 @@ public final class AutoMeshSelectionState {
     private final Map<String, String> overwriteTargetNames = new HashMap<>();
     private final Map<String, List<AlgorithmPreset>> customizedPresets = new HashMap<>();
 
+    /**
+     * Creates a new {@code AutoMeshSelectionState} instance.
+     *
+     * @param session the session
+     */
     public AutoMeshSelectionState(final AutoMeshSessionAlgorithms session) {
         this(session, AutoMeshPresetStore.inMemory());
     }

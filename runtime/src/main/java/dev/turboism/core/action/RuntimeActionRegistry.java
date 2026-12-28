@@ -43,6 +43,14 @@ public final class RuntimeActionRegistry implements ActionRegistry {
     private final PluginEventOwnerKey internalOwner;
     private final ConcurrentHashMap<String, RegisteredAction> actions = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code RuntimeActionRegistry} instance.
+     *
+     * @param scheduler the scheduler
+     * @param diagnosticSink the diagnostic sink
+     * @param ownerPluginId the owner plugin id
+     * @param permissionChecker the permission checker
+     */
     public RuntimeActionRegistry(
             RuntimeScheduler scheduler,
             Consumer<StartupReport.DiagnosticProblem> diagnosticSink,
@@ -51,6 +59,15 @@ public final class RuntimeActionRegistry implements ActionRegistry {
         this(scheduler, diagnosticSink, ownerPluginId, permissionChecker, null);
     }
 
+    /**
+     * Creates a new {@code RuntimeActionRegistry} instance.
+     *
+     * @param scheduler the scheduler
+     * @param diagnosticSink the diagnostic sink
+     * @param ownerPluginId the owner plugin id
+     * @param permissionChecker the permission checker
+     * @param eventBroker the event broker
+     */
     public RuntimeActionRegistry(
             RuntimeScheduler scheduler,
             Consumer<StartupReport.DiagnosticProblem> diagnosticSink,
@@ -90,6 +107,7 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      * non-blocking.
      *
      * @return a registration that removes the listener
+     * @param listener the listener
      */
     public Registration listen(Runnable listener) {
         final Runnable target = Objects.requireNonNull(listener, "listener");
@@ -113,6 +131,9 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      * {@code On} when the handler actually starts, and {@code After} once it
      * settles — so an observer sees the acceptance decision and the settled
      * outcome as separate facts.
+     *
+     * @param id the id
+     * @param context the context
      */
     public void execute(String id, ActionContext context) {
         String key = Requirements.text(id, "id");
@@ -231,6 +252,8 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      * The runtime keybinding service enumerates this to offer every action as a bindable
      * row; the returned actions are the live objects so their labels and declared default
      * shortcuts are read at snapshot time.
+     *
+     * @return the snapshot
      */
     public java.util.Map<String, Action> snapshot() {
         final java.util.Map<String, Action> copy = new java.util.LinkedHashMap<>();

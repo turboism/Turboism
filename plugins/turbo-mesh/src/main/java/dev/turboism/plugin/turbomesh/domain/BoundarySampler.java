@@ -29,10 +29,20 @@ import java.util.List;
  */
 public final class BoundarySampler {
 
-    /** One resampled ring: boundary vertices plus interior anchor points near tips. */
+    /**
+     * One resampled ring: boundary vertices plus interior anchor points near tips.
+     *
+     * @param ring the ring
+     * @param interiorAnchors the interior anchors
+     */
     public record SampledRing(List<Point2> ring, List<Point2> interiorAnchors) {}
 
-    /** Coarsened ring plus the original ring index of every kept vertex. */
+    /**
+     * Coarsened ring plus the original ring index of every kept vertex.
+     *
+     * @param points the points
+     * @param originalIndices the original indices
+     */
     public record Simplified(List<Point2> points, int[] originalIndices) {}
 
     private BoundarySampler() {}
@@ -49,6 +59,12 @@ public final class BoundarySampler {
     /**
      * Laplacian ring smoothing: smooths polyline curves while locking sharp corner vertices.
      * Eliminates rasterized staircase jaggies (Cubism PolygonMaker2 _boundsSmooting parity).
+     *
+     * @param ring the ring
+     * @param locked the locked
+     * @param iterations the iterations
+     * @param alpha the alpha
+     * @return the smooth ring
      */
     public static List<Point2> smoothRing(
             final List<Point2> ring, final java.util.BitSet locked, final int iterations, final double alpha) {
@@ -198,6 +214,9 @@ public final class BoundarySampler {
      * @param maxSpacingUv maximum arc length allowed between consecutive emitted samples;
      *     deformation support only — curvature needs are handled by the sagitta bound
      * @param mask occupancy used to keep interior anchors inside the shape; may be {@code null}
+     * @param ring the ring
+     * @param settings the settings
+     * @return the resample
      */
     public static SampledRing resample(
             final List<Point2> ring,
@@ -212,6 +231,11 @@ public final class BoundarySampler {
      * structural anchors regardless of their turn angle — detected corners survive verbatim.
      *
      * @param protectedVertices ring indices to force-keep; may be {@code null}
+     * @param ring the ring
+     * @param maxSpacingUv the max spacing uv
+     * @param settings the settings
+     * @param mask the mask
+     * @return the resample
      */
     public static SampledRing resample(
             final List<Point2> ring,

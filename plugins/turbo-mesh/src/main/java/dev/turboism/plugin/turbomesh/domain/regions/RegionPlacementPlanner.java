@@ -65,6 +65,8 @@ public final class RegionPlacementPlanner {
      * @param argb non-premultiplied ARGB pixels, row-major
      * @param params placement knobs; every auto value follows the silhouette span
      * @return mesh plus the raster and metrics that produced it
+     * @param width the width
+     * @param height the height
      * @throws IllegalArgumentException when the image or the params cannot be planned
      * @throws IllegalStateException when no attempt satisfies the coverage contract
      * @throws CancellationException when the calling thread was interrupted between stages
@@ -74,7 +76,16 @@ public final class RegionPlacementPlanner {
         return plan(argb, width, height, params, () -> false);
     }
 
-    /** Plans the mesh for one image and aborts early when {@code cancelled} becomes true. */
+    /**
+     * Plans the mesh for one image and aborts early when {@code cancelled} becomes true.
+     *
+     * @param argb the argb
+     * @param width the width
+     * @param height the height
+     * @param params the params
+     * @param cancelled the cancelled
+     * @return the plan
+     */
     public static RegionPlacementPlan plan(
             final int[] argb,
             final int width,

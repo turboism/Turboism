@@ -25,7 +25,9 @@ public final class TextureAtlasEdgeFillTransformer implements ModuleClassFileTra
     private static final String CONTRACT_ID = "atlas-edge-fill";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
+    /** Target. */
     public static final String TARGET = OptimizationAtlasHostNames.TEXTURE_ATLAS_EDGE_FILL_TARGET;
+
     private static final String EDGE_FILL_METHOD = OptimizationAtlasHostNames.EDGE_FILL_METHOD;
     private static final String EDGE_FILL_DESC = "(Ljava/awt/image/BufferedImage;I)V";
     private static final String HELPER_INTERNAL = Type.getInternalName(TextureAtlasEdgeFillDelegate.class);
@@ -49,7 +51,12 @@ public final class TextureAtlasEdgeFillTransformer implements ModuleClassFileTra
         return patch(classfileBuffer);
     }
 
-    /** Patches {@code jp/noids/graphics/h} bytecode if it matches the reviewed structure. */
+    /**
+     * Patches {@code jp/noids/graphics/h} bytecode if it matches the reviewed structure.
+     *
+     * @param bytes the bytes
+     * @return the patch
+     */
     public static byte[] patch(final byte[] bytes) {
         if (bytes == null) return null;
         final ClassReader reader = AdapterBytecode.newClassReader(bytes);

@@ -145,7 +145,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         return WORKER.get() != null;
     }
 
-    /** Starts full off-EDT mesh triangulation tasks before the host builds its edit layers. */
+    /**
+     * Starts full off-EDT mesh triangulation tasks before the host builds its edit layers.
+     *
+     * @param drawables the drawables
+     * @param meshOps the mesh ops
+     */
     public static void preload(final Map<?, ?> drawables, final Class<?> meshOps) {
         final TextureAtlasParallelMeshes batch = TextureAtlasLoading.meshBatch();
         if (batch == null || batch.host != null || drawables == null) return;
@@ -156,7 +161,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         }
     }
 
-    /** Applies a finished off-EDT result directly in {@code GEditableMesh2.updateIndices}, skipping native solve. */
+    /**
+     * Applies a finished off-EDT result directly in {@code GEditableMesh2.updateIndices}, skipping native solve.
+     *
+     * @param mesh the mesh
+     * @return {@code true} if try apply prepared succeeds
+     */
     public static boolean tryApplyPrepared(final Object mesh) {
         final TextureAtlasParallelMeshes batch = TextureAtlasLoading.meshBatch();
         if (batch == null || batch.host == null || mesh == null) return false;
