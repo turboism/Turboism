@@ -27,6 +27,8 @@ final class PermissionCheckedModel implements CubismModel {
     private static final String BLEND_MOVE_KEY_OPERATION = "model.blendShapes.moveKey";
     private static final String BLEND_WRITE_OPERATION = "model.blendShapes.write";
     private static final String BLEND_LIMIT_OPERATION = "model.blendShapes.setWeightLimits";
+    private static final String EXPORT_MOC_OPERATION = "model.exportMoc";
+    private static final String EXPORT_RAW_IMAGE_PSD_OPERATION = "model.textures.exportRawImagePsd";
 
     private final CubismFacadeImpl facade;
     private final Object wrapperOwner = new Object();
@@ -91,13 +93,13 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public dev.turboism.sdk.cubism.model.CubismMocExport exportMoc(
             final dev.turboism.sdk.cubism.model.CubismMocExportSettings settings) {
-        facade.requireModelRead("model.exportMoc");
+        facade.requireModelRead(EXPORT_MOC_OPERATION);
         final dev.turboism.sdk.cubism.id.ModelId id = delegate.id();
         return facade.runProgrammaticExport(
                 ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
                 id == null ? null : id.value(),
                 Optional.empty(),
-                "model.exportMoc",
+                EXPORT_MOC_OPERATION,
                 () -> delegate.exportMoc(settings),
                 Objects::nonNull);
     }
@@ -458,17 +460,24 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.psd.PsdExportResult> exportRawImagePsd(
                     final dev.turboism.sdk.cubism.id.RawImageId source) {
-                facade.requireModelRead("model.textures.exportRawImagePsd");
+                facade.requireModelRead(EXPORT_RAW_IMAGE_PSD_OPERATION);
                 facade.permissionGate.require(
-                        dev.turboism.sdk.permission.PermissionIds.TURBOISM_FILE_WRITE,
-                        "model.textures.exportRawImagePsd");
+                        dev.turboism.sdk.permission.PermissionIds.TURBOISM_FILE_WRITE, EXPORT_RAW_IMAGE_PSD_OPERATION);
                 final dev.turboism.sdk.cubism.id.RawImageId rawImage =
                         java.util.Objects.requireNonNull(source, "source");
                 final RuntimePsdExportService exportService = facade.psdExportService();
                 if (exportService != null && textures instanceof PsdExportHost exportHost) {
                     return exportService.exportRawImagePsd(exportHost, rawImage);
                 }
-                return textures.exportRawImagePsd(rawImage);
+                return facade.runProgrammaticExportAsync(
+                        ExportLifecycleEvent.Kind.TEXTURE_PSD,
+                        ExportLifecycleEvent.Origin.SDK_PSD_EXPORT,
+                        delegate.id().value(),
+                        Optional.empty(),
+                        EXPORT_RAW_IMAGE_PSD_OPERATION,
+                        () -> textures.exportRawImagePsd(rawImage),
+                        result -> result != null
+                                && result.status() == dev.turboism.sdk.cubism.psd.PsdExportResult.Status.EXPORTED);
             }
 
             @Override

@@ -17,25 +17,39 @@ import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorModelPartPackageExportOptions;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.PartPackageService;
+import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import dev.turboism.sdk.cubism.psd.PsdEditFile;
+import dev.turboism.sdk.cubism.psd.PsdExportResult;
+import dev.turboism.sdk.cubism.psd.PsdFileRevision;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -494,6 +508,501 @@ class CubismFacadeExportLifecycleTest {
                 EventSubscriptionPermissionCatalog.requiredPermissions(ExportLifecycleEvent.BeforeVeto.class));
     }
 
+    @Test
+    void expressionPoseSaveProjectAsHonorsVetoSuccessFailureAndUserFileHandle() throws Exception {
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<RuntimeException> failureToThrow = new AtomicReference<>();
+        final NativeExpressionPoseService.ViewerWindowState state = new NativeExpressionPoseService.ViewerWindowState(
+                true, true, true, true, "/secret/expr/saved.model3.json", "", 0, false, "saved.model3.json", false);
+        final NativeExpressionPoseService delegate = (NativeExpressionPoseService) Proxy.newProxyInstance(
+                NativeExpressionPoseService.class.getClassLoader(),
+                new Class<?>[] {NativeExpressionPoseService.class},
+                (proxy, method, args) -> {
+                    if ("saveProjectAs".equals(method.getName()) && args[0] instanceof Path) {
+                        calls.incrementAndGet();
+                        final RuntimeException failure = failureToThrow.get();
+                        if (failure != null) {
+                            throw failure;
+                        }
+                        return state;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        try (Harness harness = new Harness(null, CubismEditorBridgePort.unavailable())) {
+            final NativeExpressionPoseService service = harness.facade.expressionPose(delegate);
+
+            // 1. Path overload veto
+            harness.vetoNext(VETO_REASON);
+            final IllegalStateException vetoed = assertThrows(
+                    IllegalStateException.class,
+                    () -> service.saveProjectAs(Path.of("/secret/expr/saved.model3.json")));
+            assertTrue(vetoed.getMessage().contains(VETO_REASON));
+            assertEquals(0, calls.get());
+            assertEquals(List.of("BeforeVeto"), harness.phases);
+
+            // 2. Path overload success with sanitized target name
+            harness.reset();
+            assertSame(state, service.saveProjectAs(Path.of("/secret/expr/saved.model3.json")));
+            assertEquals(1, calls.get());
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            final ExportLifecycleEvent.Descriptor descriptor =
+                    harness.lastAfter.get().descriptor();
+            assertEquals(ExportLifecycleEvent.Kind.OW_MODEL_PROJECT, descriptor.kind());
+            assertEquals(ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT, descriptor.origin());
+            assertEquals(Optional.of("saved.model3.json"), descriptor.targetName());
+            assertEquals(Optional.of("expressionPose.project.save"), descriptor.commandId());
+
+            // 3. UserFileHandle overload veto + success
+            withWriteGrant(Path.of("/secret/expr/handle-expr.model3.json"), handle -> {
+                harness.reset();
+                harness.vetoNext(VETO_REASON);
+                assertThrows(IllegalStateException.class, () -> service.saveProjectAs(handle));
+                assertEquals(1, calls.get());
+                assertEquals(List.of("BeforeVeto"), harness.phases);
+
+                harness.reset();
+                assertSame(state, service.saveProjectAs(handle));
+                assertEquals(2, calls.get());
+            });
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            assertEquals(
+                    Optional.of("handle-expr.model3.json"),
+                    harness.lastAfter.get().descriptor().targetName());
+
+            // 4. Exception settles After(false) and rethrows
+            harness.reset();
+            failureToThrow.set(new IllegalStateException("expr project save failed"));
+            assertThrows(
+                    IllegalStateException.class, () -> service.saveProjectAs(Path.of("/secret/expr/fail.model3.json")));
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(
+                    Optional.of("IllegalStateException"),
+                    harness.lastAfter.get().failureSummary());
+        }
+    }
+
+    @Test
+    void physicsAndMotionSyncPresetExportsHonorVetoSuccessUnavailableAndFailure() throws Exception {
+        final AtomicInteger physicsXmlCalls = new AtomicInteger();
+        final AtomicReference<byte[]> physicsXmlBytes =
+                new AtomicReference<>("<presets/>".getBytes(StandardCharsets.UTF_8));
+        final PhysicsSimulatorService physicsDelegate = (PhysicsSimulatorService) Proxy.newProxyInstance(
+                PhysicsSimulatorService.class.getClassLoader(),
+                new Class<?>[] {PhysicsSimulatorService.class},
+                (proxy, method, args) -> {
+                    if ("exportPresetsXml".equals(method.getName())) {
+                        physicsXmlCalls.incrementAndGet();
+                        return physicsXmlBytes.get();
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        final AtomicInteger motionXmlCalls = new AtomicInteger();
+        final AtomicInteger motionJsonCalls = new AtomicInteger();
+        final AtomicReference<byte[]> motionXmlBytes = new AtomicReference<>("<ms/>".getBytes(StandardCharsets.UTF_8));
+        final AtomicReference<MotionSyncService.MotionSyncJsonExportResult> motionJsonResult =
+                new AtomicReference<>(new MotionSyncService.MotionSyncJsonExportResult(true, 1, "{\"Version\":1}"));
+        final MotionSyncService motionDelegate = (MotionSyncService) Proxy.newProxyInstance(
+                MotionSyncService.class.getClassLoader(),
+                new Class<?>[] {MotionSyncService.class},
+                (proxy, method, args) -> {
+                    if ("exportPresetsXml".equals(method.getName())) {
+                        motionXmlCalls.incrementAndGet();
+                        return motionXmlBytes.get();
+                    }
+                    if ("exportPresetsJson".equals(method.getName())) {
+                        motionJsonCalls.incrementAndGet();
+                        return motionJsonResult.get();
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        try (Harness harness = new Harness(null, bridgeWithPhysics(physicsDelegate))) {
+            // 1. physicsSimulator().exportPresetsXml()
+            harness.vetoNext(VETO_REASON);
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> harness.facade.physicsSimulator().exportPresetsXml());
+            assertEquals(0, physicsXmlCalls.get());
+            assertEquals(List.of("BeforeVeto"), harness.phases);
+
+            harness.reset();
+            assertEquals(10, harness.facade.physicsSimulator().exportPresetsXml().length);
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            assertEquals(
+                    ExportLifecycleEvent.Kind.PHYSICS_SETTINGS,
+                    harness.lastAfter.get().descriptor().kind());
+            assertEquals(
+                    Optional.of("physics.presets.export"),
+                    harness.lastAfter.get().descriptor().commandId());
+
+            harness.reset();
+            physicsXmlBytes.set(new byte[0]);
+            assertEquals(0, harness.facade.physicsSimulator().exportPresetsXml().length);
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(Optional.of("UNAVAILABLE"), harness.lastAfter.get().failureSummary());
+
+            // 2. motionSync().exportPresetsXml()
+            final MotionSyncService motionSync = harness.facade.motionSync(motionDelegate);
+            harness.reset();
+            harness.vetoNext(VETO_REASON);
+            assertThrows(IllegalStateException.class, motionSync::exportPresetsXml);
+            assertEquals(0, motionXmlCalls.get());
+
+            harness.reset();
+            assertEquals(5, motionSync.exportPresetsXml().length);
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            assertEquals(
+                    ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                    harness.lastAfter.get().descriptor().kind());
+            assertEquals(
+                    Optional.of("motionSync.presets.exportXml"),
+                    harness.lastAfter.get().descriptor().commandId());
+
+            // 3. motionSync().exportPresetsJson(List)
+            harness.reset();
+            harness.vetoNext(VETO_REASON);
+            assertThrows(IllegalStateException.class, () -> motionSync.exportPresetsJson(List.of()));
+            assertEquals(0, motionJsonCalls.get());
+
+            harness.reset();
+            assertTrue(motionSync.exportPresetsJson(List.of()).available());
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            assertEquals(
+                    ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                    harness.lastAfter.get().descriptor().kind());
+            assertEquals(
+                    Optional.of("motionSync.presets.exportJson"),
+                    harness.lastAfter.get().descriptor().commandId());
+
+            harness.reset();
+            motionJsonResult.set(new MotionSyncService.MotionSyncJsonExportResult(false, 0, ""));
+            assertFalse(motionSync.exportPresetsJson(List.of()).available());
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(Optional.of("UNAVAILABLE"), harness.lastAfter.get().failureSummary());
+        }
+    }
+
+    @Test
+    void partPackagesAndModelExportPackageHonorExportLifecycle() throws Exception {
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<EditorCommandResult> resultToReturn = new AtomicReference<>(
+                new EditorCommandResult(EditorCommandResult.Status.EXECUTED, "file.exportModelPartPackage"));
+        final PartPackageService stubPartPackages = new PartPackageService() {
+            @Override
+            public boolean isAvailable() {
+                return true;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartPackageSummary inspect(final UserFileHandle sourceFile) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public EditorCommandResult exportParts(
+                    final UserFileHandle destination,
+                    final EditorOverwritePolicy overwritePolicy,
+                    final EditorModelPartPackageExportOptions options) {
+                calls.incrementAndGet();
+                return resultToReturn.get();
+            }
+
+            @Override
+            public EditorCommandResult importParts(
+                    final UserFileHandle sourceFile,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions options) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final Parts stubParts = (Parts) Proxy.newProxyInstance(
+                Parts.class.getClassLoader(), new Class<?>[] {Parts.class}, (proxy, method, args) -> {
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final CubismModel delegateModel = (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                    if ("id".equals(method.getName())) {
+                        return new ModelId("model-pkg-1");
+                    }
+                    if ("parts".equals(method.getName())) {
+                        return stubParts;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        final EditorModelPartPackageExportOptions options =
+                new EditorModelPartPackageExportOptions(List.of(new PartId("PartA")), false);
+        try (Harness harness = new Harness(delegateModel, CubismEditorBridgePort.unavailable(), stubPartPackages)) {
+            withWriteGrant(Path.of("/secret/pkg/outfit.cmp3"), handle -> {
+                // 1. Veto via model.parts().exportPackage(...)
+                harness.vetoNext(VETO_REASON);
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> harness.facade
+                                .model()
+                                .active()
+                                .parts()
+                                .exportPackage(handle, EditorOverwritePolicy.REPLACE_EXISTING, options));
+                assertEquals(0, calls.get());
+                assertEquals(List.of("BeforeVeto"), harness.phases);
+
+                // 2. Success via model.parts().exportPackage(...)
+                harness.reset();
+                final EditorCommandResult result = harness.facade
+                        .model()
+                        .active()
+                        .parts()
+                        .exportPackage(handle, EditorOverwritePolicy.REPLACE_EXISTING, options);
+                assertTrue(result.executed());
+                assertEquals(1, calls.get());
+            });
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            final ExportLifecycleEvent.Descriptor descriptor =
+                    harness.lastAfter.get().descriptor();
+            assertEquals(ExportLifecycleEvent.Kind.MODEL_PART_PACKAGE, descriptor.kind());
+            assertEquals(ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT, descriptor.origin());
+            assertEquals(Optional.of("outfit.cmp3"), descriptor.targetName());
+            assertEquals(Optional.of("partPackages.exportParts"), descriptor.commandId());
+
+            // 3. Non-executed result -> After(false)
+            withWriteGrant(Path.of("/secret/pkg/failed.cmp3"), handle -> {
+                harness.reset();
+                resultToReturn.set(
+                        new EditorCommandResult(EditorCommandResult.Status.FAILED, "file.exportModelPartPackage"));
+                final EditorCommandResult failed = harness.facade
+                        .partPackages()
+                        .exportParts(handle, EditorOverwritePolicy.REPLACE_EXISTING, options);
+                assertFalse(failed.executed());
+            });
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(Optional.of("UNAVAILABLE"), harness.lastAfter.get().failureSummary());
+        }
+    }
+
+    @Test
+    void texturesExportRawImagePsdSettlesAsynchronouslyOnStageCompletion() throws Exception {
+        final RawImageId rawImageId = new RawImageId("raw-1");
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<CompletableFuture<PsdExportResult>> nextFuture = new AtomicReference<>();
+        final ModelTextures stubTextures = (ModelTextures) Proxy.newProxyInstance(
+                ModelTextures.class.getClassLoader(), new Class<?>[] {ModelTextures.class}, (proxy, method, args) -> {
+                    if ("exportRawImagePsd".equals(method.getName())) {
+                        calls.incrementAndGet();
+                        return nextFuture.get();
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final CubismModel delegateModel = (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                    if ("id".equals(method.getName())) {
+                        return new ModelId("model-psd-1");
+                    }
+                    if ("textures".equals(method.getName())) {
+                        return stubTextures;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final PsdEditFile dummyEditFile = (PsdEditFile) Proxy.newProxyInstance(
+                PsdEditFile.class.getClassLoader(), new Class<?>[] {PsdEditFile.class}, (proxy, method, args) -> {
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final PsdFileRevision dummyRevision = (PsdFileRevision) Proxy.newProxyInstance(
+                PsdFileRevision.class.getClassLoader(),
+                new Class<?>[] {PsdFileRevision.class},
+                (proxy, method, args) -> {
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        try (Harness harness = new Harness(delegateModel, CubismEditorBridgePort.unavailable())) {
+            // 1. Veto cancels before delegate invocation
+            harness.vetoNext(VETO_REASON);
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> harness.facade.model().active().textures().exportRawImagePsd(rawImageId));
+            assertEquals(0, calls.get());
+            assertEquals(List.of("BeforeVeto"), harness.phases);
+
+            // 2. Async success: After MUST NOT fire until the CompletionStage completes
+            harness.reset();
+            final CompletableFuture<PsdExportResult> pendingSuccess = new CompletableFuture<>();
+            nextFuture.set(pendingSuccess);
+            final CompletionStage<PsdExportResult> returnedStage =
+                    harness.facade.model().active().textures().exportRawImagePsd(rawImageId);
+            assertSame(pendingSuccess, returnedStage);
+            assertEquals(1, calls.get());
+            assertEquals(List.of("BeforeVeto", "Before"), harness.phases);
+
+            pendingSuccess.complete(new PsdExportResult(
+                    PsdExportResult.Status.EXPORTED,
+                    "SAVED_UNVERIFIED",
+                    rawImageId,
+                    Optional.of(dummyEditFile),
+                    Optional.of(dummyRevision)));
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            final ExportLifecycleEvent.Descriptor descriptor =
+                    harness.lastAfter.get().descriptor();
+            assertEquals(ExportLifecycleEvent.Kind.TEXTURE_PSD, descriptor.kind());
+            assertEquals(ExportLifecycleEvent.Origin.SDK_PSD_EXPORT, descriptor.origin());
+            assertEquals(Optional.of("model-psd-1"), descriptor.modelId());
+            assertEquals(Optional.of("model.textures.exportRawImagePsd"), descriptor.commandId());
+
+            // 3. Async non-EXPORTED status settles After(false) without On
+            harness.reset();
+            final CompletableFuture<PsdExportResult> pendingFailed = new CompletableFuture<>();
+            nextFuture.set(pendingFailed);
+            harness.facade.model().active().textures().exportRawImagePsd(rawImageId);
+            assertEquals(List.of("BeforeVeto", "Before"), harness.phases);
+            pendingFailed.complete(new PsdExportResult(
+                    PsdExportResult.Status.FAILED, "IO_ERROR", rawImageId, Optional.empty(), Optional.empty()));
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(Optional.of("UNAVAILABLE"), harness.lastAfter.get().failureSummary());
+
+            // 4. Async exceptional completion settles After(false) with unwrapped cause summary
+            harness.reset();
+            final CompletableFuture<PsdExportResult> pendingError = new CompletableFuture<>();
+            nextFuture.set(pendingError);
+            harness.facade.model().active().textures().exportRawImagePsd(rawImageId);
+            pendingError.completeExceptionally(new IllegalStateException("psd worker crashed"));
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(
+                    Optional.of("IllegalStateException"),
+                    harness.lastAfter.get().failureSummary());
+        }
+    }
+
+    @Test
+    void throwingSuccessPredicateStillSettlesAfterAndRethrows() throws Exception {
+        try (Harness harness = new Harness(null, CubismEditorBridgePort.unavailable())) {
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> harness.facade.runProgrammaticExport(
+                            ExportLifecycleEvent.Kind.PHYSICS_SETTINGS,
+                            null,
+                            Optional.empty(),
+                            "physics.json.export",
+                            () -> "payload",
+                            result -> {
+                                throw new IllegalStateException("predicate boom");
+                            }));
+            harness.awaitAfter();
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), harness.phases);
+            assertEquals(
+                    Optional.of("IllegalStateException"),
+                    harness.lastAfter.get().failureSummary());
+        }
+    }
+
+    @Test
+    void omittedInPlaceSaveEntryPointsDoNotEmitExportLifecycleOrVeto() {
+        final NativeExpressionPoseService.ViewerWindowState viewerState =
+                new NativeExpressionPoseService.ViewerWindowState(
+                        true,
+                        true,
+                        true,
+                        true,
+                        "/secret/project.model3.json",
+                        "",
+                        0,
+                        false,
+                        "project.model3.json",
+                        false);
+        final NativeExpressionPoseService.ExpressionSnapshot exprSnapshot =
+                new NativeExpressionPoseService.ExpressionSnapshot(
+                        "Smile", "smile.exp3.json", 500, 500, false, List.of());
+        final NativeExpressionPoseService.PoseSnapshot poseSnapshot = new NativeExpressionPoseService.PoseSnapshot(
+                true, true, "pose.pose3.json", 500, false, List.of(), List.of());
+        final OwProjectService.ProjectStateSnapshot projectSnapshot = new OwProjectService.ProjectStateSnapshot(
+                true, "/secret/project.model3.json", "project.model3.json", false);
+
+        final NativeExpressionPoseService exprDelegate = (NativeExpressionPoseService) Proxy.newProxyInstance(
+                NativeExpressionPoseService.class.getClassLoader(),
+                new Class<?>[] {NativeExpressionPoseService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "saveProject" -> viewerState;
+                    case "saveExpression" -> exprSnapshot;
+                    case "savePose" -> poseSnapshot;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final OwProjectService owDelegate = (OwProjectService) Proxy.newProxyInstance(
+                OwProjectService.class.getClassLoader(),
+                new Class<?>[] {OwProjectService.class},
+                (proxy, method, args) -> {
+                    if ("saveProject".equals(method.getName())) {
+                        return projectSnapshot;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        try (Harness harness = new Harness(null, CubismEditorBridgePort.unavailable())) {
+            harness.vetoNext(VETO_REASON);
+            assertSame(viewerState, harness.facade.expressionPose(exprDelegate).saveProject());
+            assertSame(exprSnapshot, harness.facade.expressionPose(exprDelegate).saveExpression("Smile"));
+            assertSame(poseSnapshot, harness.facade.expressionPose(exprDelegate).savePose());
+            assertSame(projectSnapshot, harness.facade.owProject(owDelegate).saveProject());
+            assertTrue(harness.phases.isEmpty(), "In-place saves must not publish ExportLifecycleEvent");
+        }
+    }
+
+    @Test
+    void crossServiceNestedSaveProjectAsSuppressesDuplicateLifecycle() throws Exception {
+        final NativeExpressionPoseService.ViewerWindowState viewerState =
+                new NativeExpressionPoseService.ViewerWindowState(
+                        true,
+                        true,
+                        true,
+                        true,
+                        "/secret/cross/model.model3.json",
+                        "",
+                        0,
+                        false,
+                        "model.model3.json",
+                        false);
+        final OwProjectService.ProjectStateSnapshot projectSnapshot = new OwProjectService.ProjectStateSnapshot(
+                true, "/secret/cross/model.model3.json", "model.model3.json", false);
+        final AtomicInteger owCalls = new AtomicInteger();
+        final AtomicReference<OwProjectService> wrappedOwRef = new AtomicReference<>();
+
+        final OwProjectService owDelegate = stubOwProject(path -> {
+            owCalls.incrementAndGet();
+            return projectSnapshot;
+        });
+        final NativeExpressionPoseService exprDelegate = (NativeExpressionPoseService) Proxy.newProxyInstance(
+                NativeExpressionPoseService.class.getClassLoader(),
+                new Class<?>[] {NativeExpressionPoseService.class},
+                (proxy, method, args) -> {
+                    if ("saveProjectAs".equals(method.getName()) && args[0] instanceof Path path) {
+                        wrappedOwRef.get().saveProjectAs(path);
+                        return viewerState;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        try (Harness harness = new Harness(null, CubismEditorBridgePort.unavailable())) {
+            wrappedOwRef.set(harness.facade.owProject(owDelegate));
+            harness.facade.expressionPose(exprDelegate).saveProjectAs(Path.of("/secret/cross/model.model3.json"));
+            harness.awaitAfter();
+            assertEquals(1, owCalls.get());
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), harness.phases);
+            assertEquals(
+                    Optional.of("expressionPose.project.save"),
+                    harness.lastAfter.get().descriptor().commandId());
+        }
+    }
+
     private static void withWriteGrant(
             final Path resolvedPath, final java.util.function.Consumer<UserFileHandle> body) {
         final BiFunction<String, UserFileHandle, Path> previous = readPreviousWriteResolver();
@@ -543,6 +1052,13 @@ class CubismFacadeExportLifecycleTest {
         private volatile CountDownLatch afterLatch = new CountDownLatch(1);
 
         Harness(final CubismModel model, final CubismEditorBridgePort bridgePort) {
+            this(model, bridgePort, null);
+        }
+
+        Harness(
+                final CubismModel model,
+                final CubismEditorBridgePort bridgePort,
+                final PartPackageService partPackageService) {
             lifecycle.attachEventBroker(broker);
             final var owner = broker.pluginOwner("test.export.observer");
             broker.subscribe(owner, ExportLifecycleEvent.BeforeVeto.class, event -> {
@@ -574,6 +1090,9 @@ class CubismFacadeExportLifecycleTest {
             final CubismFacadeImpl.Builder builder = CubismFacadeImpl.builder(sampleSource(), gate)
                     .editorObjectLifecycle(lifecycle)
                     .editorBridgeServices(bridgePort);
+            if (partPackageService != null) {
+                builder.partPackageService(partPackageService);
+            }
             if (model != null) {
                 builder.modelAccess(new CubismModelAccess() {
                     @Override
