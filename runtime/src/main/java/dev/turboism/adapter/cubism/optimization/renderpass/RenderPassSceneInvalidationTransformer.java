@@ -29,13 +29,16 @@ import org.objectweb.asm.Opcodes;
  * Fail-closed event-driven invalidation transformer for the render-pass flat active renderer cache
  * and sort-key version reuse.
  *
- * <p>Instruments exact scene-graph topology, visibility, renderer-binding, and draw-order mutation
- * methods across {@code GEntity}, {@code Entities}, {@code GComponent}, {@code AGRenderer},
- * {@code ACDrawable}, and (on Cubism 5.3.x) {@code CPart}. Every mutation increments either
+ * <p>Instruments exact scene-graph topology, visibility, disposal, renderer-binding, and draw-order
+ * mutation methods across {@code GEntity}, {@code Entities}, {@code GComponent}, {@code AGRenderer},
+ * {@code ACDrawable}, {@code OnionSkinForFormAnimation}, {@code OnionSkinForModel}, and (on Cubism
+ * 5.3.x) {@code CPart} and {@code CAlias}. Every mutation increments either
  * {@link RenderPassTraversalBridge#TOPOLOGY_EPOCH_PROPERTY} or
  * {@link RenderPassTraversalBridge#DRAW_ORDER_EPOCH_PROPERTY} via zero-allocation
- * {@code AtomicLong.incrementAndGet()}. Simple property setters include a no-op diff guard so
- * redundant per-frame setter calls with identical values do not spuriously invalidate the cache.</p>
+ * {@code AtomicLong.incrementAndGet()}. {@code GEntity.dispose()} also evicts the disposed root
+ * from the flat cache via {@link RenderPassTraversalBridge#TRAVERSAL_EVICT_PROPERTY}. Simple
+ * property setters include a no-op diff guard so redundant per-frame setter calls with identical
+ * values do not spuriously invalidate the cache.</p>
  */
 public final class RenderPassSceneInvalidationTransformer implements ClassFileTransformer {
 
@@ -46,6 +49,9 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
     private static final String ATOMIC_LONG_OWNER = "java/util/concurrent/atomic/AtomicLong";
     private static final String INCREMENT_AND_GET_METHOD = "incrementAndGet";
     private static final String INCREMENT_AND_GET_DESCRIPTOR = "()J";
+    private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
+    private static final String INVOKE_EXACT_METHOD = "invokeExact";
+    private static final String EVICT_INVOKE_DESCRIPTOR = "(Ljava/lang/Object;)V";
     private static final String OBJECTS_OWNER = "java/util/Objects";
     private static final String OBJECTS_EQUALS_METHOD = "equals";
     private static final String OBJECTS_EQUALS_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
@@ -64,6 +70,7 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
     private static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
     private static final String SET_RENDERER_METHOD = "setRenderer";
     private static final String INTERNAL_SET_RENDERER_CHANGED_METHOD = "internal_setRendererChanged";
+    private static final String DISPOSE_METHOD = "dispose";
 
     private static final String ENTITIES_ADD_METHOD = "add";
     private static final String ENTITIES_ADD_DESC = "(" + ENTITY_PARAM_DESC + "I)V";
@@ -155,8 +162,13 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         owners.add(RenderPassTraversalTarget.COMPONENT_OWNER);
         owners.add(RenderPassTraversalTarget.RENDERER_OWNER);
         owners.add(RenderPassTraversalTarget.DRAWABLE_OWNER);
+        owners.add(RenderPassTraversalTarget.ONION_SKIN_FORM_OWNER);
+        owners.add(RenderPassTraversalTarget.ONION_SKIN_MODEL_OWNER);
         if (target.hasPartRelativeDrawOrder()) {
             owners.add(RenderPassTraversalTarget.PART_OWNER);
+        }
+        if (target.hasAliasRelativeDrawOrder()) {
+            owners.add(RenderPassTraversalTarget.ALIAS_OWNER);
         }
         return List.copyOf(owners);
     }
@@ -332,7 +344,18 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
                         null,
-                        GuardTarget.NONE));
+                        GuardTarget.NONE,
+                        false));
+        addHook(
+                entityHooks,
+                new HookSpec(
+                        DISPOSE_METHOD,
+                        VOID_DESC,
+                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
+                        null,
+                        GuardTarget.NONE,
+                        true));
         map.put(RenderPassTraversalTarget.ENTITY_OWNER, Map.copyOf(entityHooks));
 
         final Map<MethodKey, HookSpec> entitiesHooks = new LinkedHashMap<>();
@@ -428,6 +451,30 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         GuardTarget.DRAWABLE_RELATIVE_DRAW_ORDER));
         map.put(RenderPassTraversalTarget.DRAWABLE_OWNER, Map.copyOf(drawableHooks));
 
+        final Map<MethodKey, HookSpec> onionFormHooks = new LinkedHashMap<>();
+        addHook(
+                onionFormHooks,
+                new HookSpec(
+                        SET_RELATIVE_DRAW_ORDER_METHOD,
+                        INT_SETTER_DESC,
+                        RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
+                        GET_RELATIVE_DRAW_ORDER_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ONION_SKIN_FORM_RELATIVE_DRAW_ORDER));
+        map.put(RenderPassTraversalTarget.ONION_SKIN_FORM_OWNER, Map.copyOf(onionFormHooks));
+
+        final Map<MethodKey, HookSpec> onionModelHooks = new LinkedHashMap<>();
+        addHook(
+                onionModelHooks,
+                new HookSpec(
+                        SET_RELATIVE_DRAW_ORDER_METHOD,
+                        INT_SETTER_DESC,
+                        RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
+                        GET_RELATIVE_DRAW_ORDER_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER));
+        map.put(RenderPassTraversalTarget.ONION_SKIN_MODEL_OWNER, Map.copyOf(onionModelHooks));
+
         if (target.hasPartRelativeDrawOrder()) {
             final Map<MethodKey, HookSpec> partHooks = new LinkedHashMap<>();
             addHook(
@@ -440,6 +487,20 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                             INT_GETTER_DESC,
                             GuardTarget.PART_RELATIVE_DRAW_ORDER));
             map.put(RenderPassTraversalTarget.PART_OWNER, Map.copyOf(partHooks));
+        }
+
+        if (target.hasAliasRelativeDrawOrder()) {
+            final Map<MethodKey, HookSpec> aliasHooks = new LinkedHashMap<>();
+            addHook(
+                    aliasHooks,
+                    new HookSpec(
+                            SET_RELATIVE_DRAW_ORDER_METHOD,
+                            INT_SETTER_DESC,
+                            RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
+                            GET_RELATIVE_DRAW_ORDER_METHOD,
+                            INT_GETTER_DESC,
+                            GuardTarget.ALIAS_RELATIVE_DRAW_ORDER));
+            map.put(RenderPassTraversalTarget.ALIAS_OWNER, Map.copyOf(aliasHooks));
         }
 
         return Map.copyOf(map);
@@ -479,7 +540,10 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         RENDERER_SORTING_LAYER,
         RENDERER_ORDER_IN_LAYER,
         DRAWABLE_RELATIVE_DRAW_ORDER,
-        PART_RELATIVE_DRAW_ORDER
+        ONION_SKIN_FORM_RELATIVE_DRAW_ORDER,
+        ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER,
+        PART_RELATIVE_DRAW_ORDER,
+        ALIAS_RELATIVE_DRAW_ORDER
     }
 
     private record MethodKey(String name, String descriptor) {}
@@ -490,7 +554,18 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
             String epochProperty,
             String getterName,
             String getterDescriptor,
-            GuardTarget guardTarget) {}
+            GuardTarget guardTarget,
+            boolean evictThis) {
+        HookSpec(
+                final String methodName,
+                final String methodDescriptor,
+                final String epochProperty,
+                final String getterName,
+                final String getterDescriptor,
+                final GuardTarget guardTarget) {
+            this(methodName, methodDescriptor, epochProperty, getterName, getterDescriptor, guardTarget, false);
+        }
+    }
 
     private static final class InvalidationMethodVisitor extends MethodVisitor {
 
@@ -596,6 +671,36 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                     super.visitVarInsn(Opcodes.ILOAD, 1);
                     super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
                 }
+                case ALIAS_RELATIVE_DRAW_ORDER -> {
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ALIAS_OWNER,
+                            GET_RELATIVE_DRAW_ORDER_METHOD,
+                            INT_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ILOAD, 1);
+                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
+                }
+                case ONION_SKIN_FORM_RELATIVE_DRAW_ORDER -> {
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ONION_SKIN_FORM_OWNER,
+                            GET_RELATIVE_DRAW_ORDER_METHOD,
+                            INT_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ILOAD, 1);
+                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
+                }
+                case ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER -> {
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ONION_SKIN_MODEL_OWNER,
+                            GET_RELATIVE_DRAW_ORDER_METHOD,
+                            INT_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ILOAD, 1);
+                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
+                }
                 case NONE -> {}
             }
             super.visitInsn(Opcodes.ICONST_1);
@@ -609,6 +714,9 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         @Override
         public void visitInsn(final int opcode) {
             if (opcode == Opcodes.RETURN) {
+                if (spec.evictThis()) {
+                    emitEvictThis();
+                }
                 if (spec.guardTarget() != GuardTarget.NONE) {
                     final Label skipBump = new Label();
                     super.visitVarInsn(Opcodes.ILOAD, changedLocal);
@@ -631,6 +739,20 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
             super.visitMaxs(0, 0);
+        }
+
+        private void emitEvictThis() {
+            final Label skip = new Label();
+            final Label done = new Label();
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv, classVersion, RenderPassTraversalBridge.TRAVERSAL_EVICT_PROPERTY, METHOD_HANDLE_OWNER, skip);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, EVICT_INVOKE_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(skip);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(done);
         }
 
         private void emitEpochBump() {

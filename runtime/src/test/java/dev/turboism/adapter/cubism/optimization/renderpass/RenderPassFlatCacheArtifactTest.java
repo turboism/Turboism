@@ -70,8 +70,8 @@ final class RenderPassFlatCacheArtifactTest {
 
                 final RenderPassSceneInvalidationTransformer invalidationTransformer =
                         new RenderPassSceneInvalidationTransformer(loader, jarPath, target, refs);
-                final int expectedMatches = target.hasPartRelativeDrawOrder() ? 6 : 5;
-                final int expectedSites = target.hasPartRelativeDrawOrder() ? 14 : 12;
+                final int expectedMatches = target.hasPartRelativeDrawOrder() ? 9 : 7;
+                final int expectedSites = target.hasPartRelativeDrawOrder() ? 18 : 15;
                 assertEquals(expectedMatches, invalidationTransformer.expectedMatches(), target.version());
                 assertEquals(expectedSites, invalidationTransformer.expectedSites(), target.version());
 
@@ -105,13 +105,35 @@ final class RenderPassFlatCacheArtifactTest {
                 assertEquals(expectedMatches, invalidationTransformer.matches(), target.version());
                 assertEquals(expectedSites, invalidationTransformer.sites(), target.version());
 
-                // Real JVM strict bytecode verification via class loading + linking.
+                // Real JVM strict bytecode verification via full class linking/initialization and
+                // live guard execution on every reviewed version.
                 try (OverridingHostClassLoader verifyLoader = new OverridingHostClassLoader(
-                        jarUrls.toArray(URL[]::new), getClass().getClassLoader(), rewrittenByDot)) {
+                                jarUrls.toArray(URL[]::new), getClass().getClassLoader(), rewrittenByDot);
+                        RenderPassTraversalBridge bridge =
+                                new RenderPassTraversalBridge(verifyLoader, target.matrixValuesMethod(), true)) {
+                    bridge.install();
                     for (final String className : rewrittenByDot.keySet()) {
-                        final Class<?> verified = Class.forName(className, false, verifyLoader);
+                        final Class<?> verified = Class.forName(className, true, verifyLoader);
                         assertTrue(verified.getDeclaredMethods().length > 0, target.version() + ":" + className);
+                        assertTrue(
+                                verified.getDeclaredConstructors().length > 0,
+                                target.version() + ":ctors:" + className);
                     }
+                    final Class<?> entityClass =
+                            Class.forName("com.live2d.graphics3d.entity.GEntity", true, verifyLoader);
+                    final Object entity = newGEntity(entityClass);
+                    final Method setEnabled = entityClass.getMethod("setEnabled", boolean.class);
+                    final long beforeNoOp =
+                            bridge.runtimeCache().topologyEpoch().get();
+                    setEnabled.invoke(entity, true);
+                    assertEquals(
+                            beforeNoOp,
+                            bridge.runtimeCache().topologyEpoch().get(),
+                            target.version() + ": no-op setEnabled(true)");
+                    setEnabled.invoke(entity, false);
+                    assertTrue(
+                            bridge.runtimeCache().topologyEpoch().get() > beforeNoOp,
+                            target.version() + ": setEnabled(false) must bump topologyEpoch");
                 }
             }
         }
@@ -257,7 +279,7 @@ final class RenderPassFlatCacheArtifactTest {
                     cache.topologyEpoch().get(),
                     version + ": setOrderInLayer must not bump topologyEpoch");
 
-            // Verify sort-prep reuse with real GCamera + real GMeshRenderer instances.
+            // Verify sort-prep is fail-closed by default (never skips when entity transforms move!).
             final Object camera = cameraClass.getDeclaredConstructor().newInstance();
             final ArrayList<Object> renderers = new ArrayList<>();
             final long miss = cache.tryFillFromCache(root, 0, renderers);
@@ -267,37 +289,77 @@ final class RenderPassFlatCacheArtifactTest {
             final long snapVersion = cache.storeSnapshot(root, 0, -miss, renderers);
             assertTrue(snapVersion > 0L);
 
-            // First sort-prep runs, finish commits, second sort-prep skips!
-            assertFalse(cache.beginSortPrepCheck(snapVersion, camera, renderers));
-            cache.finishSortPrep();
-            assertTrue(
-                    cache.beginSortPrepCheck(snapVersion, camera, renderers),
-                    version + ": steady-state sort-prep should skip");
-
-            // Mutating draw order invalidates sort-prep while flat cache still hits!
-            setOrderInLayer.invoke(rendererA, 99);
+            // Default behavior: sort-prep MUST NOT skip even when topology/drawOrder/camera are unchanged,
+            // because entity GTransform positions can change per frame during animation/editing.
             assertFalse(
                     cache.beginSortPrepCheck(snapVersion, camera, renderers),
-                    version + ": drawOrder change must invalidate sort-prep");
+                    version + ": sort-prep must run on first pass");
             cache.finishSortPrep();
-            assertTrue(cache.beginSortPrepCheck(snapVersion, camera, renderers));
 
-            // Mutating camera projection matrix invalidates sort-prep!
-            final Object projMatrix =
-                    cameraClass.getMethod("getProjectionMatrix").invoke(camera);
-            final float[] projValues = (float[])
-                    projMatrix.getClass().getMethod(target.matrixValuesMethod()).invoke(projMatrix);
-            projValues[0] += 1.5f;
+            // Move childA's transform between passes without touching topology or drawOrderEpoch.
+            final Object transformA = entityClass.getMethod("getTransform").invoke(childA);
+            final Object posA = transformA.getClass().getMethod("getPosition").invoke(transformA);
+            final Method setVec3 = posA.getClass().getMethod("set", float.class, float.class, float.class);
+            setVec3.invoke(posA, 10.0f, 20.0f, 5.0f);
+
             assertFalse(
                     cache.beginSortPrepCheck(snapVersion, camera, renderers),
-                    version + ": camera matrix change must invalidate sort-prep");
+                    version + ": moving entity transform must NOT skip sort-prep");
             cache.finishSortPrep();
-            assertTrue(cache.beginSortPrepCheck(snapVersion, camera, renderers));
+            assertEquals(0L, cache.statsSnapshot().get("sortPrepSkips"), version + ": default sortPrepSkips must be 0");
+
+            // Opt-in sort-prep reuse (explicitly enabled via property) still honors draw-order & camera invalidation.
+            final String prevSortProp = System.getProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY);
+            try {
+                System.setProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY, "true");
+                assertFalse(cache.beginSortPrepCheck(snapVersion, camera, renderers));
+                cache.finishSortPrep();
+                assertTrue(
+                        cache.beginSortPrepCheck(snapVersion, camera, renderers),
+                        version + ": opt-in steady-state sort-prep should skip");
+
+                // Mutating draw order invalidates sort-prep while flat cache still hits!
+                setOrderInLayer.invoke(rendererA, 99);
+                assertFalse(
+                        cache.beginSortPrepCheck(snapVersion, camera, renderers),
+                        version + ": drawOrder change must invalidate sort-prep");
+                cache.finishSortPrep();
+                assertTrue(cache.beginSortPrepCheck(snapVersion, camera, renderers));
+
+                // Mutating camera projection matrix invalidates sort-prep!
+                final Object projMatrix =
+                        cameraClass.getMethod("getProjectionMatrix").invoke(camera);
+                final float[] projValues = (float[]) projMatrix
+                        .getClass()
+                        .getMethod(target.matrixValuesMethod())
+                        .invoke(projMatrix);
+                projValues[0] += 1.5f;
+                assertFalse(
+                        cache.beginSortPrepCheck(snapVersion, camera, renderers),
+                        version + ": camera matrix change must invalidate sort-prep");
+                cache.finishSortPrep();
+                assertTrue(cache.beginSortPrepCheck(snapVersion, camera, renderers));
+            } finally {
+                if (prevSortProp == null) {
+                    System.clearProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY);
+                } else {
+                    System.setProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY, prevSortProp);
+                }
+            }
 
             // Flat cache STILL hits because topology didn't change!
             final ArrayList<Object> hitOut = new ArrayList<>();
             assertEquals(snapVersion, cache.tryFillFromCache(root, 0, hitOut));
             assertEquals(List.of(rendererA, rendererB), hitOut);
+            assertEquals(1, cache.flatCacheSize(), version + ": root should be cached before dispose");
+
+            // Calling GEntity.dispose() on root MUST immediately evict its flatCache entry AND bump topologyEpoch.
+            final long topoBeforeDispose = cache.topologyEpoch().get();
+            entityClass.getMethod("dispose").invoke(root);
+            assertEquals(0, cache.flatCacheSize(), version + ": GEntity.dispose() must evict root from flatCache");
+            assertTrue(
+                    cache.topologyEpoch().get() > topoBeforeDispose,
+                    version + ": GEntity.dispose() must bump topologyEpoch");
         }
     }
 

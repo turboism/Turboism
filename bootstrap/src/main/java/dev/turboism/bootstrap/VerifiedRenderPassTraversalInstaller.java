@@ -32,9 +32,10 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
 
     /**
      * Maximum reviewed distinct owners: render system, GRenderTexture, pool manager, GEntity,
-     * GMaterial, Entities, GComponent, AGRenderer, ACDrawable, and CPart.
+     * GMaterial, Entities, GComponent, AGRenderer, ACDrawable, OnionSkinForFormAnimation,
+     * OnionSkinForModel, CPart, and CAlias.
      */
-    static final int EXPECTED_OWNERS = 10;
+    static final int EXPECTED_OWNERS = 13;
 
     private static final String FEATURE_NAME = "render pass traversal";
     private static final String POOL_SITES_PREFIX = "pool-sites=";
@@ -94,6 +95,7 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
                             target.hasRecursiveTraverseMethod(),
                             target.hasIgnoreGroupRenderer(),
                             target.hasPartRelativeDrawOrder(),
+                            target.hasAliasRelativeDrawOrder(),
                             target.matrixValuesMethod(),
                             target.matrixValuesDescriptor(),
                             target.sortingLayerType(),

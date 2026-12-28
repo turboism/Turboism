@@ -5,6 +5,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -30,7 +31,11 @@ public final class RenderPassRuntimeCache {
     /** Runtime degrade switch for the flat active renderer cache (enabled unless {@code false}). */
     public static final String FLAT_CACHE_ENABLE_PROPERTY = "turboism.optimization.renderPassFlatCache";
 
-    /** Runtime degrade switch for sort-prep reuse (enabled unless {@code false}). */
+    /**
+     * Opt-in runtime switch for sort-prep reuse (disabled by default — fail-closed unless
+     * explicitly set to {@code true} because sorting Z depends on per-frame mesh positions and
+     * {@code GTransform} matrices).
+     */
     public static final String SORT_KEY_REUSE_ENABLE_PROPERTY = "turboism.optimization.renderPassSortKeyReuse";
 
     private static final int FLAG_SLOTS = 4;
@@ -153,6 +158,23 @@ public final class RenderPassRuntimeCache {
     }
 
     /**
+     * Evicts any cached flat renderer snapshots for {@code rootEntity} (for example when a model
+     * root or {@code GEntity} is disposed or unloaded).
+     *
+     * @param rootEntity disposed or unloaded root {@code GEntity}
+     */
+    public void evict(final Object rootEntity) {
+        if (rootEntity != null) {
+            flatCache.remove(rootEntity);
+        }
+    }
+
+    /** Returns the number of live root entries currently tracked in the flat cache (for tests). */
+    int flatCacheSize() {
+        return flatCache.size();
+    }
+
+    /**
      * Attempts to populate {@code outList} from the flat active renderer cache.
      *
      * @param rootEntity root {@code GEntity} for the render pass
@@ -172,12 +194,22 @@ public final class RenderPassRuntimeCache {
             final Snapshot snap = entry.slots.get(slot);
             if (snap != null) {
                 if (snap.topologyEpoch() == currentEpoch) {
-                    final Object[] renderers = snap.renderers();
-                    final int len = renderers.length;
+                    final WeakReference<?>[] rendererRefs = snap.rendererRefs();
+                    final int len = rendererRefs.length;
                     if (len > 0) {
-                        outList.ensureCapacity(len);
+                        final int baseSize = outList.size();
+                        outList.ensureCapacity(baseSize + len);
                         for (int i = 0; i < len; i++) {
-                            outList.add(renderers[i]);
+                            final Object renderer = rendererRefs[i].get();
+                            if (renderer == null) {
+                                while (outList.size() > baseSize) {
+                                    outList.remove(outList.size() - 1);
+                                }
+                                entry.slots.compareAndSet(slot, snap, null);
+                                cacheMisses.incrementAndGet();
+                                return -currentEpoch;
+                            }
+                            outList.add(renderer);
                         }
                     }
                     cacheHits.incrementAndGet();
@@ -208,14 +240,17 @@ public final class RenderPassRuntimeCache {
         if (topologyEpoch.get() != capturedEpoch) {
             return 0L;
         }
-        final Object[] renderers = list.toArray();
-        final boolean allKnown = areAllKnownRenderers(renderers);
+        final int len = list.size();
+        final WeakReference<?>[] rendererRefs = new WeakReference<?>[len];
+        for (int i = 0; i < len; i++) {
+            rendererRefs[i] = new WeakReference<>(list.get(i));
+        }
         if (topologyEpoch.get() != capturedEpoch) {
             return 0L;
         }
         final long version = snapshotVersionSequence.incrementAndGet();
         final RootCacheEntry entry = flatCache.getOrCompute(rootEntity, RootCacheEntry::new);
-        entry.slots.set(flags & FLAG_MASK, new Snapshot(capturedEpoch, version, renderers, allKnown));
+        entry.slots.set(flags & FLAG_MASK, new Snapshot(capturedEpoch, version, rendererRefs));
         return version;
     }
 
@@ -356,6 +391,11 @@ public final class RenderPassRuntimeCache {
                 "storeSnapshot", MethodType.methodType(long.class, Object.class, int.class, long.class, Object.class));
     }
 
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #evict}. */
+    MethodHandle evictHandle() {
+        return bindOwn("evict", MethodType.methodType(void.class, Object.class));
+    }
+
     /** Binds a zero-boxing {@link MethodHandle} for {@link #acquireTraversalStack}. */
     MethodHandle acquireTraversalStackHandle() {
         return bindOwn("acquireTraversalStack", MethodType.methodType(ArrayList.class));
@@ -392,19 +432,7 @@ public final class RenderPassRuntimeCache {
 
     private boolean isSortKeyReuseEnabled() {
         return invalidationHooksActive
-                && !"false".equalsIgnoreCase(System.getProperty(SORT_KEY_REUSE_ENABLE_PROPERTY, "true"));
-    }
-
-    private boolean areAllKnownRenderers(final Object[] renderers) {
-        if (knownRendererClasses.isEmpty()) {
-            return false;
-        }
-        for (final Object renderer : renderers) {
-            if (renderer == null || !knownRendererClasses.contains(renderer.getClass())) {
-                return false;
-            }
-        }
-        return true;
+                && "true".equalsIgnoreCase(System.getProperty(SORT_KEY_REUSE_ENABLE_PROPERTY, "false"));
     }
 
     private boolean areAllKnownRenderers(final List<?> renderers) {
@@ -496,7 +524,7 @@ public final class RenderPassRuntimeCache {
         static final CameraHandles EMPTY = new CameraHandles(null, null, null);
     }
 
-    private record Snapshot(long topologyEpoch, long snapshotVersion, Object[] renderers, boolean allKnownRenderers) {}
+    private record Snapshot(long topologyEpoch, long snapshotVersion, WeakReference<?>[] rendererRefs) {}
 
     private static final class RootCacheEntry {
         final AtomicReferenceArray<Snapshot> slots = new AtomicReferenceArray<>(FLAG_SLOTS);

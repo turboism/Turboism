@@ -35,6 +35,7 @@ public record RenderPassTraversalTarget(
         boolean hasRecursiveTraverseMethod,
         boolean hasIgnoreGroupRenderer,
         boolean hasPartRelativeDrawOrder,
+        boolean hasAliasRelativeDrawOrder,
         String matrixValuesMethod,
         String matrixValuesDescriptor,
         String sortingLayerType,
@@ -63,6 +64,9 @@ public record RenderPassTraversalTarget(
 
     /** Table flag id stating whether {@code CPart.setRelativeDrawOrder} exists. */
     private static final String HAS_PART_RELATIVE_DRAW_ORDER_FLAG = "hasPartRelativeDrawOrder";
+
+    /** Table flag id stating whether {@code CAlias.setRelativeDrawOrder} exists. */
+    private static final String HAS_ALIAS_RELATIVE_DRAW_ORDER_FLAG = "hasAliasRelativeDrawOrder";
 
     /** Table value id naming {@code GMatrix44}'s float-array getter method. */
     private static final String MATRIX_VALUES_METHOD_VALUE = "matrixValuesMethod";
@@ -106,6 +110,17 @@ public record RenderPassTraversalTarget(
 
     /** Part model component owner exposing {@code setRelativeDrawOrder(I)V} on Cubism 5.3.x. */
     public static final String PART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
+
+    /** Alias model component owner exposing {@code setRelativeDrawOrder(I)V} on Cubism 5.3.x. */
+    public static final String ALIAS_OWNER = "com/live2d/cubism/doc/model/alias/CAlias";
+
+    /** Form-animation onion-skin entity owner exposing {@code setRelativeDrawOrder(I)V}. */
+    public static final String ONION_SKIN_FORM_OWNER =
+            "com/live2d/cubism/view/context/OnionSkinForFormAnimationView$OnionSkinForFormAnimation";
+
+    /** Modeling-view onion-skin entity owner exposing {@code setRelativeDrawOrder(I)V}. */
+    public static final String ONION_SKIN_MODEL_OWNER =
+            "com/live2d/cubism/view/context/OnionSkinForModelingView$OnionSkinForModel";
 
     /** Camera owner exposing projection and world-to-camera matrices. */
     public static final String CAMERA_OWNER = "com/live2d/graphics3d/GCamera";
@@ -174,6 +189,7 @@ public record RenderPassTraversalTarget(
      * @param hasRecursiveTraverseMethod whether this version uses recursive traversal
      * @param hasIgnoreGroupRenderer whether {@code GEntity.setIgnoreGroupRenderer} exists
      * @param hasPartRelativeDrawOrder whether {@code CPart.setRelativeDrawOrder} exists
+     * @param hasAliasRelativeDrawOrder whether {@code CAlias.setRelativeDrawOrder} exists
      * @param matrixValuesMethod externalized {@code GMatrix44} float-array getter method name
      * @param matrixValuesDescriptor JVM descriptor of {@code matrixValuesMethod}
      * @param sortingLayerType JVM field descriptor of the sorting-layer enum type
@@ -272,6 +288,8 @@ public record RenderPassTraversalTarget(
                 TargetClassTable.flag(TARGET_TABLE, version, HAS_IGNORE_GROUP_RENDERER_FLAG);
         final boolean hasPartRelativeDrawOrder =
                 TargetClassTable.flag(TARGET_TABLE, version, HAS_PART_RELATIVE_DRAW_ORDER_FLAG);
+        final boolean hasAliasRelativeDrawOrder =
+                TargetClassTable.flag(TARGET_TABLE, version, HAS_ALIAS_RELATIVE_DRAW_ORDER_FLAG);
         final String matrixValuesMethod = TargetClassTable.value(TARGET_TABLE, version, MATRIX_VALUES_METHOD_VALUE);
         final String matrixValuesDescriptor =
                 TargetClassTable.value(TARGET_TABLE, version, MATRIX_VALUES_DESCRIPTOR_VALUE);
@@ -298,6 +316,7 @@ public record RenderPassTraversalTarget(
                 TargetClassTable.flag(TARGET_TABLE, version, HAS_RECURSIVE_TRAVERSE_METHOD_FLAG),
                 hasIgnoreGroupRenderer,
                 hasPartRelativeDrawOrder,
+                hasAliasRelativeDrawOrder,
                 matrixValuesMethod,
                 matrixValuesDescriptor,
                 sortingLayerType,

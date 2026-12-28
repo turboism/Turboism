@@ -51,6 +51,9 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#storeSnapshot}. */
     public static final String TRAVERSAL_STORE_PROPERTY = "turboism.render-pass.traversal-store";
 
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#evict}. */
+    public static final String TRAVERSAL_EVICT_PROPERTY = "turboism.render-pass.traversal-evict";
+
     /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#acquireTraversalStack}. */
     public static final String STACK_ACQUIRE_PROPERTY = "turboism.render-pass.stack-acquire";
 
@@ -121,6 +124,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private final RenderPassRuntimeCache runtimeCache;
     private final MethodHandle traversalLookupHandle;
     private final MethodHandle traversalStoreHandle;
+    private final MethodHandle traversalEvictHandle;
     private final MethodHandle stackAcquireHandle;
     private final MethodHandle stackReleaseHandle;
     private final MethodHandle sortPrepBeginHandle;
@@ -134,6 +138,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private Object previousDrawOrderEpoch;
     private Object previousTraversalLookup;
     private Object previousTraversalStore;
+    private Object previousTraversalEvict;
     private Object previousStackAcquire;
     private Object previousStackRelease;
     private Object previousSortPrepBegin;
@@ -170,6 +175,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         this.runtimeCache = new RenderPassRuntimeCache(hostLoader, matrixValuesMethod, invalidationHooksActive);
         this.traversalLookupHandle = runtimeCache.tryFillFromCacheHandle();
         this.traversalStoreHandle = runtimeCache.storeSnapshotHandle();
+        this.traversalEvictHandle = runtimeCache.evictHandle();
         this.stackAcquireHandle = runtimeCache.acquireTraversalStackHandle();
         this.stackReleaseHandle = runtimeCache.releaseTraversalStackHandle();
         this.sortPrepBeginHandle = runtimeCache.beginSortPrepCheckHandle();
@@ -205,6 +211,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
                 HostSlotRegistry.put(properties, DRAW_ORDER_EPOCH_PROPERTY, runtimeCache.drawOrderEpoch());
         previousTraversalLookup = HostSlotRegistry.put(properties, TRAVERSAL_LOOKUP_PROPERTY, traversalLookupHandle);
         previousTraversalStore = HostSlotRegistry.put(properties, TRAVERSAL_STORE_PROPERTY, traversalStoreHandle);
+        previousTraversalEvict = HostSlotRegistry.put(properties, TRAVERSAL_EVICT_PROPERTY, traversalEvictHandle);
         previousStackAcquire = HostSlotRegistry.put(properties, STACK_ACQUIRE_PROPERTY, stackAcquireHandle);
         previousStackRelease = HostSlotRegistry.put(properties, STACK_RELEASE_PROPERTY, stackReleaseHandle);
         previousSortPrepBegin = HostSlotRegistry.put(properties, SORT_PREP_BEGIN_PROPERTY, sortPrepBeginHandle);
@@ -231,6 +238,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
                     properties, DRAW_ORDER_EPOCH_PROPERTY, runtimeCache.drawOrderEpoch(), previousDrawOrderEpoch);
             restoreOrRemove(properties, TRAVERSAL_LOOKUP_PROPERTY, traversalLookupHandle, previousTraversalLookup);
             restoreOrRemove(properties, TRAVERSAL_STORE_PROPERTY, traversalStoreHandle, previousTraversalStore);
+            restoreOrRemove(properties, TRAVERSAL_EVICT_PROPERTY, traversalEvictHandle, previousTraversalEvict);
             restoreOrRemove(properties, STACK_ACQUIRE_PROPERTY, stackAcquireHandle, previousStackAcquire);
             restoreOrRemove(properties, STACK_RELEASE_PROPERTY, stackReleaseHandle, previousStackRelease);
             restoreOrRemove(properties, SORT_PREP_BEGIN_PROPERTY, sortPrepBeginHandle, previousSortPrepBegin);
@@ -246,6 +254,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         previousDrawOrderEpoch = null;
         previousTraversalLookup = null;
         previousTraversalStore = null;
+        previousTraversalEvict = null;
         previousStackAcquire = null;
         previousStackRelease = null;
         previousSortPrepBegin = null;

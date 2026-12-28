@@ -79,6 +79,14 @@
         "owner": "com/live2d/cubism/doc/model/drawable/ACDrawable",
         "method": "getRelativeDrawOrder",
         "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/view/context/OnionSkinForFormAnimationView$OnionSkinForFormAnimation",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/view/context/OnionSkinForModelingView$OnionSkinForModel",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
       } ],
       "referencedFields": [ {
         "owner": "@graphics3d.rendering.renderSystem",
@@ -139,6 +147,10 @@
         "descriptor": "()Z"
       }, {
         "owner": "com/live2d/cubism/doc/model/parts/CPart",
+        "method": "getRelativeDrawOrder",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/alias/CAlias",
         "method": "getRelativeDrawOrder",
         "descriptor": "()I"
       } ],

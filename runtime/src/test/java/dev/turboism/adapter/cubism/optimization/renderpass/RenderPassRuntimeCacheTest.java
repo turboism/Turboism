@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -152,16 +153,59 @@ final class RenderPassRuntimeCacheTest {
     }
 
     @Test
-    void sortPrepReuseFailsClosedWhenKnownRenderersCannotBeResolved() {
+    void sortPrepReuseIsDisabledByDefaultAndFailsClosedEvenWithUnknownOrMovingEntities() {
         final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
-        final List<Object> unknownRenderers = List.of(new Object());
+        final List<Object> renderers = List.of(new Object());
 
-        // With null hostLoader, knownRendererClasses is empty -> non-empty list cannot be proven safe.
-        assertFalse(cache.beginSortPrepCheck(1L, null, unknownRenderers));
+        // Sort-key reuse is fail-closed (disabled by default) because sorting Z depends on per-frame
+        // mesh positions and GTransform matrices.
+        assertFalse(cache.beginSortPrepCheck(1L, null, renderers));
         cache.finishSortPrep();
-        assertFalse(cache.beginSortPrepCheck(1L, null, unknownRenderers));
+        assertFalse(cache.beginSortPrepCheck(1L, null, renderers));
         assertEquals(0L, cache.statsSnapshot().get("sortPrepSkips"));
         assertEquals(2L, cache.statsSnapshot().get("sortPrepRuns"));
+    }
+
+    @Test
+    void flatCacheEvictsExplicitlyAndBreaksCyclicRetentionForGc() throws InterruptedException {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+
+        // 1. Explicit evict(root) immediately removes the entry.
+        final Object disposableRoot = new Object();
+        final ArrayList<Object> out = new ArrayList<>();
+        final long miss = cache.tryFillFromCache(disposableRoot, 0, out);
+        assertTrue(miss < 0L);
+        out.add(new Object());
+        assertTrue(cache.storeSnapshot(disposableRoot, 0, -miss, out) > 0L);
+        assertEquals(1, cache.flatCacheSize());
+        cache.evict(disposableRoot);
+        assertEquals(0, cache.flatCacheSize());
+
+        // 2. Cyclic reference: renderer strongly references its GEntity -> model root.
+        // Because Snapshot stores WeakReference<?>[] instead of strong Object[], dropping
+        // external strong references allows GC to collect the entire model graph and expunge
+        // the WeakIdentityMap entry.
+        Object cyclicRoot = new Object();
+        Object cyclicRenderer = new CyclicRenderer(cyclicRoot);
+        final WeakReference<Object> rootRef = new WeakReference<>(cyclicRoot);
+        final ArrayList<Object> cyclicOut = new ArrayList<>();
+        final long cyclicMiss = cache.tryFillFromCache(cyclicRoot, 0, cyclicOut);
+        assertTrue(cyclicMiss < 0L);
+        cyclicOut.add(cyclicRenderer);
+        assertTrue(cache.storeSnapshot(cyclicRoot, 0, -cyclicMiss, cyclicOut) > 0L);
+        assertEquals(1, cache.flatCacheSize());
+
+        // Drop all strong references to root and renderer.
+        cyclicOut.clear();
+        cyclicRenderer = null;
+        cyclicRoot = null;
+
+        for (int i = 0; i < 50 && (rootRef.get() != null || cache.flatCacheSize() > 0); i++) {
+            System.gc();
+            Thread.sleep(20L);
+        }
+        assertNull(rootRef.get(), "cyclic renderer->root graph must not be pinned by flatCache");
+        assertEquals(0, cache.flatCacheSize(), "flatCache entry must be expunged after model root GC");
     }
 
     @Test
@@ -171,6 +215,7 @@ final class RenderPassRuntimeCacheTest {
                 RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                 RenderPassTraversalBridge.TRAVERSAL_LOOKUP_PROPERTY,
                 RenderPassTraversalBridge.TRAVERSAL_STORE_PROPERTY,
+                RenderPassTraversalBridge.TRAVERSAL_EVICT_PROPERTY,
                 RenderPassTraversalBridge.STACK_ACQUIRE_PROPERTY,
                 RenderPassTraversalBridge.STACK_RELEASE_PROPERTY,
                 RenderPassTraversalBridge.SORT_PREP_BEGIN_PROPERTY,
@@ -209,4 +254,6 @@ final class RenderPassRuntimeCacheTest {
             System.setProperty(key, previous);
         }
     }
+
+    private record CyclicRenderer(Object owningRoot) {}
 }
