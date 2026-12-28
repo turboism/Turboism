@@ -51312,6 +51312,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_force_fix_smooth_handle": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "force_fix_smooth_handle"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_in_handle": [
               {
                 "is_async": false,
@@ -53858,6 +53879,14 @@
                 "return_annotation": "AnimationCurveType | None"
               }
             ],
+            "force_fix_smooth_handle": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
             "frame": [
               {
                 "is_async": false,
@@ -53970,6 +53999,49 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "out_handle"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "force_fix_smooth_handle"
                   }
                 ],
                 "return_annotation": "AnimationKeyframe"
@@ -54228,6 +54300,42 @@
             },
             "curve_type": {
               "annotation": "AnimationCurveType",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetForceFixSmoothHandle": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "force_fix_smooth_handle": {
+              "annotation": "bool",
               "has_default": true,
               "order": 2,
               "value": null
@@ -56361,6 +56469,14 @@
                 "return_annotation": "str"
               }
             ],
+            "guide": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "internal_offset": [
               {
                 "is_async": false,
@@ -56609,6 +56725,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "effect"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_guide": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "guide"
                   }
                 ],
                 "return_annotation": "None"
@@ -81509,6 +81640,9 @@
         "SetCurveType": {
           "annotation": null
         },
+        "SetForceFixSmoothHandle": {
+          "annotation": null
+        },
         "SetPoint": {
           "annotation": null
         },
@@ -81879,6 +82013,7 @@
         "SdkRecord",
         "SetBezierHandles",
         "SetCurveType",
+        "SetForceFixSmoothHandle",
         "SetPoint",
         "SetScalar",
         "Setting",
