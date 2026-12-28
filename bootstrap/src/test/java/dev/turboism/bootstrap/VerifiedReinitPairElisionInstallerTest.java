@@ -3,6 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.bootstrap.installer.VerifiedReinitPairElisionInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Files;
 import java.nio.file.Path;

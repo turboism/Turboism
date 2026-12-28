@@ -143,6 +143,11 @@
         "budget": 0,
         "safetyMargin": 0
       },
+      "referencedCallees": [ {
+        "owner": "@targetTable:model-update-skip#updaterOwner",
+        "method": "a",
+        "descriptor": "@targetTable:model-update-skip#hintDescriptor"
+      } ],
       "overrides": {
         "5.0.00..5.0.02": {
           "owner": "com/live2d/cubism/view/aj",
@@ -198,6 +203,11 @@
         "budget": 0,
         "safetyMargin": 0
       },
+      "referencedCallees": [ {
+        "owner": "@targetTable:model-update-skip#updaterOwner",
+        "method": "b",
+        "descriptor": "@targetTable:model-update-skip#hintDescriptor"
+      } ],
       "overrides": {
         "5.3.00..5.3.03": {
           "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;)V"

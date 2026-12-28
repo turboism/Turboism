@@ -132,23 +132,31 @@ final class NativeOptimizationProtocolTableTest {
     @Test
     void everySourceFileThatReportsIsARegisteredProducer() throws Exception {
         final Path sources = repositoryRoot().resolve("bootstrap/src/main/java/dev/turboism/bootstrap");
-        final List<String> reporting = new ArrayList<>();
-        try (Stream<Path> paths = Files.list(sources)) {
+        final List<Path> reporting = new ArrayList<>();
+        try (Stream<Path> paths = Files.walk(sources)) {
             for (final Path path : paths.toList()) {
-                if (!path.getFileName().toString().endsWith(".java")) continue;
-                if (Files.readString(path).contains(REPORT_CALL))
-                    reporting.add(path.getFileName().toString());
+                if (!Files.isRegularFile(path) || !path.getFileName().toString().endsWith(".java")) continue;
+                if (Files.readString(path).contains(REPORT_CALL)) reporting.add(path);
             }
         }
-        reporting.sort(null);
-        for (final String producer : DECLARED_PRODUCERS) {
-            assertTrue(reporting.contains(producer + ".java"), producer + " no longer reports an outcome");
+        reporting.sort(
+                java.util.Comparator.comparing(path -> sources.relativize(path).toString()));
+        final Set<String> reportingNames = new LinkedHashSet<>();
+        for (final Path path : reporting) {
+            reportingNames.add(path.getFileName().toString());
         }
-        for (final String file : reporting) {
+        for (final String producer : DECLARED_PRODUCERS) {
+            assertTrue(reportingNames.contains(producer + ".java"), producer + " no longer reports an outcome");
+        }
+        for (final Path path : reporting) {
+            final String file = path.getFileName().toString();
             final String simple = file.substring(0, file.length() - ".java".length());
             if (DECLARED_PRODUCERS.contains(simple)) continue;
+            final String rel = sources.relativize(path).toString().replace('\\', '/');
+            final String fqn = "dev.turboism.bootstrap."
+                    + rel.substring(0, rel.length() - ".java".length()).replace('/', '.');
             assertTrue(
-                    ReportedHookContributor.class.isAssignableFrom(Class.forName("dev.turboism.bootstrap." + simple)),
+                    ReportedHookContributor.class.isAssignableFrom(Class.forName(fqn)),
                     file + " reports an installation outcome without the ReportedHookContributor marker");
         }
     }

@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTarget;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
+import dev.turboism.bootstrap.installer.VerifiedAnimationBakingInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;

@@ -14,7 +14,7 @@ import java.util.List;
  *     before serial bridge publication and transformer registration
  * @param <T> the target/profile type the hook installs with
  */
-record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPrepare) {
+public record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPrepare) {
 
     /**
      * Builds a weave plan on the safe serial preparation path.
@@ -22,7 +22,7 @@ record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPre
      * @param targets target factory
      * @param postCheck post-retransformation proof check
      */
-    WeavePlan(final Targets<T> targets, final PostCheck postCheck) {
+    public WeavePlan(final Targets<T> targets, final PostCheck postCheck) {
         this(targets, postCheck, false);
     }
 
@@ -36,7 +36,7 @@ record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPre
      * @param <T> the target/profile type the hook installs with
      * @return a weave plan opted into concurrent target preparation
      */
-    static <T> WeavePlan<T> parallelPrepare(final Targets<T> targets, final PostCheck postCheck) {
+    public static <T> WeavePlan<T> parallelPrepare(final Targets<T> targets, final PostCheck postCheck) {
         return new WeavePlan<>(targets, postCheck, true);
     }
 
@@ -46,7 +46,7 @@ record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPre
      * @param <T> the target/profile type the hook installs with
      */
     @FunctionalInterface
-    interface Targets<T> {
+    public interface Targets<T> {
 
         /**
          * @param contract the contract the routine bound for this artifact
@@ -54,12 +54,12 @@ record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPre
          * @return the targets to register, in registration order
          * @throws Exception when a transformer cannot be built from the reference bytes
          */
-        List<WeaveTarget> create(T contract, WeaveSource source) throws Exception;
+        public List<WeaveTarget> create(T contract, WeaveSource source) throws Exception;
     }
 
     /** A hook-specific assertion that runs after the retransformation. */
     @FunctionalInterface
-    interface PostCheck {
+    public interface PostCheck {
 
         /** Satisfied: the per-target match and failure checks are the whole proof. */
         PostCheck NONE = targets -> null;
@@ -68,6 +68,6 @@ record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPre
          * @param targets the targets in registration order
          * @return {@code null} when satisfied, otherwise the failure detail
          */
-        String unsatisfied(List<WeaveTarget> targets);
+        public String unsatisfied(List<WeaveTarget> targets);
     }
 }

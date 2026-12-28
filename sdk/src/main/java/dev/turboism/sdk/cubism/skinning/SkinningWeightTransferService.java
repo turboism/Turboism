@@ -194,6 +194,7 @@ public interface SkinningWeightTransferService {
     /** Exception thrown when cleanup under {@link EmptyVertexPolicy#REJECT} leaves a vertex with zero valid influences. */
     @CubismEditor(from = "5.0.00")
     final class EmptyVertexWeightsException extends IllegalArgumentException {
+        /** Offending vertex index on the target ArtMesh. */
         private final int vertexIndex;
 
         /**

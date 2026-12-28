@@ -11,13 +11,13 @@ package dev.turboism.bootstrap;
  * @param <T> the target/profile type the hook installs with
  */
 @FunctionalInterface
-interface BridgeFactory<T> {
+public interface BridgeFactory<T> {
 
     /**
      * @param <T> the target/profile type the hook installs with
      * @return the factory of a hook whose woven bytes call no published slot
      */
-    static <T> BridgeFactory<T> none() {
+    public static <T> BridgeFactory<T> none() {
         return (contract, context) -> BridgeLayer.NONE;
     }
 
@@ -27,5 +27,5 @@ interface BridgeFactory<T> {
      * @return the hook's bridge, installed before any transformer is registered
      * @throws Exception when the bridge cannot be built from the host classes
      */
-    BridgeLayer create(T contract, InstallContext context) throws Exception;
+    public BridgeLayer create(T contract, InstallContext context) throws Exception;
 }

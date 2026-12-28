@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 222 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 223 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -340,6 +340,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.release_capture` | 释放当前 MCP 会话捕获存储中的一个、多个或全部已保留捕获。 |
 | `turboism.render.pick` | 在显式画布坐标上对可见 ArtMesh 和变形器执行命中测试，不修改选区或状态。 |
 | `turboism.validation.check` | 无需预先获取快照令牌，直接对最多 64 个活动模型对象执行曲面雅可比折叠检查、ArtMesh 拓扑/重叠检查与关键形斜率连续性检查。 |
+| `turboism.validation.interval_scan` | 只读无光栅化自适应区间扫描工具，沿参数路径或动画时间轴检测中间姿态的 ArtMesh 翻转、退化、边拉伸与追踪顶点轨迹偏差。 |
 | `turboism.shape.copy` | 不打开对话框也不修改系统剪贴板，将显式指定模型对象 ID 的当前插值形状复制到无头会话快照中。 |
 | `turboism.shape.blend_paste` | 在单次原子原生 Undo 事务中，将已复制的形状会话以混合粘贴方式应用到单个或多个目标对象。 |
 | `turboism.shape.mapped_paste` | 在单次原子原生 Undo 事务中执行显式源到目标的多对象映射形状粘贴（Cubism `5.2.00+`；`5.3.00+` 支持 `CPart` 与 `CAlias`）。 |
@@ -448,7 +449,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 222 个类型化工具工作流。 |
+| `mcp.tools` | 发布 223 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

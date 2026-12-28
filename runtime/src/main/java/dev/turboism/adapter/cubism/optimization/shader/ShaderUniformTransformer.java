@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
@@ -400,7 +401,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
 
         private final int[] count;
         private final int matrixLocalBase;
-        private final List<Op> buffer = new ArrayList<>();
+        private final InstructionReplayBuffer buffer = new InstructionReplayBuffer();
         private final List<TryCatchSpec> deferredHandlers = new ArrayList<>();
         private Mode mode = Mode.IDLE;
         private int step;
@@ -452,12 +453,12 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitInsn(final int opcode) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitInsn(opcode));
+                buffer.recordInsn(opcode);
                 advanceUniformInsn(opcode);
                 return;
             }
             if (mode == Mode.TEXTURE_LAMBDA) {
-                buffer.add(mv -> mv.visitInsn(opcode));
+                buffer.recordInsn(opcode);
                 if (step == 1 && opcode == Opcodes.DUP) {
                     step = 2;
                 } else {
@@ -471,7 +472,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                     super.visitInsn(opcode);
                     return;
                 }
-                buffer.add(mv -> mv.visitInsn(opcode));
+                buffer.recordInsn(opcode);
                 matrixBlock.onInsn(opcode, buffer.size() - 1);
                 if (matrixBlock.readyToEmit()) {
                     emitMatrixBlockReplacement();
@@ -485,7 +486,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitIntInsn(final int opcode, final int operand) {
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitIntInsn(opcode, operand));
+                buffer.recordIntInsn(opcode, operand);
                 matrixBlock.onOtherOp();
                 return;
             }
@@ -499,17 +500,17 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitVarInsn(final int opcode, final int varIndex) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitVarInsn(opcode, varIndex));
+                buffer.recordVarInsn(opcode, varIndex);
                 advanceUniformVar(opcode, varIndex);
                 return;
             }
             if (mode == Mode.TEXTURE_LAMBDA) {
-                buffer.add(mv -> mv.visitVarInsn(opcode, varIndex));
+                buffer.recordVarInsn(opcode, varIndex);
                 advanceTextureVar(opcode, varIndex);
                 return;
             }
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitVarInsn(opcode, varIndex));
+                buffer.recordVarInsn(opcode, varIndex);
                 matrixBlock.onVarInsn(opcode, varIndex);
                 return;
             }
@@ -520,17 +521,17 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitTypeInsn(final int opcode, final String type) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitTypeInsn(opcode, type));
+                buffer.recordTypeInsn(opcode, type);
                 advanceUniformType(opcode, type);
                 return;
             }
             if (mode == Mode.TEXTURE_LAMBDA) {
-                buffer.add(mv -> mv.visitTypeInsn(opcode, type));
+                buffer.recordTypeInsn(opcode, type);
                 advanceTextureType(opcode, type);
                 return;
             }
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitTypeInsn(opcode, type));
+                buffer.recordTypeInsn(opcode, type);
                 matrixBlock.onTypeInsn(opcode, type, buffer.size() - 1);
                 return;
             }
@@ -541,7 +542,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitFieldInsn(opcode, owner, name, descriptor));
+                buffer.recordFieldInsn(opcode, owner, name, descriptor);
                 matrixBlock.onFieldInsn(opcode, owner, name, descriptor);
                 return;
             }
@@ -562,17 +563,17 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitMethodInsn(opcode, owner, name, descriptor, itf));
+                buffer.recordMethodInsn(opcode, owner, name, descriptor, itf);
                 advanceUniformMethod(opcode, owner, name, descriptor, itf);
                 return;
             }
             if (mode == Mode.TEXTURE_LAMBDA) {
-                buffer.add(mv -> mv.visitMethodInsn(opcode, owner, name, descriptor, itf));
+                buffer.recordMethodInsn(opcode, owner, name, descriptor, itf);
                 advanceTextureMethod(opcode, owner, name, descriptor, itf);
                 return;
             }
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitMethodInsn(opcode, owner, name, descriptor, itf));
+                buffer.recordMethodInsn(opcode, owner, name, descriptor, itf);
                 if (!matrixBlock.onMethodInsn(opcode, owner, name, descriptor, itf, buffer.size() - 1)) {
                     flushBuffer();
                 }
@@ -615,8 +616,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                 final Handle bootstrapMethodHandle,
                 final Object... bootstrapMethodArguments) {
             if (mode == Mode.TEXTURE_LAMBDA) {
-                buffer.add(mv ->
-                        mv.visitInvokeDynamicInsn(name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments));
+                buffer.recordInvokeDynamicInsn(name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments);
                 if (step == 7 && BI_CONSUMER_ACCEPT.equals(name) && BI_CONSUMER_INDY_DESC.equals(descriptor)) {
                     step = 8;
                 } else {
@@ -659,7 +659,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitJumpInsn(final int opcode, final Label label) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitJumpInsn(opcode, label));
+                buffer.recordJumpInsn(opcode, label);
                 if (step == 14 && opcode == Opcodes.IFEQ) {
                     loopEnd = label;
                     step = 15;
@@ -669,7 +669,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                 return;
             }
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitJumpInsn(opcode, label));
+                buffer.recordJumpInsn(opcode, label);
                 if (!matrixBlock.onJumpInsn(opcode, label, buffer.size() - 1)) {
                     flushBuffer();
                 }
@@ -682,7 +682,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitLabel(final Label label) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitLabel(label));
+                buffer.recordLabel(label);
                 if (step == 11) {
                     loopTop = label;
                     step = 12;
@@ -695,7 +695,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                 flushBuffer();
             }
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitLabel(label));
+                buffer.recordLabel(label);
                 matrixBlock.onLabel(label, buffer.size() - 1);
                 return;
             }
@@ -710,7 +710,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitLdcInsn(final Object value) {
             if (mode == Mode.UNIFORM_HEADER) {
-                buffer.add(mv -> mv.visitLdcInsn(value));
+                buffer.recordLdcInsn(value);
                 if (step == 2 && "".equals(value)) {
                     step = 3;
                 } else {
@@ -719,7 +719,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                 return;
             }
             if (mode == Mode.MATRIX_BLOCK) {
-                buffer.add(mv -> mv.visitLdcInsn(value));
+                buffer.recordLdcInsn(value);
                 matrixBlock.onLdcInsn(value);
                 return;
             }
@@ -728,7 +728,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                 mode = Mode.MATRIX_BLOCK;
                 buffer.clear();
                 matrixBlock = new MatrixBlockCapture((String) value);
-                buffer.add(mv -> mv.visitLdcInsn(value));
+                buffer.recordLdcInsn(value);
                 return;
             }
             uniformFieldTrigger = 0;
@@ -779,7 +779,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         @Override
         public void visitLineNumber(final int line, final Label start) {
             if (mode != Mode.IDLE) {
-                buffer.add(mv -> mv.visitLineNumber(line, start));
+                buffer.recordLineNumber(line, start);
                 return;
             }
             super.visitLineNumber(line, start);
@@ -788,10 +788,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         private void flushBuffer() {
             mode = Mode.IDLE;
             matrixBlock = null;
-            for (final Op op : buffer) {
-                op.emit(mv);
-            }
-            buffer.clear();
+            buffer.replayAndClear(mv);
         }
 
         private static boolean isMatrixUniformName(final Object value) {
@@ -805,10 +802,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
             matrixBlock = null;
             mode = Mode.IDLE;
             if (!captured.isValid()) {
-                for (final Op op : buffer) {
-                    op.emit(mv);
-                }
-                buffer.clear();
+                buffer.replayAndClear(mv);
                 return;
             }
             if (UNIFORM_NORMAL_MATRIX.equals(captured.uniformName)) {
@@ -822,21 +816,15 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         private void emitNormalMatrixBlock(final MatrixBlockCapture captured) {
             final Label skipAllAndPop = new Label();
             final Label done = new Label();
-            for (int i = 0; i <= captured.checkcastOpIdx; i++) {
-                buffer.get(i).emit(mv);
-            }
+            buffer.replayRange(0, captured.checkcastOpIdx + 1, mv);
             mv.visitInsn(Opcodes.DUP);
             mv.visitJumpInsn(Opcodes.IFNULL, skipAllAndPop);
             mv.visitInsn(Opcodes.DUP);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, SHADER_PARAM_OWNER, GET_LOCATION_METHOD, GET_LOCATION_DESC, false);
             mv.visitJumpInsn(Opcodes.IFLT, skipAllAndPop);
-            for (int i = captured.ifnullOpIdx + 1; i < captured.gotoAfterPopOpIdx; i++) {
-                buffer.get(i).emit(mv);
-            }
-            for (int i = captured.checkTailLabelOpIdx; i < buffer.size(); i++) {
-                buffer.get(i).emit(mv);
-            }
+            buffer.replayRange(captured.ifnullOpIdx + 1, captured.gotoAfterPopOpIdx, mv);
+            buffer.replayRange(captured.checkTailLabelOpIdx, buffer.size(), mv);
             mv.visitJumpInsn(Opcodes.GOTO, done);
             mv.visitLabel(skipAllAndPop);
             mv.visitInsn(Opcodes.POP);
@@ -856,9 +844,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                     : GET_WORLD_TO_CAMERA_MATRIX_METHOD;
             final Label done = new Label();
 
-            for (int i = 0; i <= captured.checkcastOpIdx; i++) {
-                buffer.get(i).emit(mv);
-            }
+            buffer.replayRange(0, captured.checkcastOpIdx + 1, mv);
             mv.visitVarInsn(Opcodes.ASTORE, paramLocal);
             mv.visitVarInsn(Opcodes.ALOAD, paramLocal);
             mv.visitJumpInsn(Opcodes.IFNULL, done);
@@ -899,9 +885,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
             mv.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, GL_OWNER, UNIFORM_MATRIX_4FV_METHOD, UNIFORM_MATRIX_4FV_DESC, true);
 
-            for (int i = captured.checkTailLabelOpIdx; i < buffer.size(); i++) {
-                buffer.get(i).emit(mv);
-            }
+            buffer.replayRange(captured.checkTailLabelOpIdx, buffer.size(), mv);
 
             mv.visitVarInsn(Opcodes.ALOAD, captured.glSlot);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -1369,10 +1353,6 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
             super.visitInsn(Opcodes.ATHROW);
 
             super.visitLabel(afterLoop);
-        }
-
-        private interface Op {
-            void emit(MethodVisitor mv);
         }
 
         private record ActiveUniformLoop(

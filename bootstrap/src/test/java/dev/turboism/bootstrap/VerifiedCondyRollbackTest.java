@@ -17,6 +17,13 @@ import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransforme
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionBridge;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
+import dev.turboism.bootstrap.installer.VerifiedCameraMatrixCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedDeferredGlErrorCheckInstaller;
+import dev.turboism.bootstrap.installer.VerifiedMatrixScratchInstaller;
+import dev.turboism.bootstrap.installer.VerifiedRenderPassTraversalInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSkippedFrameMeshSetupElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSortingInfoCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import java.lang.instrument.ClassFileTransformer;
