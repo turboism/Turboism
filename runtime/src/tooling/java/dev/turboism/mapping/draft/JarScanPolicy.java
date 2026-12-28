@@ -1,8 +1,25 @@
 package dev.turboism.mapping.draft;
 
-/** Conservative limits for an untrusted, local input JAR. */
+/**
+ * Conservative limits for an untrusted, local input JAR.
+ *
+ * @param maxArtifactBytes maximum permitted compressed JAR file size in bytes
+ * @param maxEntries maximum permitted total ZIP entries
+ * @param maxClassEntries maximum permitted {@code .class} entries
+ * @param maxEntryBytes maximum permitted uncompressed bytes for a single entry
+ * @param maxExpandedBytes maximum permitted cumulative uncompressed bytes across all entries
+ */
 public record JarScanPolicy(
         long maxArtifactBytes, int maxEntries, int maxClassEntries, long maxEntryBytes, long maxExpandedBytes) {
+    /**
+     * Validates that all scan limits are strictly positive.
+     *
+     * @param maxArtifactBytes maximum permitted compressed JAR file size in bytes
+     * @param maxEntries maximum permitted total ZIP entries
+     * @param maxClassEntries maximum permitted {@code .class} entries
+     * @param maxEntryBytes maximum permitted uncompressed bytes for a single entry
+     * @param maxExpandedBytes maximum permitted cumulative uncompressed bytes across all entries
+     */
     public JarScanPolicy {
         if (maxArtifactBytes <= 0
                 || maxEntries <= 0

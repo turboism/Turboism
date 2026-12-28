@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: parameter, lock, palette, safety
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -42,7 +42,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.67.0,)`。
+- **SDK API 範囲:** `[0.70.4,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載された審査済みの Editor アーティファクトを厳密に認可しています。
 - **インターフェースモード:** `embedded`。
 - **プラグイン依存関係:** 未宣言。
@@ -91,6 +91,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 | 権限 | スコープ | 要求理由 |
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | パラメータおよびパラメータグループのパレット行前置アクションをオーバーライドしてネイティブロックアイコンを表示します。 |
+| `turboism.cubism.project.read` | `application` | モデルの切り替えや保存時にパラメータロックを同期するため、アクティブドキュメントのライフサイクルイベントを監視します。 |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルパラメータ ID とネイティブモデル GUID を読み取ります。 |
 | `turboism.cubism.model.observe` | `application` | ロックの永続化を管理するためモデルのオープン/作成/クローズライフサイクルイベントを監視します。 |
 | `turboism.cubism.model.intercept` | `application` | ロックされたパラメータの変更を防ぐため、ホストに届く前にパラメータ値の書き込みをインターセプトします。 |

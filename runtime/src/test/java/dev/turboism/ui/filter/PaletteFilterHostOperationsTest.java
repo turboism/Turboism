@@ -2526,4 +2526,87 @@ class PaletteFilterHostOperationsTest {
             });
         }
     }
+
+    @Test
+    void unrelatedContainerEventsAvoidWindowFallbackScansWhileLocalMountAndDocumentSwitchAttach() throws Exception {
+        final javax.swing.JFrame cubismFrame = onEdt(() -> visibleCubismFrame("CubismSubtreeFilter"));
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations();
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = new dev.turboism.core.runtime.RuntimeScheduler(
+                new dev.turboism.core.runtime.DefaultWorkBudgetPolicy(),
+                new dev.turboism.core.runtime.work.PluginWorkExecutorRegistry(
+                        1,
+                        4,
+                        ignored -> {},
+                        java.time.Clock.fixed(
+                                java.time.Instant.parse("2026-08-23T00:00:00Z"), java.time.ZoneOffset.UTC)),
+                ignored -> {});
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final dev.turboism.sdk.plugin.Registration brokerSub = host.attachEventBroker(broker);
+        try {
+            host.onPaletteFilterVisibilityChanged(
+                    "probe", List.of(contribution("scene", "SCENE"), contribution("log", "LOG")));
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+
+            final long baselineReconciles = host.reconcileCount();
+            final long baselineScans = host.windowFallbackScanCount();
+
+            // Adding unrelated Swing panels/labels inside the main Cubism frame must NOT trigger
+            // full-window fallback scans or reconciles for unbound SCENE/LOG kinds.
+            onEdt(() -> {
+                final JPanel unrelatedContainer = new JPanel();
+                cubismFrame.getContentPane().add(unrelatedContainer, BorderLayout.SOUTH);
+                for (int i = 0; i < 20; i++) {
+                    final JPanel item = new JPanel();
+                    item.add(new JLabel("unrelated-row-" + i));
+                    item.add(new JButton("btn-" + i));
+                    unrelatedContainer.add(item);
+                }
+                cubismFrame.validate();
+            });
+            flushEdt();
+            flushEdt();
+
+            assertEquals(
+                    baselineScans,
+                    host.windowFallbackScanCount(),
+                    "unrelated COMPONENT_ADDED events must not trigger Window.getWindows() fallback scans");
+            assertEquals(
+                    baselineReconciles,
+                    host.reconcileCount(),
+                    "unrelated COMPONENT_ADDED events must not queue reconciles");
+
+            // Mounting a real LOG palette subtree must attach locally with zero window fallback scans.
+            final JPanel logRoot = logPaletteRoot();
+            onEdt(() -> {
+                cubismFrame.getContentPane().add(logRoot, BorderLayout.EAST);
+                cubismFrame.validate();
+            });
+            flushEdt();
+            flushEdt();
+
+            assertNotNull(findFilterField(logRoot), "local LOG subtree mount must attach filter box");
+            assertEquals(
+                    baselineScans,
+                    host.windowFallbackScanCount(),
+                    "local subtree mount must attach without falling back to Window.getWindows() scan");
+
+            // Switching active document triggers bounded window discovery for remaining unbound SCENE kind.
+            final long scansBeforeSwitch = host.windowFallbackScanCount();
+            broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    java.util.Optional.of("doc-anim"),
+                    java.util.Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+            awaitUntil(() -> host.windowFallbackScanCount() > scansBeforeSwitch);
+            assertTrue(
+                    host.windowFallbackScanCount() > scansBeforeSwitch,
+                    "successful document switch must allow bounded window discovery for unbound kinds");
+        } finally {
+            brokerSub.close();
+            host.close();
+            onEdt(cubismFrame::dispose);
+        }
+    }
 }

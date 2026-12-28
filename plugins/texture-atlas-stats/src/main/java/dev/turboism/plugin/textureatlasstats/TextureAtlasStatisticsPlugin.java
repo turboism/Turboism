@@ -71,6 +71,8 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
      *
      * <p>The subscription exists on the entrypoint so the runtime can register it from the
      * generated subscriber catalog; a closed plugin ignores the callback.</p>
+     *
+     * @param event texture-atlas lifecycle event
      */
     @SubscribeEvent
     public void onTextureAtlasLifecycle(final TextureAtlasLifecycleEvent event) {

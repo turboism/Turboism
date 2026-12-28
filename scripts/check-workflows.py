@@ -177,11 +177,182 @@ def _audit_release_host_table_verification_calls(lines: list[str], display_path:
     return violations
 
 
+SETUP_GRADLE_ACTION = "gradle/actions/setup-gradle"
+SETUP_GRADLE_CACHE_WRITER_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
+    {("ci.yml", "dev-check")}
+)
+JOBS_KEY_RE = re.compile(r"^jobs\s*:\s*(?:#.*)?$")
+JOB_ID_RE = re.compile(r"^(\s*)([A-Za-z0-9_-]+)\s*:\s*(?:#.*)?$")
+STEP_WITH_KEY_RE = re.compile(r"^(\s*(?:-\s+)?)with\s*:\s*(?:#.*)?$")
+STEP_ITEM_PREFIX_RE = re.compile(r"^(\s*-\s+)")
+CACHE_READ_ONLY_RE = re.compile(r"^(\s*)cache-read-only\s*:(.*)$")
+CACHE_CLEANUP_RE = re.compile(r"^(\s*)cache-cleanup\s*:(.*)$")
+MAIN_ONLY_CACHE_READ_ONLY_RE = re.compile(
+    r"^\$\{\{\s*github\.ref\s*!=\s*['\"]refs/heads/main['\"]\s*\}\}$"
+)
+
+
+def _audit_setup_gradle_cache_policy(lines: list[str], display_path: str) -> list[str]:
+    """Enforce single-writer Gradle cache governance across all setup-gradle steps."""
+    filename = Path(display_path).name
+    violations: list[str] = []
+    total = len(lines)
+    in_jobs = False
+    job_indent: int | None = None
+    current_job: str | None = None
+    idx = 0
+
+    while idx < total:
+        raw = lines[idx]
+        stripped = raw.lstrip()
+        if not stripped or stripped.startswith("#"):
+            idx += 1
+            continue
+
+        run_block = RUN_BLOCK_RE.match(raw)
+        if run_block:
+            key_indent = len(run_block.group(1))
+            idx += 1
+            while idx < total:
+                block_line = lines[idx]
+                if not block_line.strip():
+                    idx += 1
+                    continue
+                if len(block_line) - len(block_line.lstrip()) <= key_indent:
+                    break
+                idx += 1
+            continue
+
+        indent = len(raw) - len(stripped)
+        if JOBS_KEY_RE.match(raw):
+            in_jobs = True
+            job_indent = None
+            current_job = None
+            idx += 1
+            continue
+        if in_jobs:
+            if indent == 0:
+                in_jobs = False
+                job_indent = None
+                current_job = None
+            else:
+                job_match = JOB_ID_RE.match(raw)
+                if job_match and (job_indent is None or indent == job_indent):
+                    job_indent = indent
+                    current_job = job_match.group(2)
+
+        uses_match = USES_RE.match(raw)
+        if not uses_match:
+            idx += 1
+            continue
+        ref = unquote(strip_inline_comment(uses_match.group(2)))
+        action_name = ref.rsplit("@", 1)[0] if "@" in ref else ref
+        if action_name != SETUP_GRADLE_ACTION:
+            idx += 1
+            continue
+
+        step_key_indent = len(uses_match.group(1))
+        if uses_match.group(1).lstrip().startswith("-"):
+            step_start = idx
+        else:
+            step_start = idx
+            while step_start > 0:
+                prev = lines[step_start - 1]
+                prev_stripped = prev.lstrip()
+                if prev_stripped and not prev_stripped.startswith("#"):
+                    prev_indent = len(prev) - len(prev_stripped)
+                    if prev_indent < step_key_indent:
+                        item_match = STEP_ITEM_PREFIX_RE.match(prev)
+                        if item_match and len(item_match.group(1)) == step_key_indent:
+                            step_start -= 1
+                        break
+                step_start -= 1
+
+        step_end = idx + 1
+        while step_end < total:
+            nxt = lines[step_end]
+            nxt_stripped = nxt.lstrip()
+            if nxt_stripped and not nxt_stripped.startswith("#"):
+                if len(nxt) - len(nxt_stripped) < step_key_indent:
+                    break
+            step_end += 1
+
+        cache_read_only_value: str | None = None
+        cache_read_only_line: int | None = None
+        cache_cleanup_value: str | None = None
+        cache_cleanup_line: int | None = None
+        scan = step_start
+        while scan < step_end:
+            with_match = STEP_WITH_KEY_RE.match(lines[scan])
+            if with_match and len(with_match.group(1)) == step_key_indent:
+                with_indent = step_key_indent
+                scan += 1
+                while scan < step_end:
+                    entry = lines[scan]
+                    entry_stripped = entry.lstrip()
+                    if not entry_stripped or entry_stripped.startswith("#"):
+                        scan += 1
+                        continue
+                    if len(entry) - len(entry_stripped) <= with_indent:
+                        break
+                    ro_match = CACHE_READ_ONLY_RE.match(entry)
+                    if ro_match:
+                        cache_read_only_value = unquote(strip_inline_comment(ro_match.group(2)))
+                        cache_read_only_line = scan + 1
+                    cleanup_match = CACHE_CLEANUP_RE.match(entry)
+                    if cleanup_match:
+                        cache_cleanup_value = unquote(strip_inline_comment(cleanup_match.group(2)))
+                        cache_cleanup_line = scan + 1
+                    scan += 1
+                continue
+            scan += 1
+
+        is_allowlisted = (
+            current_job is not None
+            and (filename, current_job) in SETUP_GRADLE_CACHE_WRITER_ALLOWLIST
+        )
+        if not is_allowlisted:
+            if cache_read_only_value != "true":
+                line_no = cache_read_only_line if cache_read_only_line is not None else idx + 1
+                actual = "<missing>" if cache_read_only_value is None else cache_read_only_value
+                job_label = current_job or "<unknown>"
+                violations.append(
+                    f"{display_path}:{line_no}: non-allowlisted workflow step using "
+                    f"'{SETUP_GRADLE_ACTION}' (job '{job_label}') must set literal "
+                    f"'cache-read-only: true' under 'with:' (found '{actual}')"
+                )
+        else:
+            if cache_read_only_value is None or not MAIN_ONLY_CACHE_READ_ONLY_RE.match(
+                cache_read_only_value
+            ):
+                line_no = cache_read_only_line if cache_read_only_line is not None else idx + 1
+                actual = "<missing>" if cache_read_only_value is None else cache_read_only_value
+                violations.append(
+                    f"{display_path}:{line_no}: allowlisted cache writer step using "
+                    f"'{SETUP_GRADLE_ACTION}' (job '{current_job}') must restrict cache writes "
+                    f"to main via \"cache-read-only: ${{{{ github.ref != 'refs/heads/main' }}}}\" "
+                    f"(found '{actual}')"
+                )
+            if not cache_cleanup_value or cache_cleanup_value.lower() == "never":
+                line_no = cache_cleanup_line if cache_cleanup_line is not None else idx + 1
+                actual = "<missing>" if cache_cleanup_value is None else cache_cleanup_value
+                violations.append(
+                    f"{display_path}:{line_no}: allowlisted cache writer step using "
+                    f"'{SETUP_GRADLE_ACTION}' (job '{current_job}') must set a non-empty "
+                    f"'cache-cleanup' policy (e.g. 'on-success') under 'with:' (found '{actual}')"
+                )
+
+        idx += 1
+
+    return violations
+
+
 def audit_workflow_text(text: str, display_path: str) -> list[str]:
     """Audit a single workflow YAML document and return a list of violation messages."""
     violations: list[str] = []
     lines = text.splitlines()
     violations.extend(_audit_release_host_table_verification_calls(lines, display_path))
+    violations.extend(_audit_setup_gradle_cache_policy(lines, display_path))
     index = 0
     total = len(lines)
 

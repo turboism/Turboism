@@ -26,7 +26,9 @@ import java.util.Set;
  */
 public final class ExternalPsdEditPlugin implements CubismPlugin {
 
+    /** Action identifier for opening the active ArtMesh source PSD in an external editor. */
     public static final String OPEN_ACTION_ID = "external-psd-edit.open";
+
     private static final String PART_CONTEXT_MENU_ID = "external-psd-edit.open.part";
     private static final String DEFORMER_CONTEXT_MENU_ID = "external-psd-edit.open.deformer";
     private static final String WORKSPACE_CONTEXT_MENU_ID = "external-psd-edit.open.workspace";
@@ -38,6 +40,7 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
     private ExternalPsdEditSettings settings;
     private final List<Registration> eventRegistrations = new ArrayList<>();
 
+    /** Creates the external PSD editing plugin entrypoint. */
     public ExternalPsdEditPlugin() {}
 
     ExternalPsdEditPlugin(final ExternalPsdEditSessionManager sessions) {

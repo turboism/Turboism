@@ -25,6 +25,7 @@ public final class StrictJson {
     /** Deepest JSON nesting admitted; reviewed documents stay far below this depth. */
     public static final int MAX_NESTING_DEPTH = 64;
 
+    /** Shared strict Jackson mapper with duplicate-key rejection, size/depth bounds, and deterministic key ordering. */
     public static final ObjectMapper MAPPER = JsonMapper.builder(JsonFactory.builder()
                     .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                     .streamReadConstraints(com.fasterxml.jackson.core.StreamReadConstraints.builder()

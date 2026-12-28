@@ -11,6 +11,20 @@ valid:
       }
       void applyFilter() {}
     }
+  - |
+    class OneShotUiLater {
+      void scheduleStartupCards() {
+        scheduler.runOnUiThreadLater(() -> openStartupCards(), Duration.ofSeconds(1));
+      }
+      void openStartupCards() {}
+    }
+  - |
+    class OneShotUiLaterMethodRef {
+      void scheduleDebounce() {
+        scheduler.runOnUiThreadLater(this::syncOnUi, Duration.ofMillis(120));
+      }
+      void syncOnUi() {}
+    }
 invalid:
   - 'class Bad { void scheduleNext(Duration delay) { scheduler.schedule(delay, this::tick); } }'
   - 'class Bad { void scheduleNext() { executor.schedule(this::tick, 1, TimeUnit.SECONDS); } }'
@@ -44,4 +58,34 @@ invalid:
         retry.start();
       }
       boolean pending() { return false; }
+    }
+  - |
+    class DirectSelfReschedulingUiLater {
+      void poll(long epoch) {
+        scheduler.runOnUiThreadLater(() -> poll(epoch), Duration.ofMillis(250));
+      }
+    }
+  - |
+    class DirectSelfReschedulingUiLaterMethodRef {
+      void poll() {
+        scheduler.runOnUiThreadLater(this::poll, Duration.ofMillis(250));
+      }
+    }
+  - |
+    class IndirectSelfReschedulingUiLater {
+      void schedulePoll(long epoch) {
+        scheduler.runOnUiThreadLater(() -> onPollTick(epoch), Duration.ofMillis(250));
+      }
+      void onPollTick(long epoch) {
+        schedulePoll(epoch);
+      }
+    }
+  - |
+    class IndirectSelfReschedulingUiLaterMethodRef {
+      void arm() {
+        scheduler.runOnUiThreadLater(this::tick, Duration.ofMillis(250));
+      }
+      void tick() {
+        arm();
+      }
     }

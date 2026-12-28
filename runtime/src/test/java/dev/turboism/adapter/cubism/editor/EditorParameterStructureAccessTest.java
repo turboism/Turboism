@@ -239,6 +239,32 @@ class EditorParameterStructureAccessTest {
     }
 
     @Test
+    void retainedParameterGroupsViewReflectsAddAndRemoveFromAnotherViewImmediately() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var retained = access.active().parameterGroups();
+        final var other = access.active().parameterGroups();
+
+        assertEquals(
+                List.of(new ParameterGroupId("ROOT")),
+                retained.all().stream().map(group -> group.id()).toList());
+
+        final var added = other.addGroup("Folder A");
+        final ParameterGroupId addedId = added.id();
+        assertEquals(
+                List.of(new ParameterGroupId("ROOT"), addedId),
+                retained.all().stream().map(group -> group.id()).toList());
+        assertEquals(addedId, retained.find(addedId).id());
+
+        other.removeGroup(addedId);
+        assertEquals(
+                List.of(new ParameterGroupId("ROOT")),
+                retained.all().stream().map(group -> group.id()).toList());
+        assertThrows(java.util.NoSuchElementException.class, () -> retained.find(addedId));
+    }
+
+    @Test
     void missingCapabilityFailsClosedBeforeAnyWrite() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;

@@ -136,14 +136,14 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 | `language` | 2–5 | Yes | `"py"` or `"python"` (canonical `"py"`; the parser also accepts `"python"`). |
 | `entry` | 2–5 | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. Declaring `entrypoints` in a Python manifest is rejected. |
 | `description` | 2–5 | No | Short description, up to 2048 characters. |
-| `turboismApi` | 2–5 | No | Open-ended API range preferred, such as `"[0.70.17,)"` for Python runtime compatibility or `"[0.70.19,)"` when using `0.70.19` additions. Defaults to `[0.70.0,1.0.0)` when omitted. |
+| `turboismApi` | 2–5 | Yes (v3+) | Open-ended API range preferred, such as `"[0.70.17,)"` for Python runtime compatibility or `"[0.70.19,)"` when using `0.70.19` additions. Required when `schemaVersion` is `3`, `4`, or `5` (must declare an explicit version range). Only `schemaVersion == 2` may omit `turboismApi` (or set it to `null`), falling back to the deprecated default `[0.70.0,1.0.0)` with a deprecation warning. |
 | `authors` | 2–5 | No | Canonical `{"name", "email"}` objects in schema `2`–`5`. Bare string shorthand is accepted **only** in schema `2`. |
 | `license` | 2–5 | No | License text or identifier. Default is `Unspecified`. |
 | `website` | 2–5 | No | Absolute HTTP(S) project URL, up to 1024 characters. |
 | `resources` | 2–5 | No | Normalized relative resource root prefixes ending in `/`. Defaults to `[]`. |
 | `i18n` | 2–5 | No | Optional `{"baseName", "locales"}` localization bundle descriptor. |
 | `dependencies` | 2–5 | No | Canonical `{"id", "version", "type", "ordering", "reason"}` objects in schema `2`–`5`. Legacy `{"id", "versionRange", "optional"}` shorthand is accepted **only** in schema `2`. |
-| `permissions` | 2–5 | No | Up to 64 canonical `{"id", "scope", "reason"}` objects in schema `2`–`5`. Bare string permission IDs are accepted **only** in schema `2`. |
+| `permissions` | 2–5 | No | Up to 100 canonical `{"id", "scope", "reason"}` objects in schema `2`–`5`. Bare string permission IDs are accepted **only** in schema `2`. |
 | `capabilities` | 2–5 | No | Optional declared capability identifiers. |
 | `environment` | 2–5 | No | `{"requiresCubism", "ui"}` object. Omitting `environment` or setting it to `null` defaults `requiresCubism` to `true` across all schema versions (`2`–`5`) in both the local runtime and Plugin Directory preflight; only an explicit `environment` object that omits `requiresCubism` defaults it to `false` in schema `3`–`5`. Local runtime defaults `ui` to `"swing"`. Whenever `requiresCubism` is `true`, Plugin Directory preflight requires a root `cubism-versions.json` sidecar file. Declare `requiresCubism` explicitly in `plugin.json`. |
 | `lifecycle` | 2–5 | No | `{"hotReload": boolean}` (default `false`). Required form for hot reload in schema `3`–`5`; top-level `hotReload` is accepted **only** in schema `2` and cannot be combined with `lifecycle`. |

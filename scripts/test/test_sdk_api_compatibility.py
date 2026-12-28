@@ -23,8 +23,10 @@ from sdk_api_compat_bridge import (  # noqa: E402
     PYTHON_GATEWAY_SESSION_REL,
     PYTHON_HOST_MANAGER_REL,
     PYTHON_RUNTIME_REL,
+    BridgeContractError,
     check_bridge_wire_compatibility,
     load_bridge_contract,
+    parse_bridge_contract,
     validate_bridge_wire_contract,
 )
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
@@ -36,6 +38,7 @@ from sdk_api_compat_java import (  # noqa: E402
     ExtensibleSealedTypeEntry,
     JavaApiSurface,
     JavaClassRecord,
+    PythonPropertyPromotionExceptionEntry,
     PythonStubExceptionEntry,
     RetirementManifest,
     RetirementManifestError,
@@ -57,6 +60,7 @@ from sdk_api_compat_python import (  # noqa: E402
     check_python_compatibility,
     extract_python_module_from_source,
     extract_python_package_surface,
+    find_record_interface_method_collisions,
     serialize_python_surface,
     validate_python_compat_policy,
 )
@@ -2613,6 +2617,175 @@ Outer.Hidden = _Nested__Outer__Hidden
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.ZIP_TS"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.FLAG_ENABLED"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.OPTIONAL_MARKER"), codes)
+
+        # Audited python_constant_exceptions must pin the exact value transition (from -> to
+        # or from -> to_non_literal) so later un-audited changes (e.g. 100 -> 500) still fail.
+        const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 2,
+                        "to": True,
+                        "rationale": "Audited constant update 2 -> True.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(const_policy, mutated), [])
+        policy_violations = check_python_compatibility(base, mutated, compat_policy=const_policy)
+        policy_codes = {(v.code, v.symbol) for v in policy_violations}
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"), policy_codes
+        )
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.MANIFEST_FILE"), policy_codes)
+
+        # Negative test: changing the constant to an un-audited value (e.g. 500) must NOT be
+        # suppressed by the 2 -> True exception entry and must fail both compat and policy validation.
+        further_mutated_src = mutated_src.replace(
+            "PROTOCOL_VERSION = True", "PROTOCOL_VERSION = 500"
+        )
+        further_mutated = extract_python_module_from_source("turboism.demo", further_mutated_src)
+        further_policy_violations = validate_python_compat_policy(const_policy, further_mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in further_policy_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.PROTOCOL_VERSION")},
+        )
+        further_compat_violations = check_python_compatibility(
+            base, further_mutated, compat_policy=const_policy
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in further_compat_violations},
+        )
+
+        # Negative test: wrong baseline 'from' value must NOT suppress PY_CONSTANT_VALUE_CHANGED.
+        wrong_from_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 99,
+                        "to": True,
+                        "rationale": "Wrong baseline value.",
+                    }
+                ],
+            }
+        )
+        wrong_from_violations = check_python_compatibility(
+            base, mutated, compat_policy=wrong_from_policy
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in wrong_from_violations},
+        )
+
+        # Non-literal transition (e.g. hardcoded 64 -> contract-driven non-literal) passes only when
+        # current is non-literal and baseline matches 'from'; later change back to literal 500 fails.
+        non_literal_src = mutated_src.replace(
+            "PROTOCOL_VERSION = True", "_PROTO = 100\nPROTOCOL_VERSION: int = _PROTO"
+        )
+        non_literal_surface = extract_python_module_from_source("turboism.demo", non_literal_src)
+        non_literal_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 2,
+                        "to_non_literal": True,
+                        "rationale": "Transition from hardcoded literal to contract-driven value.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(non_literal_policy, non_literal_surface), [])
+        non_literal_violations = check_python_compatibility(
+            base, non_literal_surface, compat_policy=non_literal_policy
+        )
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in non_literal_violations},
+        )
+        # If constant later becomes literal 500, to_non_literal exception rejects it.
+        self.assertEqual(
+            {
+                (v.code, v.symbol)
+                for v in validate_python_compat_policy(non_literal_policy, further_mutated)
+            },
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.PROTOCOL_VERSION")},
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {
+                (v.code, v.symbol)
+                for v in check_python_compatibility(
+                    base, further_mutated, compat_policy=non_literal_policy
+                )
+            },
+        )
+
+        # Schema validation rejects missing 'from', missing 'to'/'to_non_literal', both set, or no-op.
+        for bad_entry in (
+            {"symbol": "turboism.demo.PROTOCOL_VERSION", "to": 2, "rationale": "Missing from."},
+            {"symbol": "turboism.demo.PROTOCOL_VERSION", "from": 1, "rationale": "Missing target."},
+            {
+                "symbol": "turboism.demo.PROTOCOL_VERSION",
+                "from": 1,
+                "to": 2,
+                "to_non_literal": True,
+                "rationale": "Both to and to_non_literal.",
+            },
+            {
+                "symbol": "turboism.demo.PROTOCOL_VERSION",
+                "from": 1,
+                "to": 1,
+                "rationale": "No-op transition.",
+            },
+        ):
+            with self.assertRaises(CompatPolicyError):
+                parse_compat_policy(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "closed_sealed_types": [],
+                        "cubism_narrowing_exceptions": [],
+                        "python_constant_exceptions": [bad_entry],
+                    }
+                )
+
+        stale_const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.DOES_NOT_EXIST",
+                        "from": 1,
+                        "to": 2,
+                        "rationale": "Stale entry test.",
+                    }
+                ],
+            }
+        )
+        stale_violations = validate_python_compat_policy(stale_const_policy, mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in stale_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.DOES_NOT_EXIST")},
+        )
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.RED"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.GREEN"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.AppearanceBase.NATIVE"), codes)
@@ -3497,11 +3670,12 @@ public sealed interface OpenCommand permits OpenCommand.Beta {
                 "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent"
             )
         )
-        self.assertTrue(
+        self.assertFalse(
             repo_policy.is_python_stub_exception(
                 "turboism.cubism.model.CubismModel.bake_motion_sync"
             )
         )
+        self.assertEqual(repo_policy.python_stub_exceptions, ())
         self.assertFalse(
             repo_policy.is_extensible_sealed_type(
                 "dev.turboism.sdk.action.ActionInvocationEvent$Family"
@@ -4015,6 +4189,729 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
                 )
             self.assertNotEqual(rc, 0)
             self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", err.getvalue())
+
+    def test_python_property_promotion_exceptions_and_collision_audit(self) -> None:
+        base_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    def kind(self) -> str: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        promoted_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    @property
+    def kind(self) -> str: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        broken_ret_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    @property
+    def kind(self) -> int: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        base_surface = extract_python_module_from_source("turboism.demo", base_src)
+        promoted_surface = extract_python_module_from_source("turboism.demo", promoted_src)
+        broken_ret_surface = extract_python_module_from_source("turboism.demo", broken_ret_src)
+
+        # 1. Collision audit detects record-field vs interface-method collision before promotion,
+        #    and returns empty once promoted to @property.
+        self.assertEqual(
+            find_record_interface_method_collisions(base_surface),
+            [("turboism.demo.EventBefore", "turboism.demo.Event", "kind")],
+        )
+        self.assertEqual(find_record_interface_method_collisions(promoted_surface), [])
+
+        # 2. Unlisted method -> property promotion is rejected.
+        unlisted_violations = check_python_compatibility(base_surface, promoted_surface)
+        self.assertEqual([v.code for v in unlisted_violations], ["PY_METHOD_SIGNATURE_CHANGED"])
+
+        # 3. Audited zero-arg method -> property promotion is allowed, and validates cleanly.
+        policy = CompatPolicy(
+            python_property_promotion_exceptions=(
+                PythonPropertyPromotionExceptionEntry(
+                    symbol="turboism.demo.Event.kind",
+                    rationale="Unified zero-arg accessor with record field.",
+                ),
+            )
+        )
+        self.assertEqual(
+            check_python_compatibility(base_surface, promoted_surface, compat_policy=policy),
+            [],
+        )
+        self.assertEqual(validate_python_compat_policy(policy, promoted_surface), [])
+
+        # 4. Incompatible return type is still rejected even when listed.
+        broken_ret_violations = check_python_compatibility(
+            base_surface, broken_ret_surface, compat_policy=policy
+        )
+        self.assertEqual([v.code for v in broken_ret_violations], ["PY_METHOD_SIGNATURE_CHANGED"])
+
+        # 5. Stale policy entry (symbol is still a regular method) is rejected.
+        stale_violations = validate_python_compat_policy(policy, base_surface)
+        self.assertEqual([v.code for v in stale_violations], ["PY_COMPAT_POLICY_INVALID"])
+
+        # 6. Malformed policy JSON entries are rejected by parse_compat_policy.
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "python_property_promotion_exceptions": [
+                        {"symbol": "turboism.demo.Event.kind", "rationale": ""}
+                    ],
+                }
+            )
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "python_property_promotion_exceptions": [
+                        {"symbol": "turboism.demo.Event.kind", "rationale": "a"},
+                        {"symbol": "turboism.demo.Event.kind", "rationale": "b"},
+                    ],
+                }
+            )
+
+    def test_bridge_contract_declares_all_runtime_frames_envelopes_and_exceptions(self) -> None:
+        contract, _runtime_src, _host_src, _gateway_src = self._load_repo_bridge_inputs()
+        self.assertEqual(contract["schema_version"], 2)
+        expected_frames = {
+            "INV",
+            "OVL",
+            "TXB",
+            "RES",
+            "FUT_CANCEL",
+            "FUT_DONE",
+            "STREAM_READ",
+            "STREAM_CLOSE",
+            "CB",
+            "CBR",
+            "CB_RELEASE",
+            "CB_DIAG",
+            "RUN",
+            "CANCEL",
+            "DONE",
+            "PL_RUN_INIT",
+            "PL_ENABLE",
+            "PL_DISABLE",
+            "PL_SHUTDOWN",
+            "PL_RES",
+            "SHUTDOWN",
+            "PL_INIT",
+            "PL_LOAD",
+            "PING",
+            "PONG",
+            "BYE",
+        }
+        self.assertEqual(set(contract["runtime_frames"].keys()), expected_frames)
+        self.assertEqual(
+            set(contract["envelope_fields"]["python_to_host"]),
+            {"owner", "ctx", "cbReq", "shmAck", "rel"},
+        )
+        self.assertEqual(
+            set(contract["envelope_fields"]["host_to_python"]),
+            {"relCbs", "err"},
+        )
+        self.assertEqual(
+            set(contract["exception_fields"].keys()),
+            {
+                "CubismServiceException",
+                "EditCancelledException",
+                "ModelObjectOperationException",
+                "ConfigRegistrationException",
+                "ConfigSchemaValidationException",
+                "CubismEditorApiUnavailableException",
+                "TextureAtlasPackingException",
+                "PluginServiceUnavailableException",
+            },
+        )
+
+    def test_bridge_contract_detects_runtime_frame_envelope_and_exception_drift(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+
+        # 1. Renaming a runtime frame in Python _runtime.py
+        mutated_py_frame = runtime_src.replace(
+            'self.request("STREAM_READ",', 'self.request("STREAM_FETCH",'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_frame,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. Renaming a runtime frame in Java PythonHostManager.java
+        mutated_java_frame = host_src.replace(
+            'frame.put("t", "PL_RUN_INIT");', 'frame.put("t", "PL_START");'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_frame,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 3. Removing a required field from a runtime frame in Python _runtime.py
+        mutated_py_field = runtime_src.replace('"elapsedNs": max(0, int(elapsed_ns)),', "")
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_field,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 4. Renaming a field on a runtime frame in Java PythonHostManager.java
+        mutated_java_field = host_src.replace('frame.put("vendorDir",', 'frame.put("depsDir",')
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_field,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 5. Drifting an envelope key in Python _runtime.py
+        mutated_py_env = runtime_src.replace(
+            'frame["shmAck"] = shm_ack', 'frame["shmSeq"] = shm_ack'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_env,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 6. Drifting an envelope key in Java PythonHostManager.java
+        mutated_java_env = host_src.replace('frame.get("cbReq")', 'frame.get("cbId")')
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_env,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 6b. Drifting direct-write RES envelope key in Java MessagePackCodec.java
+        codec_src = (
+            ROOT / "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
+        ).read_text(encoding="utf-8")
+        mutated_codec = codec_src.replace(
+            'preencodeFixStr("relCbs")', 'preencodeFixStr("relCallbacks")'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+            codec_source=mutated_codec,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 7. Drifting a snake_case exception field in Java PythonSdkGatewaySession.java
+        mutated_java_exc = gateway_src.replace(
+            'fields.put("committed_reference", toWire(ex.committedReference()));',
+            'fields.put("committedRef", toWire(ex.committedReference()));',
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=mutated_java_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 8. Removing a nested exception subclass branch (EditCancelledException)
+        mutated_java_exc_type = gateway_src.replace(
+            "if (failure instanceof EditCancelledException cancelled) {\n"
+            '                    fields.put("source", toWire(cancelled.source()));\n'
+            "                }",
+            "",
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=mutated_java_exc_type,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+    def test_bridge_baseline_compatibility_runtime_envelope_and_exceptions(self) -> None:
+        baseline = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
+
+        # Additive changes: new runtime frame, new optional field, new envelope key, new exception field -> OK
+        additive = json.loads(json.dumps(baseline))
+        additive["runtime_frames"]["HEARTBEAT"] = {
+            "direction": "host_to_python",
+            "sides": ["host", "python"],
+            "fields": {"required": ["t"], "optional": ["seq"]},
+        }
+        additive["runtime_frames"]["INV"]["fields"]["optional"].append("traceId")
+        additive["runtime_frames"]["PING"]["sides"].append("host")
+        additive["runtime_frames"]["PING"].pop("legacy_receive_only", None)
+        additive["envelope_fields"]["python_to_host"].append("traceId")
+        additive["envelope_fields"]["err_payload_fields"]["optional"].append("causeChain")
+        additive["exception_fields"]["TextureAtlasPackingException"].append("atlas_index")
+        additive["exception_fields"]["NewSdkException"] = ["detail_code"]
+        self.assertEqual(
+            check_bridge_wire_compatibility(baseline, parse_bridge_contract(additive)), []
+        )
+
+        # Breaking changes across runtime_frames, envelope_fields, and exception_fields
+        breaking = json.loads(json.dumps(baseline))
+        del breaking["runtime_frames"]["TXB"]
+        breaking["runtime_frames"]["DONE"]["direction"] = "host_to_python"
+        breaking["runtime_frames"]["CB_DIAG"]["sides"].remove("host")
+        breaking["runtime_frames"]["INV"]["fields"]["required"].remove("m")
+        breaking["runtime_frames"]["PL_LOAD"]["fields"]["optional"].remove("vendorDir")
+        breaking["runtime_frames"]["RES"]["fields"]["optional"].remove("v")
+        breaking["runtime_frames"]["RES"]["fields"]["required"].append("v")
+        breaking["envelope_fields"]["python_to_host"].remove("shmAck")
+        breaking["envelope_fields"]["err_payload_fields"]["required"].append("stackTrace")
+        del breaking["exception_fields"]["EditCancelledException"]
+        breaking["exception_fields"]["ModelObjectOperationException"].remove("committed_reference")
+
+        codes = {
+            v.code
+            for v in check_bridge_wire_compatibility(baseline, parse_bridge_contract(breaking))
+        }
+        self.assertIn("BRIDGE_RUNTIME_FRAME_REMOVED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_DIRECTION_CHANGED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_SIDE_REMOVED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELD_REMOVED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_REQUIRED_FIELD_ADDED", codes)
+        self.assertIn("BRIDGE_ENVELOPE_FIELD_REMOVED", codes)
+        self.assertIn("BRIDGE_ENVELOPE_REQUIRED_FIELD_ADDED", codes)
+        self.assertIn("BRIDGE_EXCEPTION_TYPE_REMOVED", codes)
+        self.assertIn("BRIDGE_EXCEPTION_FIELD_REMOVED", codes)
+
+    def test_bridge_legacy_schema_v1_baseline_compatibility(self) -> None:
+        current_v2 = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
+
+        # Build a historical schema_version 1 baseline (no runtime_frames / envelope_fields / exception_fields)
+        legacy_v1_raw = {
+            "format": current_v2["format"],
+            "schema_version": 1,
+            "protocol": current_v2["protocol"],
+            "handshake": current_v2["handshake"],
+            "capabilities": current_v2["capabilities"],
+            "reserved_wire_tags": current_v2["reserved_wire_tags"],
+            "synthetic_overloads": current_v2["synthetic_overloads"],
+        }
+        legacy_v1 = parse_bridge_contract(legacy_v1_raw)
+        self.assertEqual(legacy_v1["schema_version"], 1)
+        self.assertNotIn("runtime_frames", legacy_v1)
+        self.assertNotIn("envelope_fields", legacy_v1)
+        self.assertNotIn("exception_fields", legacy_v1)
+
+        # Comparing v1 baseline against expanded v2 contract must have zero false positives
+        self.assertEqual(check_bridge_wire_compatibility(legacy_v1, current_v2), [])
+
+        # Downgrading schema_version (2 -> 1) must be rejected
+        downgrade_codes = {v.code for v in check_bridge_wire_compatibility(current_v2, legacy_v1)}
+        self.assertIn("BRIDGE_SCHEMA_VERSION_DOWNGRADED", downgrade_codes)
+
+        # Real breaking changes in v1-covered sections must still be caught against v1 baseline
+        broken_v2 = json.loads(json.dumps(current_v2))
+        broken_v2["reserved_wire_tags"].remove("$fut")
+        broken_v2["handshake"]["hello_fields"].remove("tok")
+        codes = {v.code for v in check_bridge_wire_compatibility(legacy_v1, broken_v2)}
+        self.assertIn("BRIDGE_WIRE_TAG_REMOVED", codes)
+        self.assertIn("BRIDGE_HANDSHAKE_FIELD_REMOVED", codes)
+
+        # Schema v2 parser must reject missing new sections, non-snake_case exception keys,
+        # or receive-only frames that omit legacy_receive_only
+        missing_section = json.loads(json.dumps(current_v2))
+        del missing_section["runtime_frames"]
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(missing_section)
+
+        bad_case_exc = json.loads(json.dumps(current_v2))
+        bad_case_exc["exception_fields"]["ModelObjectOperationException"] = ["committedRef"]
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(bad_case_exc)
+
+        missing_legacy_flag = json.loads(json.dumps(current_v2))
+        missing_legacy_flag["runtime_frames"]["PING"].pop("legacy_receive_only", None)
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(missing_legacy_flag)
+
+        misused_legacy_flag = json.loads(json.dumps(current_v2))
+        misused_legacy_flag["runtime_frames"]["INV"]["legacy_receive_only"] = True
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(misused_legacy_flag)
+
+    def test_bridge_contract_fail_closed_java_map_of_and_send_frame(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'active.worker.sendFrame(Map.of("t", "CANCEL", "execId", id.value()));'
+        self.assertIn(anchor, host_src)
+
+        # 1. Reordered Map.of("execId", "x", "t", "SNEAK") must be detected as undeclared frame
+        reordered_host = host_src.replace(
+            anchor,
+            anchor
+            + '\n                    active.worker.sendFrame(Map.of("execId", "x", "t", "SNEAK"));',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=reordered_host,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. Map.of with nested call/commas and undeclared field must be caught
+        nested_comma_host = host_src.replace(
+            anchor,
+            'active.worker.sendFrame(Map.of("execId", String.join(",", "a", "b"), "t", "CANCEL", "extra", "1"));',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=nested_comma_host,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 3. Unclassified dynamic sendFrame(...) / Map.of(...) must fail closed
+        for injected in (
+            'active.worker.sendFrame(Map.of("t", dynamicType));',
+            "active.worker.sendFrame(buildSneakFrame());",
+            "active.worker.sendFrame(unknownMapVar);",
+        ):
+            mutated_host = host_src.replace(anchor, anchor + "\n" + injected, 1)
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=mutated_host,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for: {injected}",
+            )
+
+    def test_bridge_contract_fail_closed_python_non_literal_sends(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'self.send_frame({"t": "BYE"})'
+        self.assertIn(anchor, runtime_src)
+
+        for injected in (
+            'sneak = {}\n                    sneak["t"] = "SNEAK"\n                    self.send_frame(sneak)',
+            'sneak = {}\n                    sneak.update({"t": "SNEAK"})\n                    self.send_frame(sneak)',
+            "sneak = {}\n                    sneak.update(dynamic_payload)\n                    self.send_frame(sneak)",
+            "self.send_frame(build_sneak_frame())",
+            'self.request(dynamic_op, {"x": 1})',
+            'self.request("INV", build_inv_body())',
+        ):
+            mutated_py = runtime_src.replace(
+                anchor, anchor + "\n                    " + injected, 1
+            )
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=mutated_py,
+                host_manager_source=host_src,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for Python injection: {injected}",
+            )
+
+    def test_bridge_contract_fail_closed_java_receiver_type_comparisons(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'if ("CB_DIAG".equals(type)) {'
+        self.assertIn(anchor, host_src)
+
+        # 1. Reversed type.equals("SNEAK") branch reading frame.get("zzz")
+        reversed_eq = host_src.replace(
+            anchor,
+            'if (type.equals("SNEAK")) {\n            frame.get("zzz");\n            return;\n        }\n        '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=reversed_eq,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. switch (type) colon and arrow case labels
+        for switch_snippet in (
+            'switch (type) { case "SNEAK": frame.get("zzz"); return; default: break; }',
+            'switch (type) { case "SNEAK" -> { frame.get("zzz"); return; } default -> {} }',
+            "switch (type) { case DYNAMIC_TYPE: return; default: break; }",
+            "if (type.equals(dynamicType)) { return; }",
+            'if (type.startsWith("SNEAK")) { return; }',
+        ):
+            mutated_host = host_src.replace(anchor, switch_snippet + "\n        " + anchor, 1)
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=mutated_host,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for Java receiver snippet: {switch_snippet}",
+            )
+
+    def test_bridge_contract_fail_closed_java_exception_fields(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = "if (failure instanceof EditCancelledException cancelled) {"
+        self.assertIn(anchor, gateway_src)
+
+        # 1. Unbound instanceof introducing an undeclared exception class
+        unbound_exc = gateway_src.replace(
+            anchor,
+            'if (failure instanceof SneakException) {\n                    fields.put("sneak_code", "x");\n                }\n                '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=unbound_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 2. Unbraced instanceof branch must fail closed
+        unbraced_exc = gateway_src.replace(
+            anchor,
+            'if (failure instanceof SneakException sneak) fields.put("sneak_code", sneak.code());\n                '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=unbraced_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 3. Trailing else branch in encodeExceptionFields must fail closed
+        else_target = (
+            "if (failure instanceof EditCancelledException cancelled) {\n"
+            '                    fields.put("source", toWire(cancelled.source()));\n'
+            "                }"
+        )
+        self.assertIn(else_target, gateway_src)
+        else_exc = gateway_src.replace(
+            else_target,
+            else_target
+            + ' else {\n                    fields.put("fallback", "x");\n                }',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=else_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+    def test_python_transitive_base_class_and_narrowing_exceptions(self) -> None:
+        baseline = {
+            "format": "turboism.python-sdk-api-surface",
+            "schemaVersion": 3,
+            "modules": {
+                "turboism._runtime": {
+                    "exports": ["SdkObject"],
+                    "classes": {
+                        "SdkObject": {
+                            "bases": [],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {
+                                "close": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                                "__enter__": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "Any",
+                                    }
+                                ],
+                            },
+                        }
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+                "turboism.plugin": {
+                    "exports": ["Registration"],
+                    "classes": {
+                        "Registration": {
+                            "bases": ["SdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {},
+                        }
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+            },
+            "stub_divergences": [],
+        }
+        current = {
+            "format": "turboism.python-sdk-api-surface",
+            "schemaVersion": 3,
+            "modules": {
+                "turboism._runtime": {
+                    "exports": ["ClosableSdkObject", "SdkObject"],
+                    "classes": {
+                        "SdkObject": {
+                            "bases": [],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {},
+                        },
+                        "ClosableSdkObject": {
+                            "bases": ["SdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {
+                                "close": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                                "__enter__": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "_TClosable",
+                                    }
+                                ],
+                            },
+                        },
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+                "turboism.plugin": {
+                    "exports": ["Registration"],
+                    "classes": {
+                        "Registration": {
+                            "bases": ["ClosableSdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {},
+                        }
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+            },
+            "stub_divergences": [],
+        }
+
+        # Without policy: transitive base ClosableSdkObject(SdkObject) passes, only removed methods fail.
+        violations_no_policy = check_python_compatibility(baseline, current)
+        self.assertEqual(
+            sorted((v.code, v.symbol) for v in violations_no_policy),
+            [
+                ("PY_METHOD_REMOVED", "turboism._runtime.SdkObject.__enter__"),
+                ("PY_METHOD_REMOVED", "turboism._runtime.SdkObject.close"),
+            ],
+        )
+
+        # With audited python_narrowing_exceptions: check passes and policy validation passes.
+        policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_narrowing_exceptions": [
+                    {
+                        "symbol": "turboism._runtime.SdkObject.close",
+                        "rationale": "Moved to ClosableSdkObject.",
+                    },
+                    {
+                        "symbol": "turboism._runtime.SdkObject.__enter__",
+                        "rationale": "Moved to ClosableSdkObject.",
+                    },
+                ],
+            }
+        )
+        self.assertEqual(
+            check_python_compatibility(baseline, current, compat_policy=policy),
+            [],
+        )
+        self.assertEqual(validate_python_compat_policy(policy, current), [])
+
+        # Stale narrowing exception (method still exists on target class) is rejected.
+        stale_violations = validate_python_compat_policy(policy, baseline)
+        self.assertEqual(
+            sorted((v.code, v.symbol) for v in stale_violations),
+            [
+                ("PY_COMPAT_POLICY_INVALID", "turboism._runtime.SdkObject.__enter__"),
+                ("PY_COMPAT_POLICY_INVALID", "turboism._runtime.SdkObject.close"),
+            ],
+        )
 
 
 if __name__ == "__main__":

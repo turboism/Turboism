@@ -26,6 +26,16 @@ public final class MappingReviewArgsFile {
 
     private MappingReviewArgsFile() {}
 
+    /**
+     * Validates, reads, Base64-decodes, and deletes the temporary mapping-review argument file.
+     *
+     * <p>Rejects symlinks, oversized files, identity changes during bounded reads, non-LF line
+     * endings, non-canonical Base64, and invalid UTF-8 sequences.
+     *
+     * @param path path to the temporary argument file
+     * @return decoded UTF-8 argument list in line order
+     * @throws GradleException if validation, decoding, or cleanup fails
+     */
     public static List<String> readAndDelete(Path path) {
         Object ownedKey = null;
         Long ownedSize = null;
