@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -498,16 +499,25 @@ class ClosureUndoProjectionClassificationTest {
                 .isPresent());
 
         // LambdaUndo (5 non-domain sites)
-        final var bookmarkRule = matchRule(
-                        catalog,
-                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
-                        "5.3.05",
-                        "com.live2d.cubism.doc.animation.L")
-                .orElseThrow();
-        assertEquals("lambda.scene-parameter-bookmark-label", bookmarkRule.id());
-        assertEquals("ANIMATION_SCENE", bookmarkRule.targetType());
-        assertEquals("parameterBookmark", bookmarkRule.property());
-        assertEquals(CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK, bookmarkRule.operation());
+        for (final var versionAndClass : List.of(
+                Map.entry("5.0.00", "com.live2d.cubism.doc.animation.K"),
+                Map.entry("5.2.02", "com.live2d.cubism.doc.animation.L"),
+                Map.entry("5.2.03", "com.live2d.cubism.doc.animation.M"),
+                Map.entry("5.2.03", "com.live2d.cubism.doc.animation.N"),
+                Map.entry("5.3.00", "com.live2d.cubism.doc.animation.L"),
+                Map.entry("5.3.05", "com.live2d.cubism.doc.animation.L"),
+                Map.entry("5.3.05", "com.live2d.cubism.doc.animation.M"))) {
+            final var bookmarkRule = matchRule(
+                            catalog,
+                            NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                            versionAndClass.getKey(),
+                            versionAndClass.getValue())
+                    .orElseThrow();
+            assertEquals("lambda.scene-parameter-bookmark-label", bookmarkRule.id());
+            assertEquals("ANIMATION_SCENE", bookmarkRule.targetType());
+            assertEquals("parameterBookmark", bookmarkRule.property());
+            assertEquals(CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS, bookmarkRule.operation());
+        }
         assertTrue(matchRule(
                         catalog,
                         NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,

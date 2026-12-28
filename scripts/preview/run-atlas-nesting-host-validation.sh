@@ -13,7 +13,7 @@ ui_timing=false
 # Legacy acceptance selects the production algorithm directly and checks the
 # rectangle contract; current hosts additionally capture original polygon data.
 if [[ "$version" == 50* || "$version" == 51* ]]; then
-  [[ "$implementation" != nesting ]] || implementation=nesting-rect
+  [[ "$implementation" != nesting ]] || implementation='nesting-rect'
 fi
 case "$dataset" in
   geometry-100)

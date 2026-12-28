@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-import hashlib
 import struct
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_bytes as sha256_bytes
+from turboism_dev.hashing import sha256_file as sha256_file
 
 if TYPE_CHECKING:
     from sdk_api_baseline_model import Attributes
@@ -66,18 +73,6 @@ EXCEPTED_API_TOKENS = ("java/awt/", "javax/swing/")
 
 class BaselineError(RuntimeError):
     pass
-
-
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def utf16_units(value: str) -> list[int]:

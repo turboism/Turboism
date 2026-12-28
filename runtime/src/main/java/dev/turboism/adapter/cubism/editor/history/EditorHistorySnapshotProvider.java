@@ -405,21 +405,18 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return;
         }
         try {
-            if (!modelResolver.isInstance("cubism.editor-history.manager.class", nativeUndoManager)) {
-                return;
-            }
-            final Object rawEntries = modelResolver.invoke("cubism.editor-history.manager.entries", nativeUndoManager);
-            if (!(rawEntries instanceof List<?> values)) {
+            if (!modelResolver.isInstance("cubism.editor-history.manager.class", nativeUndoManager)
+                    || !(modelResolver.invoke("cubism.editor-history.manager.entries", nativeUndoManager)
+                            instanceof List<?> values)) {
                 return;
             }
             final int entryCount = values.size();
             final int position =
                     number(modelResolver.invoke("cubism.editor-history.manager.position", nativeUndoManager));
-            if (position < 0 || position > entryCount) {
-                return;
-            }
-            final Object tip = position > 0 ? values.get(position - 1) : null;
-            if (!standaloneNativeManagers.recordObservationIfChanged(nativeUndoManager, entryCount, position, tip)) {
+            if (position < 0
+                    || position > entryCount
+                    || !standaloneNativeManagers.recordObservationIfChanged(
+                            nativeUndoManager, entryCount, position, position > 0 ? values.get(position - 1) : null)) {
                 return;
             }
             standaloneNativeObservationCount.incrementAndGet();
@@ -1491,15 +1488,12 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final Binding latestBinding;
         try {
             latestBinding = currentBinding(resolver);
+            if (generation.getAsLong() != currentGeneration
+                    || !documentBindingId(latestBinding.document()).equals(before.documentBindingId())
+                    || !managerBindingId(latestBinding.manager()).equals(before.managerBindingId())) {
+                throw new IllegalStateException("Stale history binding");
+            }
         } catch (IllegalStateException unavailable) {
-            return new HistoryMoveResult(
-                    HistoryMoveResult.Outcome.REJECTED_STALE,
-                    HistorySnapshot.unavailable(),
-                    Optional.of("history.move.binding-stale"));
-        }
-        if (generation.getAsLong() != currentGeneration
-                || !documentBindingId(latestBinding.document()).equals(before.documentBindingId())
-                || !managerBindingId(latestBinding.manager()).equals(before.managerBindingId())) {
             return new HistoryMoveResult(
                     HistoryMoveResult.Outcome.REJECTED_STALE,
                     HistorySnapshot.unavailable(),
@@ -1510,21 +1504,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         int settledPosition = -1;
         NativeEditIngress.beginSdkMove(manager);
         try {
+            boolean invocationFailed = false;
             try {
                 resolver.invoke("cubism.editor-history.manager.move-to", manager, target);
             } catch (RuntimeException failure) {
-                markPrimaryDirty();
-                final HistorySnapshot afterFailure = project(resolver, currentGeneration);
-                if (afterFailure.availability() == HistorySnapshot.Availability.AVAILABLE) {
-                    settledCount = afterFailure.entries().size();
-                    settledPosition = afterFailure.position();
-                    return new HistoryMoveResult(
-                            HistoryMoveResult.Outcome.PARTIAL_MOVE, afterFailure, Optional.of("history.move.partial"));
-                }
-                return new HistoryMoveResult(
-                        HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
-                        afterFailure,
-                        Optional.of("history.move.failed-unknown-position"));
+                invocationFailed = true;
             }
             markPrimaryDirty();
             final HistorySnapshot after = project(resolver, currentGeneration);
@@ -1536,12 +1520,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             }
             settledCount = after.entries().size();
             settledPosition = after.position();
+            final boolean moved = !invocationFailed && after.position() == target;
             return new HistoryMoveResult(
-                    after.position() == target
-                            ? HistoryMoveResult.Outcome.MOVED
-                            : HistoryMoveResult.Outcome.PARTIAL_MOVE,
+                    moved ? HistoryMoveResult.Outcome.MOVED : HistoryMoveResult.Outcome.PARTIAL_MOVE,
                     after,
-                    after.position() == target ? Optional.empty() : Optional.of("history.move.partial"));
+                    moved ? Optional.empty() : Optional.of("history.move.partial"));
         } finally {
             NativeEditIngress.endSdkMove(manager, settledCount, settledPosition);
         }

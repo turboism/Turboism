@@ -249,7 +249,7 @@ turboism_fixture_sha256() {
   python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/host_validation_fixtures.py" sha256 "$1"
 }
 
-turboism_core_acquisition_metadata() {
+turboism_core_acquisition_metadata_tsv() {
   local version=$1
   local semver
   semver="$(turboism_dotted_version "$version")" || return 2
@@ -262,24 +262,22 @@ turboism_core_acquisition_metadata() {
     printf 'error: unsupported installed Core acquisition version: %s\n' "$version" >&2
     return 2
   }
-  local meta
-  meta="$(python3 - "$core_rec" "$edit_rec" <<'PY'
+  python3 - "$core_rec" "$edit_rec" <<'PY'
 import json, sys
 core = json.loads(open(sys.argv[1], encoding="utf-8").read())
 edit = json.loads(open(sys.argv[2], encoding="utf-8").read())
-print(core["profileId"])
-print(edit["artifact"]["sha256"])
-print(core["artifact"]["sha256"])
+print(f'{core["profileId"]}\t{edit["artifact"]["sha256"]}\t{core["artifact"]["sha256"]}')
 PY
-)" || return 2
-  {
-    IFS= read -r profile
-    IFS= read -r editor_jar_sha256
-    IFS= read -r core_jar_sha256
-  } <<< "$meta"
 }
 
-turboism_select_fixture() {
+turboism_core_acquisition_metadata() {
+  local meta
+  meta="$(turboism_core_acquisition_metadata_tsv "$1")" || return $?
+  IFS=$'\t' read -r profile editor_jar_sha256 core_jar_sha256 <<< "$meta"
+  export profile editor_jar_sha256 core_jar_sha256
+}
+
+turboism_select_fixture_tsv() {
   local version=$1
   turboism_is_reviewed_version "$version" || {
     printf 'host validation: unsupported fixture version: %s\n' "$version" >&2
@@ -289,10 +287,11 @@ turboism_select_fixture() {
   semver="$(turboism_dotted_version "$version")" || return 2
   local pspec="TURBOISM_HOST_VALIDATION_FIXTURE_${version}"
   local sspec="TURBOISM_HOST_VALIDATION_FIXTURE_${version}_SHA256"
+  local src="" sha=""
   if [ -n "${!pspec:-}" ]; then
-    fixture_src="${!pspec}"
-    fixture_sha256="${!sspec:-}"
-    [ -n "$fixture_sha256" ] || { printf 'host validation: %s set but %s missing\n' "$pspec" "$sspec" >&2; return 2; }
+    src="${!pspec}"
+    sha="${!sspec:-}"
+    [ -n "$sha" ] || { printf 'host validation: %s set but %s missing\n' "$pspec" "$sspec" >&2; return 2; }
   elif [ -n "${!sspec:-}" ]; then
     turboism_require_env "$pspec" "Cubism $semver fixture path" || return
   else
@@ -300,7 +299,15 @@ turboism_select_fixture() {
     local fallback_pspec="TURBOISM_HOST_VALIDATION_FIXTURE_${fallback_ver}"
     local fallback_sspec="TURBOISM_HOST_VALIDATION_FIXTURE_${fallback_ver}_SHA256"
     turboism_require_env "$fallback_pspec" "default Cubism fixture path for $semver" || return
-    fixture_src="${!fallback_pspec}"
-    fixture_sha256="${!fallback_sspec}"
+    src="${!fallback_pspec}"
+    sha="${!fallback_sspec}"
   fi
+  printf '%s\t%s\n' "$src" "$sha"
+}
+
+turboism_select_fixture() {
+  local selected
+  selected="$(turboism_select_fixture_tsv "$1")" || return $?
+  IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$selected"
+  export fixture_src fixture_sha256
 }
