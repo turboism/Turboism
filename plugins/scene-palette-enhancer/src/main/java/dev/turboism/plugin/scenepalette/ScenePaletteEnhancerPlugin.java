@@ -29,7 +29,11 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
         sorter = new SceneTableSorter(context.services().require(SceneTableService.class));
     }
 
-    /** Forwards a scene-table header click to the active palette sorter. */
+    /**
+     * Forwards a scene-table header click to the active palette sorter.
+     *
+     * @param event scene-table header click event
+     */
     @SubscribeEvent
     public void onHeaderClick(final SceneTableHeaderClickEvent event) {
         if (sorter != null) {
@@ -37,7 +41,11 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
         }
     }
 
-    /** Forwards the latest scene-table snapshot to the active palette sorter. */
+    /**
+     * Forwards the latest scene-table snapshot to the active palette sorter.
+     *
+     * @param event scene-table snapshot event
+     */
     @SubscribeEvent
     public void onSnapshot(final SceneTableSnapshotEvent event) {
         if (sorter != null) {
@@ -45,7 +53,11 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
         }
     }
 
-    /** Forwards a scene-table order change to the active palette sorter. */
+    /**
+     * Forwards a scene-table order change to the active palette sorter.
+     *
+     * @param event scene-table item order change event
+     */
     @SubscribeEvent
     public void onItemOrderChanged(final SceneTableItemOrderEvent event) {
         if (sorter != null) {
