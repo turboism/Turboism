@@ -448,7 +448,8 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
         for (String className : descriptor.entrypoints()) {
             final Class<?> type = Class.forName(className, true, classLoader);
             verifyEntrypoint(type, classLoader);
-            instances.add((TurboismPlugin) ReflectAccess.declaredConstructor(type).newInstance());
+            instances.add(
+                    (TurboismPlugin) ReflectAccess.declaredConstructor(type).newInstance());
         }
         return List.copyOf(instances);
     }

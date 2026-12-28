@@ -190,8 +190,8 @@ final class NativeWarpDeformerTargetAdapter
                 return Optional.empty();
             }
             cachedBezierGrid = grid;
-            final Object[][] refs = (Object[][])
-                    bindings.invoke0("bezierGrid", "bezierGridGetBezierPtRef", grid, "getBezierPtRef");
+            final Object[][] refs =
+                    (Object[][]) bindings.invoke0("bezierGrid", "bezierGridGetBezierPtRef", grid, "getBezierPtRef");
             if (refs == null || refs.length == 0 || refs[0] == null || refs[0].length == 0) {
                 return Optional.empty();
             }
@@ -241,7 +241,7 @@ final class NativeWarpDeformerTargetAdapter
                 final Point2 delta = entry.getValue();
                 final Object ref = refs.get(index);
                 final Object targetVec = bindings.newVec2(vecClass, base.x() + delta.x(), base.y() + delta.y());
-                if (boundMove != null && bindings.isInstance("pointRefEx", ref)) {
+                if (boundMove != null && bindings.isHostInstance("pointRefEx", ref)) {
                     try {
                         boundMove.invokeExact(ref, targetVec, FULL_WEIGHT);
                     } catch (Throwable failure) {
@@ -250,8 +250,8 @@ final class NativeWarpDeformerTargetAdapter
                     }
                 } else {
                     if (fallbackMove == null) {
-                        fallbackMove =
-                                ReflectAccess.publicMethod(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                        fallbackMove = ReflectAccess.publicMethod(
+                                ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                     }
                     TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, targetVec, FULL_WEIGHT);
                 }
@@ -277,8 +277,8 @@ final class NativeWarpDeformerTargetAdapter
             if (strokeBezierBaseline == null) {
                 captureBezierBaseline(grid);
             }
-            final Object[][] refs = (Object[][])
-                    bindings.invoke0("bezierGrid", "bezierGridGetBezierPtRef", grid, "getBezierPtRef");
+            final Object[][] refs =
+                    (Object[][]) bindings.invoke0("bezierGrid", "bezierGridGetBezierPtRef", grid, "getBezierPtRef");
             if (refs == null || refs.length != bezierCols || refs[0].length != bezierRows) {
                 return;
             }
@@ -334,7 +334,7 @@ final class NativeWarpDeformerTargetAdapter
                     final Object ref = convRefs.get(i);
                     final Object canvasVec = bindings.newVec2(
                             vecClass, projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
-                    if (boundMove != null && bindings.isInstance("pointRefEx", ref)) {
+                    if (boundMove != null && bindings.isHostInstance("pointRefEx", ref)) {
                         try {
                             boundMove.invokeExact(ref, canvasVec, FULL_WEIGHT);
                         } catch (Throwable failure) {
@@ -359,7 +359,7 @@ final class NativeWarpDeformerTargetAdapter
 
     private float[] createPointsOnBezier(final Object grid, final int convCols, final int convRows)
             throws ReflectiveOperationException {
-        if (bindings.isInstance("bezierGrid", grid)) {
+        if (bindings.isHostInstance("bezierGrid", grid)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "bezierGridCreatePointsOnBezier", TemporaryDeformHostBindings.MT_OBJ_INT_INT_TO_OBJ);
             if (mh != null) {
@@ -386,7 +386,7 @@ final class NativeWarpDeformerTargetAdapter
         Method fallbackPos = null;
         for (final Object ref : refs) {
             final Object vec;
-            if (boundPos != null && bindings.isInstance("pointRefEx", ref)) {
+            if (boundPos != null && bindings.isHostInstance("pointRefEx", ref)) {
                 vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
             } else {
                 if (fallbackPos == null) {
@@ -400,8 +400,8 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private void captureBezierBaseline(final Object grid) throws ReflectiveOperationException {
-        final Object[][] refs = (Object[][])
-                bindings.invoke0("bezierGrid", "bezierGridGetBezierPtRef", grid, "getBezierPtRef");
+        final Object[][] refs =
+                (Object[][]) bindings.invoke0("bezierGrid", "bezierGridGetBezierPtRef", grid, "getBezierPtRef");
         if (refs == null || refs.length == 0 || refs[0] == null || refs[0].length == 0) {
             bezierCols = 0;
             bezierRows = 0;
@@ -445,7 +445,7 @@ final class NativeWarpDeformerTargetAdapter
         if (cache == null) {
             return null;
         }
-        if (bindings.isInstance("bezierCache", cache)) {
+        if (bindings.isHostInstance("bezierCache", cache)) {
             final MethodHandle mh =
                     bindings.optionalVirtual("bezierCacheGetGrid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
             if (mh != null) {
@@ -458,7 +458,7 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private Object ensureBezierControllerCache() throws ReflectiveOperationException {
-        if (bindings.isInstance("warpDeformer", deformer)) {
+        if (bindings.isHostInstance("warpDeformer", deformer)) {
             final MethodHandle indexedGetter = bindings.optionalVirtual(
                     "warpDeformerGetBezierControllerCache", TemporaryDeformHostBindings.MT_OBJ_INT_TO_OBJ);
             if (indexedGetter != null) {
@@ -498,12 +498,13 @@ final class NativeWarpDeformerTargetAdapter
         if (extension == null) {
             return null;
         }
-        if (bindings.isInstance("warpBezierExtension", extension)) {
+        if (bindings.isHostInstance("warpBezierExtension", extension)) {
             final MethodHandle setup = bindings.optionalVirtual(
                     "warpBezierExtSetupBezier", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_OBJ_TO_OBJ);
             if (setup != null) {
                 final Object cacheKey = buildBezierCacheKey(extension);
-                final Object created = TemporaryDeformHostBindings.invokeHandle(setup, extension, deformer, null, cacheKey);
+                final Object created =
+                        TemporaryDeformHostBindings.invokeHandle(setup, extension, deformer, null, cacheKey);
                 if (created != null) {
                     setBezierControllerCache(created);
                 }
@@ -530,7 +531,7 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private void setBezierControllerCache(final Object created) throws ReflectiveOperationException {
-        if (bindings.isInstance("warpDeformer", deformer)) {
+        if (bindings.isHostInstance("warpDeformer", deformer)) {
             final MethodHandle setter = bindings.optionalVirtual(
                     "warpDeformerSetBezierControllerCache", TemporaryDeformHostBindings.MT_OBJ_INT_OBJ_TO_VOID);
             if (setter != null) {
@@ -580,8 +581,8 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private Object findBezierExtension() throws ReflectiveOperationException {
-        final List<?> extensions = (List<?>) bindings.invoke0(
-                "controllableSource", "controllableSourceGetExtensions", source, "getExtensions");
+        final List<?> extensions = (List<?>)
+                bindings.invoke0("controllableSource", "controllableSourceGetExtensions", source, "getExtensions");
         if (extensions == null) {
             return null;
         }
@@ -591,7 +592,7 @@ final class NativeWarpDeformerTargetAdapter
                 if (fallback == null) {
                     fallback = ext;
                 }
-                if (bindings.isInstance("warpBezierExtension", ext)) {
+                if (bindings.isHostInstance("warpBezierExtension", ext)) {
                     final MethodHandle mh = bindings.optionalVirtual(
                             "warpBezierExtGetEditLevel", TemporaryDeformHostBindings.MT_OBJ_TO_INT);
                     if (mh != null) {
@@ -638,7 +639,7 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private Object readSourceGuid() throws ReflectiveOperationException {
-        if (bindings.isInstance("controllableSource", source)) {
+        if (bindings.isHostInstance("controllableSource", source)) {
             final MethodHandle mh =
                     bindings.optionalVirtual("controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
             if (mh != null) {
@@ -650,7 +651,7 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private Object resolveEditableForm(final Object guid) throws ReflectiveOperationException {
-        if (bindings.isInstance("actionManagerBase", actionContext)) {
+        if (bindings.isHostInstance("actionManagerBase", actionContext)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "actionManagerBaseResolveForm", TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
             if (mh != null) {
@@ -674,7 +675,7 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private List<?> readFormPointRefs(final Object editableForm) throws ReflectiveOperationException {
-        if (bindings.isInstance("warpDeformerForm", editableForm)) {
+        if (bindings.isHostInstance("warpDeformerForm", editableForm)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "warpDeformerFormGetAllPointRefEx", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_OBJ);
             if (mh != null) {

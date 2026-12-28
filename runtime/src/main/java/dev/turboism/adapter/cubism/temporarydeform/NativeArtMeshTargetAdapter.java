@@ -144,8 +144,8 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                 return;
             }
             final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
-            final MethodHandle boundMove =
-                    bindings.optionalVirtual("pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
+            final MethodHandle boundMove = bindings.optionalVirtual(
+                    "pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
             Method fallbackMove = null;
             for (final Map.Entry<Integer, Point2> entry : deltaByVertexIndex.entrySet()) {
                 final int index = entry.getKey();
@@ -156,7 +156,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                 final Point2 delta = entry.getValue();
                 final Object ref = refs.get(index);
                 final Object targetVec = bindings.newVec2(vecClass, base.x() + delta.x(), base.y() + delta.y());
-                if (boundMove != null && bindings.isInstance("pointRefEx", ref)) {
+                if (boundMove != null && bindings.isHostInstance("pointRefEx", ref)) {
                     try {
                         boundMove.invokeExact(ref, targetVec, FULL_WEIGHT);
                     } catch (Throwable failure) {
@@ -165,8 +165,8 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                     }
                 } else {
                     if (fallbackMove == null) {
-                        fallbackMove =
-                                ReflectAccess.publicMethod(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                        fallbackMove = ReflectAccess.publicMethod(
+                                ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                     }
                     TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, targetVec, FULL_WEIGHT);
                 }
@@ -189,7 +189,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
         Method fallbackPos = null;
         for (final Object ref : refs) {
             final Object vec;
-            if (boundPos != null && bindings.isInstance("pointRefEx", ref)) {
+            if (boundPos != null && bindings.isHostInstance("pointRefEx", ref)) {
                 vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
             } else {
                 if (fallbackPos == null) {
@@ -219,7 +219,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     }
 
     private Object readSourceGuid() throws ReflectiveOperationException {
-        if (bindings.isInstance("drawableSource", source)) {
+        if (bindings.isHostInstance("drawableSource", source)) {
             final MethodHandle mh =
                     bindings.optionalVirtual("drawableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
             if (mh != null) {
@@ -231,7 +231,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     }
 
     private Object resolveEditableForm(final Object guid) throws ReflectiveOperationException {
-        if (bindings.isInstance("actionManagerBase", actionContext)) {
+        if (bindings.isHostInstance("actionManagerBase", actionContext)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "actionManagerBaseResolveForm", TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
             if (mh != null) {
@@ -255,7 +255,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     }
 
     private List<?> readFormPointRefs(final Object editableForm) throws ReflectiveOperationException {
-        if (bindings.isInstance("artMeshForm", editableForm)) {
+        if (bindings.isHostInstance("artMeshForm", editableForm)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "artMeshFormGetAllPointRefEx", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_OBJ);
             if (mh != null) {

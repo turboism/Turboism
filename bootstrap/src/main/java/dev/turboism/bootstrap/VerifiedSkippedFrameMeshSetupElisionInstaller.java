@@ -200,7 +200,8 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
                 SkippedFrameMeshSetupElisionTarget.NAME_METHOD,
                 SkippedFrameMeshSetupElisionTarget.NAME_DESCRIPTOR);
         for (final String getter : SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS) {
-            final Class<?> returnType = ReflectAccess.publicMethod(entry, getter).getReturnType();
+            final Class<?> returnType =
+                    ReflectAccess.publicMethod(entry, getter).getReturnType();
             final String descriptor =
                     java.lang.invoke.MethodType.methodType(returnType).descriptorString();
             verifyMethod(source, observed, SkippedFrameMeshSetupElisionTarget.OWNER, getter, descriptor);

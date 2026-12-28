@@ -395,7 +395,8 @@ public final class AutoMeshSelectorRow {
             this.container = container;
             this.mount = mount;
             this.loader = container.getClass().getClassLoader();
-            this.unit = ReflectAccess.publicField(type(UNIT_TYPE), UNIT_INSTANCE_FIELD).get(null);
+            this.unit = ReflectAccess.publicField(type(UNIT_TYPE), UNIT_INSTANCE_FIELD)
+                    .get(null);
             this.function1 = type(FUNCTION1_TYPE);
             this.widgetType = type(WIDGET_TYPE);
             this.widgetParameter = new Class<?>[] {widgetType};
@@ -809,7 +810,8 @@ public final class AutoMeshSelectorRow {
                     label,
                     SET_HORIZONTAL_ALIGNMENT,
                     new Class<?>[] {type(ALIGNMENT_TYPE)},
-                    ReflectAccess.publicField(type(ALIGNMENT_TYPE), TRAILING_ALIGNMENT_FIELD).get(null));
+                    ReflectAccess.publicField(type(ALIGNMENT_TYPE), TRAILING_ALIGNMENT_FIELD)
+                            .get(null));
             return label;
         }
 

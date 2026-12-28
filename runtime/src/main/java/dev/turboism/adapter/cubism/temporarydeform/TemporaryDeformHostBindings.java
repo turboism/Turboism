@@ -92,7 +92,7 @@ final class TemporaryDeformHostBindings {
                 .orElse(null);
     }
 
-    boolean isInstance(final String alias, final Object target) {
+    boolean isHostInstance(final String alias, final Object target) {
         if (target == null) {
             return false;
         }
@@ -152,7 +152,7 @@ final class TemporaryDeformHostBindings {
 
     Object invoke0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_OBJ);
             if (mh != null) {
                 return invokeHandle(mh, target);
@@ -163,7 +163,7 @@ final class TemporaryDeformHostBindings {
 
     void invokeVoid0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_VOID);
             if (mh != null) {
                 invokeHandle(mh, target);
@@ -175,7 +175,7 @@ final class TemporaryDeformHostBindings {
 
     int invokeInt0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_INT);
             if (mh != null) {
                 try {
@@ -192,7 +192,7 @@ final class TemporaryDeformHostBindings {
     float invokeFloat0(
             final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_FLOAT);
             if (mh != null) {
                 try {
@@ -209,7 +209,7 @@ final class TemporaryDeformHostBindings {
     boolean invokeBool0(
             final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_BOOL);
             if (mh != null) {
                 try {
@@ -230,7 +230,7 @@ final class TemporaryDeformHostBindings {
             final String fallbackMethod,
             final float value)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_FLOAT_TO_VOID);
             if (mh != null) {
                 try {
@@ -252,7 +252,7 @@ final class TemporaryDeformHostBindings {
             final String fallbackMethod,
             final int value)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_INT_TO_VOID);
             if (mh != null) {
                 try {
@@ -274,7 +274,7 @@ final class TemporaryDeformHostBindings {
             final String fallbackMethod,
             final boolean value)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_BOOL_TO_VOID);
             if (mh != null) {
                 try {
@@ -297,7 +297,7 @@ final class TemporaryDeformHostBindings {
             final Class<?> fallbackParamType,
             final Object arg)
             throws ReflectiveOperationException {
-        if (isInstance(ownerAlias, target)) {
+        if (isHostInstance(ownerAlias, target)) {
             final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_OBJ_TO_VOID);
             if (mh != null) {
                 try {
@@ -333,7 +333,7 @@ final class TemporaryDeformHostBindings {
         return invokeFloat0("vec2", "vec2GetY", vec, "getY");
     }
 
-    Object readStaticField(final String bindingId, final Class<?> fallbackType, final String fallbackField)
+    Object readHostStaticField(final String bindingId, final Class<?> fallbackType, final String fallbackField)
             throws ReflectiveOperationException {
         final HostHandles.HostField field = optionalField(bindingId);
         if (field != null) {
@@ -430,7 +430,8 @@ final class TemporaryDeformHostBindings {
 
     static Method findDeclaredZeroArgByReturnTypeName(final Class<?> type, final String returnTypeName) {
         for (final Method method : ReflectAccess.declaredMethods(type)) {
-            if (method.getParameterCount() == 0 && returnTypeName.equals(method.getReturnType().getName())) {
+            if (method.getParameterCount() == 0
+                    && returnTypeName.equals(method.getReturnType().getName())) {
                 return ReflectAccess.open(method);
             }
         }

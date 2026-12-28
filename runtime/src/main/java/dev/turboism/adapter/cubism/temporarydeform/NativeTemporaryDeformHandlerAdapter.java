@@ -283,7 +283,13 @@ final class NativeTemporaryDeformHandlerAdapter {
                 for (final Object obj : iterable) {
                     if (warpClass != null && warpClass.isInstance(obj)) {
                         final NativeWarpDeformerTargetAdapter adapter = new NativeWarpDeformerTargetAdapter(
-                                obj, model, editLevel, hostLoader, classes, bindings, profile.bezierCacheKeyClassName());
+                                obj,
+                                model,
+                                editLevel,
+                                hostLoader,
+                                classes,
+                                bindings,
+                                profile.bezierCacheKeyClassName());
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                         capturedWarps.add(adapter);
@@ -552,11 +558,15 @@ final class NativeTemporaryDeformHandlerAdapter {
                         fallbackCreateUndo, null, handler, null, CREATE_UNDO_DEFAULT_MASK, null);
             }
             if (undoEdit != null) {
-                bindings.invokeVoidObj("groupUndo", "groupUndoPlusAssign", groupUndo, "plusAssign", undoableClass, undoEdit);
+                bindings.invokeVoidObj(
+                        "groupUndo", "groupUndoPlusAssign", groupUndo, "plusAssign", undoableClass, undoEdit);
             }
         }
         final Object drawables = bindings.invoke0(
-                "actionManagerAg", "actionManagerAgGetEditableObjects", actionContext, HOST_ACTION_CONTEXT_DRAWABLES_METHOD);
+                "actionManagerAg",
+                "actionManagerAgGetEditableObjects",
+                actionContext,
+                HOST_ACTION_CONTEXT_DRAWABLES_METHOD);
         if (drawables instanceof Iterable<?> iterable && model != null) {
             final List<Object> guids = new ArrayList<>();
             for (final Object drawable : iterable) {
@@ -566,9 +576,9 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
             if (!guids.isEmpty()) {
                 final Class<?> modifyTargetClass = classes.load(MODIFY_TARGET_CLASS);
-                final Object instance = bindings.readStaticField(
+                final Object instance = bindings.readHostStaticField(
                         "controllerModifyTargetInstance", modifyTargetClass, HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE);
-                if (bindings.isInstance("controllerModifyTarget", instance)) {
+                if (bindings.isHostInstance("controllerModifyTarget", instance)) {
                     final MethodHandle mh = bindings.optionalVirtual(
                             "controllerModifyTargetInvoke", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_OBJ_TO_VOID);
                     if (mh != null) {
@@ -588,7 +598,7 @@ final class NativeTemporaryDeformHandlerAdapter {
     }
 
     private Object createGroupUndo(final Object actionContext, final String label) throws ReflectiveOperationException {
-        if (bindings.isInstance("actionManagerN", actionContext)) {
+        if (bindings.isHostInstance("actionManagerN", actionContext)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "actionManagerNCreateGroupUndo", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_OBJ);
             if (mh != null) {
@@ -608,7 +618,7 @@ final class NativeTemporaryDeformHandlerAdapter {
     }
 
     private void finishNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
-        if (bindings.isInstance("actionManagerN", actionContext)) {
+        if (bindings.isHostInstance("actionManagerN", actionContext)) {
             final MethodHandle bound = bindings.optionalStaticCall("actionManagerNRefreshDefault", MT_REFRESH_DEFAULT);
             if (bound != null) {
                 TemporaryDeformHostBindings.invokeHandle(
@@ -696,16 +706,24 @@ final class NativeTemporaryDeformHandlerAdapter {
             final MethodHandle boundAdd = bindings.optionalStaticCall("entitiesAddDefault", MT_ADD_ENTITY_DEFAULT);
             final Method fallbackAdd = boundAdd == null
                     ? ReflectAccess.publicMethod(
-                            entitiesClass, "add$default", entitiesClass, entityClass, int.class, int.class, Object.class)
+                            entitiesClass,
+                            "add$default",
+                            entitiesClass,
+                            entityClass,
+                            int.class,
+                            int.class,
+                            Object.class)
                     : null;
             for (final Object entity : entities) {
                 if (boundAdd != null) {
-                    TemporaryDeformHostBindings.invokeHandle(boundAdd, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
+                    TemporaryDeformHostBindings.invokeHandle(
+                            boundAdd, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
                 } else {
                     TemporaryDeformHostBindings.invokeMethod(
                             fallbackAdd, null, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
                 }
-                bindings.invokeVoidObj("sceneGraph", "sceneGraphSetVolatile", sceneGraph, "setVolatile", entityClass, entity);
+                bindings.invokeVoidObj(
+                        "sceneGraph", "sceneGraphSetVolatile", sceneGraph, "setVolatile", entityClass, entity);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -723,11 +741,12 @@ final class NativeTemporaryDeformHandlerAdapter {
             final Object model = bindings.invoke0(
                     "modelingViewContext", "modelingViewContextGetModel", boundModelingView, "getModel");
             final Object children = bindings.invoke0("entity", "entityGetChildren", model, "getChildren");
-            final MethodHandle boundRemove = bindings.isInstance("entities", children)
+            final MethodHandle boundRemove = bindings.isHostInstance("entities", children)
                     ? bindings.optionalVirtual("entitiesRemove", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID)
                     : null;
-            final Method fallbackRemove =
-                    boundRemove == null ? ReflectAccess.publicMethod(children.getClass(), "remove", Object.class) : null;
+            final Method fallbackRemove = boundRemove == null
+                    ? ReflectAccess.publicMethod(children.getClass(), "remove", Object.class)
+                    : null;
             for (final Object entity : lineEntities) {
                 if (boundRemove != null) {
                     TemporaryDeformHostBindings.invokeHandle(boundRemove, children, entity);
@@ -777,7 +796,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             final float width,
             final Object shader)
             throws ReflectiveOperationException {
-        if (bindings.isInstance("simpleLinesEntity", entity)) {
+        if (bindings.isHostInstance("simpleLinesEntity", entity)) {
             final MethodHandle mh = bindings.optionalVirtual("simpleLinesSetupFromLines", MT_SETUP_LINES);
             if (mh != null) {
                 TemporaryDeformHostBindings.invokeHandle(mh, entity, nativeLines, color, width, shader, LINE_DRAW_MODE);
@@ -844,8 +863,8 @@ final class NativeTemporaryDeformHandlerAdapter {
                 return;
             }
             final Object instance =
-                    bindings.readStaticField("sortingLayerUiInstance", uiLayer.get(), DEFAULT_COLOR_NAME);
-            if (bindings.isInstance("renderer", renderer)) {
+                    bindings.readHostStaticField("sortingLayerUiInstance", uiLayer.get(), DEFAULT_COLOR_NAME);
+            if (bindings.isHostInstance("renderer", renderer)) {
                 final MethodHandle mh = bindings.optionalVirtual(
                         "rendererSetSortingLayer", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
                 if (mh != null) {
@@ -864,7 +883,7 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private void refreshPointMeshAndBuffers(final Object renderer) throws ReflectiveOperationException {
         final Class<?> rendererClass = renderer.getClass();
-        if (bindings.isInstance("pointRenderer", renderer)) {
+        if (bindings.isHostInstance("pointRenderer", renderer)) {
             bindings.invokeVoid0("pointRenderer", "pointRendererUpdateMeshData", renderer, "updateMeshData");
         } else {
             final Method updateMeshData = ReflectAccess.optionalPublicMethod(rendererClass, "updateMeshData");
@@ -877,7 +896,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
         }
         final Object posBuffer;
-        if (bindings.isInstance("pointRenderer", renderer)) {
+        if (bindings.isHostInstance("pointRenderer", renderer)) {
             posBuffer = bindings.invoke0(
                     "pointRenderer", "pointRendererGetPositionsBuffer", renderer, "getPositionsBuffer");
         } else {
@@ -887,9 +906,8 @@ final class NativeTemporaryDeformHandlerAdapter {
                     : null;
         }
         if (posBuffer != null) {
-            if (bindings.isInstance("floatBuffer", posBuffer)) {
-                bindings.invokeVoid0(
-                        "floatBuffer", "floatBufferUpload", posBuffer, HOST_POSITION_BUFFER_REFLOW_METHOD);
+            if (bindings.isHostInstance("floatBuffer", posBuffer)) {
+                bindings.invokeVoid0("floatBuffer", "floatBufferUpload", posBuffer, HOST_POSITION_BUFFER_REFLOW_METHOD);
             } else {
                 final Method reflow =
                         ReflectAccess.optionalPublicMethod(posBuffer.getClass(), HOST_POSITION_BUFFER_REFLOW_METHOD);
@@ -937,7 +955,15 @@ final class NativeTemporaryDeformHandlerAdapter {
                     int.class,
                     Object.class);
             inner = TemporaryDeformHostBindings.invokeMethod(
-                    premultiply, null, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
+                    premultiply,
+                    null,
+                    toNativeColor(fillColor),
+                    0.0F,
+                    0.0F,
+                    0.0F,
+                    0.0F,
+                    PREMULTIPLY_DEFAULT_MASK,
+                    null);
             outer = TemporaryDeformHostBindings.invokeMethod(
                     premultiply,
                     null,
@@ -967,7 +993,7 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private void setVec4Component(final Object vec4, final int index, final float value)
             throws ReflectiveOperationException {
-        if (bindings.isInstance("vec4", vec4)) {
+        if (bindings.isHostInstance("vec4", vec4)) {
             final MethodHandle mh =
                     bindings.optionalVirtual("vec4Set", TemporaryDeformHostBindings.MT_OBJ_INT_FLOAT_TO_VOID);
             if (mh != null) {
@@ -990,15 +1016,15 @@ final class NativeTemporaryDeformHandlerAdapter {
             final String uniformName,
             final Object color)
             throws ReflectiveOperationException {
-        if (bindings.isInstance("material", material)) {
+        if (bindings.isHostInstance("material", material)) {
             final MethodHandle threeArg = bindings.optionalVirtual(
                     "materialSetColor3", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_OBJ_TO_VOID);
             if (threeArg != null) {
                 TemporaryDeformHostBindings.invokeHandle(threeArg, material, uniformName, color, null);
                 return;
             }
-            final MethodHandle twoArg = bindings.optionalVirtual(
-                    "materialSetColor2", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_TO_VOID);
+            final MethodHandle twoArg =
+                    bindings.optionalVirtual("materialSetColor2", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_TO_VOID);
             if (twoArg != null) {
                 TemporaryDeformHostBindings.invokeHandle(twoArg, material, uniformName, color);
                 return;
@@ -1021,7 +1047,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             final String uniformName,
             final Object vector4)
             throws ReflectiveOperationException {
-        if (bindings.isInstance("material", material)) {
+        if (bindings.isHostInstance("material", material)) {
             final MethodHandle threeArg = bindings.optionalVirtual(
                     "materialSetVector4_3", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_OBJ_TO_VOID);
             if (threeArg != null) {
@@ -1047,13 +1073,13 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private Object resolveLineShader() throws ReflectiveOperationException {
         final Class<?> holder = classes.load(SHADER_HOLDER_CLASS, true);
-        final Object instance = bindings.readStaticField("lineShaderHolderInstance", holder, DEFAULT_COLOR_NAME);
+        final Object instance = bindings.readHostStaticField("lineShaderHolderInstance", holder, DEFAULT_COLOR_NAME);
         return bindings.invoke0("lineShaderHolder", "lineShaderHolderGetShader", instance, LINES_SHADER_METHOD);
     }
 
     private Object resolvePointShader() throws ReflectiveOperationException {
         final Class<?> holder = classes.load(profile.pointShaderClassName(), true);
-        final Object instance = bindings.readStaticField("pointShaderHolderInstance", holder, DEFAULT_COLOR_NAME);
+        final Object instance = bindings.readHostStaticField("pointShaderHolderInstance", holder, DEFAULT_COLOR_NAME);
         return bindings.invoke0(
                 "pointShaderHolder", "pointShaderMethodName", instance, profile.pointShaderMethodName());
     }
@@ -1061,13 +1087,12 @@ final class NativeTemporaryDeformHandlerAdapter {
     private Object resolveNativeCursor(final TemporaryDeformCursor cursor) {
         try {
             final Class<?> holder = classes.load(profile.cursorClassName(), true);
-            final Object instance = bindings.readStaticField("cursorHolderInstance", holder, DEFAULT_COLOR_NAME);
+            final Object instance = bindings.readHostStaticField("cursorHolderInstance", holder, DEFAULT_COLOR_NAME);
             if (cursor == TemporaryDeformCursor.DEFAULT) {
                 return bindings.invoke0(
                         "cursorHolder", "cursorHolderGetMove", instance, profile.defaultCursorMethodName());
             }
-            return bindings.invoke0(
-                    "cursorHolder", "cursorHolderGetRotate", instance, profile.hoverCursorMethodName());
+            return bindings.invoke0("cursorHolder", "cursorHolderGetRotate", instance, profile.hoverCursorMethodName());
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -1077,7 +1102,7 @@ final class NativeTemporaryDeformHandlerAdapter {
     private Object resolveWarpHandlerType() {
         try {
             final Class<?> enumClass = classes.load(profile.enumInternalName().replace('/', '.'));
-            return bindings.readStaticField("handlerTypeWarpHandler", enumClass, WARP_HANDLER_ENUM_CONSTANT);
+            return bindings.readHostStaticField("handlerTypeWarpHandler", enumClass, WARP_HANDLER_ENUM_CONSTANT);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -1113,7 +1138,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             final Object pack =
                     bindings.invoke0("viewContext", "viewContextGetCompletePack", modelingView, "getCompletePack");
             if (pack != null) {
-                if (bindings.isInstance("completePack", pack)) {
+                if (bindings.isHostInstance("completePack", pack)) {
                     return bindings.invokeInt0("completePack", "completePackGetEditLevel", pack, "getEditLevel");
                 }
                 final Method getEditLevel = ReflectAccess.optionalPublicMethod(pack.getClass(), "getEditLevel");

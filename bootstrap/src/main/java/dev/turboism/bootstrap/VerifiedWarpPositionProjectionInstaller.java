@@ -210,8 +210,7 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
                     vector,
                     int.class,
                     Object.class),
-            ReflectAccess.publicMethod(
-                    helper, HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
+            ReflectAccess.publicMethod(helper, HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
         };
         final Set<Class<?>> dependencyOwners = new LinkedHashSet<>();
         for (final Method method : methods) {

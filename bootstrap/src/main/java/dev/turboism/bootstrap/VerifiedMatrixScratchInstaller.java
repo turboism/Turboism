@@ -344,7 +344,9 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             final String methodName) {
         try {
             VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets, instrumentation, ReflectAccess.publicMethod(type, methodName).getDeclaringClass());
+                    targets,
+                    instrumentation,
+                    ReflectAccess.publicMethod(type, methodName).getDeclaringClass());
         } catch (NoSuchMethodException | LinkageError ignored) {
             // Bind handles missing methods fail-closed.
         }

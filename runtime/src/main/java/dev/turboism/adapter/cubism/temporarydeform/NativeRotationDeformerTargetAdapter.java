@@ -127,7 +127,8 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public float angleDegrees() {
         try {
-            return bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetAngle", resolveEditableForm(), "getAngle");
+            return bindings.invokeFloat0(
+                    "rotationDeformerForm", "rotationFormGetAngle", resolveEditableForm(), "getAngle");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to read RotationDeformer angle", failure);
         }
@@ -136,7 +137,8 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public float scale() {
         try {
-            return bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetScale", resolveEditableForm(), "getScale");
+            return bindings.invokeFloat0(
+                    "rotationDeformerForm", "rotationFormGetScale", resolveEditableForm(), "getScale");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to read RotationDeformer scale", failure);
         }
@@ -160,7 +162,11 @@ final class NativeRotationDeformerTargetAdapter
             final Object form = resolveEditableForm();
             writeOrigin(form, base.origin().x() + originDelta.x(), base.origin().y() + originDelta.y());
             bindings.invokeVoidFloat(
-                    "rotationDeformerForm", "rotationFormSetAngle", form, "setAngle", base.angleDegrees() + angleDeltaDegrees);
+                    "rotationDeformerForm",
+                    "rotationFormSetAngle",
+                    form,
+                    "setAngle",
+                    base.angleDegrees() + angleDeltaDegrees);
             bindings.invokeVoidFloat(
                     "rotationDeformerForm", "rotationFormSetScale", form, "setScale", base.scale() * scaleMultiplier);
             propagateModelChanges();
@@ -188,11 +194,10 @@ final class NativeRotationDeformerTargetAdapter
                 }
             }
         }
-        if (bindings.isInstance("rotationDeformer", deformer)) {
+        if (bindings.isHostInstance("rotationDeformer", deformer)) {
             for (final String bindingId :
                     new String[] {"rotationDeformerGetCurrentKeyform", "rotationDeformerGetInterpolatedForm"}) {
-                final MethodHandle mh =
-                        bindings.optionalVirtual(bindingId, TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+                final MethodHandle mh = bindings.optionalVirtual(bindingId, TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
                 if (mh != null) {
                     final Object form = TemporaryDeformHostBindings.invokeHandle(mh, deformer);
                     if (form != null) {
@@ -214,7 +219,7 @@ final class NativeRotationDeformerTargetAdapter
     }
 
     private Object readSourceGuid() throws ReflectiveOperationException {
-        if (bindings.isInstance("controllableSource", source)) {
+        if (bindings.isHostInstance("controllableSource", source)) {
             final MethodHandle mh =
                     bindings.optionalVirtual("controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
             if (mh != null) {
@@ -226,7 +231,7 @@ final class NativeRotationDeformerTargetAdapter
     }
 
     private Object resolveEditableFormByGuid(final Object guid) throws ReflectiveOperationException {
-        if (bindings.isInstance("actionManagerBase", actionContext)) {
+        if (bindings.isHostInstance("actionManagerBase", actionContext)) {
             final MethodHandle mh = bindings.optionalVirtual(
                     "actionManagerBaseResolveForm", TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
             if (mh != null) {
@@ -250,7 +255,7 @@ final class NativeRotationDeformerTargetAdapter
     }
 
     private Point2 readOrigin(final Object form) throws ReflectiveOperationException {
-        if (bindings.isInstance("rotationDeformerForm", form)) {
+        if (bindings.isHostInstance("rotationDeformerForm", form)) {
             final float x = bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetOriginX", form, "getOriginX");
             final float y = bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetOriginY", form, "getOriginY");
             return new Point2(x, y);
@@ -268,7 +273,7 @@ final class NativeRotationDeformerTargetAdapter
     }
 
     private void writeOrigin(final Object form, final float x, final float y) throws ReflectiveOperationException {
-        if (bindings.isInstance("rotationDeformerForm", form)) {
+        if (bindings.isHostInstance("rotationDeformerForm", form)) {
             bindings.invokeVoidFloat("rotationDeformerForm", "rotationFormSetOriginX", form, "setOriginX", x);
             bindings.invokeVoidFloat("rotationDeformerForm", "rotationFormSetOriginY", form, "setOriginY", y);
             return;
@@ -295,7 +300,7 @@ final class NativeRotationDeformerTargetAdapter
 
     private void notifySourceUpdated() {
         try {
-            if (bindings.isInstance("deformerSource", source)) {
+            if (bindings.isHostInstance("deformerSource", source)) {
                 bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
                 return;
             }

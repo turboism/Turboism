@@ -1322,7 +1322,8 @@ public final class SceneTableHostOperations
                 final Object target, final String methodName, final Class<?>[] types, final Object... args) {
             if (target == null) return null;
             try {
-                final java.lang.reflect.Method method = ReflectAccess.publicMethod(target.getClass(), methodName, types);
+                final java.lang.reflect.Method method =
+                        ReflectAccess.publicMethod(target.getClass(), methodName, types);
                 return method.invoke(target, args);
             } catch (Exception | LinkageError ignored) {
                 return null;

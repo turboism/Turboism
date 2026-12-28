@@ -75,7 +75,8 @@ final class CubismEditorAvailabilityResolver {
         if (CubismEditorAvailabilityPolicy.isRestrictive(direct)) {
             declarations.add(direct);
         }
-        final Method declared = ReflectAccess.optionalDeclaredMethod(type, method.getName(), method.getParameterTypes());
+        final Method declared =
+                ReflectAccess.optionalDeclaredMethod(type, method.getName(), method.getParameterTypes());
         if (declared != null) {
             final CubismEditor methodDeclaration = declared.getAnnotation(CubismEditor.class);
             if (CubismEditorAvailabilityPolicy.isRestrictive(methodDeclaration)) {
