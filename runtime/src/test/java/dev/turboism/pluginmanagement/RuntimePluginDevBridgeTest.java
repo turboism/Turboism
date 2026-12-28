@@ -12,7 +12,6 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
-import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.runtime.PluginCatalogService;
 import dev.turboism.sdk.runtime.PluginDevReloadService;
@@ -419,7 +418,10 @@ final class RuntimePluginDevBridgeTest {
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             putEntry(zip, "py-demo/plugin.json", descriptor.getBytes(StandardCharsets.UTF_8));
-            putEntry(zip, "py-demo/main.py", "def init(ctx): pass\ndef enable(): pass\n".getBytes(StandardCharsets.UTF_8));
+            putEntry(
+                    zip,
+                    "py-demo/main.py",
+                    "def init(ctx): pass\ndef enable(): pass\n".getBytes(StandardCharsets.UTF_8));
         }
         return out.toByteArray();
     }

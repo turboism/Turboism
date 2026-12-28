@@ -367,8 +367,8 @@ public final class McpServerLauncher {
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
-        final McpPluginDevDomain pluginDev = new McpPluginDevDomain(
-                checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
+        final McpPluginDevDomain pluginDev =
+                new McpPluginDevDomain(checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
         final McpDiagnosticsDomain diagnostics = new McpDiagnosticsDomain(
                 checked.cubism(),

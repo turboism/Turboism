@@ -386,7 +386,8 @@ public interface PluginCatalogService {
          */
         public CubismCompatibility {
             supportedVersions = supportedVersions == null ? List.of() : List.copyOf(supportedVersions);
-            fullFeatureVersions = fullFeatureVersions == null ? Optional.empty() : fullFeatureVersions.map(List::copyOf);
+            fullFeatureVersions =
+                    fullFeatureVersions == null ? Optional.empty() : fullFeatureVersions.map(List::copyOf);
         }
     }
 
@@ -473,8 +474,7 @@ public interface PluginCatalogService {
                 throw new IllegalArgumentException("apiVersion must not be blank");
             if (manifestFormat == null || manifestFormat.isBlank())
                 throw new IllegalArgumentException("manifestFormat must not be blank");
-            if (manifestSchemaVersion < 1)
-                throw new IllegalArgumentException("manifestSchemaVersion must be positive");
+            if (manifestSchemaVersion < 1) throw new IllegalArgumentException("manifestSchemaVersion must be positive");
             knownPermissions = knownPermissions == null ? List.of() : List.copyOf(knownPermissions);
             unsafeHotReloadCapabilities =
                     unsafeHotReloadCapabilities == null ? List.of() : List.copyOf(unsafeHotReloadCapabilities);

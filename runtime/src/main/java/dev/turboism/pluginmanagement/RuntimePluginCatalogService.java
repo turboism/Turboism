@@ -82,7 +82,9 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
         final List<PluginSummary> summaries = new ArrayList<>(plugins.size());
         for (final CorePluginManagement.PluginInfo info : plugins) {
             final Optional<CorePluginManagement.PluginDetails> detail = management.details(info.id());
-            summaries.add(toSummary(info, detail.map(CorePluginManagement.PluginDetails::hotReload).orElse(false)));
+            summaries.add(toSummary(
+                    info,
+                    detail.map(CorePluginManagement.PluginDetails::hotReload).orElse(false)));
         }
         return List.copyOf(summaries);
     }
@@ -100,10 +102,12 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
     public PluginDevContract devContract() {
         permissions.check(PermissionIds.TURBOISM_PLUGIN_CATALOG_READ, "plugin.catalog.dev_contract");
         final FrameworkBuildInfo buildInfo = FrameworkBuildInfo.current();
-        final List<String> knownPermissions = PermissionIds.KNOWN_IDS.stream().sorted().toList();
+        final List<String> knownPermissions =
+                PermissionIds.KNOWN_IDS.stream().sorted().toList();
         final Path home = management.homeDirectory();
         final PythonHostConfiguration pythonConfig = PythonHostConfiguration.resolve(home);
-        final boolean pythonEnabled = pythonConfig.enabled() && pythonConfig.pythonExecutable().isPresent();
+        final boolean pythonEnabled =
+                pythonConfig.enabled() && pythonConfig.pythonExecutable().isPresent();
         Optional<String> pythonVersion = Optional.empty();
         boolean pythonReady = false;
         if (pythonEnabled) {
@@ -112,7 +116,8 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
             pythonVersion = probe.detectedVersion();
             pythonReady = probe.compatible() && pythonVersion.isPresent();
         }
-        final Optional<String> cubismVersion = management.cubismVersionSupplier().get();
+        final Optional<String> cubismVersion =
+                management.cubismVersionSupplier().get();
         return new PluginDevContract(
                 buildInfo.version(),
                 buildInfo.apiVersion().toString(),
@@ -136,10 +141,7 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
         Objects.requireNonNull(packageHandle, "packageHandle");
         final Path resolved = UserFileGrantResolver.resolveReadFile(callerPluginId, packageHandle);
         if (resolved == null) {
-            return rejected(
-                    "unknown",
-                    "USER_FILE_GRANT_REJECTED",
-                    "User file grant is missing, expired, or invalid.");
+            return rejected("unknown", "USER_FILE_GRANT_REJECTED", "User file grant is missing, expired, or invalid.");
         }
         final Path fileName = resolved.getFileName();
         final String lowerName = fileName == null ? "" : fileName.toString().toLowerCase(Locale.ROOT);
@@ -150,9 +152,7 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
             return inspectJavaJar(resolved);
         }
         return rejected(
-                "unknown",
-                "PLUGIN_UNSUPPORTED_PACKAGE_FORMAT",
-                "Only .jar and .zip plugin packages are supported.");
+                "unknown", "PLUGIN_UNSUPPORTED_PACKAGE_FORMAT", "Only .jar and .zip plugin packages are supported.");
     }
 
     private PackageInspectionResult inspectPythonZip(final Path zipPath) {
@@ -161,7 +161,8 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
             final String code = inspection.code() == null || inspection.code().isBlank()
                     ? "PYTHON_PLUGIN_ZIP_INVALID"
                     : inspection.code();
-            return rejected("python", code, sanitizeMessage(inspection.message(), zipPath, "Invalid Python plugin ZIP."));
+            return rejected(
+                    "python", code, sanitizeMessage(inspection.message(), zipPath, "Invalid Python plugin ZIP."));
         }
         final PythonPluginZipInstaller.ValidatedPythonZip validated = inspection.value();
         final PluginDescriptor descriptor = validated.descriptor();
@@ -240,8 +241,7 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
         }
     }
 
-    private List<DependencyStatus> evaluateDependencies(
-            final PluginDescriptor descriptor, final List<String> errors) {
+    private List<DependencyStatus> evaluateDependencies(final PluginDescriptor descriptor, final List<String> errors) {
         final List<PluginDescriptor.DependencyRef> refs = descriptor.dependencies();
         if (refs == null || refs.isEmpty()) {
             return List.of();
@@ -353,7 +353,8 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
     private PluginSummary toSummary(final CorePluginManagement.PluginInfo info, final boolean hotReloadSupported) {
         final String runtimeKind = resolveRuntimeKind(info.id(), info.core());
         final PluginHotReloadPort port = management.hotReloadPort();
-        final long generation = port == null ? -1L : port.activeGeneration(info.id()).orElse(-1L);
+        final long generation =
+                port == null ? -1L : port.activeGeneration(info.id()).orElse(-1L);
         return new PluginSummary(
                 info.id(),
                 info.name(),
@@ -427,9 +428,7 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
     }
 
     private static InspectedDescriptor toInspectedDescriptor(
-            final PluginDescriptor descriptor,
-            final String runtimeKind,
-            final Optional<String> requiresPython) {
+            final PluginDescriptor descriptor, final String runtimeKind, final Optional<String> requiresPython) {
         return new InspectedDescriptor(
                 descriptor.id(),
                 descriptor.name(),
@@ -438,13 +437,14 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
                 runtimeKind,
                 descriptor.hotReload(),
                 descriptor.entrypoints(),
-                descriptor.permissions().stream().map(PluginDescriptor.PermissionRef::id).toList(),
+                descriptor.permissions().stream()
+                        .map(PluginDescriptor.PermissionRef::id)
+                        .toList(),
                 descriptor.capabilities(),
                 requiresPython);
     }
 
-    private static PackageInspectionResult rejected(
-            final String runtimeKind, final String code, final String message) {
+    private static PackageInspectionResult rejected(final String runtimeKind, final String code, final String message) {
         return new PackageInspectionResult(
                 false,
                 runtimeKind,

@@ -1327,6 +1327,10 @@
       ],
       [
         "dev.turboism.pluginmanagement",
+        "dev.turboism.permissions"
+      ],
+      [
+        "dev.turboism.pluginmanagement",
         "dev.turboism.runtime"
       ],
       [
@@ -1340,6 +1344,10 @@
       [
         "dev.turboism.pluginmanagement",
         "dev.turboism.update"
+      ],
+      [
+        "dev.turboism.pluginmanagement",
+        "dev.turboism.userfile"
       ],
       [
         "dev.turboism.psd",

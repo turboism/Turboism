@@ -188,7 +188,9 @@ public final class McpPluginDevDomain {
         return immutableMap(
                 entry("available", true),
                 entry("count", plugins.size()),
-                entry("plugins", plugins.stream().map(McpPluginDevDomain::summaryMap).toList()));
+                entry(
+                        "plugins",
+                        plugins.stream().map(McpPluginDevDomain::summaryMap).toList()));
     }
 
     private Map<String, Object> readDevContractResourcePayload() {
@@ -208,7 +210,9 @@ public final class McpPluginDevDomain {
             out.put("ok", true);
             out.put("available", true);
             out.put("count", plugins.size());
-            out.put("plugins", plugins.stream().map(McpPluginDevDomain::summaryMap).toList());
+            out.put(
+                    "plugins",
+                    plugins.stream().map(McpPluginDevDomain::summaryMap).toList());
             return Collections.unmodifiableMap(out);
         } catch (RuntimeException failure) {
             return error("PLUGIN_CATALOG_FAILED", safeMessage(failure));
@@ -260,8 +264,8 @@ public final class McpPluginDevDomain {
             return error("SESSION_REQUIRED", "An active MCP session is required to consume a file grant.");
         }
         final String grantId = McpToolArgParsers.requiredTrimmedText(args, "grantId", 128);
-        try (var lease = fileGrants.consumeAllowedExtensions(
-                session, grantId, UserFileMode.READ, ALLOWED_PACKAGE_EXTENSIONS)) {
+        try (var lease =
+                fileGrants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, ALLOWED_PACKAGE_EXTENSIONS)) {
             final PluginCatalogService.PackageInspectionResult result = catalog.inspectPackage(lease.handle());
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", result.valid());
@@ -288,8 +292,8 @@ public final class McpPluginDevDomain {
             return error("SESSION_REQUIRED", "An active MCP session is required to consume a file grant.");
         }
         final String grantId = McpToolArgParsers.requiredTrimmedText(args, "grantId", 128);
-        try (var lease = fileGrants.consumeAllowedExtensions(
-                session, grantId, UserFileMode.READ, ALLOWED_PACKAGE_EXTENSIONS)) {
+        try (var lease =
+                fileGrants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, ALLOWED_PACKAGE_EXTENSIONS)) {
             final PluginDevReloadService.HotReloadOutcome outcome = devReload.hotReload(lease.handle());
             return reloadOutcomeMap(outcome);
         } catch (IllegalArgumentException | IllegalStateException grantError) {
@@ -425,13 +429,14 @@ public final class McpPluginDevDomain {
             compat.fullFeatureVersions().ifPresent(full -> c.put("fullFeatureVersions", full));
             map.put("cubismCompatibility", Collections.unmodifiableMap(c));
         });
-        detail.startupMetrics().ifPresent(metrics -> map.put(
-                "startupMetrics",
-                immutableMap(
-                        entry("loadMillis", metrics.loadMillis()),
-                        entry("edtCalls", metrics.edtCalls()),
-                        entry("edtWaitMillis", metrics.edtWaitMillis()),
-                        entry("phaseTimeline", metrics.phaseTimeline()))));
+        detail.startupMetrics()
+                .ifPresent(metrics -> map.put(
+                        "startupMetrics",
+                        immutableMap(
+                                entry("loadMillis", metrics.loadMillis()),
+                                entry("edtCalls", metrics.edtCalls()),
+                                entry("edtWaitMillis", metrics.edtWaitMillis()),
+                                entry("phaseTimeline", metrics.phaseTimeline()))));
         return Collections.unmodifiableMap(map);
     }
 
@@ -498,7 +503,8 @@ public final class McpPluginDevDomain {
     private static Map<String, Object> toolEnvelope(final Map<String, Object> structured) {
         final boolean isError = Boolean.FALSE.equals(structured.get("ok"));
         final Map<String, Object> envelope = new LinkedHashMap<>();
-        envelope.put("content", List.of(immutableMap(entry("type", "text"), entry("text", Json.stringify(structured)))));
+        envelope.put(
+                "content", List.of(immutableMap(entry("type", "text"), entry("text", Json.stringify(structured)))));
         envelope.put("structuredContent", structured);
         if (isError) {
             envelope.put("isError", true);
@@ -507,7 +513,8 @@ public final class McpPluginDevDomain {
     }
 
     private static Map<String, Object> error(final String code, final String message) {
-        return immutableMap(entry("ok", false), entry("code", code), entry("message", message == null ? code : message));
+        return immutableMap(
+                entry("ok", false), entry("code", code), entry("message", message == null ? code : message));
     }
 
     private static String grantErrorCode(final RuntimeException failure) {

@@ -306,13 +306,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 .map(PluginInfo::version)
                 .findFirst();
         return new dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome(
-                result.accepted(),
-                result.code(),
-                false,
-                generation,
-                Optional.of(pluginId),
-                version,
-                result.message());
+                result.accepted(), result.code(), false, generation, Optional.of(pluginId), version, result.message());
     }
 
     dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome hotReloadLocalPackage(
@@ -380,7 +374,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     final LocalDependencyCheck depCheck = checkLocalRequiredDependencies(prepared.descriptor());
                     if (!depCheck.satisfied()) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
-                                depCheck.rejection().code(), depCheck.rejection().message());
+                                depCheck.rejection().code(),
+                                depCheck.rejection().message());
                     }
                     if (depCheck.requiresRestartForDependency()
                             || hasPendingOperation(pluginId)
@@ -401,8 +396,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     }
                     if (resolved == null || resolved.hasOtherArtifactType(false)) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
-                                "HOT_RELOAD_ARTIFACT_CONFLICT",
-                                "Installed artifact layout prevents safe hot reload.");
+                                "HOT_RELOAD_ARTIFACT_CONFLICT", "Installed artifact layout prevents safe hot reload.");
                     }
                     final Path canonicalTarget = pluginsDirectory.resolve(pluginId + ".jar");
                     final Optional<Path> existingJar = resolved.singleTargetFor(false);
@@ -480,7 +474,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     final LocalDependencyCheck depCheck = checkLocalRequiredDependencies(prepared.descriptor());
                     if (!depCheck.satisfied()) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
-                                depCheck.rejection().code(), depCheck.rejection().message());
+                                depCheck.rejection().code(),
+                                depCheck.rejection().message());
                     }
                     if (depCheck.requiresRestartForDependency()
                             || hasPendingOperation(pluginId)
@@ -501,8 +496,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     }
                     if (resolved == null || resolved.hasOtherArtifactType(true)) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
-                                "HOT_RELOAD_ARTIFACT_CONFLICT",
-                                "Installed artifact layout prevents safe hot reload.");
+                                "HOT_RELOAD_ARTIFACT_CONFLICT", "Installed artifact layout prevents safe hot reload.");
                     }
                     final Path canonicalDir =
                             pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
@@ -582,13 +576,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                         ? hotResult.message()
                         : "Hot reload was rejected (" + hotResult.code() + ").");
         return new dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome(
-                false,
-                hotResult.code(),
-                false,
-                generation,
-                Optional.of(pluginId),
-                Optional.of(version),
-                safeMessage);
+                false, hotResult.code(), false, generation, Optional.of(pluginId), Optional.of(version), safeMessage);
     }
 
     /**

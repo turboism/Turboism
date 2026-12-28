@@ -218,8 +218,8 @@ final class McpPluginDevDomainTest {
             final HttpClient client = HttpClient.newHttpClient();
             final String token = bearer();
             final String sessionId = initializeSession(client, server.endpoint(), token);
-            final String txtGrantId = requestApprovedGrant(
-                    client, server.endpoint(), token, sessionId, "op-txt", "READ", List.of("txt"));
+            final String txtGrantId =
+                    requestApprovedGrant(client, server.endpoint(), token, sessionId, "op-txt", "READ", List.of("txt"));
 
             final var resp = callTool(
                     client,
@@ -274,8 +274,7 @@ final class McpPluginDevDomainTest {
                     .header("MCP-Protocol-Version", McpProtocol.VERSION)
                     .GET()
                     .build();
-            final HttpResponse<InputStream> sseStream =
-                    client.send(sseReq, HttpResponse.BodyHandlers.ofInputStream());
+            final HttpResponse<InputStream> sseStream = client.send(sseReq, HttpResponse.BodyHandlers.ofInputStream());
             assertEquals(200, sseStream.statusCode());
 
             final Future<String> notificationFuture = sseReader.submit(() -> {
@@ -293,10 +292,7 @@ final class McpPluginDevDomainTest {
 
             // Publish PluginLifecycleEvent directly on EventBus (zero polling!)
             bus.publish(new PluginLifecycleEvent(
-                    "example.demo",
-                    2L,
-                    PluginLifecycleEvent.Phase.LOAD,
-                    PluginLifecycleEvent.Outcome.SUCCEEDED));
+                    "example.demo", 2L, PluginLifecycleEvent.Phase.LOAD, PluginLifecycleEvent.Outcome.SUCCEEDED));
 
             final String data = notificationFuture.get(5, TimeUnit.SECONDS);
             assertNotNull(data, "Expected SSE notifications/resources/updated for turboism://plugins/catalog");
