@@ -55,6 +55,7 @@ include(
     "plugins:mirror-relation",
     "plugins:paste-in-place",
     "plugins:modeling-guide",
+    "plugins:rotation-chain-ik-fk",
     "plugins:shared:declarative-mesh",
     "plugins:shared:io-utils",
     "plugins:shared:psd",

@@ -24,8 +24,50 @@
     "label": "Cubism sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
     "scope": "subpackagesOnly",
-    "maxFileLines": 2950,
-    "lineCountGuidance": "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling"
+    "maxFileLines": 2000,
+    "lineCountGuidance": "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling",
+    "legacyFileLimits": {
+      "editor/deformer/NativeDeformPathBridge.java": 2031,
+      "editor/history/EditorHistorySnapshotProvider.java": 2014,
+      "editor/physics/NativePhysicsSimulationEngine.java": 2234,
+      "optimization/EdgeCleanFastOp.java": 2063,
+      "optimization/geometry/MatrixScratchBridge.java": 2017,
+      "optimization/memory/MemoryLeakMitigationTransformer.java": 2048,
+      "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2161,
+      "optimization/modelopen/DirectTextureUploadBridge.java": 2094,
+      "optimization/renderpass/RenderPassTraversalTransformer.java": 2019,
+      "optimization/warpdeform/EditSubtreeCoordinator.java": 2240,
+      "physics/PhysicsEditorCoordinator.java": 2056,
+      "warpalt/NativeArtMeshSymmetryBridge.java": 2225
+    }
+  }, {
+    "id": "cubismHighDensityMesh",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/mesh",
+    "scope": "directOnly",
+    "maxFiles": 59,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "cubismHighDensityEditorObject",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
+    "scope": "directOnly",
+    "maxFiles": 58,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "cubismHighDensityEditorHistoryDecoder",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder",
+    "scope": "directOnly",
+    "maxFiles": 52,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "cubismHighDensityOptimization",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization",
+    "scope": "directOnly",
+    "maxFiles": 38,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "bootstrapRoot",
     "label": "Bootstrap root package",
@@ -44,7 +86,7 @@
     "lineCountGuidance": "decompose collaborators instead of growing script monoliths"
   } ],
   "runtimeTopPackages": {
-    "adapter": 2918,
+    "adapter": 2240,
     "automesh": 1559,
     "cleanup": 1000,
     "config": 1571,
@@ -121,6 +163,7 @@
     ":plugins:psd-clip-mask-import": 1000,
     ":plugins:recent-preview": 1000,
     ":plugins:recent-project-board": 1201,
+    ":plugins:rotation-chain-ik-fk": 1000,
     ":plugins:scene-palette-enhancer": 1000,
     ":plugins:selection-brush": 1000,
     ":plugins:texture-atlas-stats": 1000,

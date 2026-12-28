@@ -53,8 +53,10 @@ final class ProjectedTrackParameterControllers {
             if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, track.trackSource)) {
                 return Optional.empty();
             }
-            final Object effect =
-                    core.handles().paramCtrlTrackSourceGroupEffect().invoke(track.trackSource);
+            final Object effect = core.handles()
+                    .editLifecycle()
+                    .paramCtrlTrackSourceGroupEffect()
+                    .invoke(track.trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -63,32 +65,43 @@ final class ProjectedTrackParameterControllers {
                     effect,
                     "Editor animation Parameter Controller groups effect is invalid.");
             final boolean active = core.flag(
-                    core.handles().effectActive().invoke(effect),
+                    core.handles().trackCurve().effectActive().invoke(effect),
                     "Editor animation Parameter Controller groups active flag");
-            final Object rawName = core.handles().paramCtrlGroupEffectName().invoke(effect);
+            final Object rawName =
+                    core.handles().editLifecycle().paramCtrlGroupEffectName().invoke(effect);
             final String effectName = rawName instanceof String s ? s : "";
-            final Object rawEffectId = core.handles().effectId().invoke(effect);
+            final Object rawEffectId = core.handles().trackCurve().effectId().invoke(effect);
             final String effectId = rawEffectId == null
                     ? "ParamCtrlGroups"
-                    : core.text(core.handles().idValue().invoke(rawEffectId), "Editor animation effect id");
-            final Object rawBlendPrefix =
-                    core.handles().paramCtrlGroupEffectBlendAttrIdPrefix().readStatic();
+                    : core.text(
+                            core.handles().sceneMovie().idValue().invoke(rawEffectId), "Editor animation effect id");
+            final Object rawBlendPrefix = core.handles()
+                    .editLifecycle()
+                    .paramCtrlGroupEffectBlendAttrIdPrefix()
+                    .readStatic();
             final String blendAttrPrefix =
                     rawBlendPrefix instanceof String s && !s.isEmpty() ? s : DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX;
 
             final Map<String, Object> domainGroupsByHeadGuid = new LinkedHashMap<>();
-            final Object groupSet =
-                    core.handles().paramCtrlTrackSourceGroupSet().invoke(track.trackSource);
-            if (groupSet != null && core.handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
+            final Object groupSet = core.handles()
+                    .editLifecycle()
+                    .paramCtrlTrackSourceGroupSet()
+                    .invoke(track.trackSource);
+            if (groupSet != null
+                    && core.handles().editLifecycle().paramCtrlGroupSetClass().isInstance(groupSet)) {
                 final Object rawDomainGroups =
-                        core.handles().paramCtrlGroupSetGroups().invoke(groupSet);
+                        core.handles().editLifecycle().paramCtrlGroupSetGroups().invoke(groupSet);
                 if (rawDomainGroups instanceof List<?> domainGroups) {
                     for (final Object domainGroup : domainGroups) {
                         if (domainGroup == null) {
                             continue;
                         }
                         final String headGuid = guidOrNull(
-                                core, core.handles().paramCtrlGroupHeadGuid().invoke(domainGroup));
+                                core,
+                                core.handles()
+                                        .editLifecycle()
+                                        .paramCtrlGroupHeadGuid()
+                                        .invoke(domainGroup));
                         if (headGuid != null) {
                             domainGroupsByHeadGuid.put(headGuid, domainGroup);
                         }
@@ -98,26 +111,39 @@ final class ProjectedTrackParameterControllers {
 
             final boolean canReadBlendAttr = core.parameterControllerGroupBlendAuthorized();
             final List<AnimationParamCtrlGroupsEffect.Group> groups = new ArrayList<>();
-            final Object rawMvGroups =
-                    core.handles().paramCtrlGroupEffectGroupList().invoke(effect);
+            final Object rawMvGroups = core.handles()
+                    .editLifecycle()
+                    .paramCtrlGroupEffectGroupList()
+                    .invoke(effect);
             if (rawMvGroups instanceof List<?> mvGroups) {
                 for (final Object mvGroup : mvGroups) {
                     if (mvGroup == null
-                            || !core.handles().mvParamCtrlGroupClass().isInstance(mvGroup)) {
+                            || !core.handles()
+                                    .editLifecycle()
+                                    .mvParamCtrlGroupClass()
+                                    .isInstance(mvGroup)) {
                         continue;
                     }
                     final String headGuid = guidOrNull(
-                            core, core.handles().mvParamCtrlGroupHeadGuid().read(mvGroup));
+                            core,
+                            core.handles()
+                                    .editLifecycle()
+                                    .mvParamCtrlGroupHeadGuid()
+                                    .read(mvGroup));
                     if (headGuid == null) {
                         continue;
                     }
-                    final boolean expanded = Boolean.TRUE.equals(
-                            core.handles().mvParamCtrlGroupExpanded().read(mvGroup));
+                    final boolean expanded = Boolean.TRUE.equals(core.handles()
+                            .editLifecycle()
+                            .mvParamCtrlGroupExpanded()
+                            .read(mvGroup));
                     final Object domainGroup = domainGroupsByHeadGuid.get(headGuid);
                     final List<String> controllerGuids = new ArrayList<>();
                     if (domainGroup != null) {
-                        final Object rawMarkers =
-                                core.handles().paramCtrlGroupMarkers().invoke(domainGroup);
+                        final Object rawMarkers = core.handles()
+                                .editLifecycle()
+                                .paramCtrlGroupMarkers()
+                                .invoke(domainGroup);
                         if (rawMarkers instanceof List<?> markers) {
                             for (final Object marker : markers) {
                                 if (marker == null) {
@@ -125,7 +151,10 @@ final class ProjectedTrackParameterControllers {
                                 }
                                 final String markerGuid = guidOrNull(
                                         core,
-                                        core.handles().paramCtrlMarkerGuid().invoke(marker));
+                                        core.handles()
+                                                .editLifecycle()
+                                                .paramCtrlMarkerGuid()
+                                                .invoke(marker));
                                 if (markerGuid != null) {
                                     controllerGuids.add(markerGuid);
                                 }
@@ -138,6 +167,7 @@ final class ProjectedTrackParameterControllers {
                     final Optional<AnimationAttribute> blendAttribute;
                     if (canReadBlendAttr && domainGroup != null) {
                         final Object nativeBlendAttr = core.handles()
+                                .editLifecycle()
                                 .paramCtrlGroupEffectFindBlendAttr()
                                 .invoke(effect, domainGroup);
                         blendAttribute = nativeBlendAttr == null
@@ -161,13 +191,16 @@ final class ProjectedTrackParameterControllers {
             }
 
             final List<AnimationAttribute> markerAttributes = new ArrayList<>();
-            final Object rawAttrs = core.handles().effectAttrs().invoke(effect);
+            final Object rawAttrs = core.handles().trackCurve().effectAttrs().invoke(effect);
             for (final Object attr : asAttributeList(rawAttrs)) {
                 if (attr == null) {
                     continue;
                 }
                 final String attrId = core.text(
-                        core.handles().idValue().invoke(core.handles().attrId().invoke(attr)),
+                        core.handles()
+                                .sceneMovie()
+                                .idValue()
+                                .invoke(core.handles().trackCurve().attrId().invoke(attr)),
                         "Editor animation attribute id");
                 if (attrId.startsWith(blendAttrPrefix)) {
                     continue;
@@ -191,7 +224,7 @@ final class ProjectedTrackParameterControllers {
         if (rawGuid == null) {
             return null;
         }
-        final Object raw = core.handles().guidValue().invoke(rawGuid);
+        final Object raw = core.handles().sceneMovie().guidValue().invoke(rawGuid);
         return raw instanceof String s && !s.isBlank() ? s : null;
     }
 

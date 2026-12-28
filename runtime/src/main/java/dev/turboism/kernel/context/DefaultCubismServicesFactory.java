@@ -547,7 +547,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 new dev.turboism.adapter.cubism.model.RuntimeModelObjectService(
                         pluginModelAccess, permissionChecker, () -> !scopeClosed.get(), modelObjectLifecycleEvents),
                 new dev.turboism.adapter.cubism.model.RuntimeModelSelectionService(
-                        new dev.turboism.adapter.cubism.editor.object.EditorSelectionWriteAccess(editorModelResolver),
+                        new dev.turboism.adapter.cubism.editor.object.selection.EditorSelectionWriteAccess(
+                                editorModelResolver),
                         editorCommandService,
                         selectionQueryService,
                         permissionChecker,

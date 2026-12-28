@@ -215,18 +215,19 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (completePack == null) {
             return;
         }
-        handles().completePackUpdateProject().invoke(completePack);
-        handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+        handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+        handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     void refreshAndMarkSceneDocumentModified(final Object sceneDocument, final Object completePack) {
         refreshCompletePack(completePack);
-        handles().sceneDocumentUpdateModified().invoke(sceneDocument);
+        handles().editLifecycle().sceneDocumentUpdateModified().invoke(sceneDocument);
     }
 
     void refreshAndMarkSceneDocumentForSource(final Object fileContent, final Object sceneSource) {
         final Object sceneDocument = sceneDocument(fileContent, sceneSource);
-        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object completePack =
+                handles().editLifecycle().sceneDocumentCompletePack().invoke(sceneDocument);
         refreshAndMarkSceneDocumentModified(sceneDocument, completePack);
     }
 
@@ -268,15 +269,15 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     void setFloatKeyframeWithCurveType(
             final Object attribute, final int frame, final double value, final Object curveConstant) {
         if (setValueCurveFastPathAuthorized()) {
-            handles().attrFSetValueCurve().invoke(attribute, frame, value, curveConstant);
+            handles().trackCurve().attrFSetValueCurve().invoke(attribute, frame, value, curveConstant);
             return;
         }
         final Object sequence = mutableSequence(attribute);
         if (sequence == null) {
             throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
         }
-        handles().attrSetValueAuto().invoke(attribute, frame, value);
-        handles().mutableSequenceSetCurveType().invoke(sequence, frame, curveConstant);
+        handles().trackCurve().attrSetValueAuto().invoke(attribute, frame, value);
+        handles().trackCurve().mutableSequenceSetCurveType().invoke(sequence, frame, curveConstant);
     }
 
     void requireWriteAuthorization() {
@@ -478,9 +479,10 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 fileContent,
                 "Editor animation file content is invalid.");
         for (Object candidate : list(
-                handles().animationFileContentSceneDocs().invoke(fileContent), "Editor animation scene documents")) {
-            if (handles().sceneDocumentClass().isInstance(candidate)
-                    && handles().sceneDocumentSceneSource().invoke(candidate) == sceneSource) {
+                handles().sceneMovie().animationFileContentSceneDocs().invoke(fileContent),
+                "Editor animation scene documents")) {
+            if (handles().sceneMovie().sceneDocumentClass().isInstance(candidate)
+                    && handles().sceneMovie().sceneDocumentSceneSource().invoke(candidate) == sceneSource) {
                 return candidate;
             }
         }
@@ -494,13 +496,14 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 fileContent,
                 "Editor animation file content is invalid.");
         final Object currentDoc =
-                handles().animationFileContentCurrentSceneDoc().invoke(fileContent);
-        if (currentDoc != null && handles().sceneDocumentClass().isInstance(currentDoc)) {
+                handles().sceneMovie().animationFileContentCurrentSceneDoc().invoke(fileContent);
+        if (currentDoc != null && handles().sceneMovie().sceneDocumentClass().isInstance(currentDoc)) {
             return currentDoc;
         }
         for (Object candidate : list(
-                handles().animationFileContentSceneDocs().invoke(fileContent), "Editor animation scene documents")) {
-            if (handles().sceneDocumentClass().isInstance(candidate)) {
+                handles().sceneMovie().animationFileContentSceneDocs().invoke(fileContent),
+                "Editor animation scene documents")) {
+            if (handles().sceneMovie().sceneDocumentClass().isInstance(candidate)) {
                 return candidate;
             }
         }
@@ -575,6 +578,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 sceneDocument,
                 label,
                 () -> handles()
+                        .editLifecycle()
                         .sceneHandlerBasicUndo()
                         .invoke(handles().construct("cubism.editor-model.scene-handler.create", sceneSource), label),
                 mutation,
@@ -606,37 +610,39 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
+        final Object editMode =
+                handles().editLifecycle().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
-        final Object edit = handles().editModeBaseBegin().invoke(editMode, label);
+        final Object completePack =
+                handles().editLifecycle().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object edit = handles().editLifecycle().editModeBaseBegin().invoke(editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object undo = undoFactory.get();
-            final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
+            final Object accepted = handles().editLifecycle().undoAdd().invoke(edit, undo, Boolean.TRUE);
             if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
             }
             undoAdmitted = true;
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
                 runUndoCallback(() -> {
-                    handles().completePackUpdateProject().invoke(completePack);
-                    handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                    handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+                    handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
                 });
                 return null;
             });
-            handles().undoAddListener().invoke(undo, listener);
+            handles().editLifecycle().undoAddListener().invoke(undo, listener);
             mutation.run();
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            handles().completePackUpdateProject().invoke(completePack);
-            handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
-            handles().sceneDocumentUpdateModified().invoke(sceneDocument);
+            handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+            handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            handles().editLifecycle().sceneDocumentUpdateModified().invoke(sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -670,24 +676,27 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
+        final Object editMode =
+                handles().editLifecycle().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
-        final Object edit = handles().editModeBaseBegin().invoke(editMode, label);
+        final Object completePack =
+                handles().editLifecycle().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object edit = handles().editLifecycle().editModeBaseBegin().invoke(editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
                 runUndoCallback(() -> {
-                    handles().completePackUpdateProject().invoke(completePack);
-                    handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                    handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+                    handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
                 });
                 return null;
             });
-            final Object listenerAccepted = handles().undoAddListener().invoke(edit, listener);
+            final Object listenerAccepted =
+                    handles().editLifecycle().undoAddListener().invoke(edit, listener);
             if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
             }
@@ -695,7 +704,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 Objects.requireNonNull(undoTarget, "undoTarget");
                 final Object undo =
                         handles().construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
-                final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
+                final Object accepted = handles().editLifecycle().undoAdd().invoke(edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
@@ -705,9 +714,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            handles().completePackUpdateProject().invoke(completePack);
-            handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
-            handles().sceneDocumentUpdateModified().invoke(sceneDocument);
+            handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+            handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            handles().editLifecycle().sceneDocumentUpdateModified().invoke(sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -740,31 +749,34 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
+        final Object editMode =
+                handles().editLifecycle().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
-        final Object edit = handles().editModeBaseBegin().invoke(editMode, label);
+        final Object completePack =
+                handles().editLifecycle().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object edit = handles().editLifecycle().editModeBaseBegin().invoke(editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
                 runUndoCallback(() -> {
-                    handles().completePackUpdateProject().invoke(completePack);
-                    handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                    handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+                    handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
                 });
                 return null;
             });
-            final Object listenerAccepted = handles().undoAddListener().invoke(edit, listener);
+            final Object listenerAccepted =
+                    handles().editLifecycle().undoAddListener().invoke(edit, listener);
             if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
             }
             for (final Supplier<Object> undoFactory : undoFactories) {
                 Objects.requireNonNull(undoFactory, "undoFactory");
                 final Object undo = Objects.requireNonNull(undoFactory.get(), "undo");
-                final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
+                final Object accepted = handles().editLifecycle().undoAdd().invoke(edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
@@ -774,9 +786,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            handles().completePackUpdateProject().invoke(completePack);
-            handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
-            handles().sceneDocumentUpdateModified().invoke(sceneDocument);
+            handles().editLifecycle().completePackUpdateProject().invoke(completePack);
+            handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            handles().editLifecycle().sceneDocumentUpdateModified().invoke(sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -808,7 +820,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         Throwable cleanupFailure = null;
         if (!completed && undoAdmitted) {
             try {
-                handles().undoGroupUndo().invoke(edit);
+                handles().editLifecycle().undoGroupUndo().invoke(edit);
                 if (onGroupUndoApplied != null) {
                     onGroupUndoApplied.run();
                 }
@@ -818,7 +830,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             }
         }
         try {
-            handles().editModeBaseEnd().invoke(editMode, Boolean.valueOf(!completed), null);
+            handles().editLifecycle().editModeBaseEnd().invoke(editMode, Boolean.valueOf(!completed), null);
         } catch (Throwable endFailure) {
             // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
             cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
@@ -852,12 +864,13 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     // ------------------------------------------------------------------
 
     Object mutableSequence(final Object attribute) {
-        final Object sequence = handles().attrFValueData().invoke(attribute);
-        return sequence != null && handles().mutableSequenceClass().isInstance(sequence) ? sequence : null;
+        final Object sequence = handles().trackCurve().attrFValueData().invoke(attribute);
+        return sequence != null && handles().trackCurve().mutableSequenceClass().isInstance(sequence) ? sequence : null;
     }
 
     List<Integer> keyframeFrames(final Object attribute) {
-        return intArray(handles().attrKeyFrames().invoke(attribute), "Editor animation attribute keyframes");
+        return intArray(
+                handles().trackCurve().attrKeyFrames().invoke(attribute), "Editor animation attribute keyframes");
     }
 
     Object curveTypeConstant(final AnimationCurveType curveType) {
@@ -865,7 +878,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     double scalarValue(final Object attribute, final int frame) {
-        final Object rawValue = handles().attrValue().invoke(attribute, frame);
+        final Object rawValue = handles().trackCurve().attrValue().invoke(attribute, frame);
         if (rawValue instanceof Number number) {
             return number.doubleValue();
         }
@@ -874,8 +887,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Point2 point2Value(final Object rawVector, final String label) {
         requireInstance("cubism.editor-model.vector2.class", rawVector, label + " is invalid.");
-        final float x = floatValue(handles().vector2X().invoke(rawVector), label + " X");
-        final float y = floatValue(handles().vector2Y().invoke(rawVector), label + " Y");
+        final float x = floatValue(handles().sceneMovie().vector2X().invoke(rawVector), label + " X");
+        final float y = floatValue(handles().sceneMovie().vector2Y().invoke(rawVector), label + " Y");
         return new Point2(x, y);
     }
 
@@ -885,11 +898,11 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     float[] pointValueOf(final Object attribute, final int frame) {
-        final Object rawValue = handles().attrValue().invoke(attribute, frame);
-        if (handles().vector2Class().isInstance(rawValue)) {
+        final Object rawValue = handles().trackCurve().attrValue().invoke(attribute, frame);
+        if (handles().sceneMovie().vector2Class().isInstance(rawValue)) {
             return new float[] {
-                floatValue(handles().vector2X().invoke(rawValue), "Editor point X"),
-                floatValue(handles().vector2Y().invoke(rawValue), "Editor point Y")
+                floatValue(handles().sceneMovie().vector2X().invoke(rawValue), "Editor point X"),
+                floatValue(handles().sceneMovie().vector2Y().invoke(rawValue), "Editor point Y")
             };
         }
         throw unavailable("Editor animation keyframe point value is invalid.");
@@ -954,13 +967,13 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     Color colorValue(final Object rawColor, final String label) {
-        if (!handles().colorClass().isInstance(rawColor)) {
+        if (!handles().sceneMovie().colorClass().isInstance(rawColor)) {
             throw unavailable(label + " is invalid.");
         }
-        final float red = floatValue(handles().colorRed().invoke(rawColor), label + " red");
-        final float green = floatValue(handles().colorGreen().invoke(rawColor), label + " green");
-        final float blue = floatValue(handles().colorBlue().invoke(rawColor), label + " blue");
-        final float alpha = floatValue(handles().colorAlpha().invoke(rawColor), label + " alpha");
+        final float red = floatValue(handles().sceneMovie().colorRed().invoke(rawColor), label + " red");
+        final float green = floatValue(handles().sceneMovie().colorGreen().invoke(rawColor), label + " green");
+        final float blue = floatValue(handles().sceneMovie().colorBlue().invoke(rawColor), label + " blue");
+        final float alpha = floatValue(handles().sceneMovie().colorAlpha().invoke(rawColor), label + " alpha");
         return new Color(red, green, blue, alpha);
     }
 
@@ -1000,7 +1013,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (rawGuid == null) {
             throw unavailable(label + " is unavailable.");
         }
-        return text(handles().guidValue().invoke(rawGuid), label);
+        return text(handles().sceneMovie().guidValue().invoke(rawGuid), label);
     }
 
     void requireInstance(final String classAlias, final Object value, final String message) {

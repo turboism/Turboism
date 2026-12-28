@@ -196,7 +196,6 @@ dev.turboism.sdk.ui.ColorPickerResultListener
 dev.turboism.sdk.ui.ConditionalCanvasHint
 dev.turboism.sdk.ui.FormDialogResultListener
 dev.turboism.sdk.ui.HorizontalToolbarContribution
-dev.turboism.sdk.ui.OverlayContribution
 dev.turboism.sdk.ui.SelectionTableDialogResultListener
 dev.turboism.sdk.ui.UserFileError
 dev.turboism.sdk.ui.ViewportSnapshot

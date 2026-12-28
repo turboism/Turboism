@@ -29,7 +29,11 @@ class BoundaryConfigLoaderTest {
         assertEquals(47, ratchets.deployablePlugins().size());
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismSubPackages".equals(r.id())
-                        && Integer.valueOf(2950).equals(r.maxFileLines())));
+                        && Integer.valueOf(2000).equals(r.maxFileLines())
+                        && !r.legacyFileLimits().isEmpty()));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "cubismHighDensityMesh".equals(r.id())
+                        && Integer.valueOf(59).equals(r.maxFiles())));
 
         BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
                 BoundaryConfigLoader.loadRuntimeRules(boundariesDir.resolve("runtime-rules.json"), Set.of());

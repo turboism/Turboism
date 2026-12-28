@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.object;
+package dev.turboism.adapter.cubism.editor.object.selection;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.model.ModelSelectionWritePort;
