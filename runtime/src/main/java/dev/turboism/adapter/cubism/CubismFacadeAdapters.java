@@ -845,6 +845,28 @@ final class CubismFacadeAdapters {
                         result -> true);
     }
 
+    static <T> T runVetoGuardedSemantic(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<T> invocation,
+            final java.util.function.Predicate<T> confirmedPredicate) {
+        if (delegate instanceof dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded) {
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    action -> facade.editorObjectLifecycle
+                            .semantic()
+                            .runWithOutcome(
+                                    operation,
+                                    dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                                    optionalSubjectId(subjectId),
+                                    action::getAsBoolean,
+                                    Boolean::booleanValue),
+                    invocation);
+        }
+        return runSemanticWithOutcome(facade, operation, subjectId, invocation, confirmedPredicate);
+    }
+
     private static java.util.Optional<String> optionalSubjectId(final String subjectId) {
         return subjectId == null || subjectId.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(subjectId);
     }

@@ -353,7 +353,17 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
                 facade.requireActiveScope();
                 facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "warpMirror.apply");
                 facade.permissionGate.require(CubismFacadeImpl.MODEL_WRITE_PERMISSION, "warpMirror.apply");
-                return delegate.apply(request);
+                final String subject = request == null || request.target() == null
+                        ? null
+                        : request.target().value();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MIRROR_WARP_DEFORMER,
+                        subject,
+                        () -> delegate.apply(request),
+                        result -> result != null
+                                && result.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED);
             }
         };
     }

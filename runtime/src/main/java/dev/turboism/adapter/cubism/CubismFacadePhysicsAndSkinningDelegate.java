@@ -71,7 +71,13 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(SKINNING_APPLY);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, SKINNING_APPLY);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return facade.skinningService.apply(artMeshId, chain);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        artMeshId,
+                        () -> facade.skinningService.apply(artMeshId, chain),
+                        result -> result != null && !result.isEmpty());
             }
 
             @Override
@@ -80,7 +86,13 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(SKINNING_APPLY);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, SKINNING_APPLY);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return facade.skinningService.apply(request);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        request == null ? null : request.artMeshId(),
+                        () -> facade.skinningService.apply(request),
+                        result -> result != null && !result.isEmpty());
             }
 
             @Override
@@ -89,7 +101,13 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(SKINNING_APPLY);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, SKINNING_APPLY);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return facade.skinningService.applyFromDeformPath(request);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        request == null ? null : request.artMeshId(),
+                        () -> facade.skinningService.applyFromDeformPath(request),
+                        result -> result != null);
             }
 
             @Override
@@ -98,7 +116,16 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(SKINNING_APPLY);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, SKINNING_APPLY);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return facade.skinningService.applyMulti(request);
+                final String subject = request != null && !request.artMeshIds().isEmpty()
+                        ? request.artMeshIds().get(0)
+                        : null;
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        subject,
+                        () -> facade.skinningService.applyMulti(request),
+                        result -> result != null);
             }
         };
     }
@@ -137,7 +164,13 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(CREATE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, CREATE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
-                return facade.deformPathService.create(request);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.deformPathService,
+                        CubismOperation.CREATE_DEFORM_PATH,
+                        request == null ? null : request.artMeshId(),
+                        () -> facade.deformPathService.create(request),
+                        result -> result != null);
             }
 
             @Override
@@ -146,7 +179,16 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(CREATE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, CREATE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
-                return facade.deformPathService.createTarget(request);
+                final String subject = request == null || request.target() == null
+                        ? null
+                        : request.target().id();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.deformPathService,
+                        CubismOperation.CREATE_DEFORM_PATH,
+                        subject,
+                        () -> facade.deformPathService.createTarget(request),
+                        result -> result != null);
             }
 
             @Override
@@ -155,7 +197,12 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(UPDATE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, UPDATE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
-                return facade.deformPathService.updatePoints(request);
+                return CubismFacadeAdapters.runSemanticWithOutcome(
+                        facade,
+                        CubismOperation.UPDATE_DEFORM_PATH,
+                        request == null ? null : request.artMeshId(),
+                        () -> facade.deformPathService.updatePoints(request),
+                        result -> result != null);
             }
 
             @Override
@@ -164,7 +211,15 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(UPDATE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, UPDATE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
-                return facade.deformPathService.updateTargetPoints(request);
+                final String subject = request == null || request.target() == null
+                        ? null
+                        : request.target().id();
+                return CubismFacadeAdapters.runSemanticWithOutcome(
+                        facade,
+                        CubismOperation.UPDATE_DEFORM_PATH,
+                        subject,
+                        () -> facade.deformPathService.updateTargetPoints(request),
+                        result -> result != null);
             }
 
             @Override
@@ -173,7 +228,13 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(REMOVE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, REMOVE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return facade.deformPathService.remove(artMeshId, curveId);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.deformPathService,
+                        CubismOperation.DELETE_DEFORM_PATH,
+                        artMeshId,
+                        () -> facade.deformPathService.remove(artMeshId, curveId),
+                        result -> result != null && (result.removedCurves() > 0 || result.extensionRemoved()));
             }
 
             @Override
@@ -182,7 +243,13 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(REMOVE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, REMOVE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return facade.deformPathService.removeTarget(target, curveId);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        facade.deformPathService,
+                        CubismOperation.DELETE_DEFORM_PATH,
+                        target == null ? null : target.id(),
+                        () -> facade.deformPathService.removeTarget(target, curveId),
+                        result -> result != null && (result.removedCurves() > 0 || result.extensionRemoved()));
             }
         };
     }

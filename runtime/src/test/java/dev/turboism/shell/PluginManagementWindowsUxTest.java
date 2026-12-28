@@ -1313,6 +1313,194 @@ class PluginManagementWindowsUxTest {
         }
     }
 
+    @Test
+    void restrictedModeBannerToolbarButtonAndTableStatusReflectPersistedAndSessionStates() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a graphical display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final CorePluginManagement.PluginInfo pausedEnabled = new CorePluginManagement.PluginInfo(
+                "dev.turboism.paused-enabled",
+                "Paused Enabled",
+                "1.0.0",
+                "Hot-unloaded plugin",
+                "DISCOVERED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of());
+        final CorePluginManagement.PluginInfo pausedDisabled = new CorePluginManagement.PluginInfo(
+                "dev.turboism.paused-disabled",
+                "Paused Disabled",
+                "1.0.0",
+                "User disabled plugin",
+                "DISABLED",
+                "DISABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of());
+        final CorePluginManagement.PluginInfo stillRunning = new CorePluginManagement.PluginInfo(
+                "dev.turboism.still-running",
+                "Still Running Hook Plugin",
+                "1.0.0",
+                "Non-hot-reloadable plugin",
+                "ENABLED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of());
+
+        assertEquals(
+                "Paused (Restricted Mode) · After restart: Enabled",
+                PluginManagementWindows.formatStatus(i18n, pausedEnabled, true));
+        assertEquals(
+                "Paused (Restricted Mode) · After restart: Disabled",
+                PluginManagementWindows.formatStatus(i18n, pausedDisabled, true));
+        assertEquals("Enabled · Restart to isolate", PluginManagementWindows.formatStatus(i18n, stillRunning, true));
+
+        final List<CorePluginManagement.PluginInfo> catalog =
+                List.of(SAMPLE_PLUGINS.get(0), pausedEnabled, pausedDisabled, stillRunning);
+        final java.util.concurrent.atomic.AtomicReference<CorePluginManagement.RestrictedModeStatus> statusRef =
+                new java.util.concurrent.atomic.AtomicReference<>(
+                        new CorePluginManagement.RestrictedModeStatus(true, false, true, 1, 1));
+        final List<Boolean> toggleCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch exitDone = new CountDownLatch(1);
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return catalog;
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public RestrictedModeStatus restrictedModeStatus() {
+                return statusRef.get();
+            }
+
+            @Override
+            public OperationResult setRestrictedMode(final boolean enabled) {
+                toggleCalls.add(enabled);
+                if (!enabled) {
+                    statusRef.set(RestrictedModeStatus.inactive());
+                    exitDone.countDown();
+                    return OperationResult.accepted(
+                            "PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED", "Exited restricted mode.");
+                }
+                statusRef.set(new RestrictedModeStatus(true, false, true, 1, 1));
+                return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED", "Entered restricted mode.");
+            }
+        };
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    final JDialog dialog = windows.createPluginsDialog();
+                    dialogRef[0] = dialog;
+                    final JButton refresh = (JButton) get(windows, "refreshButton");
+                    refresh.doClick();
+                });
+
+                waitForEdt(() -> ((RestrictedModeBanner) get(windows, "restrictedModeBanner")).isVisible()
+                        && ((JButton) get(windows, "refreshButton")).isEnabled());
+
+                SwingUtilities.invokeAndWait(() -> {
+                    final RestrictedModeBanner banner = (RestrictedModeBanner) get(windows, "restrictedModeBanner");
+                    final JButton toggleButton = (JButton) get(windows, "restrictedModeButton");
+                    assertTrue(banner.isVisible(), "banner must be visible in persistent Restricted Mode");
+                    assertTrue(
+                            banner.titleLabel().getText().contains("Restricted Mode"),
+                            "banner title must mention Restricted Mode");
+                    assertEquals(
+                            "Exit Restricted Mode & Restore",
+                            banner.actionButton().getText());
+                    assertEquals("Exit Restricted Mode", toggleButton.getText());
+                    assertTrue(banner.descriptionArea().getText().contains("Paused: 1"));
+                    assertTrue(banner.descriptionArea().getText().contains("Restart required to isolate: 1"));
+
+                    // Clicking the banner action exits Restricted Mode asynchronously.
+                    banner.actionButton().doClick();
+                });
+
+                assertTrue(exitDone.await(5, TimeUnit.SECONDS), "banner action must call setRestrictedMode(false)");
+                assertEquals(List.of(Boolean.FALSE), toggleCalls);
+                waitForEdt(() -> !((RestrictedModeBanner) get(windows, "restrictedModeBanner")).isVisible());
+
+                SwingUtilities.invokeAndWait(() -> {
+                    final JButton toggleButton = (JButton) get(windows, "restrictedModeButton");
+                    assertEquals("Restricted Mode", toggleButton.getText());
+                });
+            } finally {
+                SwingUtilities.invokeAndWait(() -> {
+                    if (dialogRef[0] != null) {
+                        dialogRef[0].dispose();
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void allSixI18nBundlesDefineRestrictedModeKeys() throws Exception {
+        final List<String> requiredKeys = List.of(
+                "plugins.restricted-mode.enable",
+                "plugins.restricted-mode.enable.tooltip",
+                "plugins.restricted-mode.enable.confirm",
+                "plugins.restricted-mode.exit",
+                "plugins.restricted-mode.exit-short",
+                "plugins.restricted-mode.exit.tooltip",
+                "plugins.restricted-mode.load-enabled",
+                "plugins.restricted-mode.busy.enable",
+                "plugins.restricted-mode.busy.exit",
+                "plugins.restricted-mode.banner.persisted.title",
+                "plugins.restricted-mode.banner.persisted.description",
+                "plugins.restricted-mode.banner.session.title",
+                "plugins.restricted-mode.banner.session.description",
+                "plugins.restricted-mode.banner.counts",
+                "plugins.restricted-mode.banner.counts.with-restart",
+                "plugins.restricted-mode.banner.restart.title",
+                "plugins.restricted-mode.banner.restart.description",
+                "plugins.state.restricted-paused",
+                "plugins.status.restart-to-isolate",
+                "plugins.result.restricted-mode-enabled-applied",
+                "plugins.result.restricted-mode-enabled-partial",
+                "plugins.result.restricted-mode-enabled-pending",
+                "plugins.result.restricted-mode-disabled-applied",
+                "plugins.result.restricted-mode-disabled-partial",
+                "plugins.result.restricted-mode-disabled-pending");
+        for (final String bundle : ALL_BUNDLES) {
+            final Properties props = new Properties();
+            try (InputStream stream = getClass().getClassLoader().getResourceAsStream(bundle)) {
+                assertNotNull(stream, "missing bundle " + bundle);
+                try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                    props.load(reader);
+                }
+            }
+            for (final String key : requiredKeys) {
+                final String value = props.getProperty(key);
+                assertNotNull(value, bundle + " missing key " + key);
+                assertFalse(value.isBlank(), bundle + " blank value for key " + key);
+            }
+        }
+    }
+
     private static String collectAllText(final Container root) {
         final StringBuilder out = new StringBuilder();
         collectTextInto(root, out);

@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.transport;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.Registration;
 import java.math.BigDecimal;
@@ -36,6 +37,7 @@ public final class McpRequestRegistry {
 
     private static final ThreadLocal<Token> CURRENT = new ThreadLocal<>();
     private static final ThreadLocal<String> FORWARDED_SESSION = new ThreadLocal<>();
+    private static final ThreadLocal<ToolPolicyGuard> FORWARDED_POLICY = new ThreadLocal<>();
 
     private final Clock clock;
     private final int maxEntriesPerSession;
@@ -425,6 +427,96 @@ public final class McpRequestRegistry {
         } finally {
             if (previous == null) FORWARDED_SESSION.remove();
             else FORWARDED_SESSION.set(previous);
+        }
+    }
+
+    /**
+     * Returns the effective session tool policy and read-only guard active for the current thread.
+     *
+     * @return the active {@link ToolPolicyGuard}, or {@link ToolPolicyGuard#DEFAULT} when none is bound
+     */
+    public static ToolPolicyGuard currentToolPolicyGuard() {
+        return Objects.requireNonNullElse(FORWARDED_POLICY.get(), ToolPolicyGuard.DEFAULT);
+    }
+
+    /**
+     * Executes {@code work} with the supplied session tool policy and read-only guard bound to the
+     * current thread, restoring the previous guard on exit.
+     *
+     * @param <T> the result type
+     * @param policy the session tool policy
+     * @param readOnly whether read-only enforcement is active
+     * @param work the work to execute
+     * @return the result of {@code work}
+     */
+    public static <T> T withToolPolicy(
+            final McpSessionToolPolicy policy, final boolean readOnly, final java.util.function.Supplier<T> work) {
+        final ToolPolicyGuard previous = FORWARDED_POLICY.get();
+        FORWARDED_POLICY.set(new ToolPolicyGuard(policy == null ? McpSessionToolPolicy.DEFAULT : policy, readOnly));
+        try {
+            return Objects.requireNonNull(work, "work").get();
+        } finally {
+            if (previous == null) FORWARDED_POLICY.remove();
+            else FORWARDED_POLICY.set(previous);
+        }
+    }
+
+    /**
+     * Effective session tool policy and read-only guard bound during MCP tool execution so nested
+     * dispatchers ({@code turboism.transaction.execute}, {@code turboism.draft.*}, and
+     * {@code McpToolCatalog.callRaw}) enforce the exact same boundary as {@link McpProtocol}.
+     *
+     * @param policy the session tool policy
+     * @param readOnly whether read-only execution mode is active
+     */
+    public record ToolPolicyGuard(McpSessionToolPolicy policy, boolean readOnly) {
+        /** Default permissive guard: full catalog, all capabilities, non-strict, writable. */
+        public static final ToolPolicyGuard DEFAULT = new ToolPolicyGuard(McpSessionToolPolicy.DEFAULT, false);
+
+        /**
+         * Validates non-null policy.
+         *
+         * @param policy the session tool policy
+         * @param readOnly whether read-only execution mode is active
+         */
+        public ToolPolicyGuard {
+            Objects.requireNonNull(policy, "policy");
+        }
+
+        /**
+         * Reports whether read-only execution enforcement is active.
+         *
+         * @return {@code true} when either {@code readOnly} or {@link McpCapabilityScope#READ_ONLY} is active
+         */
+        public boolean effectiveReadOnly() {
+            return readOnly || policy.scope() == McpCapabilityScope.READ_ONLY;
+        }
+
+        /**
+         * Reports whether a tool with the given {@code domain} and {@code effect} may execute under this guard.
+         *
+         * @param domain normalized tool domain prefix
+         * @param effect tool operation side-effect class
+         * @return {@code true} if the tool is permitted to execute
+         */
+        public boolean permits(final String domain, final McpOperationEffect effect) {
+            Objects.requireNonNull(domain, "domain");
+            Objects.requireNonNull(effect, "effect");
+            if (effectiveReadOnly() && effect != McpOperationEffect.READ) {
+                return false;
+            }
+            return !policy.strictScope() || policy.scope().matches(domain, effect);
+        }
+
+        /**
+         * Reports whether the supplied registered tool may execute under this guard.
+         *
+         * @param tool the registered tool
+         * @return {@code true} if the tool is permitted to execute
+         */
+        public boolean permits(final McpRegisteredTool tool) {
+            Objects.requireNonNull(tool, "tool");
+            return permits(tool.domain(), tool.effect());
         }
     }
 

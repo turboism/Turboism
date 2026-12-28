@@ -44,6 +44,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     private final PartLifecycleCoordinator partLifecycle;
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle;
     private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents;
+    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+            animationParameterBookmarkLifecycleEvents;
     private final PhysicsEditorCoordinator physicsEditorCoordinator;
     private final CubismHistory history;
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator;
@@ -75,6 +77,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         this.partLifecycle = builder.partLifecycle;
         this.editorObjectLifecycle = builder.editorObjectLifecycle;
         this.modelObjectLifecycleEvents = builder.modelObjectLifecycleEvents;
+        this.animationParameterBookmarkLifecycleEvents = builder.animationParameterBookmarkLifecycleEvents;
         this.physicsEditorCoordinator = builder.physicsEditorCoordinator;
         this.paletteAppearanceCoordinator = builder.paletteAppearanceCoordinator;
         this.textureAtlasLayouts = builder.textureAtlasLayouts;
@@ -113,6 +116,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .partLifecycle(checkedHostAccess.partLifecycle())
                 .editorObjectLifecycle(checkedHostAccess.editorObjectLifecycle())
                 .modelObjectLifecycleEvents(checkedHostAccess.modelObjectLifecycleEvents())
+                .animationParameterBookmarkLifecycleEvents(
+                        checkedHostAccess.animationParameterBookmarkLifecycleEvents())
                 .physicsEditorCoordinator(checkedHostAccess.physicsEditorCoordinator())
                 .appearanceSource(checkedHostAccess.modelAppearanceSource())
                 .paletteAppearanceCoordinator(checkedHostAccess.paletteAppearanceCoordinator())
@@ -148,6 +153,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         private EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
         private dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents =
                 new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+        private dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+                animationParameterBookmarkLifecycleEvents =
+                        new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents();
         private PhysicsEditorCoordinator physicsEditorCoordinator = new PhysicsEditorCoordinator();
         private PaletteAppearanceCoordinator paletteAppearanceCoordinator = new PaletteAppearanceCoordinator();
         private TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -231,6 +239,14 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents) {
             this.modelObjectLifecycleEvents =
                     java.util.Objects.requireNonNull(modelObjectLifecycleEvents, "modelObjectLifecycleEvents");
+            return this;
+        }
+
+        Builder animationParameterBookmarkLifecycleEvents(
+                final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+                        animationParameterBookmarkLifecycleEvents) {
+            this.animationParameterBookmarkLifecycleEvents = java.util.Objects.requireNonNull(
+                    animationParameterBookmarkLifecycleEvents, "animationParameterBookmarkLifecycleEvents");
             return this;
         }
 
@@ -451,7 +467,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .partPackageService(partPackageService)
                 .externalAppLink(externalAppLink)
                 .shapeCopyPaste(shapeCopyPaste)
-                .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.instance())
+                .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.forSession(
+                        animationParameterBookmarkLifecycleEvents))
                 .build();
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,

@@ -665,21 +665,47 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
                 facade.requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.blendPaste(request);
-                return live.blendPaste(request);
+                final String subject =
+                        request != null && !request.targetObjectIds().isEmpty()
+                                ? request.targetObjectIds().get(0)
+                                : null;
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.BLEND_PASTE_SHAPE,
+                        subject,
+                        () -> live.blendPaste(request),
+                        result -> result != null && result.status() == Status.EXECUTED);
             }
 
             @Override
             public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
                 facade.requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.mappedPaste(request);
-                return live.mappedPaste(request);
+                final String subject = request != null && !request.mappings().isEmpty()
+                        ? request.mappings().get(0).targetObjectId()
+                        : null;
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MAPPED_PASTE_SHAPE,
+                        subject,
+                        () -> live.mappedPaste(request),
+                        result -> result != null && result.status() == Status.EXECUTED);
             }
 
             @Override
             public ShapeCopyPasteResult constraintPaste(final ShapeConstraintPasteRequest request) {
                 facade.requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.constraintPaste(request);
-                return live.constraintPaste(request);
+                final String subject = request == null ? null : request.sourceObjectId();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.CONSTRAINT_PASTE_SHAPE,
+                        subject,
+                        () -> live.constraintPaste(request),
+                        result -> result != null && result.status() == Status.EXECUTED);
             }
 
             @Override
@@ -696,7 +722,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 if (!facade.source.isHostPresent()) {
                     return unavailable.updatePasteBlendSettings(overwriteKeyform, blendWeight);
                 }
-                return live.updatePasteBlendSettings(overwriteKeyform, blendWeight);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_SHAPE_PASTE_BLEND_SETTINGS,
+                        null,
+                        () -> live.updatePasteBlendSettings(overwriteKeyform, blendWeight),
+                        result -> result != null);
             }
 
             @Override

@@ -336,6 +336,58 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                         delegate.id().value(),
                         () -> textures.generateRawImagesFromTextureAtlas(checked));
             }
+
+            @Override
+            public boolean supportsModelImageInputAuthoring() {
+                facade.requireModelRead("model.textures.supportsModelImageInputAuthoring");
+                return textures.supportsModelImageInputAuthoring();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelImageRelation switchModelImageRawSource(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+                    final dev.turboism.sdk.cubism.id.RawImageId rawImageId) {
+                facade.requireModelWrite("model.textures.switchModelImageRawSource");
+                final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
+                        java.util.Objects.requireNonNull(modelImageId, "modelImageId");
+                final dev.turboism.sdk.cubism.id.RawImageId checkedRawImage =
+                        java.util.Objects.requireNonNull(rawImageId, "rawImageId");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.switchModelImageRawSource(checkedModelImage, checkedRawImage));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelImageRelation updateModelImageLayerInputs(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+                    final dev.turboism.sdk.cubism.id.RawImageId rawImageId,
+                    final List<dev.turboism.sdk.cubism.id.RawLayerId> layerIds) {
+                facade.requireModelWrite("model.textures.updateModelImageLayerInputs");
+                final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
+                        java.util.Objects.requireNonNull(modelImageId, "modelImageId");
+                final dev.turboism.sdk.cubism.id.RawImageId checkedRawImage =
+                        java.util.Objects.requireNonNull(rawImageId, "rawImageId");
+                final List<dev.turboism.sdk.cubism.id.RawLayerId> checkedLayers =
+                        java.util.Objects.requireNonNull(layerIds, "layerIds");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.updateModelImageLayerInputs(checkedModelImage, checkedRawImage, checkedLayers));
+            }
+
+            @Override
+            public void setModelImageMemo(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId, final String memo) {
+                facade.requireModelWrite("model.textures.setModelImageMemo");
+                final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
+                        java.util.Objects.requireNonNull(modelImageId, "modelImageId");
+                final String checkedMemo = java.util.Objects.requireNonNull(memo, "memo");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.setModelImageMemo(checkedModelImage, checkedMemo));
+            }
         };
     }
 

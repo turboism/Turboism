@@ -246,7 +246,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 Objects.requireNonNull(request, "request");
                 if (!facade.source.isHostPresent()) return unavailable.createLabel(request);
-                return live.createLabel(request);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                        request.trackGuid(),
+                        () -> live.createLabel(request),
+                        result -> result != null);
             }
 
             @Override
@@ -255,7 +261,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!facade.source.isHostPresent())
                     return unavailable.renameLabel(sceneName, trackGuid, labelIndex, title);
-                return live.renameLabel(sceneName, trackGuid, labelIndex, title);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK,
+                        trackGuid,
+                        () -> live.renameLabel(sceneName, trackGuid, labelIndex, title),
+                        result -> result != null);
             }
 
             @Override
@@ -267,7 +279,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!facade.source.isHostPresent())
                     return unavailable.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
-                return live.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS,
+                        trackGuid,
+                        () -> live.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds),
+                        result -> result != null);
             }
 
             @Override
@@ -279,7 +297,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!facade.source.isHostPresent())
                     return unavailable.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
-                return live.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION,
+                        trackGuid,
+                        () -> live.updateLabelPosition(sceneName, trackGuid, labelIndex, position),
+                        result -> result != null);
             }
 
             @Override
@@ -287,7 +311,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                     final String sceneName, final String trackGuid, final int labelIndex) {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.deleteLabel(sceneName, trackGuid, labelIndex);
-                return live.deleteLabel(sceneName, trackGuid, labelIndex);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
+                        trackGuid,
+                        () -> live.deleteLabel(sceneName, trackGuid, labelIndex),
+                        result -> result != null);
             }
 
             @Override
@@ -296,7 +326,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!facade.source.isHostPresent())
                     return unavailable.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
-                return live.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK,
+                        trackGuid,
+                        () -> live.moveLabel(sceneName, trackGuid, fromIndex, toIndex),
+                        result -> result != null);
             }
 
             @Override
@@ -304,7 +340,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                     final String sceneName, final String trackGuid, final int toIndex) {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.moveCarrierTrack(sceneName, trackGuid, toIndex);
-                return live.moveCarrierTrack(sceneName, trackGuid, toIndex);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+                        trackGuid,
+                        () -> live.moveCarrierTrack(sceneName, trackGuid, toIndex),
+                        result -> result != null);
             }
 
             @Override
@@ -312,7 +354,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 facade.requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 Objects.requireNonNull(request, "request");
                 if (!facade.source.isHostPresent()) return unavailable.copyLabels(request);
-                return live.copyLabels(request);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        live,
+                        dev.turboism.sdk.cubism.event.CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                        request.sourceTrackGuid(),
+                        () -> live.copyLabels(request),
+                        result -> result != null && result.copiedCount() > 0);
             }
         };
     }
