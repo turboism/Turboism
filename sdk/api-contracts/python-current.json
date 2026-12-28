@@ -34547,6 +34547,15 @@
                 "EMBEDDED_MODEL"
               ]
             },
+            "EXPRESSION": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 16,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "EXPRESSION"
+              ]
+            },
             "MODEL_PART_PACKAGE": {
               "annotation": "ExportLifecycleEvent.Kind",
               "has_default": false,
@@ -34583,6 +34592,24 @@
                 "MOTION"
               ]
             },
+            "MOTION_SYNC_SETTINGS": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 15,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "MOTION_SYNC_SETTINGS"
+              ]
+            },
+            "OW_MODEL_PROJECT": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "OW_MODEL_PROJECT"
+              ]
+            },
             "PHYSICS_SETTINGS": {
               "annotation": "ExportLifecycleEvent.Kind",
               "has_default": false,
@@ -34599,6 +34626,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
                 "PNG_SEQUENCE"
+              ]
+            },
+            "POSE": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 17,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "POSE"
               ]
             },
             "SCENE_PNG": {
@@ -34704,6 +34740,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
                 "SDK_PARAMETERIZED_COMMAND"
+              ]
+            },
+            "SDK_PROGRAMMATIC_EXPORT": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
+                "SDK_PROGRAMMATIC_EXPORT"
               ]
             },
             "SDK_PSD_EXPORT": {
