@@ -20,6 +20,7 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostClassCache;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystems;
@@ -113,10 +114,10 @@ public final class VerifiedCursorValidationElisionInstaller implements VerifiedH
             throws Exception {
         final byte[] containerReference = readJrtBytes(CursorValidationElisionTarget.CONTAINER_JRT_PATH);
         final byte[] componentReference = readJrtBytes(CursorValidationElisionTarget.COMPONENT_JRT_PATH);
-        final Class<?> containerClass = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.CONTAINER_OWNER), false, null);
-        final Class<?> componentClass = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.COMPONENT_OWNER), false, null);
+        final Class<?> containerClass = HostClassCache.load(
+                null, VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.CONTAINER_OWNER), false);
+        final Class<?> componentClass = HostClassCache.load(
+                null, VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.COMPONENT_OWNER), false);
         VerifiedHookInstallerSupport.attestJdkClass(
                 containerClass, "cursor validation elision JDK target attestation failed: " + containerClass.getName());
         VerifiedHookInstallerSupport.attestJdkClass(

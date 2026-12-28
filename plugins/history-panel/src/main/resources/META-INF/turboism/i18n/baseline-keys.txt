@@ -210,6 +210,7 @@ history.property.fix-width-data
 history.property.folder-is-opened
 history.property.form
 history.property.form-animation
+history.property.form-edit-effect
 history.property.frame
 history.property.frame-range
 history.property.frames
@@ -263,6 +264,7 @@ history.property.onion-skin-marker
 history.property.opacity
 history.property.origin
 history.property.original-shape
+history.property.param-type
 history.property.parameter
 history.property.parameter-bookmark
 history.property.parameter-set
@@ -330,6 +332,7 @@ history.property.translation
 history.property.use-bone-ui
 history.property.use-offscreen
 history.property.user-data
+history.property.uvs
 history.property.value
 history.property.vertex-positions
 history.property.vertex-selection
@@ -606,6 +609,8 @@ history.value.enum.original-shape-method.after-key-added
 history.value.enum.original-shape-method.deformer-created
 history.value.enum.original-shape-method.manual
 history.value.enum.original-shape-method.not-initialized
+history.value.enum.param-type.morph-target
+history.value.enum.param-type.normal
 history.value.enum.texture-state.model-image
 history.value.enum.texture-state.no-model-image-error
 history.value.enum.texture-state.no-texture-atlas
@@ -622,6 +627,7 @@ history.value.form-animation.scope.global
 history.value.form-animation.scope.local
 history.value.form-animation.single-frame
 history.value.form-animation.single-frame-keys
+history.value.form-edit-effect.summary
 history.value.frame-list
 history.value.hash
 history.value.image-size

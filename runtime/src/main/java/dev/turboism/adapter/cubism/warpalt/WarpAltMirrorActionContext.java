@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -32,7 +32,7 @@ final class WarpAltMirrorActionContext {
         this.getters = ReflectCaches.perClass(type -> {
             if (!type.getName().equals(this.profile.actionDispatchOwner().replace('/', '.'))) return Optional.empty();
             try {
-                Method getter = ReflectAccess.declaredMethod(type, this.profile.actionViewMethod());
+                Method getter = HostHandleBinder.declaredMethodMember(type, this.profile.actionViewMethod());
                 int flags = getter.getModifiers();
                 if (!Modifier.isPublic(flags)
                         || !Modifier.isFinal(flags)

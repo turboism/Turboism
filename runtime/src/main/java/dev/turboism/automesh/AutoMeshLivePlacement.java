@@ -1,6 +1,7 @@
 package dev.turboism.automesh;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
 import dev.turboism.ui.host.EdtDispatch;
@@ -78,8 +79,8 @@ final class AutoMeshLivePlacement {
                 report(diagnostics, NO_ROUTE.formatted(containerType.getName()));
                 return;
             }
-            ReflectAccess.open(route);
-            route.invoke(owner, argumentsOf(route, owner, container, containerType));
+            HostHandleBinder.open(route);
+            HostHandleBinder.invokeMethod(route, owner, argumentsOf(route, owner, container, containerType));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             FatalErrors.rethrowIfFatal(failure);
             report(diagnostics, ROUTE_FAILED.formatted(container.getClass().getName(), describe(failure)));
@@ -123,7 +124,7 @@ final class AutoMeshLivePlacement {
     private static Object ownerOf(final Class<?> ownerType) throws IllegalAccessException {
         for (final Field field : ownerType.getDeclaredFields()) {
             if (Modifier.isStatic(field.getModifiers()) && field.getType() == ownerType) {
-                ReflectAccess.open(field);
+                HostHandleBinder.open(field);
                 return field.get(null);
             }
         }
@@ -158,17 +159,17 @@ final class AutoMeshLivePlacement {
     }
 
     private static Object eventOf(final ClassLoader loader) throws ReflectiveOperationException {
-        final Field field = ReflectAccess.publicField(
-                Class.forName(CubismAutoMeshUiProfile.EVENT_TYPE, false, loader),
+        final Field field = HostHandleBinder.publicField(
+                HostClassCache.load(loader, CubismAutoMeshUiProfile.EVENT_TYPE, false),
                 CubismAutoMeshUiProfile.EVENT_DIRECT_UPDATE_FIELD);
         return field.get(null);
     }
 
     private static Object inspectorEventOf(final Class<?> type, final Object container, final Object event)
             throws ReflectiveOperationException {
-        final Constructor<?> constructor = ReflectAccess.declaredConstructor(
+        final Constructor<?> constructor = HostHandleBinder.declaredConstructorMember(
                 type, Object.class, List.class, List.class, Map.class, event.getClass());
-        return constructor.newInstance(container, List.of(), List.of(), Map.of(), event);
+        return HostHandleBinder.newInstance(constructor, container, List.of(), List.of(), Map.of(), event);
     }
 
     private static void report(final Consumer<String> diagnostics, final String message) {

@@ -168,6 +168,9 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.PARAMETER_STRUCTURE_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.OW_VIEWER_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class));
 
         // The observe permission alone never grants a hook-family or session-family veto.
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
@@ -218,7 +221,11 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class)) {
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.After.class)) {
             assertEquals(
                     Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
         }
@@ -257,7 +264,8 @@ class EventFamilyPermissionContractTest {
                 MeshEditLifecycleEvent.BeforeVeto.class,
                 PsdTextureReplaceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
-                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class)) {
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
                             .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
@@ -340,6 +348,9 @@ class EventFamilyPermissionContractTest {
                             List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
                             Optional.empty(),
                             Optional.empty()),
+                    new dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT,
+                            Optional.of("model.model3.json")),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),
@@ -690,6 +701,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT;
         private static final String PARAMETER_STRUCTURE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT;
+        private static final String OW_VIEWER_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_OW_VIEWER_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

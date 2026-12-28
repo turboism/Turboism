@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -65,19 +67,19 @@ public final class TextureAtlasUiListDelegate {
     private static final String METHOD_SET_MODEL = "setModel";
     private static final String METHOD_REPAINT = "repaint";
     private static final String METHOD_ITEM_IMAGE = OptimizationAtlasHostNames.METHOD_ITEM_IMAGE;
-    private static final String METHOD_MODEL_IMAGE_GUID = "getGuid";
-    private static final String METHOD_LAYER_MODEL_IMAGE = "getModelImage";
-    private static final String METHOD_CHILDREN = "getChildren";
-    private static final String METHOD_REF_LAYER = "getLayer";
+    private static final String METHOD_MODEL_IMAGE_GUID = hostSymbol("controllableSource.getGuid");
+    private static final String METHOD_LAYER_MODEL_IMAGE = hostSymbol("modelImageEntry.getModelImage");
+    private static final String METHOD_CHILDREN = hostSymbol("gEntity.getChildren");
+    private static final String METHOD_REF_LAYER = hostSymbol("cLayerInputData.getLayer");
     private static final String METHOD_SELECTED_LAYERS = OptimizationAtlasHostNames.METHOD_SELECTED_LAYERS;
-    private static final String METHOD_GET_TEXTURE_MANAGER = "getTextureManager";
-    private static final String METHOD_GET_ATLASES = "getTextureAtlases";
-    private static final String METHOD_GET_ATLAS_IMAGES = "getModelImages";
-    private static final String METHOD_ENTRY_GUID = "getModelImageGuid";
-    private static final String METHOD_ALL_ART_MESHES = "getAllArtMeshes";
-    private static final String METHOD_TEX_INPUT_EXT = "getTextureInputExtension";
-    private static final String METHOD_MODEL_IMAGE_INPUT = "getModelImageInput";
-    private static final String METHOD_PARENT_GUID = "getParentGuid";
+    private static final String METHOD_GET_TEXTURE_MANAGER = hostSymbol("modelSource.getTextureManager");
+    private static final String METHOD_GET_ATLASES = hostSymbol("textureManager.getTextureAtlases");
+    private static final String METHOD_GET_ATLAS_IMAGES = hostSymbol("textureAtlas.getModelImages");
+    private static final String METHOD_ENTRY_GUID = hostSymbol("modelImageEntry.getModelImageGuid");
+    private static final String METHOD_ALL_ART_MESHES = hostSymbol("cModel.getAllArtMeshes");
+    private static final String METHOD_TEX_INPUT_EXT = hostSymbol("cArtMeshSource.getTextureInputExtension");
+    private static final String METHOD_MODEL_IMAGE_INPUT = hostSymbol("cArtPathBrush.getModelImageInput");
+    private static final String METHOD_PARENT_GUID = hostSymbol("aCResourceEntry.getParentGuid");
     private static final String CLASS_SUFFIX = ".class";
 
     private static final int CASE_ALL = 1;
@@ -213,9 +215,9 @@ public final class TextureAtlasUiListDelegate {
                 if (!MODEL_SOURCE_CLASS.equals(modelSourceClass.getName())) {
                     return Optional.empty();
                 }
-                final Method getTexMgr = ReflectAccess.publicMethod(modelSourceClass, METHOD_GET_TEXTURE_MANAGER);
+                final Method getTexMgr = HostHandleBinder.publicMethod(modelSourceClass, METHOD_GET_TEXTURE_MANAGER);
                 final Class<?> texMgrClass = getTexMgr.getReturnType();
-                final Method getAtlases = ReflectAccess.publicMethod(texMgrClass, METHOD_GET_ATLASES);
+                final Method getAtlases = HostHandleBinder.publicMethod(texMgrClass, METHOD_GET_ATLASES);
                 final ClassLoader loader = modelSourceClass.getClassLoader();
                 final Class<?> atlasClass =
                         loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
@@ -225,8 +227,8 @@ public final class TextureAtlasUiListDelegate {
                         unreflectMethod(getTexMgr, UNARY_OBJECT),
                         unreflectMethod(getAtlases, UNARY_ITERABLE),
                         unreflectMethod(
-                                ReflectAccess.publicMethod(atlasClass, METHOD_GET_ATLAS_IMAGES), UNARY_ITERABLE),
-                        unreflectMethod(ReflectAccess.publicMethod(entryClass, METHOD_ENTRY_GUID), UNARY_OBJECT)));
+                                HostHandleBinder.publicMethod(atlasClass, METHOD_GET_ATLAS_IMAGES), UNARY_ITERABLE),
+                        unreflectMethod(HostHandleBinder.publicMethod(entryClass, METHOD_ENTRY_GUID), UNARY_OBJECT)));
             } catch (ReflectiveOperationException
                     | LinkageError
                     | SecurityException
@@ -282,36 +284,37 @@ public final class TextureAtlasUiListDelegate {
                 final Field filterPartsField = optionalField(listClass, FIELD_FILTER_PARTS);
 
                 final Class<?> switchClass = loader.loadClass(UI_LIST_CLASS + OptimizationAtlasHostNames.SWITCH_CLASS);
-                final Field switchField = ReflectAccess.declaredField(switchClass, FIELD_SWITCH_MAP);
+                final Field switchField = HostHandleBinder.declaredField(switchClass, FIELD_SWITCH_MAP);
                 switchField.setAccessible(true);
                 final int[] switchMap = (int[]) switchField.get(null);
 
                 final Class<?> itemClass = loader.loadClass(UI_LIST_CLASS + OptimizationAtlasHostNames.ITEM_CLASS);
-                final Method itemImage = ReflectAccess.publicMethod(itemClass, METHOD_ITEM_IMAGE);
+                final Method itemImage = HostHandleBinder.publicMethod(itemClass, METHOD_ITEM_IMAGE);
                 final Class<?> modelImageClass = itemImage.getReturnType();
-                final Method imageGuid = ReflectAccess.publicMethod(modelImageClass, METHOD_MODEL_IMAGE_GUID);
+                final Method imageGuid = HostHandleBinder.publicMethod(modelImageClass, METHOD_MODEL_IMAGE_GUID);
 
                 final Class<?> listModelClass = loader.loadClass(LIST_MODEL_CLASS);
-                final Constructor<?> listModelCtor = ReflectAccess.publicConstructor(listModelClass, List.class);
+                final Constructor<?> listModelCtor = HostHandleBinder.publicConstructor(listModelClass, List.class);
 
                 final Class<?> editLayerClass = loader.loadClass(EDIT_LAYER_CLASS);
-                final Method layerModelImage = ReflectAccess.publicMethod(editLayerClass, METHOD_LAYER_MODEL_IMAGE);
+                final Method layerModelImage = HostHandleBinder.publicMethod(editLayerClass, METHOD_LAYER_MODEL_IMAGE);
 
                 final Class<?> dataModelClass = dataModelField.getType();
-                final Method pagesMethod = ReflectAccess.publicMethod(dataModelClass, info.pagesMethodName);
+                final Method pagesMethod = HostHandleBinder.publicMethod(dataModelClass, info.pagesMethodName);
                 final Class<?> pageClass = loader.loadClass(info.pageInternalName.replace('/', '.'));
                 final Method containerLayerMethod =
-                        ReflectAccess.publicMethod(pageClass, info.containerLayerMethodName);
+                        HostHandleBinder.publicMethod(pageClass, info.containerLayerMethodName);
                 final Method childrenMethod =
-                        ReflectAccess.publicMethod(containerLayerMethod.getReturnType(), METHOD_CHILDREN);
+                        HostHandleBinder.publicMethod(containerLayerMethod.getReturnType(), METHOD_CHILDREN);
                 final Class<?> refClass = loader.loadClass(LAYER_REF_CLASS);
-                final Method refLayerMethod = ReflectAccess.publicMethod(refClass, METHOD_REF_LAYER);
+                final Method refLayerMethod = HostHandleBinder.publicMethod(refClass, METHOD_REF_LAYER);
 
-                final Method activePageMethod = ReflectAccess.publicMethod(dataModelClass, info.activePageMethodName);
+                final Method activePageMethod =
+                        HostHandleBinder.publicMethod(dataModelClass, info.activePageMethodName);
                 final Method selectionHolderMethod =
-                        ReflectAccess.publicMethod(pageClass, info.selectionHolderMethodName);
+                        HostHandleBinder.publicMethod(pageClass, info.selectionHolderMethodName);
                 final Method selectionLayersMethod =
-                        ReflectAccess.publicMethod(selectionHolderMethod.getReturnType(), METHOD_SELECTED_LAYERS);
+                        HostHandleBinder.publicMethod(selectionHolderMethod.getReturnType(), METHOD_SELECTED_LAYERS);
 
                 MethodHandle filterByPartsHandle = null;
                 MethodHandle dataModelSource = null;
@@ -326,17 +329,17 @@ public final class TextureAtlasUiListDelegate {
                     }
                     filterByPartsHandle = unreflectGetter(filterPartsField, UNARY_LIST);
                     final Method dataModelSourceMethod =
-                            ReflectAccess.publicMethod(dataModelClass, info.modelSourceMethodName);
+                            HostHandleBinder.publicMethod(dataModelClass, info.modelSourceMethodName);
                     final Class<?> srcClass = dataModelSourceMethod.getReturnType();
-                    final Method allArtMeshesMethod = ReflectAccess.publicMethod(srcClass, METHOD_ALL_ART_MESHES);
+                    final Method allArtMeshesMethod = HostHandleBinder.publicMethod(srcClass, METHOD_ALL_ART_MESHES);
                     final Class<?> artMeshClass =
                             loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-                    final Method meshTexExtMethod = ReflectAccess.publicMethod(artMeshClass, METHOD_TEX_INPUT_EXT);
+                    final Method meshTexExtMethod = HostHandleBinder.publicMethod(artMeshClass, METHOD_TEX_INPUT_EXT);
                     final Class<?> extClass = meshTexExtMethod.getReturnType();
-                    final Method texExtInputMethod = ReflectAccess.publicMethod(extClass, METHOD_MODEL_IMAGE_INPUT);
+                    final Method texExtInputMethod = HostHandleBinder.publicMethod(extClass, METHOD_MODEL_IMAGE_INPUT);
                     final Class<?> inputClass = texExtInputMethod.getReturnType();
-                    final Method inputGuidMethod = ReflectAccess.publicMethod(inputClass, METHOD_ENTRY_GUID);
-                    final Method meshParentGuidMethod = ReflectAccess.publicMethod(artMeshClass, METHOD_PARENT_GUID);
+                    final Method inputGuidMethod = HostHandleBinder.publicMethod(inputClass, METHOD_ENTRY_GUID);
+                    final Method meshParentGuidMethod = HostHandleBinder.publicMethod(artMeshClass, METHOD_PARENT_GUID);
 
                     dataModelSource = unreflectMethod(dataModelSourceMethod, UNARY_OBJECT);
                     allArtMeshes = unreflectMethod(allArtMeshesMethod, UNARY_LIST);
@@ -354,18 +357,19 @@ public final class TextureAtlasUiListDelegate {
                         filterByPartsHandle,
                         switchMap,
                         unreflectMethod(
-                                ReflectAccess.publicMethod(comboField.getType(), METHOD_GET_SELECTED_ITEM),
+                                HostHandleBinder.publicMethod(comboField.getType(), METHOD_GET_SELECTED_ITEM),
                                 UNARY_OBJECT),
                         unreflectMethod(
-                                ReflectAccess.publicMethod(listWidgetField.getType(), METHOD_SET_MODEL, listModelClass),
+                                HostHandleBinder.publicMethod(
+                                        listWidgetField.getType(), METHOD_SET_MODEL, listModelClass),
                                 BINARY_VOID),
                         unreflectMethod(
-                                ReflectAccess.publicMethod(listWidgetField.getType(), METHOD_REPAINT), UNARY_VOID),
+                                HostHandleBinder.publicMethod(listWidgetField.getType(), METHOD_REPAINT), UNARY_VOID),
                         unreflectConstructor(listModelCtor, LIST_CTOR),
                         unreflectMethod(itemImage, UNARY_OBJECT),
                         unreflectMethod(imageGuid, UNARY_OBJECT),
                         unreflectMethod(
-                                ReflectAccess.publicMethod(listClass, METHOD_IS_VISIBLE, itemClass), BINARY_BOOLEAN),
+                                HostHandleBinder.publicMethod(listClass, METHOD_IS_VISIBLE, itemClass), BINARY_BOOLEAN),
                         editLayerClass,
                         unreflectMethod(layerModelImage, UNARY_OBJECT),
                         unreflectMethod(pagesMethod, UNARY_LIST),
@@ -516,7 +520,7 @@ public final class TextureAtlasUiListDelegate {
         }
 
         private static Field accessibleField(final Class<?> owner, final String name) throws NoSuchFieldException {
-            final Field field = ReflectAccess.declaredField(owner, name);
+            final Field field = HostHandleBinder.declaredField(owner, name);
             field.setAccessible(true);
             return field;
         }

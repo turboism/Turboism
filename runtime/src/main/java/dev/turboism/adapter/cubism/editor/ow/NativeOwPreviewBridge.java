@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.event.EventBus;
@@ -500,12 +501,12 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
             final Object hostDelegate, final Method callbackMethod, final Object[] args) {
         try {
             if (callbackMethod.getDeclaringClass().isInstance(hostDelegate)) {
-                callbackMethod.invoke(hostDelegate, args);
+                HostHandleBinder.invokeMethod(callbackMethod, hostDelegate, args);
                 return;
             }
             final Method invokeMethod = findSingleArgMethod(hostDelegate.getClass(), callbackMethod.getName());
             if (invokeMethod != null) {
-                invokeMethod.invoke(hostDelegate, args);
+                HostHandleBinder.invokeMethod(invokeMethod, hostDelegate, args);
             }
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -542,7 +543,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
                         final Method setter =
                                 findSingleArgMethod(widget.getClass(), profile.previewSetOnCameraScaleChangedMethod());
                         if (setter != null) {
-                            setter.invoke(widget, new Object[] {null});
+                            HostHandleBinder.invokeMethod(setter, widget, new Object[] {null});
                         }
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
@@ -574,7 +575,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
             if (removeMethod == null) {
                 return false;
             }
-            removeMethod.invoke(cameraManager, proxy);
+            HostHandleBinder.invokeMethod(removeMethod, cameraManager, proxy);
             return true;
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -682,8 +683,8 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
         final Class<?> colorType = resolveColorClass(widget);
         try {
             final Constructor<?> ctor =
-                    ReflectAccess.declaredConstructor(colorType, int.class, int.class, int.class, int.class);
-            return ctor.newInstance(color.red(), color.green(), color.blue(), color.alpha());
+                    HostHandleBinder.declaredConstructorMember(colorType, int.class, int.class, int.class, int.class);
+            return HostHandleBinder.newInstance(ctor, color.red(), color.green(), color.blue(), color.alpha());
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
                     "Unable to construct host color type " + colorType.getName() + "(int,int,int,int).", failure);
@@ -723,8 +724,8 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
     private Object resolveKotlinUnitOrNull(final ClassLoader loader) {
         try {
             final Class<?> unitClass =
-                    Class.forName(profile.kotlinUnitClass(), false, loader != null ? loader : hostLoader);
-            final Field instanceField = ReflectAccess.publicField(unitClass, profile.kotlinUnitInstanceField());
+                    HostClassCache.load(loader != null ? loader : hostLoader, profile.kotlinUnitClass(), false);
+            final Field instanceField = HostHandleBinder.publicField(unitClass, profile.kotlinUnitInstanceField());
             return instanceField.get(null);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -736,13 +737,13 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
         if (owner == null || methodName == null || methodName.isBlank()) {
             return null;
         }
-        for (final Method method : ReflectAccess.publicMethods(owner)) {
+        for (final Method method : HostHandleBinder.publicMethods(owner)) {
             if (method.getName().equals(methodName) && method.getParameterCount() == 1) {
                 return method;
             }
         }
         for (Class<?> cursor = owner; cursor != null; cursor = cursor.getSuperclass()) {
-            for (final Method method : ReflectAccess.declaredMethods(cursor)) {
+            for (final Method method : HostHandleBinder.declaredMethods(cursor)) {
                 if (method.getName().equals(methodName) && method.getParameterCount() == 1) {
                     return method;
                 }

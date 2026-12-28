@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
@@ -149,7 +150,7 @@ public final class RuntimeMeshEditService implements MeshEditService {
                                     ? MeshEditResult.refused("the host exposes no point deletion")
                                     : MeshEditResult.refused("the host exposes no point deletion; " + rollback);
                         }
-                        delete.invoke(editMode, List.of(live), group);
+                        HostHandleBinder.invokeMethod(delete, editMode, List.of(live), group);
                         NativeMeshMirrorBridge.commitUndoGroup(editMode);
                         started = false;
                         return result(rejected);

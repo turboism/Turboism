@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.core.reflect.HostClassCache;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -57,8 +58,8 @@ public final class WeaveSource {
      * @throws Exception when the class cannot be loaded or does not belong to the artifact/loader
      */
     public Class<?> load(final String internalName) throws Exception {
-        final Class<?> type =
-                Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
+        final Class<?> type = HostClassCache.load(
+                context.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(internalName), false);
         VerifiedHookInstallerSupport.attestClassSource(
                 type, context.hostLoader(), context.artifact(), feature + " host loader or artifact mismatch");
         loaded.add(type);

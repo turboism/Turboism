@@ -1,7 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
@@ -44,15 +47,15 @@ final class ArchivePrefetchSession {
             computeMaxPrefetchBytes(Runtime.getRuntime().maxMemory());
     private static final String PREFETCH_THREAD_NAME = "turboism-archive-prefetch";
 
-    private static final String FIELD_INPUT = "input";
-    private static final String FIELD_HEADER = "header";
-    private static final String FIELD_PATH_TO_FILE_INFO_MAP = "pathToFileInfoMap";
+    private static final String FIELD_INPUT = hostSymbol("archiveReader.inputField");
+    private static final String FIELD_HEADER = hostSymbol("archiveReader.headerField");
+    private static final String FIELD_PATH_TO_FILE_INFO_MAP = hostSymbol("archiveReader.pathToFileInfoMapField");
     private static final String FIELD_RANDOM_ACCESS_FILE = OptimizationModelHostNames.FIELD_RANDOM_ACCESS_FILE;
     private static final String RANDOM_ACCESS_FILE_IMPL = OptimizationModelHostNames.RANDOM_ACCESS_FILE_IMPL;
     private static final String ARCHIVE_FORMAT_ENTRY = OptimizationModelHostNames.ARCHIVE_FORMAT_ENTRY;
     private static final String ARCHIVE_FORMAT_HEADER = OptimizationModelHostNames.ARCHIVE_FORMAT_HEADER;
     private static final String COMPRESS_OPTION_CLASS = "com.live2d.serialize.CompressOption";
-    private static final String COMPRESS_OPTION_RAW = "RAW";
+    private static final String COMPRESS_OPTION_RAW = hostSymbol("compressOption.RAWField");
     private static final String METHOD_ENTRY_OFFSET = OptimizationModelHostNames.METHOD_ENTRY_OFFSET;
     private static final String METHOD_ENTRY_SIZE = OptimizationModelHostNames.METHOD_ENTRY_SIZE;
     private static final String METHOD_ENTRY_COMPRESS_OPTION = OptimizationModelHostNames.METHOD_ENTRY_COMPRESS_OPTION;
@@ -481,21 +484,21 @@ final class ArchivePrefetchSession {
             return current;
         }
         try {
-            final Field inputField = ReflectAccess.declaredField(readerClass, FIELD_INPUT);
-            final Field headerField = ReflectAccess.declaredField(readerClass, FIELD_HEADER);
-            final Field pathMapField = ReflectAccess.declaredField(readerClass, FIELD_PATH_TO_FILE_INFO_MAP);
+            final Field inputField = HostHandleBinder.declaredField(readerClass, FIELD_INPUT);
+            final Field headerField = HostHandleBinder.declaredField(readerClass, FIELD_HEADER);
+            final Field pathMapField = HostHandleBinder.declaredField(readerClass, FIELD_PATH_TO_FILE_INFO_MAP);
             inputField.setAccessible(true);
             headerField.setAccessible(true);
             pathMapField.setAccessible(true);
 
-            final Class<?> randomAccessFileClass = Class.forName(RANDOM_ACCESS_FILE_IMPL, false, loader);
-            final Field fileField = ReflectAccess.declaredField(randomAccessFileClass, FIELD_RANDOM_ACCESS_FILE);
+            final Class<?> randomAccessFileClass = HostClassCache.load(loader, RANDOM_ACCESS_FILE_IMPL, false);
+            final Field fileField = HostHandleBinder.declaredField(randomAccessFileClass, FIELD_RANDOM_ACCESS_FILE);
             fileField.setAccessible(true);
 
-            final Class<?> entryClass = Class.forName(ARCHIVE_FORMAT_ENTRY, false, loader);
-            final Class<?> headerClass = Class.forName(ARCHIVE_FORMAT_HEADER, false, loader);
-            final Class<?> compressOptionClass = Class.forName(COMPRESS_OPTION_CLASS, false, loader);
-            final Object rawOption = ReflectAccess.publicField(compressOptionClass, COMPRESS_OPTION_RAW)
+            final Class<?> entryClass = HostClassCache.load(loader, ARCHIVE_FORMAT_ENTRY, false);
+            final Class<?> headerClass = HostClassCache.load(loader, ARCHIVE_FORMAT_HEADER, false);
+            final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_CLASS, false);
+            final Object rawOption = HostHandleBinder.publicField(compressOptionClass, COMPRESS_OPTION_RAW)
                     .get(null);
 
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
