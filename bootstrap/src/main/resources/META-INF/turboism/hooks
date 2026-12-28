@@ -18,11 +18,11 @@
 # override a harness may force, and the install step, so the family needs no
 # contributor class per install. The gate is resolved in NativeOptimizationPolicy
 # only, so no entry reads a preference property of its own.
-dev.turboism.bootstrap.MeshMirrorHookContributor
-dev.turboism.bootstrap.MeshToolSessionHookContributor
-dev.turboism.bootstrap.ModelingToolHookContributor
-dev.turboism.bootstrap.TemporaryDeformHookContributor
-dev.turboism.bootstrap.WarpAltMirrorHookContributor
+dev.turboism.bootstrap.contributor.MeshMirrorHookContributor
+dev.turboism.bootstrap.contributor.MeshToolSessionHookContributor
+dev.turboism.bootstrap.contributor.ModelingToolHookContributor
+dev.turboism.bootstrap.contributor.TemporaryDeformHookContributor
+dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor
 dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor
 # The scoped atlas transformer checks native TriangleList bytes before the general edge weave.
 dev.turboism.bootstrap.contributor.TextureAtlasLoadingHookContributor
@@ -46,18 +46,18 @@ dev.turboism.bootstrap.contributor.RuntimeExportAccelerationHookContributor
 # later retransformation starts from, and the uniform-location installer admits
 # exactly the composed shape ShaderUniformTransformer.composedShape() derives
 # from the attested reference bytes before taking the seam over.
-dev.turboism.bootstrap.MeshInterpolationHookContributor
+dev.turboism.bootstrap.contributor.MeshInterpolationHookContributor
 @verified-async-readback
-dev.turboism.bootstrap.ShaderUniformHookContributor
-dev.turboism.bootstrap.FpsHookContributor
-dev.turboism.bootstrap.ParameterHookContributor
-dev.turboism.bootstrap.ProjectLifecycleHookContributor
-dev.turboism.bootstrap.FileChooserHistoryHookContributor
-dev.turboism.bootstrap.ExportSettingsHookContributor
+dev.turboism.bootstrap.contributor.ShaderUniformHookContributor
+dev.turboism.bootstrap.contributor.FpsHookContributor
+dev.turboism.bootstrap.contributor.ParameterHookContributor
+dev.turboism.bootstrap.contributor.ProjectLifecycleHookContributor
+dev.turboism.bootstrap.contributor.FileChooserHistoryHookContributor
+dev.turboism.bootstrap.contributor.ExportSettingsHookContributor
 # Entry guard of the two native Auto Mesh Generate funnels. No other hook transforms
 # com.live2d.cubism.view.palette.tool.toolMode.meshEditor.AutoMeshUtil* , so this
 # registration order carries no constraint; it sits beside the other native dialog seam.
-dev.turboism.bootstrap.AutoMeshGuardHookContributor
+dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor
 @verified-image-archive-reuse
 @verified-float-array-parse-cache
 @verified-texture-upload-preparation
@@ -103,17 +103,17 @@ dev.turboism.bootstrap.contributor.SwingUndoHookContributor
 dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor
 dev.turboism.bootstrap.contributor.TextureAtlasDataModelHookContributor
 dev.turboism.bootstrap.contributor.TextureAtlasAutoLayoutHookContributor
-dev.turboism.bootstrap.PerformanceProbeHookContributor
-dev.turboism.bootstrap.DockTabPopupHookContributor
-dev.turboism.bootstrap.FloatingFrameDisposeHookContributor
-dev.turboism.bootstrap.FloatingTabCloseHookContributor
-dev.turboism.bootstrap.ObjectContextMenuHookContributor
-dev.turboism.bootstrap.PhysicsEditorHookContributor
+dev.turboism.bootstrap.contributor.PerformanceProbeHookContributor
+dev.turboism.bootstrap.contributor.DockTabPopupHookContributor
+dev.turboism.bootstrap.contributor.FloatingFrameDisposeHookContributor
+dev.turboism.bootstrap.contributor.FloatingTabCloseHookContributor
+dev.turboism.bootstrap.contributor.ObjectContextMenuHookContributor
+dev.turboism.bootstrap.contributor.PhysicsEditorHookContributor
 # Physics Simulator open path: the preview model holder is rewritten on load, which happens after
 # this hook installs, so no other transformer and no ordering constraint is involved.
-dev.turboism.bootstrap.PhysicsOpenHookContributor
-dev.turboism.bootstrap.BoundingBoxOverlayHookContributor
-dev.turboism.bootstrap.ControlAppearanceHookContributor
+dev.turboism.bootstrap.contributor.PhysicsOpenHookContributor
+dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor
+dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor
 # Measurement-only clipping-mask/transparent-group probe. It injects no
 # behaviour: the woven bytes only consult JDK functional-interface slots, so it
 # composes with every transform above and is inert unless
@@ -177,10 +177,10 @@ dev.turboism.bootstrap.contributor.PartsTreeCustomObjectHookContributor
 dev.turboism.bootstrap.contributor.MirrorSyncHookContributor
 dev.turboism.bootstrap.contributor.DeformerColorHookContributor
 dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor
-dev.turboism.bootstrap.ModelingGuideHookContributor
+dev.turboism.bootstrap.contributor.ModelingGuideHookContributor
 # Signals early theme bootstrap as soon as Cubism's dark or light theme setup()Z succeeds.
-dev.turboism.bootstrap.HostDefaultsReadyHookContributor
+dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor
 # Preserves Turboism's external-application WebSocket callback chain across host SET_CALLBACK overwrites (5.1.00+).
-dev.turboism.bootstrap.ExternalAppCallbackHookContributor
+dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor
 # Preserves Turboism's shared OWPreviewWidget camera-scale callback proxy across host setOnCameraScaleChanged rebinds (5.2.03+).
-dev.turboism.bootstrap.OwPreviewCallbackHookContributor
+dev.turboism.bootstrap.contributor.OwPreviewCallbackHookContributor

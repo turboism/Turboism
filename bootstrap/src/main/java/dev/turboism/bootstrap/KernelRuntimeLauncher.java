@@ -1,5 +1,7 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.bootstrap.installer.VerifiedMeshMirrorHookInstaller;
+import dev.turboism.bootstrap.installer.VerifiedWarpAltMirrorHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.EditorCommandSliceRecords;
 import dev.turboism.kernel.KernelRuntime;
@@ -165,13 +167,13 @@ final class KernelRuntimeLauncher {
             final VerifiedMeshMirrorHookInstaller mesh, final VerifiedWarpAltMirrorHookInstaller warp) {
         Throwable failure = null;
         try {
-            WarpAltMirrorHookContributor.closeCurrent(warp);
+            VerifiedWarpAltMirrorHookInstaller.closeCurrent(warp);
         } catch (Throwable problem) {
             // @containment-exempt: all hooks closed despite failure before rethrow with fatal prioritized
             failure = FatalErrors.mergeForCleanup(failure, problem);
         }
         try {
-            MeshMirrorHookContributor.closeCurrent(mesh);
+            VerifiedMeshMirrorHookInstaller.closeCurrent(mesh);
         } catch (Throwable problem) {
             // @containment-exempt: all hooks closed despite failure before rethrow with fatal prioritized
             failure = FatalErrors.mergeForCleanup(failure, problem);
