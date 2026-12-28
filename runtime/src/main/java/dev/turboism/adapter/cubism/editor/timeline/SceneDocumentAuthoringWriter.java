@@ -51,15 +51,17 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
             coordinator.requireNoAmbientTransaction(write.refusalLabel());
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        final Object editMode = core.handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
+        final Object editMode =
+                core.handles().editLifecycle().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw core.unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = core.handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object completePack =
+                core.handles().editLifecycle().sceneDocumentCompletePack().invoke(sceneDocument);
         final String label = write.label();
         final boolean[] groupUndoApplied = {false};
         final EditorUndoContribution contribution = write.contribution(() -> groupUndoApplied[0]);
-        final Object edit = core.handles().editModeBaseBegin().invoke(editMode, label);
+        final Object edit = core.handles().editLifecycle().editModeBaseBegin().invoke(editMode, label);
         if (edit == null) {
             throw new IllegalStateException("Editor animation scene edit did not begin: " + label);
         }
@@ -72,7 +74,8 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
                         core.refreshCompletePack(completePack);
                         return null;
                     });
-            final Object listenerAccepted = core.handles().undoAddListener().invoke(edit, listener);
+            final Object listenerAccepted =
+                    core.handles().editLifecycle().undoAddListener().invoke(edit, listener);
             if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                 throw new IllegalStateException("Cubism rejected the animation scene group Undo listener.");
             }

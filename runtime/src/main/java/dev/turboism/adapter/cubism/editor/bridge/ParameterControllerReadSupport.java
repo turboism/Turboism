@@ -32,6 +32,171 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         super(resolver);
     }
 
+    /**
+     * Checks whether the given native animation track supports Parameter Controllers.
+     *
+     * @param track native track object
+     * @return {@code true} if the track is a Parameter Controller supported track
+     */
+    public boolean isParamCtrlSupportedTrack(final Object track) {
+        return readIsParamCtrlSupportedTrack(resolver, track);
+    }
+
+    /**
+     * Performs list controllers on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return list controllers result
+     */
+    public List<ParameterControllerMarker> listControllers(final Object modelSource) {
+        return readListControllers(resolver, modelSource);
+    }
+
+    /**
+     * Lists Parameter Controller markers for a specific animation track.
+     *
+     * @param track native animation track
+     * @return immutable list of Parameter Controller markers
+     */
+    public List<ParameterControllerMarker> listControllersForTrack(final Object track) {
+        return readListControllersForTrack(resolver, track);
+    }
+
+    /**
+     * Performs list points on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return list points result
+     */
+    public List<ParameterControllerPoint> listPoints(final Object modelSource) {
+        return readListPoints(resolver, modelSource);
+    }
+
+    /**
+     * Lists Parameter Controller points for a specific animation track.
+     *
+     * @param track native animation track
+     * @return immutable list of Parameter Controller points
+     */
+    public List<ParameterControllerPoint> listPointsForTrack(final Object track) {
+        return readListPointsForTrack(resolver, track);
+    }
+
+    /**
+     * Performs preview bake on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @return preview bake result
+     */
+    public ParameterControllers.PreviewBakeResult previewBake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        return readPreviewBake(
+                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
+    }
+
+    /**
+     * Runs Parameter Controllers preview bake for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @return preview bake result
+     */
+    public ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model) {
+        return previewBakeForScene(modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
+    }
+
+    /**
+     * Runs Parameter Controllers preview bake for a specific animation scene with an optional
+     * post-bake callback invoked on the EDT before semantic commit notification when baking succeeds.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
+     * @return preview bake result
+     */
+    public ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final Runnable afterBakeSucceeded) {
+        return readPreviewBakeForScene(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                authoringRuntime,
+                identity,
+                scene,
+                model,
+                afterBakeSucceeded);
+    }
+
+    /**
+     * Performs export json on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return export json result
+     */
+    public String exportJson(final Object modelSource) {
+        return readExportJsonForTrack(resolver, requireModelTrack(resolver, modelSource));
+    }
+
+    /**
+     * Exports Parameter Controllers JSON for a specific animation track.
+     *
+     * @param track native animation track
+     * @return serialized JSON string
+     */
+    public String exportJsonForTrack(final Object track) {
+        return readExportJsonForTrack(resolver, track);
+    }
+
+    /**
+     * Performs calculation order on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return calculation order result
+     */
+    public List<ParameterControllers.CalculationOrderEntry> calculationOrder(final Object modelSource) {
+        return readCalculationOrder(resolver, modelSource);
+    }
+
+    /**
+     * Lists the Parameter Controller calculation order entries for a specific animation scene.
+     *
+     * @param scene native scene object
+     * @return immutable list of calculation order entries
+     */
+    public List<ParameterControllers.CalculationOrderEntry> calculationOrderForScene(final Object scene) {
+        return readCalculationOrderForScene(resolver, scene);
+    }
+
     boolean readIsParamCtrlSupportedTrack(final VerifiedMemberResolver resolver, final Object track) {
         return track != null && handles().paramCtrlTrackSourceClass().isInstance(track);
     }

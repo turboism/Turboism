@@ -5041,6 +5041,14 @@
         "memberKind": "method",
         "name": "a",
         "descriptor": "()[Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      }, {
+        "memberKind": "field",
+        "name": "a",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      }, {
+        "memberKind": "field",
+        "name": "b",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
       } ]
     },
     "cubism.process.psd.algorithm.Step001_PreAnalyze": {
@@ -8375,6 +8383,14 @@
         "memberKind": "method",
         "name": "addKeyObject",
         "descriptor": "(Lcom/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject;)V"
+      }, {
+        "memberKind": "method",
+        "name": "getSortedTrack",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "memberKind": "method",
+        "name": "getAllKeyObjectList",
+        "descriptor": "()Ljava/util/List;"
       } ]
     },
     "cubism.view.palette.scene.parameterBookmark.ParameterBookmarkLabelSet": {
@@ -8383,6 +8399,14 @@
         "memberKind": "method",
         "name": "deepCopy",
         "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/core/ICopyable;"
+      }, {
+        "memberKind": "method",
+        "name": "getOwner",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;"
+      }, {
+        "memberKind": "method",
+        "name": "getLabels",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
       } ]
     },
     "cubism.view.palette.scene.parameterBookmark.adapter": {
@@ -8399,6 +8423,34 @@
         "memberKind": "method",
         "name": "convertDocumentToViewPercent",
         "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
+      }, {
+        "memberKind": "method",
+        "name": "getTitle",
+        "descriptor": "()Ljava/lang/String;"
+      }, {
+        "memberKind": "method",
+        "name": "getParamIdList",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
+      }, {
+        "memberKind": "method",
+        "name": "getOwnerTrackGuid",
+        "descriptor": "()Lcom/live2d/type/CTrackGuid;"
+      }, {
+        "memberKind": "method",
+        "name": "getTrackPosition",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      }, {
+        "memberKind": "method",
+        "name": "getCanvasPosition",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      }, {
+        "memberKind": "method",
+        "name": "getViewPosition",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      }, {
+        "memberKind": "method",
+        "name": "getLastWindowPos",
+        "descriptor": "()Lcom/live2d/type/CPoint;"
       } ]
     },
     "cubism.view.palette.scene.parameterBookmark.adapters.IParameterBookmarkHolder": {
@@ -15415,6 +15467,31 @@
         "owner": "@cubism.view.context.actionManager.N",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "psdImportFiveArgMethod": {
+        "owner": "com/live2d/cubism/process/psd/CEPsdImport_Import",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;Lcom/live2d/cubism/doc/resources/CLayeredImage;Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;Lcom/live2d/undo/GroupUndo;)Ljava/util/List;"
+      },
+      "psdImportFourArgMethod": {
+        "owner": "com/live2d/cubism/process/psd/CEPsdImport_Import",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;Lcom/live2d/cubism/doc/resources/CLayeredImage;Lcom/live2d/undo/GroupUndo;)Ljava/util/List;"
+      },
+      "psdImportModeFollowTargetField": {
+        "owner": "@cubism.process.psd.CEPsdImport_Import.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      },
+      "psdImportModeForce52EarlierField": {
+        "owner": "@cubism.process.psd.CEPsdImport_Import.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      },
+      "psdImportSingletonField": {
+        "owner": "com/live2d/cubism/process/psd/CEPsdImport_Import",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import;"
       },
       "randomPose.currentGetter": {
         "owner": "@value:randomPose.managerClass",

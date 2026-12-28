@@ -1,0 +1,80 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.rotation-chain-ik-fk",
+  "name": "Rotation Chain IK/FK",
+  "version": "0.1.0",
+  "description": "Event-driven canvas 2D IK drag handles and parent-first FK posing panel for native Cubism Rotation Deformer chains with Virtual Bone Deformer compatibility.",
+  "entrypoints": [ "dev.turboism.plugin.rotationchainikfk.RotationChainIkFkPlugin" ],
+  "turboismApi": "[0.70.19,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register IK/FK posing, coordinate space, parameter, bookmark, and reset actions for the pose panel."
+  }, {
+    "id": "turboism.ui.panel.contribute",
+    "scope": "application",
+    "reason": "Contribute the embedded Rotation Chain IK/FK posing panel."
+  }, {
+    "id": "turboism.ui.overlay.contribute",
+    "scope": "application",
+    "reason": "Render rotation chain bone segments, joint pivots, reach envelope, and draggable IK end-effector handles on the modeling canvas."
+  }, {
+    "id": "turboism.ui.status.notify",
+    "scope": "application",
+    "reason": "Report IK/FK solve outcomes, validation diagnostics, and Virtual Bone Deformer yield notices."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Inspect RotationDeformer hierarchies, world-space transforms, lock state, and parameter values."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Commit solved IK/FK rotation chain poses in a single native Undo group to current pose or ordinary keyforms."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Observe editor startup and parameter value changes to refresh rotation chain overlays without polling."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Receive project-document lifecycle events to load and persist per-model IK/FK preferences."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Automatically detect the active rotation chain and yield to Virtual Bone Deformer when selection changes."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to startup, document lifecycle, selection, and parameter value events."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Load per-model IK/FK preferences and chain bookmarks from plugin storage."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Persist per-model IK/FK preferences and chain bookmarks atomically in plugin storage."
+  } ],
+  "capabilities": [ "ui.embedded-panel.contribute", "ui.overlay.contribute", "ui.status.notify", "cubism.model.read", "cubism.model.write", "cubism.model.observe", "file.read", "file.write" ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "embedded"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "ik", "fk", "rotation-deformer", "posing", "rigging" ],
+  "category": "modeling"
+}

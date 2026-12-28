@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,13 +27,29 @@ public final class SourceRatchetEvaluator {
 
     /**
      * Evaluates a single directory-scoped ratchet (for example, editor root, cubism root, cubism
-     * sub-packages, bootstrap root, or script package).
+     * sub-packages, bootstrap root, or script package), enforcing completeness of any configured
+     * {@code legacyFileLimits}.
      *
      * @param rootDir repository root directory
      * @param spec directory ratchet specification
      * @return violation messages in deterministic sorted path order
      */
     public static List<String> evaluateDirectoryRatchet(Path rootDir, DirectoryRatchet spec) {
+        return evaluateDirectoryRatchet(rootDir, spec, true);
+    }
+
+    /**
+     * Evaluates a single directory-scoped ratchet (for example, editor root, cubism root, cubism
+     * sub-packages, bootstrap root, or script package).
+     *
+     * @param rootDir repository root directory
+     * @param spec directory ratchet specification
+     * @param enforceLegacyCompleteness whether to reject {@code legacyFileLimits} entries whose
+     *     target file no longer exists under {@code spec.directory()}
+     * @return violation messages in deterministic sorted path order
+     */
+    public static List<String> evaluateDirectoryRatchet(
+            Path rootDir, DirectoryRatchet spec, boolean enforceLegacyCompleteness) {
         Path baseDir = rootDir.resolve(spec.directory());
         if (!Files.isDirectory(baseDir)) {
             return List.of();
@@ -51,10 +68,40 @@ public final class SourceRatchetEvaluator {
                     + spec.fileCountGuidance());
         }
         if (spec.maxFileLines() != null) {
+            Map<String, Integer> legacyLimits = spec.legacyFileLimits();
+            Set<String> seenLegacyPaths = new HashSet<>();
             for (Path file : javaFiles) {
+                String relative = toUnixPath(baseDir.relativize(file));
                 int lineCount = countLines(file);
-                if (lineCount > spec.maxFileLines()) {
-                    String relative = toUnixPath(baseDir.relativize(file));
+                Integer legacyLimit = legacyLimits.get(relative);
+                int effectiveLimit = legacyLimit != null ? legacyLimit : spec.maxFileLines();
+                if (legacyLimit != null) {
+                    seenLegacyPaths.add(relative);
+                    if (legacyLimit <= spec.maxFileLines()) {
+                        violations.add(spec.label()
+                                + " line-count allowlist entry is invalid: "
+                                + spec.directory()
+                                + "/"
+                                + relative
+                                + " has legacy limit "
+                                + legacyLimit
+                                + " (<= default ceiling "
+                                + spec.maxFileLines()
+                                + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                    } else if (lineCount <= spec.maxFileLines()) {
+                        violations.add(spec.label()
+                                + " line-count allowlist entry is stale: "
+                                + spec.directory()
+                                + "/"
+                                + relative
+                                + " now has "
+                                + lineCount
+                                + " lines (<= default ceiling "
+                                + spec.maxFileLines()
+                                + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                    }
+                }
+                if (lineCount > effectiveLimit) {
                     violations.add(spec.label()
                             + " line-count ratchet exceeded: "
                             + spec.directory()
@@ -63,9 +110,22 @@ public final class SourceRatchetEvaluator {
                             + " has "
                             + lineCount
                             + " lines (limit: "
-                            + spec.maxFileLines()
+                            + effectiveLimit
                             + "); "
                             + spec.lineCountGuidance());
+                }
+            }
+            if (enforceLegacyCompleteness && !legacyLimits.isEmpty()) {
+                for (String missingPath : new TreeSet<>(legacyLimits.keySet())) {
+                    if (!seenLegacyPaths.contains(missingPath)) {
+                        violations.add(spec.label()
+                                + " line-count allowlist entry is stale: "
+                                + spec.directory()
+                                + "/"
+                                + missingPath
+                                + " no longer exists; remove it from legacyFileLimits in"
+                                + " gradle/boundaries/ratchets.json");
+                    }
                 }
             }
         }
@@ -245,6 +305,8 @@ public final class SourceRatchetEvaluator {
      * @param maxFileLines optional maximum line count per file (null when not enforced)
      * @param fileCountGuidance remediation guidance appended to file-count violations
      * @param lineCountGuidance remediation guidance appended to line-count violations
+     * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
+     *     directory-relative Unix path
      */
     public record DirectoryRatchet(
             String id,
@@ -254,5 +316,49 @@ public final class SourceRatchetEvaluator {
             Integer maxFiles,
             Integer maxFileLines,
             String fileCountGuidance,
-            String lineCountGuidance) {}
+            String lineCountGuidance,
+            Map<String, Integer> legacyFileLimits) {
+
+        /**
+         * Compact constructor normalizing {@code legacyFileLimits} to an unmodifiable map.
+         *
+         * @param id unique identifier for the ratchet entry
+         * @param label human-readable prefix used in violation messages
+         * @param directory repository-relative directory path
+         * @param scope which {@code .java} files under {@code directory} are evaluated
+         * @param maxFiles optional maximum direct file count (null when not enforced)
+         * @param maxFileLines optional maximum line count per file (null when not enforced)
+         * @param fileCountGuidance remediation guidance appended to file-count violations
+         * @param lineCountGuidance remediation guidance appended to line-count violations
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
+         *     directory-relative Unix path
+         */
+        public DirectoryRatchet {
+            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
+        }
+
+        /**
+         * Convenience constructor for directory ratchets without transitional legacy file limits.
+         *
+         * @param id unique identifier for the ratchet entry
+         * @param label human-readable prefix used in violation messages
+         * @param directory repository-relative directory path
+         * @param scope which {@code .java} files under {@code directory} are evaluated
+         * @param maxFiles optional maximum direct file count (null when not enforced)
+         * @param maxFileLines optional maximum line count per file (null when not enforced)
+         * @param fileCountGuidance remediation guidance appended to file-count violations
+         * @param lineCountGuidance remediation guidance appended to line-count violations
+         */
+        public DirectoryRatchet(
+                String id,
+                String label,
+                String directory,
+                Scope scope,
+                Integer maxFiles,
+                Integer maxFileLines,
+                String fileCountGuidance,
+                String lineCountGuidance) {
+            this(id, label, directory, scope, maxFiles, maxFileLines, fileCountGuidance, lineCountGuidance, Map.of());
+        }
+    }
 }

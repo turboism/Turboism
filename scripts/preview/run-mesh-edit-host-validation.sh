@@ -38,7 +38,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
 bundle="$repo_root/build/manual-test/$worktree_id/mesh-edit-validation"
 runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
-turboism_select_fixture "$version" || exit 2
+fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
+IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
 fixture="$fixture_src"
 
 for required in \

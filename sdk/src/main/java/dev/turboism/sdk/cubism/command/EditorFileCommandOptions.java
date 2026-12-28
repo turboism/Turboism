@@ -14,6 +14,7 @@ public sealed interface EditorFileCommandOptions
                 EditorMotionExportOptions,
                 EditorMotionImportOptions,
                 EditorModelTrackSelectionOptions,
+                EditorPsdImportOptions,
                 EditorPsdReimportOptions,
                 EditorVideoExportOptions,
                 EditorAnimatedGifExportOptions,

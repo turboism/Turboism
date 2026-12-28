@@ -22,6 +22,7 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
         if (family == null || !family.isInstance(resolver, target)) {
             return BasicDataUndoDecoder.tryDecode(entry, label, target, undo, redo, context)
                     .or(() -> ParameterSnapshotUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
+                    .or(() -> ParameterBookmarkUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
                     .or(() -> MeshEditorUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
                     .or(() -> DirectControllableSourceUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
                     .or(() -> DomainUndoDecoder.tryDecodeSimpleDomain(entry, label, target, undo, redo, context))

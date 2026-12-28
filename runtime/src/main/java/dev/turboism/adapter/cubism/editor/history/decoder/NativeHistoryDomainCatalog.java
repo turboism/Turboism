@@ -137,6 +137,8 @@ public final class NativeHistoryDomainCatalog {
                 EditorHistorySemanticSelectorContract.WARP_BEZIER_EXTENSION_DOMAIN_REQUIRED_ALIASES;
             case "MESH_GENERATE_SETTING" ->
                 EditorHistorySemanticSelectorContract.MESH_GENERATE_SETTING_DOMAIN_REQUIRED_ALIASES;
+            case "ANIMATION_PARAMETER_BOOKMARK" ->
+                EditorHistorySemanticSelectorContract.ANIMATION_PARAMETER_BOOKMARK_REQUIRED_ALIASES;
             default -> Set.of();
         };
     }

@@ -69,9 +69,13 @@ final class ProjectedTrackMotionSyncSupport {
                             () -> core.handles()
                                     .construct("cubism.editor-model.simple-undo.create", label, temporaryMap, null),
                             () -> core.handles()
+                                    .editLifecycle()
                                     .tempMotionSyncMapTempoInfoListUndo()
                                     .invoke(temporaryMap)),
-                    () -> core.handles().tempMotionSyncMapLoadSources().invoke(temporaryMap, trackGuid, nativeSettings),
+                    () -> core.handles()
+                            .editLifecycle()
+                            .tempMotionSyncMapLoadSources()
+                            .invoke(temporaryMap, trackGuid, nativeSettings),
                     () -> {
                         final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
                                 core.resolver, track.sceneSource, trackGuid);
@@ -107,8 +111,10 @@ final class ProjectedTrackMotionSyncSupport {
             if (nativeSource == null) {
                 throw new IllegalArgumentException("Unknown track MotionSync setting id: " + settingId);
             }
-            final boolean wasTemporary = Boolean.TRUE.equals(
-                    core.handles().tempMotionSyncMapIsTemporary().invoke(temporaryMap, trackGuid, nativeSource));
+            final boolean wasTemporary = Boolean.TRUE.equals(core.handles()
+                    .editLifecycle()
+                    .tempMotionSyncMapIsTemporary()
+                    .invoke(temporaryMap, trackGuid, nativeSource));
             final AtomicReference<String> updatedId = new AtomicReference<>();
             final String label = "Turboism: Reset Temporary MotionSync Target";
             core.writeWithUndos(
@@ -118,10 +124,12 @@ final class ProjectedTrackMotionSyncSupport {
                             () -> core.handles()
                                     .construct("cubism.editor-model.simple-undo.create", label, temporaryMap, null),
                             () -> core.handles()
+                                    .editLifecycle()
                                     .tempMotionSyncMapTempoInfoListUndo()
                                     .invoke(temporaryMap)),
                     () -> {
                         final Object raw = core.handles()
+                                .editLifecycle()
                                 .tempMotionSyncMapResetSourceListAndUpdateTargetId()
                                 .invoke(temporaryMap, trackGuid, nativeSource);
                         updatedId.set(raw instanceof String s && !s.isBlank() ? s : null);
@@ -170,9 +178,11 @@ final class ProjectedTrackMotionSyncSupport {
                             () -> core.handles()
                                     .construct("cubism.editor-model.simple-undo.create", label, temporaryMap, null),
                             () -> core.handles()
+                                    .editLifecycle()
                                     .tempMotionSyncMapTempoInfoListUndo()
                                     .invoke(temporaryMap)),
                     () -> core.handles()
+                            .editLifecycle()
                             .tempMotionSyncMapRemoveAllTemporarySources()
                             .invoke(temporaryMap, trackGuid),
                     () -> {
@@ -214,7 +224,8 @@ final class ProjectedTrackMotionSyncSupport {
     }
 
     private static Object trackGuidObject(final ProjectedTrack track) {
-        final Object rawGuid = track.core.handles().trackSourceGuid().invoke(track.trackSource);
+        final Object rawGuid =
+                track.core.handles().trackCurve().trackSourceGuid().invoke(track.trackSource);
         if (rawGuid == null) {
             throw track.core.unavailable("Editor animation track guid is unavailable.");
         }
