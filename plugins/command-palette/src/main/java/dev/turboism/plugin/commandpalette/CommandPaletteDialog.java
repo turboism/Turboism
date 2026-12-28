@@ -1,15 +1,6 @@
 package dev.turboism.plugin.commandpalette;
 
-import dev.turboism.sdk.action.ActionCatalogService;
-import dev.turboism.sdk.cubism.command.EditorCommand;
-import dev.turboism.sdk.cubism.command.EditorCommandResult;
-import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.model.ModelSelectionResult;
-import dev.turboism.sdk.cubism.model.ModelSelectionService;
-import dev.turboism.sdk.cubism.recentfile.RecentFileService;
-import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
-import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -33,7 +24,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -102,10 +92,10 @@ final class CommandPaletteDialog {
     private static final String CARD_EMPTY = "empty";
 
     private final PluginContext context;
-    private final PluginLogger logger;
     private final RecentCommandStore recentStore;
     private final PinnedCommandStore pinnedStore;
     private final ModelEntityIndex entityIndex;
+    private final PaletteEntryExecutor executor;
     private final java.util.function.Supplier<String> hintText;
     private final JDialog dialog;
     private final HintField input;
@@ -161,10 +151,10 @@ final class CommandPaletteDialog {
             final ModelEntityIndex entityIndex,
             final java.util.function.Supplier<String> hintText) {
         this.context = Objects.requireNonNull(context, "context");
-        this.logger = context.logger();
         this.recentStore = Objects.requireNonNull(recentStore, "recentStore");
         this.pinnedStore = Objects.requireNonNull(pinnedStore, "pinnedStore");
         this.entityIndex = Objects.requireNonNull(entityIndex, "entityIndex");
+        this.executor = new PaletteEntryExecutor(this.context, this.entityIndex);
         this.hintText = Objects.requireNonNull(hintText, "hintText");
         dialog = TurboismWindowFactory.dialog(null, "", false);
         if (dialog == null) {
@@ -742,43 +732,10 @@ final class CommandPaletteDialog {
         }
         // Verify service availability before closing the palette so unavailable services
         // never cause a silent close.
-        if (entry.kind() == CommandMatcher.Kind.COMMAND) {
-            if (availableCommandService() == null) {
-                logger.warn("Command Palette cannot run " + entry.id() + ": Editor commands unavailable");
-                showErrorBanner(format(
-                        "palette.error.command-service-unavailable",
-                        "Could not run {0}: Editor command service is unavailable.",
-                        entry.name()));
-                return CompletableFuture.completedFuture(null);
-            }
-        } else if (entry.kind() == CommandMatcher.Kind.ACTION) {
-            if (availableActionCatalog() == null) {
-                logger.warn("Command Palette cannot run action " + entry.id() + ": action catalog unavailable");
-                showErrorBanner(format(
-                        "palette.error.action-service-unavailable",
-                        "Could not run {0}: action catalog service is unavailable.",
-                        entry.name()));
-                return CompletableFuture.completedFuture(null);
-            }
-        } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
-            if (availableModelSelectionService() == null) {
-                logger.warn(
-                        "Command Palette cannot select entity " + entry.id() + ": model selection service unavailable");
-                showErrorBanner(format(
-                        "palette.error.selection-service-unavailable",
-                        "Could not select {0}: model selection service is unavailable.",
-                        entry.name()));
-                return CompletableFuture.completedFuture(null);
-            }
-        } else {
-            if (availableRecentFileService() == null) {
-                logger.warn("Command Palette cannot open project " + entry.id() + ": recent file service unavailable");
-                showErrorBanner(format(
-                        "palette.error.project-service-unavailable",
-                        "Could not open {0}: recent file service is unavailable.",
-                        entry.name()));
-                return CompletableFuture.completedFuture(null);
-            }
+        final String availabilityError = executor.checkAvailability(entry);
+        if (availabilityError != null) {
+            showErrorBanner(availabilityError);
+            return CompletableFuture.completedFuture(null);
         }
 
         final CommandMatcher.Entry chosen = entry;
@@ -799,13 +756,7 @@ final class CommandPaletteDialog {
             if (disposed) {
                 return;
             }
-            final String error =
-                    switch (entry.kind()) {
-                        case COMMAND -> executeCommand(entry);
-                        case ACTION -> invokeAction(entry);
-                        case PROJECT -> openProject(entry);
-                        case MODEL_ENTITY -> selectModelEntity(entry);
-                    };
+            final String error = executor.execute(entry);
             if (error == null) {
                 recentStore.record(entry.id());
             } else {
@@ -814,149 +765,6 @@ final class CommandPaletteDialog {
         } finally {
             completion.complete(null);
         }
-    }
-
-    private String executeCommand(final CommandMatcher.Entry entry) {
-        final EditorCommand command = entry.command();
-        final EditorCommandService service = availableCommandService();
-        if (service == null) {
-            logger.warn("Command Palette cannot run " + command.id() + ": Editor commands unavailable");
-            return format(
-                    "palette.error.command-service-unavailable",
-                    "Could not run {0}: Editor command service is unavailable.",
-                    entry.name());
-        }
-        final EditorCommandResult result;
-        try {
-            result = service.execute(command);
-        } catch (RuntimeException failure) {
-            logger.warn("Command Palette command " + command.id() + " threw: " + failure.getMessage());
-            return format(
-                    "palette.error.command-failed",
-                    "Command {0} failed. Partial changes may have occurred; check your document before retrying.",
-                    entry.name());
-        }
-        if (result == null) {
-            logger.warn("Command Palette command " + command.id() + " returned null result");
-            return format(
-                    "palette.error.command-failed",
-                    "Command {0} failed. Partial changes may have occurred; check your document before retrying.",
-                    entry.name());
-        }
-        if (result.executed()) {
-            return null;
-        }
-        logger.warn("Command Palette command " + command.id() + " was not executed: " + result.status());
-        return formatCommandError(entry.name(), result.status());
-    }
-
-    private String invokeAction(final CommandMatcher.Entry entry) {
-        final ActionCatalogService catalog = availableActionCatalog();
-        if (catalog == null) {
-            logger.warn("Command Palette cannot run action " + entry.id() + ": action catalog unavailable");
-            return format(
-                    "palette.error.action-service-unavailable",
-                    "Could not run {0}: action catalog service is unavailable.",
-                    entry.name());
-        }
-        try {
-            catalog.invoke(entry.pluginId(), entry.id());
-            return null;
-        } catch (RuntimeException failure) {
-            final String detail = failure.getMessage();
-            logger.warn("Command Palette action " + entry.id() + " was not invoked: " + detail);
-            if (detail == null || detail.isBlank()) {
-                return format(
-                        "palette.error.action-failed-generic",
-                        "Could not run {0}: the action failed unexpectedly.",
-                        entry.name());
-            }
-            return format("palette.error.action-failed", "Could not run {0}: {1}", entry.name(), detail);
-        }
-    }
-
-    private String openProject(final CommandMatcher.Entry entry) {
-        final RecentFileService service = availableRecentFileService();
-        if (service == null) {
-            logger.warn("Command Palette cannot open project " + entry.id() + ": recent file service unavailable");
-            return format(
-                    "palette.error.project-service-unavailable",
-                    "Could not open {0}: recent file service is unavailable.",
-                    entry.name());
-        }
-        try {
-            if (service.open(entry.recentFileId())) {
-                return null;
-            }
-            logger.warn("Command Palette could not open recent project " + entry.id());
-            return format(
-                    "palette.error.project-open-failed",
-                    "Could not open {0}: the project is no longer available.",
-                    entry.name());
-        } catch (RuntimeException failure) {
-            logger.warn("Command Palette open project " + entry.id() + " threw: " + failure.getMessage());
-            return format(
-                    "palette.error.project-open-failed",
-                    "Could not open {0}: the project is no longer available.",
-                    entry.name());
-        }
-    }
-
-    private String selectModelEntity(final CommandMatcher.Entry entry) {
-        final ModelSelectionService service = availableModelSelectionService();
-        if (service == null) {
-            logger.warn("Command Palette cannot select entity " + entry.id() + ": model selection service unavailable");
-            return format(
-                    "palette.error.selection-service-unavailable",
-                    "Could not select {0}: model selection service is unavailable.",
-                    entry.name());
-        }
-        final ModelSelectionResult result;
-        try {
-            if (entry.entityKind() == CommandMatcher.EntityKind.PARAMETER) {
-                result = service.selectParameter(entry.parameterId());
-            } else {
-                result = service.selectObject(entry.objectReference(), true);
-            }
-        } catch (RuntimeException failure) {
-            logger.warn("Command Palette select entity " + entry.id() + " threw: " + failure.getMessage());
-            return format(
-                    "palette.error.entity-unavailable",
-                    "Could not select {0}: selection is currently unavailable.",
-                    entry.name());
-        }
-        if (result == null || result.status() == null) {
-            logger.warn("Command Palette select entity " + entry.id() + " returned null result");
-            return format(
-                    "palette.error.entity-unavailable",
-                    "Could not select {0}: selection is currently unavailable.",
-                    entry.name());
-        }
-        return switch (result.status()) {
-            case SELECTED, SELECTED_AND_FOCUSED, DEGRADED_PALETTE_SHOWN -> null;
-            case NOT_FOUND -> {
-                entityIndex.invalidate();
-                logger.warn("Command Palette entity not found: " + entry.id());
-                yield format(
-                        "palette.error.entity-not-found",
-                        "Could not select {0}: the entity no longer exists in the active model.",
-                        entry.name());
-            }
-            case DENIED -> {
-                logger.warn("Command Palette entity selection denied: " + entry.id());
-                yield format(
-                        "palette.error.entity-permission-denied",
-                        "Could not select {0}: permission was denied.",
-                        entry.name());
-            }
-            case UNAVAILABLE -> {
-                logger.warn("Command Palette entity selection unavailable: " + entry.id());
-                yield format(
-                        "palette.error.entity-unavailable",
-                        "Could not select {0}: selection is currently unavailable.",
-                        entry.name());
-            }
-        };
     }
 
     private void reopenWithError(final String savedQuery, final String preferredEntryId, final String errorMessage) {
@@ -977,63 +785,6 @@ final class CommandPaletteDialog {
         dialog.toFront();
         input.requestFocusInWindow();
         updateGhost();
-    }
-
-    private String formatCommandError(final String name, final EditorCommandResult.Status status) {
-        return switch (status) {
-            case UNAVAILABLE ->
-                format(
-                        "palette.error.command-unavailable",
-                        "Could not run {0}: the command is currently unavailable.",
-                        name);
-            case INVALID_STATE ->
-                format(
-                        "palette.error.command-invalid-state",
-                        "Could not run {0}: the current editor state does not allow this command.",
-                        name);
-            case UNSUPPORTED_VERSION ->
-                format(
-                        "palette.error.command-unsupported-version",
-                        "Could not run {0}: not supported by this Cubism Editor version.",
-                        name);
-            case PERMISSION_DENIED ->
-                format("palette.error.command-permission-denied", "Could not run {0}: permission was denied.", name);
-            case REJECTED ->
-                format("palette.error.command-rejected", "Could not run {0}: the command request was rejected.", name);
-            case FAILED, EXECUTED ->
-                format(
-                        "palette.error.command-failed",
-                        "Command {0} failed. Partial changes may have occurred; check your document before retrying.",
-                        name);
-        };
-    }
-
-    private EditorCommandService availableCommandService() {
-        return context.services()
-                .find(EditorCommandService.class)
-                .filter(EditorCommandService::isAvailable)
-                .orElse(null);
-    }
-
-    private ActionCatalogService availableActionCatalog() {
-        return context.services()
-                .find(ActionCatalogService.class)
-                .filter(ActionCatalogService::isAvailable)
-                .orElse(null);
-    }
-
-    private RecentFileService availableRecentFileService() {
-        return context.services()
-                .find(RecentFileService.class)
-                .filter(RecentFileService::isAvailable)
-                .orElse(null);
-    }
-
-    private ModelSelectionService availableModelSelectionService() {
-        return context.services()
-                .find(ModelSelectionService.class)
-                .filter(ModelSelectionService::isAvailable)
-                .orElse(null);
     }
 
     CommandMatcher.Entry selectedEntry() {
@@ -1124,18 +875,6 @@ final class CommandPaletteDialog {
 
     private String text(final String key, final String fallback) {
         return context.localization().text(key, fallback);
-    }
-
-    private String format(final String key, final String fallbackPattern, final Object... arguments) {
-        final PluginLocalization loc = context.localization();
-        if (loc.isAvailable() && loc.contains(key)) {
-            try {
-                return loc.format(key, arguments);
-            } catch (RuntimeException ignored) {
-                // Fall back to MessageFormat with the English pattern.
-            }
-        }
-        return MessageFormat.format(fallbackPattern, arguments);
     }
 
     private static JButton createInlineIconButton(final String glyph, final Color normalFg, final Color hoverFg) {
