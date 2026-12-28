@@ -71,7 +71,8 @@ final class HookInstallSession implements AutoCloseable {
         this.hostClassLoader = Objects.requireNonNull(builder.hostClassLoader, "hostClassLoader");
         this.loadedClasses = builder.loadedClasses;
         this.transformerFactory = Objects.requireNonNull(builder.transformerFactory, "transformerFactory");
-        this.targetClassNames = List.copyOf(Objects.requireNonNull(builder.targetClassNames, "targetClassNames"));
+        this.targetClassNames =
+                List.copyOf(new LinkedHashSet<>(Objects.requireNonNull(builder.targetClassNames, "targetClassNames")));
         this.installBridge = builder.installBridge != null ? builder.installBridge : () -> {};
         this.uninstallBridge = builder.uninstallBridge != null ? builder.uninstallBridge : () -> {};
         this.retransformOnInstall =
@@ -270,7 +271,7 @@ final class HookInstallSession implements AutoCloseable {
             return List.of();
         }
         final List<Class<?>> targets = new ArrayList<>();
-        for (final Class<?> loaded : index.select(hostClassLoader, type -> targetClassNames.contains(type.getName()))) {
+        for (final Class<?> loaded : index.select(targetClassNames, hostClassLoader)) {
             if (instrumentation.isModifiableClass(loaded)) {
                 targets.add(loaded);
             }
