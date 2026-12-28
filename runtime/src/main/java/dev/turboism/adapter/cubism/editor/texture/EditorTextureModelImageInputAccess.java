@@ -5,7 +5,6 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -284,23 +283,16 @@ final class EditorTextureModelImageInputAccess {
                     .subject("texture:model-image-layer-inputs:" + modelImageId.value())
                     .refusalLabel("Update Model Image Layer Inputs")
                     .admit((edit, transactionLabel) -> {
-                        final List<Object> applied = new ArrayList<>(preparedUndoables.size());
-                        try {
-                            for (final Object undoable : preparedUndoables) {
-                                final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
-                                if (!Boolean.TRUE.equals(accepted)) {
-                                    throw new IllegalStateException(
-                                            "Cubism rejected the model-image layer-input Undo entry.");
-                                }
-                                resolver.invoke(UNDO_FORCE_REDO, undoable);
-                                applied.add(undoable);
+                        for (final Object undoable : preparedUndoables) {
+                            final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                            if (!Boolean.TRUE.equals(accepted)) {
+                                throw new IllegalStateException(
+                                        "Cubism rejected the model-image layer-input Undo entry.");
                             }
-                            resolver.invoke(MODEL_IMAGE_RESET, modelImage);
-                            attachFullRefreshListener(edit, source, app, modelImage);
-                        } catch (RuntimeException | Error failure) {
-                            // CoordinatorAuthoringWriter group undo rollback reverts admitted undoables.
-                            throw FatalErrors.propagate(failure);
+                            resolver.invoke(UNDO_FORCE_REDO, undoable);
                         }
+                        resolver.invoke(MODEL_IMAGE_RESET, modelImage);
+                        attachFullRefreshListener(edit, source, app, modelImage);
                     })
                     .mutate(() -> {})
                     .verifyApplied(() -> layerInputsMatch(selectorMap, rawRef.guid, requestedLayerIds))
