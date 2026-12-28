@@ -421,8 +421,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         for (final Requirement requirement : typeRequirements) {
             final List<String> expected = referenceShapes.read(requirement.name(), requirement.descriptor());
             if (expected == null || !expected.equals(actualShapes.read(requirement.name(), requirement.descriptor()))) {
-                throw new IllegalStateException(
-                        "matrix dependency body mismatch: " + owner + "." + requirement.name() + requirement.descriptor());
+                throw new IllegalStateException("matrix dependency body mismatch: " + owner + "." + requirement.name()
+                        + requirement.descriptor());
             }
             bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
         }
