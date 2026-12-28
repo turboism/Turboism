@@ -18,12 +18,16 @@
     },
     "cubism.editor-command.file.resource.linked-sound-create": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.resource-group.add": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.create-scene-from-sounds.execute": {
@@ -36,14 +40,19 @@
     },
     "cubism.editor-command.file.serialize.get-xml-from-file": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.serialize.read-xml": {
       "genericParamElementTypes": {
         "1": "java/lang/String"
       },
-      "nonNullParamIndices": [0, 1],
+      "nonNullParamIndices": [
+        0,
+        1
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.animation.scenes": {
@@ -58,17 +67,23 @@
     },
     "cubism.editor-command.file.copy-param.create": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.copy-param.drive": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.scene-source.deep-copy": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.animation-content.add-scene": {
@@ -83,7 +98,9 @@
     },
     "cubism.editor-command.file.animation-content.delete-scene": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.animation-content.complete-pack": {
@@ -98,12 +115,83 @@
     },
     "cubism.editor-command.file.update-manager.update-scene": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [0],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.animation-content.update-last-modified": {
       "genericParamElementTypes": {},
       "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-source.scene-name": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-source.guid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-source.tag": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-source.set-tag": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.guid.value": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-doc.edit-mode": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-edit-mode.is-editing": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-edit-mode.begin-edit": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [
+        0
+      ],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-edit-mode.end-edit": {
+      "genericParamElementTypes": {
+        "1": "jp/noids/ui/l/o"
+      },
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.group-undo.add-edit": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [
+        0
+      ],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.undo-factory.create": {
+      "genericParamElementTypes": {
+        "2": "kotlin/Unit",
+        "3": "kotlin/Unit",
+        "4": "jp/noids/ui/l/o"
+      },
+      "nonNullParamIndices": [
+        0,
+        2,
+        3
+      ],
       "nonModal": true
     }
   }

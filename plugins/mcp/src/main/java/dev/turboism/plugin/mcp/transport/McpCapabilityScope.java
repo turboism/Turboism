@@ -30,7 +30,7 @@ public enum McpCapabilityScope {
      * Domains intentionally restricted to {@link #ALL} (plus {@link #READ_ONLY} for their
      * {@link McpOperationEffect#READ} operations) rather than widened into narrower workflow scopes.
      */
-    private static final Set<String> ALL_ONLY_EXEMPT_DOMAINS = Set.of("editor_commands", "external_app");
+    private static final Set<String> ALL_ONLY_EXEMPT_DOMAINS = Set.of("editor_commands", "external_app", "plugins");
 
     private static final Set<String> MODELING_DOMAINS = Set.of(
             "art_paths",
