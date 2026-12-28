@@ -528,7 +528,8 @@ final class CameraMatrixCacheBridgeTest {
                 }
                 futures.add(executor.submit(() -> {
                     startGate.await();
-                    while (!done.get()) {
+                    final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                    while (!done.get() && System.nanoTime() < deadline) {
                         final Map<String, Long> snap = bridge.snapshot();
                         assertEquals(snap.get("hits") + snap.get("misses"), snap.get("lookups"));
                         assertEquals(0L, snap.get("observerFailures"));

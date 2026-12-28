@@ -210,7 +210,6 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     private Object lookup(final Object camera) {
         final LookupScratch scratch = lookupScratch.get();
-        scratch.clearPending();
         if (!active.get() || camera == null) {
             misses.increment();
             return null;
@@ -235,12 +234,10 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
                     return entry.matrix;
                 }
             }
-            scratch.markPending(camera);
             misses.increment();
             return null;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            scratch.clearPending();
             observerFailures.increment();
             misses.increment();
             return null;
@@ -249,13 +246,12 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     private Object store(final Object camera, final Object matrix) {
         final LookupScratch scratch = lookupScratch.get();
-        final boolean reusePending = scratch.consumePending(camera);
         if (!active.get() || camera == null || matrix == null) {
             return matrix;
         }
         try {
             final int[] bits = scratch.bits;
-            if (!reusePending && !readCameraHierarchyState(camera, bits)) {
+            if (!readCameraHierarchyState(camera, bits)) {
                 return matrix;
             }
             final int[] snapshotBits = Arrays.copyOf(bits, STATE_LENGTH);
@@ -324,25 +320,6 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     private static final class LookupScratch {
         private final int[] bits = new int[STATE_LENGTH];
-        private Object pendingCamera;
-        private boolean pendingValid;
-
-        private void markPending(final Object camera) {
-            pendingCamera = camera;
-            pendingValid = true;
-        }
-
-        private boolean consumePending(final Object camera) {
-            final boolean matched = pendingValid && pendingCamera == camera && camera != null;
-            pendingCamera = null;
-            pendingValid = false;
-            return matched;
-        }
-
-        private void clearPending() {
-            pendingCamera = null;
-            pendingValid = false;
-        }
     }
 
     private boolean readCameraHierarchyState(final Object camera, final int[] outBits) throws Throwable {
