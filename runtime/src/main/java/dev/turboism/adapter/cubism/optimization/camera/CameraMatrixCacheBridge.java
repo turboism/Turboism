@@ -210,21 +210,19 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     private Object lookup(final Object camera) {
         final LookupScratch scratch = lookupScratch.get();
+        scratch.clearPending();
         if (!active.get() || camera == null) {
-            scratch.clearPending();
             misses.increment();
             return null;
         }
         try {
             final int[] bits = scratch.bits;
             if (!readCameraHierarchyState(camera, bits)) {
-                scratch.clearPending();
                 misses.increment();
                 return null;
             }
             final CacheEntry mru = lastHit.getAcquire();
             if (mru != null && mru.matches(camera, bits)) {
-                scratch.clearPending();
                 hits.increment();
                 return mru.matrix;
             }
@@ -233,7 +231,6 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
                 final CacheEntry entry = entries[slot];
                 if (entry != null && entry != mru && entry.matches(camera, bits)) {
                     lastHit.setRelease(entry);
-                    scratch.clearPending();
                     hits.increment();
                     return entry.matrix;
                 }
@@ -242,8 +239,8 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
             misses.increment();
             return null;
         } catch (final Throwable failure) {
-            scratch.clearPending();
             FatalErrors.rethrowIfFatal(failure);
+            scratch.clearPending();
             observerFailures.increment();
             misses.increment();
             return null;
