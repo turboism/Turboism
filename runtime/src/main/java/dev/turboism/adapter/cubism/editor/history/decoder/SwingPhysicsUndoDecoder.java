@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_VALUE_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
@@ -100,9 +99,6 @@ final class SwingPhysicsUndoDecoder {
 
     private HistoryEntryDetail decodeSettingEdit(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        final Optional<String> guid = readField(
-                        resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS, edit)
-                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
         final Optional<Object> beforeObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS, edit);
         final Optional<Object> afterObj =
@@ -110,7 +106,8 @@ final class SwingPhysicsUndoDecoder {
 
         final Optional<String> beforeName = settingName(resolver, beforeObj);
         final Optional<String> afterName = settingName(resolver, afterObj);
-        final HistoryTarget target = new HistoryTarget("PHYSICS_SETTINGS", guid, afterName.or(() -> beforeName));
+        final HistoryTarget target =
+                new HistoryTarget("PHYSICS_SETTINGS", Optional.empty(), afterName.or(() -> beforeName));
 
         if (beforeName.isPresent() && afterName.isPresent()) {
             final HistoryChange change =
@@ -255,11 +252,11 @@ final class SwingPhysicsUndoDecoder {
                 outputGroup.orElse(unknown)));
     }
 
-    private static Optional<String> formatGroupSummary(final Object value) {
+    static Optional<String> formatGroupSummary(final Object value) {
         if (value instanceof Collection<?> collection) {
             return Optional.of(String.valueOf(collection.size()));
         }
-        return optionalText(value, 80);
+        return SwingUndoDecoderSupport.formatScalar(value);
     }
 
     private static Optional<String> settingsSetSummary(
