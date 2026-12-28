@@ -215,13 +215,13 @@ final class PythonCallbackProtocolParityTest {
                 @subscribe_event(ProjectFileLifecycleEvent.BeforeVeto)
                 def on_project_veto(event):
                     leaked["project"] = event
-                    if event.operation().display_name == "BlockedModel":
+                    if event.operation.display_name == "BlockedModel":
                         event.cancel("project veto from python")
 
                 @subscribe_event(EditorExitEvent.BeforeVeto)
                 def on_editor_exit_veto(event):
                     leaked["editor"] = event
-                    if event.editor().host_version == "blocked-host":
+                    if event.editor.host_version == "blocked-host":
                         event.cancel("editor exit veto from python")
 
                 @subscribe_event(BackupLifecycleEvent.BeforeVeto)
@@ -682,7 +682,7 @@ final class PythonCallbackProtocolParityTest {
 
                 @subscribe_event(ParameterValueEvent.Before)
                 def on_param_before(event):
-                    param = event.parameter()
+                    param = event.parameter
                     param_id = param.id().value
                     current_val = param.get_value()
                     _record(f"read:{param_id}:{current_val:.1f}")
