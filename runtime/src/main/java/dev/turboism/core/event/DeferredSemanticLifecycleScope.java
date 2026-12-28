@@ -1,6 +1,8 @@
 package dev.turboism.core.event;
 
 import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -17,12 +19,31 @@ import java.util.function.Supplier;
  * never reached and zero semantic lifecycle phases are emitted. If {@code BeforeVeto} admits the
  * operation, {@link #enterIfPresent} claims the deferred runner once so semantic {@code Before},
  * {@code On}, and {@code After} wrap the admitted write cleanly.
+ *
+ * <p>Synchronous cross-thread dispatch boundaries (such as {@code EdtDispatch.call}) may capture
+ * the calling thread's active scope with {@link #capture()} and install it around the target
+ * thread's execution with {@link #callWithSnapshot} or {@link #runWithSnapshot}, restoring the
+ * target thread's previous scope in {@code finally}.
  */
 public final class DeferredSemanticLifecycleScope {
 
     private static final ThreadLocal<DeferredScope> CURRENT = new ThreadLocal<>();
 
     private DeferredSemanticLifecycleScope() {}
+
+    /**
+     * Opaque snapshot of the calling thread's active deferred semantic scope, captured before
+     * handing synchronous work to another thread and restored around that execution.
+     */
+    public static final class Snapshot {
+        private static final Snapshot EMPTY = new Snapshot(null);
+
+        private final DeferredScope scope;
+
+        private Snapshot(final DeferredScope scope) {
+            this.scope = scope;
+        }
+    }
 
     /**
      * Marker interface for service implementations whose write paths consult {@code BeforeVeto}
@@ -47,6 +68,99 @@ public final class DeferredSemanticLifecycleScope {
     }
 
     /**
+     * Captures the current thread's active deferred semantic scope, or an empty snapshot when none
+     * is active.
+     *
+     * @return opaque snapshot of the active scope
+     */
+    public static Snapshot capture() {
+        final DeferredScope scope = CURRENT.get();
+        return scope == null ? Snapshot.EMPTY : new Snapshot(scope);
+    }
+
+    /**
+     * Returns an empty snapshot that isolates a dispatched task from any deferred semantic scope
+     * active on the executing thread.
+     *
+     * @return empty scope snapshot
+     */
+    public static Snapshot emptySnapshot() {
+        return Snapshot.EMPTY;
+    }
+
+    /**
+     * Executes {@code action} with {@code snapshot} installed on the current thread, restoring any
+     * previously active scope in {@code finally}.
+     *
+     * @param <T> return type of {@code action}
+     * @param snapshot snapshot captured on the calling thread or {@link #emptySnapshot()}
+     * @param action synchronous task to execute under {@code snapshot}
+     * @return the result returned by {@code action}
+     * @throws Exception if {@code action} throws a checked exception
+     */
+    public static <T> T callWithSnapshot(final Snapshot snapshot, final Callable<T> action) throws Exception {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(action, "action");
+        final DeferredScope previous = CURRENT.get();
+        if (previous == snapshot.scope) {
+            return action.call();
+        }
+        installScope(snapshot.scope);
+        try {
+            return action.call();
+        } finally {
+            installScope(previous);
+        }
+    }
+
+    /**
+     * Executes {@code action} with {@code snapshot} installed on the current thread, restoring any
+     * previously active scope in {@code finally}.
+     *
+     * @param <T> return type of {@code action}
+     * @param snapshot snapshot captured on the calling thread or {@link #emptySnapshot()}
+     * @param action synchronous supplier to execute under {@code snapshot}
+     * @return the result returned by {@code action}
+     */
+    public static <T> T runWithSnapshot(final Snapshot snapshot, final Supplier<T> action) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(action, "action");
+        final DeferredScope previous = CURRENT.get();
+        if (previous == snapshot.scope) {
+            return action.get();
+        }
+        installScope(snapshot.scope);
+        try {
+            return action.get();
+        } finally {
+            installScope(previous);
+        }
+    }
+
+    /**
+     * Executes {@code action} with {@code snapshot} installed on the current thread, restoring any
+     * previously active scope in {@code finally}.
+     *
+     * @param snapshot snapshot captured on the calling thread or {@link #emptySnapshot()}
+     * @param action runnable to execute under {@code snapshot}
+     */
+    public static void runWithSnapshot(final Snapshot snapshot, final Runnable action) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(action, "action");
+        final DeferredScope previous = CURRENT.get();
+        if (previous == snapshot.scope) {
+            action.run();
+            return;
+        }
+        installScope(snapshot.scope);
+        try {
+            action.run();
+        } finally {
+            installScope(previous);
+        }
+    }
+
+    /**
      * Installs a deferred semantic runner on the current thread for the duration of {@code action}.
      *
      * @param <T> return type of {@code action}
@@ -63,11 +177,7 @@ public final class DeferredSemanticLifecycleScope {
         try {
             return action.get();
         } finally {
-            if (previous == null) {
-                CURRENT.remove();
-            } else {
-                CURRENT.set(previous);
-            }
+            installScope(previous);
         }
     }
 
@@ -112,20 +222,24 @@ public final class DeferredSemanticLifecycleScope {
                 Boolean::booleanValue);
     }
 
+    private static void installScope(final DeferredScope scope) {
+        if (scope == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(scope);
+        }
+    }
+
     private static final class DeferredScope {
         private final ConfirmedRunner runner;
-        private boolean claimed;
+        private final AtomicBoolean claimed = new AtomicBoolean(false);
 
         private DeferredScope(final ConfirmedRunner runner) {
             this.runner = runner;
         }
 
         private boolean claim() {
-            if (claimed) {
-                return false;
-            }
-            claimed = true;
-            return true;
+            return claimed.compareAndSet(false, true);
         }
 
         private void run(final BooleanSupplier admittedOutcome) {
