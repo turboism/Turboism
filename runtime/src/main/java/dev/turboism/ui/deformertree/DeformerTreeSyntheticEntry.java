@@ -39,27 +39,47 @@ public final class DeformerTreeSyntheticEntry {
         this.icon = buildIcon(object.iconOverride().or(type::defaultIcon).orElse(null));
     }
 
-    /** Returns the owning plugin identifier. */
+    /**
+     * Returns the owning plugin identifier.
+     *
+     * @return owning plugin identifier
+     */
     public String pluginId() {
         return pluginId;
     }
 
-    /** Returns the custom object snapshot. */
+    /**
+     * Returns the custom object snapshot.
+     *
+     * @return custom object snapshot
+     */
     public DeformerTreeCustomObject object() {
         return object;
     }
 
-    /** Returns the registered custom object type. */
+    /**
+     * Returns the registered custom object type.
+     *
+     * @return registered custom object type
+     */
     public DeformerTreeCustomObjectType type() {
         return type;
     }
 
-    /** Returns the pre-built Swing icon for this row, or {@code null} if none is supplied. */
+    /**
+     * Returns the pre-built Swing icon for this row, or {@code null} if none is supplied.
+     *
+     * @return pre-built Swing icon, or {@code null}
+     */
     public Icon icon() {
         return icon;
     }
 
-    /** Returns the formatted row text including any non-empty status badge. */
+    /**
+     * Returns the formatted row text including any non-empty status badge.
+     *
+     * @return formatted row label
+     */
     public String formattedLabel() {
         final String badge = object.statusBadge();
         if (badge.isEmpty()) {

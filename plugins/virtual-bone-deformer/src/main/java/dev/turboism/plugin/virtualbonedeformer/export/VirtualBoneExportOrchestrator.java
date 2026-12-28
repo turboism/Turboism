@@ -154,7 +154,7 @@ public final class VirtualBoneExportOrchestrator {
             return new ExportBakeReport(false, true, true, true, 0, "");
         }
 
-        final IsolatedExportHostOperations.SourceInvariants before = host.snapshotSourceInvariants(modelGuid);
+        IsolatedExportHostOperations.SourceInvariants before = null;
         IsolatedExportHostOperations.IsolatedCopyHandle copy = null;
         boolean copyDisposed = false;
         int totalBaked = 0;
@@ -162,6 +162,7 @@ public final class VirtualBoneExportOrchestrator {
         String failureReason = "";
 
         try {
+            before = host.snapshotSourceInvariants(modelGuid);
             copy = host.cloneToIsolatedCopy(modelGuid);
             if (descriptor.kind() == ExportLifecycleEvent.Kind.EMBEDDED_MODEL) {
                 totalBaked = bakeEmbeddedModelOnCopy(copy, activeRigs);
@@ -190,12 +191,28 @@ public final class VirtualBoneExportOrchestrator {
             exportWindow.set(false);
         }
 
-        final IsolatedExportHostOperations.SourceInvariants after = host.snapshotSourceInvariants(modelGuid);
-        final boolean sourceIntact = before.documentContentHash().equals(after.documentContentHash())
-                && before.undoStackDepth() == after.undoStackDepth();
+        final boolean sourceIntact;
+        if (before == null) {
+            sourceIntact = true;
+        } else {
+            boolean intact;
+            try {
+                final IsolatedExportHostOperations.SourceInvariants after = host.snapshotSourceInvariants(modelGuid);
+                intact = before.documentContentHash().equals(after.documentContentHash())
+                        && before.undoStackDepth() == after.undoStackDepth();
+            } catch (final RuntimeException verifyFailure) {
+                intact = false;
+                if (failureReason.isEmpty()) {
+                    failureReason = "Post-export invariant verification failed: " + verifyFailure.getMessage();
+                }
+            }
+            sourceIntact = intact;
+        }
         if (!sourceIntact) {
             succeeded = false;
-            failureReason = "Source document invariants mutated during export";
+            if (failureReason.isEmpty()) {
+                failureReason = "Source document invariants mutated during export";
+            }
         }
         return new ExportBakeReport(true, succeeded, sourceIntact, copyDisposed, totalBaked, failureReason);
     }

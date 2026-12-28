@@ -25,6 +25,7 @@ public record DeformerTreeCustomObjectHostProfile(
         String treeNodeBaseClass,
         NodeSelectors nodeSelectors) {
 
+    /** Target-class table name for Deformer tree custom-object bindings. */
     public static final String TABLE = "deformer-tree-custom-object";
 
     private static final String DEFORMER_PANEL_OWNER_KEY = "deformerPanelOwner";
@@ -60,6 +61,19 @@ public record DeformerTreeCustomObjectHostProfile(
             String setLockedMethod,
             String setIdMethod) {
 
+        /**
+         * Validates that all reviewed tree-node selector method names are non-blank.
+         *
+         * @param getUserObjectMethod obfuscated method name for reading a node's user object
+         * @param setUserObjectMethod obfuscated method name for setting a node's user object
+         * @param setGuidMethod obfuscated method name for assigning a node's GUID
+         * @param getChildrenMethod obfuscated method name for reading child nodes
+         * @param setChildrenMethod obfuscated method name for replacing child nodes
+         * @param setNameMethod obfuscated method name for setting a node's display name
+         * @param setVisibleMethod obfuscated method name for toggling a node's visibility
+         * @param setLockedMethod obfuscated method name for toggling a node's lock state
+         * @param setIdMethod obfuscated method name for assigning a node's identifier
+         */
         public NodeSelectors {
             getUserObjectMethod = Requirements.text(getUserObjectMethod, NODE_GET_USER_OBJECT_METHOD_KEY);
             setUserObjectMethod = Requirements.text(setUserObjectMethod, NODE_SET_USER_OBJECT_METHOD_KEY);
@@ -73,6 +87,20 @@ public record DeformerTreeCustomObjectHostProfile(
         }
     }
 
+    /**
+     * Validates that all reviewed Deformer palette and tree-node host profile fields are present.
+     *
+     * @param hostVersion reviewed Cubism Editor host version string
+     * @param deformerPanelOwner internal class name of the Deformer palette owner
+     * @param deformerTreeTablePrefix internal class-name prefix of the Deformer tree-table
+     * @param buildTreeMethod obfuscated method name that builds the Deformer tree model
+     * @param buildTreeDesc JVM method descriptor of {@code buildTreeMethod}
+     * @param attachTableMethod obfuscated method name that attaches the Deformer tree-table
+     * @param attachTableDesc JVM method descriptor of {@code attachTableMethod}
+     * @param treeCellRendererClass internal class name of the Deformer tree cell renderer
+     * @param treeNodeBaseClass internal class name of the shared Cubism tree-node base class
+     * @param nodeSelectors reviewed tree-node member selectors
+     */
     public DeformerTreeCustomObjectHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         deformerPanelOwner = Requirements.text(deformerPanelOwner, DEFORMER_PANEL_OWNER_KEY);
@@ -86,12 +114,22 @@ public record DeformerTreeCustomObjectHostProfile(
         nodeSelectors = Objects.requireNonNull(nodeSelectors, "nodeSelectors");
     }
 
-    /** Resolves the reviewed profile for a verified Cubism host artifact digest. */
+    /**
+     * Resolves the reviewed profile for a verified Cubism host artifact digest.
+     *
+     * @param artifact verified host artifact digest
+     * @return matching reviewed profile when recognized
+     */
     public static Optional<DeformerTreeCustomObjectHostProfile> forArtifact(final HostArtifactDigest artifact) {
         return PROFILES.forArtifact(artifact);
     }
 
-    /** Resolves the reviewed profile for a declared Cubism Editor version string. */
+    /**
+     * Resolves the reviewed profile for a declared Cubism Editor version string.
+     *
+     * @param version declared Cubism Editor version string
+     * @return matching reviewed profile when recognized
+     */
     public static Optional<DeformerTreeCustomObjectHostProfile> forReviewedVersion(final String version) {
         if (version == null) {
             return Optional.empty();
@@ -99,7 +137,11 @@ public record DeformerTreeCustomObjectHostProfile(
         return PROFILES.forReviewedVersion(version);
     }
 
-    /** Returns the default profile used when running outside a reviewed host artifact digest. */
+    /**
+     * Returns the default profile used when running outside a reviewed host artifact digest.
+     *
+     * @return latest reviewed Deformer tree host profile
+     */
     public static DeformerTreeCustomObjectHostProfile defaultProfile() {
         String latest = null;
         for (final String version : TargetClassTable.load(TABLE).keySet()) {

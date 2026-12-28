@@ -2,8 +2,10 @@ package dev.turboism.plugin.virtualbonedeformer;
 
 import dev.turboism.plugin.virtualbonedeformer.baking.NativeRigCompilationPlan;
 import dev.turboism.plugin.virtualbonedeformer.baking.NativeRigCompiler;
+import dev.turboism.plugin.virtualbonedeformer.baking.SdkWarpDeformerBakeExecutor;
 import dev.turboism.plugin.virtualbonedeformer.baking.WarpDeformerBaker;
 import dev.turboism.plugin.virtualbonedeformer.export.IsolatedExportHostOperations;
+import dev.turboism.plugin.virtualbonedeformer.export.SdkIsolatedExportHostOperations;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneExportOrchestrator;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
@@ -32,11 +34,17 @@ import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
-import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationDeformer;
+import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -153,6 +161,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private final AtomicBoolean enabled = new AtomicBoolean();
     private volatile String selectedBoneNodeId;
     private volatile VirtualBoneExportOrchestrator.ExportBakeReport lastExportReport;
+    private volatile boolean lastCompilationSucceeded;
 
     /** Creates a new {@code VirtualBoneDeformerPlugin} instance. */
     public VirtualBoneDeformerPlugin() {}
@@ -171,6 +180,10 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         this.deformerTreeRegistry =
                 context.services().find(DeformerTreeCustomObjectRegistry.class).orElse(null);
         this.uiHost = context.services().find(UiHostCapabilityService.class).orElse(null);
+        if (this.exportOrchestrator == null) {
+            this.exportOrchestrator =
+                    new VirtualBoneExportOrchestrator(new SdkIsolatedExportHostOperations(context, logger));
+        }
         enabled.set(true);
 
         registerPartsTreeType();
@@ -202,6 +215,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         overlaySceneByModel.clear();
         documentIdToModelGuid.clear();
         selectedBoneNodeId = null;
+        exportOrchestrator = null;
+        lastCompilationSucceeded = false;
         logger.info("VirtualBoneDeformerPlugin disabled");
     }
 
@@ -579,31 +594,100 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Bakes a rig's bound {@code WarpDeformer}s at keyforms using {@link WarpDeformerBaker}.
+     * Returns whether the most recent {@link #compileRigToNativeObjects} call succeeded against
+     * the host SDK services.
      *
-     * @param rig target virtual bone rig
-     * @return list of generated bake plans
+     * @return {@code true} if the last native compilation committed cleanly
      */
-    public List<WarpDeformerBaker.WarpBakePlan> bakeRigToWarpDeformers(final VirtualBoneRig rig) {
-        Objects.requireNonNull(rig, "rig");
-        final List<WarpDeformerBaker.WarpBakePlan> plans = new ArrayList<>();
-        for (final WarpBindingDefinition binding : rig.warpBindings()) {
-            final List<Point2> restPoints = List.of(
-                    new Point2(0.0f, 0.0f),
-                    new Point2(100.0f, 0.0f),
-                    new Point2(0.0f, 100.0f),
-                    new Point2(100.0f, 100.0f));
-            final WarpDeformerBaker.WarpBakePlan plan = WarpDeformerBaker.planParameterSweepBake(
-                    rig, binding, restPoints, "__bake__", List.of(-1.0, 0.0, 1.0), Map.of());
-            plans.add(plan);
-        }
-        notifyStatus("INFO", i18n.text("status.baked"));
-        return List.copyOf(plans);
+    public boolean lastCompilationSucceeded() {
+        return lastCompilationSucceeded;
     }
 
     /**
-     * Compiles a rig into a native Cubism {@link NativeRigCompilationPlan} (RotationDeformer
-     * hierarchy + Glue Skinning + PhysicsSettings).
+     * Bakes a rig's bound {@code WarpDeformer}s at real keyforms using {@link WarpDeformerBaker}
+     * inside a single undoable {@link AuthoringTransactionService} transaction.
+     *
+     * @param rig target virtual bone rig
+     * @return list of executed bake plans (empty when no active model, no bound deformers, or transaction fails)
+     */
+    public List<WarpDeformerBaker.WarpBakePlan> bakeRigToWarpDeformers(final VirtualBoneRig rig) {
+        Objects.requireNonNull(rig, "rig");
+        final List<WarpBindingDefinition> bindings = VirtualBoneExportOrchestrator.effectiveWarpBindings(rig);
+        if (bindings.isEmpty()) {
+            notifyStatus("WARNING", i18n.text("status.bake_no_bindings"));
+            return List.of();
+        }
+        final Optional<CubismModel> activeModelOpt = activeModel();
+        if (activeModelOpt.isEmpty()) {
+            notifyStatus("WARNING", i18n.text("status.bake_no_active_model"));
+            return List.of();
+        }
+        final CubismModel model = activeModelOpt.get();
+        final AuthoringTransactionService tx = authoringTransactions();
+        if (tx == null || tx == AuthoringTransactionService.Unavailable.INSTANCE) {
+            notifyStatus("WARNING", i18n.text("status.bake_failed", "AuthoringTransactionService unavailable"));
+            return List.of();
+        }
+        final Map<String, Double> liveParams = liveParamValuesByModel.getOrDefault(rig.modelGuid(), Map.of());
+        final List<String> missingDeformers = new ArrayList<>();
+        final AuthoringTransactionResult<List<WarpDeformerBaker.WarpBakePlan>> txResult;
+        try {
+            txResult = tx.execute(AuthoringTransactionOptions.of("Bake Virtual Bone Deformer"), () -> {
+                final List<WarpDeformerBaker.WarpBakePlan> executedPlans = new ArrayList<>();
+                for (final WarpBindingDefinition binding : bindings) {
+                    final Optional<WarpDeformer> warpOpt = SdkWarpDeformerBakeExecutor.findWarpDeformer(model, binding);
+                    if (warpOpt.isEmpty()) {
+                        missingDeformers.add(binding.warpDeformerId());
+                        continue;
+                    }
+                    executedPlans.addAll(SdkWarpDeformerBakeExecutor.bakeBindingOnWarp(
+                            model, rig, binding, warpOpt.get(), liveParams));
+                }
+                if (executedPlans.isEmpty()) {
+                    throw new IllegalStateException(
+                            "No bound WarpDeformer found in active model: " + String.join(", ", missingDeformers));
+                }
+                return List.copyOf(executedPlans);
+            });
+        } catch (final RuntimeException failure) {
+            final String reason =
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            logger.warn("Virtual bone WarpDeformer bake failed: " + reason);
+            notifyStatus("WARNING", i18n.text("status.bake_failed", reason));
+            return List.of();
+        }
+
+        if (txResult == null || !txResult.successful()) {
+            final String diagnostic = txResult == null
+                    ? "transaction unavailable"
+                    : txResult.outcome() + ": " + txResult.diagnosticId().orElse("unknown");
+            logger.warn("Virtual bone WarpDeformer bake did not commit: " + diagnostic);
+            notifyStatus("WARNING", i18n.text("status.bake_failed", diagnostic));
+            return List.of();
+        }
+
+        final List<WarpDeformerBaker.WarpBakePlan> plans = txResult.value().orElse(List.of());
+        if (plans.isEmpty()) {
+            notifyStatus("WARNING", i18n.text("status.bake_no_bindings"));
+            return List.of();
+        }
+        if (!missingDeformers.isEmpty()) {
+            logger.warn("Skipped missing bound WarpDeformer(s) during bake: " + String.join(", ", missingDeformers));
+        }
+        final int totalKeyforms =
+                plans.stream().mapToInt(p -> p.samples().size()).sum();
+        notifyStatus("INFO", i18n.text("status.baked", String.valueOf(totalKeyforms)));
+        return plans;
+    }
+
+    /**
+     * Compiles a rig into a native Cubism {@link NativeRigCompilationPlan} and executes it against
+     * the active {@link CubismModel} inside a single undoable {@link AuthoringTransactionService}
+     * transaction (creating the parent-first {@code RotationDeformer} hierarchy, applying
+     * {@link SkinningService} requests, and replacing {@code PhysicsSettings}).
+     *
+     * <p>Fails closed without notifying {@code status.compiled} if no active model is present or
+     * any required SDK authoring service is unavailable.</p>
      *
      * @param rig target virtual bone rig
      * @param targetArtMeshIds optional native ArtMesh IDs for Glue Skinning
@@ -613,15 +697,124 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             final VirtualBoneRig rig, final List<String> targetArtMeshIds) {
         Objects.requireNonNull(rig, "rig");
         Objects.requireNonNull(targetArtMeshIds, "targetArtMeshIds");
+        lastCompilationSucceeded = false;
         final NativeRigCompilationPlan plan = NativeRigCompiler.compile(rig, targetArtMeshIds);
-        context.services().find(SkinningService.class).ifPresent(skinning -> {
-            logger.info("Prepared " + plan.skinningRequests().size() + " native skinning request(s)");
-        });
-        plan.physicsDocument().ifPresent(doc -> {
-            logger.info("Prepared " + doc.groups().size() + " native physics group(s)");
-        });
+
+        final Optional<CubismModel> activeModelOpt = activeModel();
+        if (activeModelOpt.isEmpty()) {
+            notifyStatus("WARNING", i18n.text("status.compile_failed", "No active Cubism model"));
+            return plan;
+        }
+        final CubismModel model = activeModelOpt.get();
+        final AuthoringTransactionService tx = authoringTransactions();
+        if (tx == null || tx == AuthoringTransactionService.Unavailable.INSTANCE) {
+            notifyStatus("WARNING", i18n.text("status.compile_failed", "AuthoringTransactionService unavailable"));
+            return plan;
+        }
+        final SkinningService skinning = resolveSkinningService();
+        if (!plan.skinningRequests().isEmpty()
+                && (skinning == null
+                        || skinning.inspect() == null
+                        || !skinning.inspect().available())) {
+            notifyStatus("WARNING", i18n.text("status.compile_failed", "SkinningService unavailable"));
+            return plan;
+        }
+
+        final AuthoringTransactionResult<NativeRigCompilationPlan> txResult;
+        try {
+            txResult = tx.execute(AuthoringTransactionOptions.of("Compile Virtual Bone Rig"), () -> {
+                final Part parentPart = resolveParentPart(model, rig.parentPartId());
+                final Map<String, RotationDeformer> createdById = new LinkedHashMap<>();
+                for (final NativeRigCompilationPlan.RotationDeformerSpec spec : plan.rotationDeformers()) {
+                    final RotationDeformer rotation = model.deformers().createRotation(spec.name(), parentPart, -1);
+                    if (rotation == null) {
+                        throw new IllegalStateException("Host createRotation returned null for " + spec.deformerId());
+                    }
+                    rotation.setId(new DeformerId(spec.deformerId()));
+                    rotation.setBaseAngle(spec.baseAngleDeg());
+                    rotation.replaceForm(
+                            new RotationDeformerForm(0.0f, spec.originX(), spec.originY(), 1.0f, false, false));
+                    if (spec.parentDeformerId().isPresent()) {
+                        final RotationDeformer parentRot =
+                                createdById.get(spec.parentDeformerId().get());
+                        if (parentRot != null) {
+                            rotation.setParent(parentRot, -1);
+                        }
+                    }
+                    rotation.addRotationParameter(
+                            spec.name() + " Rot",
+                            new ParameterId(spec.rotationParameterId()),
+                            spec.maxRotationAngleDeg());
+                    createdById.put(spec.deformerId(), rotation);
+                }
+                for (final SkinningService.ApplyRequest request : plan.skinningRequests()) {
+                    skinning.apply(request);
+                }
+                if (plan.physicsDocument().isPresent()) {
+                    model.replacePhysicsSettings(plan.physicsDocument().get());
+                }
+                return plan;
+            });
+        } catch (final RuntimeException failure) {
+            final String reason =
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            logger.warn("Virtual bone native compilation failed: " + reason);
+            notifyStatus("WARNING", i18n.text("status.compile_failed", reason));
+            return plan;
+        }
+
+        if (txResult == null || !txResult.successful()) {
+            final String diagnostic = txResult == null
+                    ? "transaction unavailable"
+                    : txResult.outcome() + ": " + txResult.diagnosticId().orElse("unknown");
+            logger.warn("Virtual bone native compilation did not commit: " + diagnostic);
+            notifyStatus("WARNING", i18n.text("status.compile_failed", diagnostic));
+            return plan;
+        }
+
+        lastCompilationSucceeded = true;
         notifyStatus("INFO", i18n.text("status.compiled"));
         return plan;
+    }
+
+    private Optional<CubismModel> activeModel() {
+        try {
+            return Optional.ofNullable(context.cubism().model().active());
+        } catch (final RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    private AuthoringTransactionService authoringTransactions() {
+        try {
+            return context.cubism().authoringTransactions();
+        } catch (final RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private SkinningService resolveSkinningService() {
+        final Optional<SkinningService> fromServices = context.services().find(SkinningService.class);
+        if (fromServices.isPresent()) {
+            return fromServices.get();
+        }
+        try {
+            return context.cubism().skinning();
+        } catch (final RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static Part resolveParentPart(final CubismModel model, final Optional<PartId> parentPartId) {
+        if (parentPartId.isEmpty()) {
+            return null;
+        }
+        try {
+            final var parts = model.parts();
+            return parts == null ? null : parts.find(parentPartId.get());
+        } catch (final RuntimeException unavailable) {
+            return null;
+        }
     }
 
     private void registerPartsTreeType() {

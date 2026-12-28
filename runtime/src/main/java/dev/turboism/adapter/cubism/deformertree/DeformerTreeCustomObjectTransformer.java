@@ -92,12 +92,20 @@ public final class DeformerTreeCustomObjectTransformer implements TargetedClassF
         return Set.of();
     }
 
-    /** Returns internal names of classes actually rewritten by this transformer. */
+    /**
+     * Returns internal names of classes actually rewritten by this transformer.
+     *
+     * @return immutable set of rewritten class internal names
+     */
     public Set<String> wovenOwners() {
         return Set.copyOf(wovenOwners);
     }
 
-    /** Returns the number of Deformer panel hook sites instrumented. */
+    /**
+     * Returns the number of Deformer panel hook sites instrumented.
+     *
+     * @return count of instrumented panel sites
+     */
     public int panelSites() {
         return panelSites;
     }

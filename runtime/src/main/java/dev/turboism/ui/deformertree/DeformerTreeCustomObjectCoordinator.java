@@ -313,7 +313,11 @@ public final class DeformerTreeCustomObjectCoordinator implements AutoCloseable 
         }
     }
 
-    /** Returns the monotonic mutation counter mixed into Deformer palette reuse fingerprints. */
+    /**
+     * Returns the monotonic mutation counter mixed into Deformer palette reuse fingerprints.
+     *
+     * @return current revision counter
+     */
     public long revision() {
         return revision.get();
     }

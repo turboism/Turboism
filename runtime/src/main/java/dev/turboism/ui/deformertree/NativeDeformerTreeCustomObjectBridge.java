@@ -64,7 +64,11 @@ public final class NativeDeformerTreeCustomObjectBridge {
         COORDINATOR.set(null);
     }
 
-    /** Returns the active mutation revision, or {@code 0L} when no coordinator is installed. */
+    /**
+     * Returns the active mutation revision, or {@code 0L} when no coordinator is installed.
+     *
+     * @return active mutation revision counter
+     */
     public static long revision() {
         final DeformerTreeCustomObjectCoordinator coordinator = COORDINATOR.get();
         return coordinator == null ? 0L : coordinator.revision();
@@ -153,7 +157,13 @@ public final class NativeDeformerTreeCustomObjectBridge {
         return new InspectorViewportWrapper(rendered);
     }
 
-    /** Safely dispatches an Inspector palette control event to the custom object handler. */
+    /**
+     * Safely dispatches an Inspector palette control event to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     * @param actionId inspector action identifier
+     * @param event optional UI action payload
+     */
     public static void dispatchInspectorAction(
             final DeformerTreeSyntheticEntry entry, final String actionId, final Optional<UiActionEvent> event) {
         if (entry == null || actionId == null) {
@@ -293,7 +303,11 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches single-click selection to the custom object handler. */
+    /**
+     * Safely dispatches single-click selection to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     */
     public static void dispatchSelected(final DeformerTreeSyntheticEntry entry) {
         if (entry == null) {
             return;
@@ -305,7 +319,11 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches double-click or Enter activation to the custom object handler. */
+    /**
+     * Safely dispatches double-click or Enter activation to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     */
     public static void dispatchActivated(final DeformerTreeSyntheticEntry entry) {
         if (entry == null) {
             return;
@@ -317,7 +335,12 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches a context-menu action invocation to the custom object handler. */
+    /**
+     * Safely dispatches a context-menu action invocation to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     * @param actionId invoked context-menu action identifier
+     */
     public static void dispatchAction(final DeformerTreeSyntheticEntry entry, final String actionId) {
         if (entry == null || actionId == null) {
             return;
@@ -329,7 +352,11 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches keyboard Delete requests to the custom object handler. */
+    /**
+     * Safely dispatches keyboard Delete requests to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     */
     public static void dispatchDeleteRequested(final DeformerTreeSyntheticEntry entry) {
         if (entry == null) {
             return;
@@ -341,7 +368,12 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches drag-and-drop reparent requests to the custom object handler. */
+    /**
+     * Safely dispatches drag-and-drop reparent requests to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     * @param target requested parent target
+     */
     public static void dispatchReparentRequested(
             final DeformerTreeSyntheticEntry entry, final DeformerTreeParentTarget target) {
         if (entry == null || target == null) {
@@ -354,7 +386,12 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches drag-and-drop native child attachment requests to the custom object handler. */
+    /**
+     * Safely dispatches drag-and-drop native child attachment requests to the custom object handler.
+     *
+     * @param parentEntry synthetic custom object entry receiving the child
+     * @param nativeObjectGuid GUID of the native deformer or ArtMesh being attached
+     */
     public static void dispatchNativeChildAttachRequested(
             final DeformerTreeSyntheticEntry parentEntry, final String nativeObjectGuid) {
         if (parentEntry == null || nativeObjectGuid == null || nativeObjectGuid.isBlank()) {
@@ -367,7 +404,12 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches eye-column clicks to the custom object handler. */
+    /**
+     * Safely dispatches eye-column clicks to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     * @param visible requested visibility state
+     */
     public static void dispatchVisibilityToggled(final DeformerTreeSyntheticEntry entry, final boolean visible) {
         if (entry == null) {
             return;
@@ -379,7 +421,12 @@ public final class NativeDeformerTreeCustomObjectBridge {
         }
     }
 
-    /** Safely dispatches lock-column clicks to the custom object handler. */
+    /**
+     * Safely dispatches lock-column clicks to the custom object handler.
+     *
+     * @param entry synthetic custom object entry
+     * @param locked requested lock state
+     */
     public static void dispatchLockToggled(final DeformerTreeSyntheticEntry entry, final boolean locked) {
         if (entry == null) {
             return;

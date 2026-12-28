@@ -37,7 +37,11 @@ inspector.section.basic
 inspector.section.constraints
 inspector.section.physics
 inspector.section.transform
+status.bake_failed
+status.bake_no_active_model
+status.bake_no_bindings
 status.baked
+status.compile_failed
 status.compiled
 status.created
 status.deleted
