@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.41` |
+| 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 219 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -526,6 +526,11 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.42
+
+- 新增自动连续回环端口回退（`autoPortFallback`，默认 `true`）和位于 `instances/<instanceId>.json` 的按实例发现注册表（带所有权校验清理），支持多个 Cubism Editor 实例同时运行 MCP 服务。
+- 扩展 `TurboismMcpBridge`，支持 `--list-instances`、`--instance`、`--project` 与 `--endpoint` 目标选择（及 `TURBOISM_MCP_*` 环境变量）、双目录 `WatchService` 发现以及 ACP 实例自动固定。
 
 ### 0.68.41
 

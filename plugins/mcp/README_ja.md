@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.41` |
+| バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 219 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -523,6 +523,11 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.42
+
+- 自動連続ループバックポートフォールバック（`autoPortFallback`、デフォルト `true`）と `instances/<instanceId>.json` のインスタンス別ディスカバリレジストリ（所有者検証付きクリーンアップ）を追加し、複数の Cubism Editor インスタンスで MCP を同時実行できるようにしました。
+- `TurboismMcpBridge` に `--list-instances`、`--instance`、`--project`、`--endpoint` 指定（および `TURBOISM_MCP_*` 環境変数）、2 ディレクトリ監視の `WatchService` ディスカバリ、ACP インスタンス自動ピン留めを追加しました。
 
 ### 0.68.41
 

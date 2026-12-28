@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleManaged;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionGateNarrowable;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -19,7 +20,7 @@ import java.util.function.BooleanSupplier;
 
 /** Runtime {@link PartPackageService} backed by the verified editor command pipeline. */
 public final class RuntimePartPackageService
-        implements PartPackageService, PermissionGateNarrowable<PartPackageService> {
+        implements PartPackageService, PermissionGateNarrowable<PartPackageService>, ExportLifecycleManaged {
     private static final String INSPECT_OPERATION = "partPackages.inspect";
 
     private final EditorCommandService editorCommands;

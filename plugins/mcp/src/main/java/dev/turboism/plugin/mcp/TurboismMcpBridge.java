@@ -93,10 +93,23 @@ public final class TurboismMcpBridge {
     private static final String PROTOCOL_HEADER = "MCP-Protocol-Version";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String PORTABLE_NAMES = "--portable-tool-names";
+    private static final String TOOL_SHAPE_PREFIX = "--tool-shape=";
+    private static final String TOOL_SCOPE_PREFIX = "--tool-scope=";
+    private static final String STRICT_SCOPE_FLAG = "--strict-scope";
+    private static final String STRICT_SCOPE_PREFIX = "--strict-scope=";
     /** Cross-package constant or field for portable header. */
     public static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
+    /** Cross-package constant or field for tool shape header. */
+    public static final String TOOL_SHAPE_HEADER = "X-Turboism-Tool-Shape";
+    /** Cross-package constant or field for tool scope header. */
+    public static final String TOOL_SCOPE_HEADER = "X-Turboism-Tool-Scope";
+    /** Cross-package constant or field for strict scope header. */
+    public static final String STRICT_SCOPE_HEADER = "X-Turboism-Strict-Scope";
 
     private final boolean portableNames;
+    private final String toolShape;
+    private final String toolScope;
+    private final boolean strictScope;
     private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
     private static final String WRITE_MODE = "write";
     private final Path accessFile;
@@ -130,12 +143,31 @@ public final class TurboismMcpBridge {
     private volatile InputStream sseStream;
 
     /**
+     * Parsed CLI options for {@link TurboismMcpBridge}.
+     *
+     * @param stateDir the Turboism MCP plugin state directory
+     * @param accessFile optional project access preference file
+     * @param portableNames whether {@code X-Turboism-Portable-Names} is enabled
+     * @param toolShape optional {@code X-Turboism-Tool-Shape} wire value ({@code minimal}, {@code grouped}, or {@code flat})
+     * @param toolScope optional {@code X-Turboism-Tool-Scope} wire value
+     * @param strictScope whether {@code X-Turboism-Strict-Scope: true} is enabled
+     */
+    public record Options(
+            Path stateDir,
+            Path accessFile,
+            boolean portableNames,
+            String toolShape,
+            String toolScope,
+            boolean strictScope) {}
+
+    /**
      * Entry point launched by the MCP client. Relays stdin JSON-RPC frames to the loopback
      * endpoint until stdin closes.
      *
-     * @param arguments optional positional arguments {@code [stateDir] [accessFile]} and flags
-     *     ({@code --instance}, {@code --project}, {@code --endpoint}, {@code --list-instances},
-     *     {@code --portable-tool-names})
+     * @param arguments optional positional arguments ({@code stateDir}, {@code accessFile}) and
+     *     flags ({@code --instance}, {@code --project}, {@code --endpoint}, {@code --list-instances},
+     *     {@code --portable-tool-names}, {@code --tool-shape=<minimal|grouped|flat>},
+     *     {@code --tool-scope=<read_only|modeling|animation|authoring|all>}, {@code --strict-scope})
      */
     public static void main(final String[] arguments) {
         try {
@@ -145,7 +177,7 @@ public final class TurboismMcpBridge {
                 System.out.println(formatInstancesJson(instances));
                 return;
             }
-            new TurboismMcpBridge(options.stateDir, options.accessFile, options.portableNames, options.selector).run();
+            new TurboismMcpBridge(options).run();
         } catch (Throwable failure) {
             // @containment-exempt: a bridge process must report every failure to stderr and
             // exit non-zero; there is no framework logger or fatal-error policy to delegate to.
@@ -155,46 +187,94 @@ public final class TurboismMcpBridge {
         }
     }
 
+    /**
+     * Parses bridge CLI arguments while preserving backward-compatible positional ordering.
+     *
+     * <p>A blank first positional argument falls back to the embedded default state directory while
+     * still advancing the positional slot so a second positional argument binds to {@code accessFile},
+     * matching legacy {@code stateDirOf}/{@code ACCESS_FILE_INDEX} behavior.</p>
+     *
+     * @param arguments raw command-line arguments
+     * @return validated bridge options
+     * @throws IllegalArgumentException if an unknown flag or invalid option value is supplied
+     */
+    public static Options parseArguments(final String[] arguments) {
+        return parseArguments(arguments, Map.of()).toOptions();
+    }
+
     static BridgeOptions parseArguments(final String[] arguments, final Map<String, String> env) {
-        final List<String> positionals = new ArrayList<>();
+        Path stateDir = null;
+        Path accessFile = null;
         boolean portable = false;
+        String shape = null;
+        String scope = null;
+        boolean strict = false;
         boolean listInstances = false;
         String instance = envValue(env, ENV_INSTANCE);
         String project = envValue(env, ENV_PROJECT);
         String endpoint = envValue(env, ENV_ENDPOINT);
+        int positionalCount = 0;
+
         if (arguments != null) {
             for (int index = 0; index < arguments.length; index++) {
-                final String arg = arguments[index];
-                if (arg == null) continue;
-                if (PORTABLE_NAMES.equals(arg)) {
-                    portable = true;
-                } else if (LIST_INSTANCES_FLAG.equals(arg)) {
-                    listInstances = true;
-                } else if (INSTANCE_FLAG.equals(arg)) {
-                    instance = requireFlagValue(INSTANCE_FLAG, arguments, ++index);
-                } else if (arg.startsWith(INSTANCE_FLAG + "=")) {
-                    instance = requireInlineValue(INSTANCE_FLAG, arg.substring(INSTANCE_FLAG.length() + 1));
-                } else if (PROJECT_FLAG.equals(arg)) {
-                    project = requireFlagValue(PROJECT_FLAG, arguments, ++index);
-                } else if (arg.startsWith(PROJECT_FLAG + "=")) {
-                    project = requireInlineValue(PROJECT_FLAG, arg.substring(PROJECT_FLAG.length() + 1));
-                } else if (ENDPOINT_FLAG.equals(arg)) {
-                    endpoint = requireFlagValue(ENDPOINT_FLAG, arguments, ++index);
-                } else if (arg.startsWith(ENDPOINT_FLAG + "=")) {
-                    endpoint = requireInlineValue(ENDPOINT_FLAG, arg.substring(ENDPOINT_FLAG.length() + 1));
+                final String raw = arguments[index];
+                if (raw != null && raw.startsWith("--")) {
+                    if (PORTABLE_NAMES.equals(raw)) {
+                        portable = true;
+                    } else if (raw.startsWith(TOOL_SHAPE_PREFIX)) {
+                        shape = validateToolShape(raw.substring(TOOL_SHAPE_PREFIX.length()));
+                    } else if (raw.startsWith(TOOL_SCOPE_PREFIX)) {
+                        scope = validateToolScope(raw.substring(TOOL_SCOPE_PREFIX.length()));
+                    } else if (STRICT_SCOPE_FLAG.equals(raw)) {
+                        strict = true;
+                    } else if (raw.startsWith(STRICT_SCOPE_PREFIX)) {
+                        strict = parseStrictFlag(raw.substring(STRICT_SCOPE_PREFIX.length()));
+                    } else if (LIST_INSTANCES_FLAG.equals(raw)) {
+                        listInstances = true;
+                    } else if (INSTANCE_FLAG.equals(raw)) {
+                        instance = requireFlagValue(INSTANCE_FLAG, arguments, ++index);
+                    } else if (raw.startsWith(INSTANCE_FLAG + "=")) {
+                        instance = requireInlineValue(INSTANCE_FLAG, raw.substring(INSTANCE_FLAG.length() + 1));
+                    } else if (PROJECT_FLAG.equals(raw)) {
+                        project = requireFlagValue(PROJECT_FLAG, arguments, ++index);
+                    } else if (raw.startsWith(PROJECT_FLAG + "=")) {
+                        project = requireInlineValue(PROJECT_FLAG, raw.substring(PROJECT_FLAG.length() + 1));
+                    } else if (ENDPOINT_FLAG.equals(raw)) {
+                        endpoint = requireFlagValue(ENDPOINT_FLAG, arguments, ++index);
+                    } else if (raw.startsWith(ENDPOINT_FLAG + "=")) {
+                        endpoint = requireInlineValue(ENDPOINT_FLAG, raw.substring(ENDPOINT_FLAG.length() + 1));
+                    } else {
+                        throw new IllegalArgumentException("Unknown option: " + raw);
+                    }
                 } else {
-                    positionals.add(arg);
+                    final boolean blank = raw == null || raw.isBlank();
+                    if (positionalCount == 0) {
+                        if (!blank) {
+                            stateDir = Path.of(raw);
+                        }
+                        positionalCount++;
+                    } else if (positionalCount == 1) {
+                        if (!blank) {
+                            accessFile = Path.of(raw);
+                        }
+                        positionalCount++;
+                    } else if (!blank) {
+                        throw new IllegalArgumentException("Unexpected positional argument: " + raw);
+                    }
                 }
             }
         }
-        final Path resolvedStateDir = stateDirOf(positionals.isEmpty() ? null : positionals.get(0));
-        final Path resolvedAccessFile =
-                positionals.size() > 1 && !positionals.get(1).isBlank() ? Path.of(positionals.get(1)) : null;
+        if (stateDir == null) {
+            stateDir = defaultStateDir();
+        }
         final String validatedEndpoint = endpoint == null ? null : validateLoopbackEndpoint(endpoint);
         return new BridgeOptions(
-                resolvedStateDir,
-                resolvedAccessFile,
+                stateDir,
+                accessFile,
                 portable,
+                shape,
+                scope,
+                strict,
                 listInstances,
                 new TargetSelector(validatedEndpoint, instance, project));
     }
@@ -219,10 +299,46 @@ public final class TurboismMcpBridge {
         return value.strip();
     }
 
-    private static Path stateDirOf(final String explicitStateDir) {
-        if (explicitStateDir != null && !explicitStateDir.isBlank()) {
-            return Path.of(explicitStateDir);
+    // Note: TurboismMcpBridge is published verbatim as a standalone single-file Java program
+    // launched via `java TurboismMcpBridge.java` with only java.base + java.net.http, so wire
+    // shape/scope literals and header names stay self-contained and are parity-tested against
+    // McpToolShape, McpCapabilityScope, and McpProtocolConstants in McpStdioBridgeTest.
+    private static String validateToolShape(final String raw) {
+        final String normalized = raw.strip().toLowerCase(Locale.ROOT);
+        if ("minimal".equals(normalized) || "grouped".equals(normalized) || "flat".equals(normalized)) {
+            return normalized;
         }
+        throw new IllegalArgumentException(
+                "Unsupported --tool-shape value: '" + raw.strip() + "' (expected minimal, grouped, or flat)");
+    }
+
+    private static String validateToolScope(final String raw) {
+        final String normalized = raw.strip().toLowerCase(Locale.ROOT);
+        if ("read_only".equals(normalized)
+                || "modeling".equals(normalized)
+                || "animation".equals(normalized)
+                || "authoring".equals(normalized)
+                || "all".equals(normalized)) {
+            return normalized;
+        }
+        throw new IllegalArgumentException("Unsupported --tool-scope value: '"
+                + raw.strip()
+                + "' (expected read_only, modeling, animation, authoring, or all)");
+    }
+
+    private static boolean parseStrictFlag(final String raw) {
+        final String normalized = raw.strip().toLowerCase(Locale.ROOT);
+        if ("true".equals(normalized)) {
+            return true;
+        }
+        if ("false".equals(normalized)) {
+            return false;
+        }
+        throw new IllegalArgumentException(
+                "Unsupported --strict-scope value: '" + raw.strip() + "' (expected true or false)");
+    }
+
+    private static Path defaultStateDir() {
         if (Files.isDirectory(EMBEDDED_STATE_DIR)) {
             return EMBEDDED_STATE_DIR;
         }
@@ -236,13 +352,14 @@ public final class TurboismMcpBridge {
         return EMBEDDED_STATE_DIR;
     }
 
-    private TurboismMcpBridge(
-            final Path stateDir, final Path accessFile, final boolean portableNames, final TargetSelector selector)
-            throws IOException, InterruptedException {
-        this.portableNames = portableNames;
-        this.accessFile = accessFile;
-        this.stateDir = stateDir;
-        this.selector = selector;
+    private TurboismMcpBridge(final BridgeOptions options) throws IOException, InterruptedException {
+        this.portableNames = options.portableNames;
+        this.toolShape = options.toolShape;
+        this.toolScope = options.toolScope;
+        this.strictScope = options.strictScope;
+        this.accessFile = options.accessFile;
+        this.stateDir = options.stateDir;
+        this.selector = options.selector;
         this.token = readToken();
         this.endpoint = awaitEndpoint();
         this.client = HttpClient.newBuilder()
@@ -383,6 +500,9 @@ public final class TurboismMcpBridge {
                 .header(AUTHORIZATION_HEADER, BEARER_PREFIX + token);
         if (!permitsWrites(accessFile)) builder.header(READ_ONLY_HEADER, Boolean.TRUE.toString());
         if (portableNames) builder.header(PORTABLE_HEADER, Boolean.TRUE.toString());
+        if (toolShape != null) builder.header(TOOL_SHAPE_HEADER, toolShape);
+        if (toolScope != null) builder.header(TOOL_SCOPE_HEADER, toolScope);
+        if (strictScope) builder.header(STRICT_SCOPE_HEADER, Boolean.TRUE.toString());
         final String currentSession = sessionId;
         if (currentSession != null) builder.header(SESSION_HEADER, currentSession);
         final String currentProtocol = protocolVersion;
@@ -1045,6 +1165,9 @@ public final class TurboismMcpBridge {
         final Path stateDir;
         final Path accessFile;
         final boolean portableNames;
+        final String toolShape;
+        final String toolScope;
+        final boolean strictScope;
         final boolean listInstances;
         final TargetSelector selector;
 
@@ -1052,13 +1175,23 @@ public final class TurboismMcpBridge {
                 final Path stateDir,
                 final Path accessFile,
                 final boolean portableNames,
+                final String toolShape,
+                final String toolScope,
+                final boolean strictScope,
                 final boolean listInstances,
                 final TargetSelector selector) {
             this.stateDir = stateDir;
             this.accessFile = accessFile;
             this.portableNames = portableNames;
+            this.toolShape = toolShape;
+            this.toolScope = toolScope;
+            this.strictScope = strictScope;
             this.listInstances = listInstances;
             this.selector = selector;
+        }
+
+        Options toOptions() {
+            return new Options(stateDir, accessFile, portableNames, toolShape, toolScope, strictScope);
         }
     }
 

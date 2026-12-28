@@ -96,10 +96,20 @@ class TurboismMcpBridgeTest {
         assertEquals("http://127.0.0.1:43125/mcp", envOptions.selector.endpoint);
 
         final TurboismMcpBridge.BridgeOptions overrideOptions = TurboismMcpBridge.parseArguments(
-                new String[] {stateDir.toString(), "--project=OverrideModel", "--list-instances"},
+                new String[] {
+                    stateDir.toString(),
+                    "--project=OverrideModel",
+                    "--list-instances",
+                    "--tool-shape=grouped",
+                    "--tool-scope=modeling",
+                    "--strict-scope"
+                },
                 java.util.Map.of("TURBOISM_MCP_PROJECT", "EnvModel"));
         assertEquals("OverrideModel", overrideOptions.selector.project);
         assertTrue(overrideOptions.listInstances);
+        assertEquals("grouped", overrideOptions.toolShape);
+        assertEquals("modeling", overrideOptions.toolScope);
+        assertTrue(overrideOptions.strictScope);
     }
 
     @Test

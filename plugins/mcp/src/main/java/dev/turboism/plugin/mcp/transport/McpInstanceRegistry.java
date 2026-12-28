@@ -444,7 +444,6 @@ public final class McpInstanceRegistry {
             return content;
         }
 
-        @SuppressWarnings("unchecked")
         static InstanceRecord fromJsonMap(final Map<String, ?> parsed) {
             if (parsed == null) {
                 return null;
@@ -460,10 +459,8 @@ public final class McpInstanceRegistry {
             final boolean portFallback = Boolean.TRUE.equals(parsed.get("portFallback"));
             final String protocolVersion =
                     Objects.requireNonNullElse(stringOrNull(parsed.get("protocolVersion")), McpProtocol.VERSION);
-            final Map<String, Object> authentication =
-                    parsed.get("authentication") instanceof Map<?, ?> auth ? (Map<String, Object>) auth : Map.of();
-            final Map<String, Object> stdio =
-                    parsed.get("stdio") instanceof Map<?, ?> s ? (Map<String, Object>) s : Map.of();
+            final Map<String, Object> authentication = stringObjectMap(parsed.get("authentication"));
+            final Map<String, Object> stdio = stringObjectMap(parsed.get("stdio"));
             final String startedAt =
                     Objects.requireNonNullElse(stringOrNull(parsed.get("startedAt")), Instant.EPOCH.toString());
             final String lastActiveAt = Objects.requireNonNullElse(stringOrNull(parsed.get("lastActiveAt")), startedAt);
@@ -486,6 +483,19 @@ public final class McpInstanceRegistry {
 
     private static String stringOrNull(final Object value) {
         return value instanceof String text && !text.isBlank() ? text : null;
+    }
+
+    private static Map<String, Object> stringObjectMap(final Object value) {
+        if (!(value instanceof Map<?, ?> raw) || raw.isEmpty()) {
+            return Map.of();
+        }
+        final LinkedHashMap<String, Object> copy = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : raw.entrySet()) {
+            if (entry.getKey() instanceof String key && entry.getValue() != null) {
+                copy.put(key, entry.getValue());
+            }
+        }
+        return Map.copyOf(copy);
     }
 
     static String legacyConnectionFileName() {

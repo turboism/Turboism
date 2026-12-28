@@ -48,6 +48,10 @@ from pathlib import Path
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+_SDK_API_DIR = str(Path(__file__).resolve().parents[1] / "sdk-api")
+if _SDK_API_DIR not in sys.path:
+    sys.path.insert(0, _SDK_API_DIR)
+from sdk_api_compat_bridge import resolve_python_runtime_files
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
 
 
@@ -1928,34 +1932,60 @@ def _check_stale_doclint_relaxations(
 
 
 def check_python_runtime_docstrings(root: Path) -> list[str]:
-    """Require non-empty docstrings on every public class and non-underscore function/method in _runtime.py."""
+    """Require non-empty docstrings on every public class and non-underscore function/method in _runtime*.py."""
     runtime_file = root / PYTHON_RUNTIME_PATH
     if not runtime_file.is_file():
         return []
     try:
-        source = runtime_file.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(runtime_file))
+        entry_source = runtime_file.read_text(encoding="utf-8")
+        entry_tree = ast.parse(entry_source, filename=str(runtime_file))
     except (OSError, SyntaxError) as error:
         raise QualityToolError(f"failed to parse {PYTHON_RUNTIME_PATH}: {error}") from error
-
+    is_split_facade = any(
+        (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "_SUBMODULES" for t in node.targets)
+        )
+        or (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "_SUBMODULES"
+        )
+        for node in entry_tree.body
+    )
+    has_siblings = any(p.is_file() for p in runtime_file.parent.glob("_runtime_*.py"))
+    try:
+        runtime_files = resolve_python_runtime_files(
+            runtime_file, require_submodules=(is_split_facade or has_siblings)
+        )
+    except (FileNotFoundError, ValueError) as error:
+        raise QualityToolError(str(error)) from error
     failures: list[str] = []
-    for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
-        if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
-            doc = ast.get_docstring(node)
-            if not doc or not doc.strip():
-                failures.append(
-                    f"undocumented public Python runtime class {node.name}: "
-                    f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
-                )
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith(
-            "_"
-        ):
-            doc = ast.get_docstring(node)
-            if not doc or not doc.strip():
-                failures.append(
-                    f"undocumented public Python runtime callable {node.name}: "
-                    f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
-                )
+    for candidate in runtime_files:
+        rel_path = candidate.relative_to(root).as_posix()
+        try:
+            source = candidate.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(candidate))
+        except (OSError, SyntaxError) as error:
+            raise QualityToolError(f"failed to parse {rel_path}: {error}") from error
+
+        for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
+            if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+                doc = ast.get_docstring(node)
+                if not doc or not doc.strip():
+                    failures.append(
+                        f"undocumented public Python runtime class {node.name}: "
+                        f"{rel_path}:{node.lineno}"
+                    )
+            elif isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef)
+            ) and not node.name.startswith("_"):
+                doc = ast.get_docstring(node)
+                if not doc or not doc.strip():
+                    failures.append(
+                        f"undocumented public Python runtime callable {node.name}: "
+                        f"{rel_path}:{node.lineno}"
+                    )
     return failures
 
 

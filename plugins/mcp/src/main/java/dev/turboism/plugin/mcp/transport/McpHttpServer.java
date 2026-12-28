@@ -77,7 +77,7 @@ public final class McpHttpServer implements AutoCloseable {
     /** Methods whose transport thread waits on host execution unconditionally. */
     private static final String METHOD_TOOLS_CALL = "tools/call";
 
-    private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
+    private static final String READ_ONLY_HEADER = McpProtocolConstants.READ_ONLY_HEADER;
     private static final int FORBIDDEN_STATUS = 403;
 
     private static final String METHOD_RESOURCES_READ = "resources/read";
@@ -868,10 +868,11 @@ public final class McpHttpServer implements AutoCloseable {
                 return;
             }
             final boolean portable = exchange.getRequestHeaders().containsKey(McpProtocolConstants.PORTABLE_HEADER);
+            final boolean readOnly = exchange.getRequestHeaders().containsKey(READ_ONLY_HEADER);
             final Object request;
             try {
                 final var parsed = Json.parseObject(body);
-                request = portable ? protocol.canonicalRequest(parsed) : parsed;
+                request = protocol.resolveRequest(parsed, portable);
             } catch (IllegalArgumentException failure) {
                 if (!rateLimiter.acquire(false)) {
                     rejectRateLimited(exchange);
@@ -888,13 +889,26 @@ public final class McpHttpServer implements AutoCloseable {
             final boolean initializedNotification = isInitializedNotification(request);
             final String sessionId = exchange.getRequestHeaders().getFirst("MCP-Session-Id");
             if (initializeRequest) {
+                final McpSessionToolPolicy toolPolicy;
+                try {
+                    toolPolicy = McpSessionToolPolicy.parse(
+                            exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SHAPE_HEADER),
+                            exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SCOPE_HEADER),
+                            exchange.getRequestHeaders().getFirst(McpProtocolConstants.STRICT_SCOPE_HEADER));
+                } catch (IllegalArgumentException invalidHeader) {
+                    sendJson(
+                            exchange,
+                            400,
+                            McpProtocol.invalidHeaderParams(requestId(request), invalidHeader.getMessage()));
+                    return;
+                }
                 touchActivity(true);
                 final McpProtocol.Outcome outcome = protocol.handle(request);
                 if (outcome.body() == null) {
                     sendEmpty(exchange, outcome.status());
                 } else {
                     McpProtocol.negotiatedVersion(outcome).ifPresent(version -> {
-                        final McpSessionRegistry.Session session = sessions.create(version);
+                        final McpSessionRegistry.Session session = sessions.create(version, toolPolicy);
                         responseHeaders.set("MCP-Session-Id", session.id());
                         history.record(
                                 McpConnectionHistory.Event.SESSION_CREATED, clientName(request), "protocol " + version);
@@ -929,7 +943,7 @@ public final class McpHttpServer implements AutoCloseable {
                 return;
             }
             final boolean write = requiresWriteAccess(request);
-            if (write && exchange.getRequestHeaders().containsKey(READ_ONLY_HEADER)) {
+            if (write && readOnly) {
                 sendEmpty(exchange, FORBIDDEN_STATUS);
                 return;
             }
@@ -940,7 +954,7 @@ public final class McpHttpServer implements AutoCloseable {
             history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
             touchActivity(false);
             if (awaitsJob(request) || awaitsInFlightIdempotent(request, session.id())) {
-                handedOff = handOffJobAwait(exchange, request, session.id(), portable);
+                handedOff = handOffJobAwait(exchange, request, session.id(), portable, session.toolPolicy(), readOnly);
                 return;
             }
             final boolean hostWork = waitsOnHost(request);
@@ -953,7 +967,7 @@ public final class McpHttpServer implements AutoCloseable {
             }
             final McpProtocol.Outcome outcome;
             try {
-                outcome = protocol.handle(request, session.id(), portable);
+                outcome = protocol.handle(request, session.id(), portable, session.toolPolicy(), readOnly);
             } finally {
                 if (hostWork) {
                     this.hostWork.exit();
@@ -1133,7 +1147,12 @@ public final class McpHttpServer implements AutoCloseable {
      * instant status queries.
      */
     private boolean handOffJobAwait(
-            final HttpExchange exchange, final Object request, final String sessionId, final boolean portable)
+            final HttpExchange exchange,
+            final Object request,
+            final String sessionId,
+            final boolean portable,
+            final McpSessionToolPolicy toolPolicy,
+            final boolean readOnly)
             throws IOException {
         if (closed.get() || !awaitLane.tryEnter()) {
             exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
@@ -1141,7 +1160,7 @@ public final class McpHttpServer implements AutoCloseable {
             return false;
         }
         try {
-            awaitExecutor.execute(() -> runJobAwait(exchange, request, sessionId, portable));
+            awaitExecutor.execute(() -> runJobAwait(exchange, request, sessionId, portable, toolPolicy, readOnly));
             return true;
         } catch (RejectedExecutionException rejected) {
             awaitLane.exit();
@@ -1152,9 +1171,14 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     private void runJobAwait(
-            final HttpExchange exchange, final Object request, final String sessionId, final boolean portable) {
+            final HttpExchange exchange,
+            final Object request,
+            final String sessionId,
+            final boolean portable,
+            final McpSessionToolPolicy toolPolicy,
+            final boolean readOnly) {
         try (exchange) {
-            final McpProtocol.Outcome outcome = protocol.handle(request, sessionId, portable);
+            final McpProtocol.Outcome outcome = protocol.handle(request, sessionId, portable, toolPolicy, readOnly);
             if (outcome.body() == null) {
                 sendEmpty(exchange, outcome.status());
             } else {
@@ -1530,6 +1554,13 @@ public final class McpHttpServer implements AutoCloseable {
 
     private static boolean isPingRequest(final Object request) {
         return methodIs(request, "ping");
+    }
+
+    private static Object requestId(final Object request) {
+        if (request instanceof Map<?, ?> values) {
+            return values.get("id");
+        }
+        return null;
     }
 
     private static boolean methodIs(final Object request, final String method) {

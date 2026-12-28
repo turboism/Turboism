@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.41` |
+| Version | `0.68.42` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 219 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -643,6 +643,11 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.42
+
+- Add automatic consecutive loopback port fallback (`autoPortFallback`, default `true`) and per-instance discovery registry under `instances/<instanceId>.json` with ownership-verified cleanup so multiple Cubism Editor instances can run MCP concurrently.
+- Extend `TurboismMcpBridge` with `--list-instances`, `--instance`, `--project`, and `--endpoint` targeting (plus `TURBOISM_MCP_*` environment variables), dual-directory `WatchService` discovery, and automatic ACP instance pinning.
 
 ### 0.68.41
 

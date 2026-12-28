@@ -67,7 +67,15 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
         /** Raw texture image PSD export. */
         TEXTURE_PSD,
         /** Model part package (.cmp3) export. */
-        MODEL_PART_PACKAGE
+        MODEL_PART_PACKAGE,
+        /** MotionSync settings (.motionsync3.json) export. */
+        MOTION_SYNC_SETTINGS,
+        /** Original Workflow expression (.exp3.json) export or save-as. */
+        EXPRESSION,
+        /** Original Workflow pose (.pose3.json) export or save-as. */
+        POSE,
+        /** Original Workflow model project (.model3.json) save-as. */
+        OW_MODEL_PROJECT
     }
 
     /** Runtime entry point that initiated the export operation. */
@@ -82,7 +90,9 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
         /** Programmatic SDK {@code EditorParameterizedCommand} export invocation. */
         SDK_PARAMETERIZED_COMMAND,
         /** Programmatic SDK texture raw-image PSD export service. */
-        SDK_PSD_EXPORT
+        SDK_PSD_EXPORT,
+        /** Programmatic SDK model or service export/save-as invocation. */
+        SDK_PROGRAMMATIC_EXPORT
     }
 
     /**
