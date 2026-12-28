@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteSchemas;
+import dev.turboism.plugin.mcp.domain.mesh.McpSourcePropertiesDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpSourcePropertiesSchemas;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;

@@ -110,7 +110,7 @@ public class NativeUndoIngressObserverTest {
     }
 
     @Test
-    void clearingTheWholeHistoryIsNotReportedAsAUserEdit() {
+    void clearingTheWholeHistoryIsClassifiedAsCleared() {
         final Manager manager = new Manager();
         final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
         final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
@@ -121,8 +121,77 @@ public class NativeUndoIngressObserverTest {
         observed.clear();
 
         manager.clear();
-        assertEquals(0, observer.drain(), "dropping the whole history is not a native edit");
-        assertTrue(observed.isEmpty());
+        assertEquals(1, observer.drain(), "clearing non-empty history must be observed as CLEARED");
+        assertEquals(1, observed.size());
+        assertEquals(NativeUndoIngressObserver.Kind.CLEARED, observed.get(0).kind());
+        assertEquals(0, observer.entryCount());
+        assertEquals(0, observer.position());
+        assertEquals(Optional.empty(), observed.get(0).label());
+        assertEquals(Optional.empty(), observed.get(0).entry());
+    }
+
+    @Test
+    void singleEntryRevertIsClassifiedAsCleared() {
+        final Manager manager = new Manager();
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
+        observer.attach();
+
+        manager.commit(new Entry("Only Entry"));
+        observer.drain();
+        observed.clear();
+
+        manager.revert();
+        assertEquals(1, observer.drain());
+        assertEquals(1, observed.size());
+        assertEquals(NativeUndoIngressObserver.Kind.CLEARED, observed.get(0).kind());
+        assertEquals(0, observer.entryCount());
+        assertEquals(0, observer.position());
+    }
+
+    @Test
+    void multiEntryRevertIsClassifiedAsRevertedAndNotCommitted() {
+        final Manager manager = new Manager();
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
+        observer.attach();
+
+        manager.commit(new Entry("First"));
+        manager.commit(new Entry("Second"));
+        observer.drain();
+        observed.clear();
+
+        manager.revert();
+        assertEquals(1, observer.drain());
+        assertEquals(1, observed.size());
+        assertEquals(NativeUndoIngressObserver.Kind.REVERTED, observed.get(0).kind());
+        assertEquals(1, observer.entryCount());
+        assertEquals(1, observer.position());
+        assertEquals(Optional.empty(), observed.get(0).label());
+        assertEquals(Optional.empty(), observed.get(0).entry());
+    }
+
+    @Test
+    void revertWithRedoTailIsClassifiedAsReverted() {
+        final Manager manager = new Manager();
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
+        observer.attach();
+
+        manager.commit(new Entry("First"));
+        manager.commit(new Entry("Second"));
+        manager.commit(new Entry("Third"));
+        observer.drain();
+        manager.undo();
+        observer.drain();
+        observed.clear();
+
+        manager.revert();
+        assertEquals(1, observer.drain());
+        assertEquals(1, observed.size());
+        assertEquals(NativeUndoIngressObserver.Kind.REVERTED, observed.get(0).kind());
+        assertEquals(1, observer.entryCount());
+        assertEquals(1, observer.position());
     }
 
     @Test
@@ -370,6 +439,16 @@ public class NativeUndoIngressObserverTest {
         public void clear() {
             entries.clear();
             position = 0;
+            fire();
+        }
+
+        /** Mirrors {@code revert()}: discards the current undo step and any redo tail, then notifies. */
+        public void revert() {
+            if (position <= 0) {
+                return;
+            }
+            entries.subList(position - 1, entries.size()).clear();
+            position--;
             fire();
         }
 

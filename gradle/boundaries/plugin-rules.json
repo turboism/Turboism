@@ -44,6 +44,40 @@
         "sourcePrefix": "domain/",
         "forbiddenPrefixes": [ "ui/" ],
         "message": "mcp.domain must not import ui"
+      }, {
+        "sourcePrefix": "domain/common/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.common must stay a leaf shared infrastructure package without importing other domain sub-packages"
+      }, {
+        "sourcePrefix": "domain/keyform/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.keyform may only reference domain.common",
+        "allowedTargetPrefixes": [ "domain/common/" ]
+      }, {
+        "sourcePrefix": "domain/visual/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.visual may only reference domain.common",
+        "allowedTargetPrefixes": [ "domain/common/" ]
+      }, {
+        "sourcePrefix": "domain/mesh/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.mesh may only reference domain.common and domain.keyform",
+        "allowedTargetPrefixes": [ "domain/common/", "domain/keyform/" ]
+      }, {
+        "sourcePrefix": "domain/session/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.session may only reference domain.common and domain.mesh",
+        "allowedTargetPrefixes": [ "domain/common/", "domain/mesh/" ]
+      }, {
+        "sourcePrefix": "domain/validation/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.validation may only reference domain.common and domain.session",
+        "allowedTargetPrefixes": [ "domain/common/", "domain/session/" ]
+      }, {
+        "sourcePrefix": "domain/animation/",
+        "forbiddenPrefixes": [ "domain/" ],
+        "message": "mcp.domain.animation may only reference domain.common, domain.mesh, domain.session, and domain.visual",
+        "allowedTargetPrefixes": [ "domain/common/", "domain/mesh/", "domain/session/", "domain/visual/" ]
       } ]
     },
     ":plugins:acp": {

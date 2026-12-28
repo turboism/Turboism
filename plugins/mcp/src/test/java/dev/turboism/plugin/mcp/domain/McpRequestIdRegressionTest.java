@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.transport.McpProtocol;
 import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;

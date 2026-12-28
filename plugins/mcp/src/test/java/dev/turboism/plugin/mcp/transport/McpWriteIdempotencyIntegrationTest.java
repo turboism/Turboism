@@ -9,8 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.mcp.domain.McpProductionDomainCatalog;
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
+import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
