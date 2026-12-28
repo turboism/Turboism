@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -56,13 +55,6 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BI_CONSUMER_ACCEPT = "accept";
     private static final String BI_CONSUMER_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
-    private static final String PALETTE_HOST_TABLE = "palette-host";
-    private static final String PRIMARY_UNDO_MANAGER_OWNER =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoManagerOwner");
-    private static final String PRIMARY_UNDO_RECORDING_FIELD =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoRecordingField");
-    private static final String PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoRecordingFieldDescriptor");
     private static final String ADD_EDIT_METHOD = "addEdit";
     private static final String ADD_EDIT_DESCRIPTOR = "(Ljavax/swing/undo/UndoableEdit;)Z";
 
@@ -426,13 +418,6 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         if (!classTarget.ownerInternalName().equals(reader.getClassName())) {
             return new ScanResult(false, Map.of());
         }
-        if (classTarget.recordingEnabledFieldName() != null
-                && (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
-                                classTarget.recordingEnabledFieldDescriptor()))) {
-            return new ScanResult(false, Map.of());
-        }
         final Map<String, Integer> methodEntryMatches = new LinkedHashMap<>();
         final Map<String, Boolean> methodHasCode = new LinkedHashMap<>();
         final Map<String, Set<String>> matchedCallSites = new LinkedHashMap<>();
@@ -581,19 +566,12 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             visitInsn(Opcodes.DUP);
             visitJumpInsn(Opcodes.IFEQ, done);
             if (classTarget.recordingEnabledFieldName() != null) {
-                if (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
-                                classTarget.recordingEnabledFieldDescriptor())) {
-                    throw new IllegalStateException(
-                            "Unsupported recording-enabled field selector for " + classTarget.ownerInternalName());
-                }
                 visitVarInsn(Opcodes.ALOAD, 0);
                 visitFieldInsn(
                         Opcodes.GETFIELD,
-                        PRIMARY_UNDO_MANAGER_OWNER,
-                        PRIMARY_UNDO_RECORDING_FIELD,
-                        PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR);
+                        classTarget.ownerInternalName(),
+                        classTarget.recordingEnabledFieldName(),
+                        classTarget.recordingEnabledFieldDescriptor());
                 visitJumpInsn(Opcodes.IFEQ, done);
             }
             final Label fallback = new Label();

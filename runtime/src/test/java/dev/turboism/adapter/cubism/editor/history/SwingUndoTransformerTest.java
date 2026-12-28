@@ -311,6 +311,62 @@ final class SwingUndoTransformerTest {
     }
 
     @Test
+    void rejectsStaticRecordingEnabledFieldSelectorFailClosed() {
+        final String ownerInternal = "jp/noids/ui/l/z";
+        final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal, "r", Opcodes.ACC_STATIC);
+        final List<SwingUndoTransformer.MethodTarget> targets = List.of(new SwingUndoTransformer.MethodTarget(
+                "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT));
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        final SwingUndoTransformer staticFieldTransformer =
+                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, "r", "Z");
+        assertNull(staticFieldTransformer.transform(null, loader, ownerInternal, null, null, originalBytes));
+    }
+
+    @Test
+    void addEditGuardSupportsReobfuscatedOwnerAndRecordingFieldSelector() throws Exception {
+        final String ownerInternal = "jp/noids/ui/l/z";
+        final String recordingFieldName = "r";
+        final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal, recordingFieldName, 0);
+
+        final List<SwingUndoTransformer.MethodTarget> targets = List.of(
+                new SwingUndoTransformer.MethodTarget(
+                        "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT),
+                new SwingUndoTransformer.MethodTarget("undo", "()V", SwingUndoBridge.OP_UNDO));
+
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        final SwingUndoTransformer transformer =
+                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, recordingFieldName, "Z");
+        final byte[] patchedBytes = transformer.transform(null, loader, ownerInternal, null, null, originalBytes);
+        assertNotNull(patchedBytes, "non-baseline owner and recording field selector must transform");
+        assertNull(
+                transformer.transform(null, loader, ownerInternal, null, null, patchedBytes),
+                "re-obfuscated target transform must be idempotent");
+
+        final Class<?> patchedClass = loader.define(ownerInternal.replace('/', '.'), patchedBytes);
+        final UndoManager manager =
+                (UndoManager) patchedClass.getDeclaredConstructor().newInstance();
+        final Field recordingField = patchedClass.getDeclaredField(recordingFieldName);
+        recordingField.setAccessible(true);
+
+        final List<Object[]> calls = new ArrayList<>();
+        System.getProperties().put(TEST_CALLBACK_KEY, (BiConsumer<Object, Object>)
+                (mgr, payload) -> calls.add(new Object[] {mgr, payload}));
+
+        // Recording disabled (r == false): callback must be skipped
+        recordingField.setBoolean(manager, false);
+        assertTrue(manager.addEdit(new AbstractUndoableEdit() {}));
+        assertTrue(calls.isEmpty(), "addEdit must skip callback when re-obfuscated recording field is false");
+
+        // Recording enabled (r == true): callback must fire
+        recordingField.setBoolean(manager, true);
+        final UndoableEdit recordedEdit = new AbstractUndoableEdit() {};
+        assertTrue(manager.addEdit(recordedEdit));
+        assertEquals(1, calls.size());
+        assertSame(manager, calls.get(0)[0]);
+        assertSame(recordedEdit, calls.get(0)[1]);
+    }
+
+    @Test
     void normalReturnHooksSkipCallbacksWhenUndoRedoThrowExceptions() throws Exception {
         final String ownerInternal = "jp/noids/ui/l/n";
         final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal);
@@ -864,14 +920,20 @@ final class SwingUndoTransformerTest {
     }
 
     static byte[] generateSwingUndoManagerClass(final String internalName) {
+        return generateSwingUndoManagerClass(internalName, "c", 0);
+    }
+
+    static byte[] generateSwingUndoManagerClass(
+            final String internalName, final String recordingFieldName, final int recordingFieldAccess) {
+        final boolean staticRecordingField = (recordingFieldAccess & Opcodes.ACC_STATIC) != 0;
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "javax/swing/undo/UndoManager", null);
 
-        // Package-private fields matching host jp/noids/ui/l/n: a (groupActive), c (recordingEnabled)
+        // Fields matching host jp/noids/ui/l/n: a (groupActive), recordingFieldName (recordingEnabled)
         cw.visitField(0, "a", "Z", null, null).visitEnd();
-        cw.visitField(0, "c", "Z", null, null).visitEnd();
+        cw.visitField(recordingFieldAccess, recordingFieldName, "Z", null, null).visitEnd();
 
-        // Default constructor: super(); this.a = false; this.c = true;
+        // Default constructor: super(); this.a = false; recordingField = true;
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         mv.visitCode();
         mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -879,19 +941,28 @@ final class SwingUndoTransformerTest {
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitInsn(Opcodes.ICONST_0);
         mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, "a", "Z");
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitInsn(Opcodes.ICONST_1);
-        mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, "c", "Z");
+        if (staticRecordingField) {
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitFieldInsn(Opcodes.PUTSTATIC, internalName, recordingFieldName, "Z");
+        } else {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, recordingFieldName, "Z");
+        }
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(2, 1);
         mv.visitEnd();
 
-        // addEdit(UndoableEdit)Z -> if (!this.c) return true; return super.addEdit(edit);
+        // addEdit(UndoableEdit)Z -> if (!recordingField) return true; return super.addEdit(edit);
         mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", null, null);
         mv.visitCode();
         final Label recordingEnabled = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "c", "Z");
+        if (staticRecordingField) {
+            mv.visitFieldInsn(Opcodes.GETSTATIC, internalName, recordingFieldName, "Z");
+        } else {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, recordingFieldName, "Z");
+        }
         mv.visitJumpInsn(Opcodes.IFNE, recordingEnabled);
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.IRETURN);
