@@ -68,23 +68,40 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RuntimeUiHostCapabilityService implements UiHostCapabilityService {
 
+    /** Ui context source read. */
     public static final String UI_CONTEXT_SOURCE_READ = PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ;
+    /** Ui overlay contribute. */
     public static final String UI_OVERLAY_CONTRIBUTE = PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE;
+    /** Ui viewport read. */
     public static final String UI_VIEWPORT_READ = PermissionIds.TURBOISM_UI_VIEWPORT_READ;
+    /** Ui dialog contribute. */
     public static final String UI_DIALOG_CONTRIBUTE = PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE;
+    /** Ui panel contribute. */
     public static final String UI_PANEL_CONTRIBUTE = PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE;
+    /** Ui settings contribute. */
     public static final String UI_SETTINGS_CONTRIBUTE = PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE;
+    /** Ui file chooser request. */
     public static final String UI_FILE_CHOOSER_REQUEST = PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST;
+    /** Ui status notify. */
     public static final String UI_STATUS_NOTIFY = PermissionIds.TURBOISM_UI_STATUS_NOTIFY;
+    /** Ui canvas hint. */
     public static final String UI_CANVAS_HINT = PermissionIds.TURBOISM_UI_CANVAS_HINT;
+    /** Ui context menu contribute. */
     public static final String UI_CONTEXT_MENU_CONTRIBUTE = PermissionIds.TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE;
+    /** Ui toolbar main contribute. */
     public static final String UI_TOOLBAR_MAIN_CONTRIBUTE = PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE;
+    /** Ui toolbar palette contribute. */
     public static final String UI_TOOLBAR_PALETTE_CONTRIBUTE = PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE;
 
     private dev.turboism.sdk.ui.resource.UiResourceService uiResources =
             dev.turboism.sdk.ui.resource.UiResourceService.unavailable();
 
-    /** Binds the host-owned native resource view before publishing this service. */
+    /**
+     * Binds the host-owned native resource view before publishing this service.
+     *
+     * @param resources the resources
+     * @return the updated instance with ui resources
+     */
     public RuntimeUiHostCapabilityService withUiResources(
             final dev.turboism.sdk.ui.resource.UiResourceService resources) {
         this.uiResources = Objects.requireNonNull(resources, "resources");
@@ -152,15 +169,36 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     private final BoundedKeyedStore<String, SafeModeDiagnostic> statusToolbarDiagnostics =
             new BoundedKeyedStore<>(MAX_TRANSIENT_ENTRIES);
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     */
     public RuntimeUiHostCapabilityService(final PermissionChecker permissionChecker, final String pluginId) {
         this(permissionChecker, pluginId, UiHostStateSource.DEFAULT, new DisposableScope());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker, final String pluginId, final UiHostStateSource stateSource) {
         this(permissionChecker, pluginId, stateSource, new DisposableScope());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -175,6 +213,15 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 UiSurfaceAdapter.safeMode());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -190,6 +237,16 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 UiSurfaceAdapter.safeMode());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -200,6 +257,17 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         this(permissionChecker, pluginId, stateSource, disposableScope, statusToolbarAdapter, uiSurfaceAdapter, null);
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -219,6 +287,18 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 new dev.turboism.ui.settings.SettingsContributionStore());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param settingsContributions the settings contributions
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -240,6 +320,19 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param settingsContributions the settings contributions
+     * @param logger the logger
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -265,6 +358,18 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 logger);
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param contributionAuthority the contribution authority
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -286,6 +391,19 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 contributionAuthority);
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param settingsContributions the settings contributions
+     * @param contributionAuthority the contribution authority
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -309,6 +427,19 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 new RuntimeEmbeddedPanelActivationCoordinator());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param contributionAuthority the contribution authority
+     * @param panelActivationCoordinator the panel activation coordinator
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -332,6 +463,20 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 panelActivationCoordinator);
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param settingsContributions the settings contributions
+     * @param contributionAuthority the contribution authority
+     * @param panelActivationCoordinator the panel activation coordinator
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -357,6 +502,20 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 CallbackDispatcher.direct());
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param contributionAuthority the contribution authority
+     * @param panelActivationCoordinator the panel activation coordinator
+     * @param callbackDispatcher the callback dispatcher
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -382,6 +541,21 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 callbackDispatcher);
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param settingsContributions the settings contributions
+     * @param contributionAuthority the contribution authority
+     * @param panelActivationCoordinator the panel activation coordinator
+     * @param callbackDispatcher the callback dispatcher
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,
@@ -409,6 +583,22 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
                 NOOP_LOGGER);
     }
 
+    /**
+     * Creates a new {@code RuntimeUiHostCapabilityService} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param pluginId the plugin id
+     * @param stateSource the state source
+     * @param disposableScope the disposable scope
+     * @param statusToolbarAdapter the status toolbar adapter
+     * @param uiSurfaceAdapter the ui surface adapter
+     * @param localization the localization
+     * @param settingsContributions the settings contributions
+     * @param contributionAuthority the contribution authority
+     * @param panelActivationCoordinator the panel activation coordinator
+     * @param callbackDispatcher the callback dispatcher
+     * @param logger the logger
+     */
     public RuntimeUiHostCapabilityService(
             final PermissionChecker permissionChecker,
             final String pluginId,

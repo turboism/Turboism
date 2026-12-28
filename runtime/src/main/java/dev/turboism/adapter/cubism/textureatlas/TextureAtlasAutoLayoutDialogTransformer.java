@@ -30,6 +30,14 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedCl
     private final ClassLoader expectedClassLoader;
     private final String ingressKey;
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutDialogTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param constructorDescriptor the constructor descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param ingressKey the ingress key
+     */
     public TextureAtlasAutoLayoutDialogTransformer(
             final String ownerInternalName,
             final String constructorDescriptor,

@@ -27,6 +27,15 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
     private final ClassLoader expectedClassLoader;
     private final Location location;
 
+    /**
+     * Creates a new {@code ObjectContextMenuNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param location the location
+     */
     public ObjectContextMenuNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,

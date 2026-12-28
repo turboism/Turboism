@@ -28,6 +28,16 @@ public record CubismFacadeAuditEvent(
         String capabilityId,
         DiagnosticReport.Severity severity,
         Instant timestamp) {
+    /**
+     * Creates a new {@code CubismFacadeAuditEvent} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissionId the permission id
+     * @param operationId the operation id
+     * @param capabilityId the capability id
+     * @param severity the severity
+     * @param timestamp the timestamp
+     */
     public CubismFacadeAuditEvent {
         pluginId = Requirements.text(pluginId, "pluginId");
         permissionId = Requirements.text(permissionId, "permissionId");
@@ -39,6 +49,15 @@ public record CubismFacadeAuditEvent(
         timestamp = Objects.requireNonNull(timestamp, "timestamp");
     }
 
+    /**
+     * Creates a new {@code CubismFacadeAuditEvent} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissionId the permission id
+     * @param operationId the operation id
+     * @param severity the severity
+     * @param timestamp the timestamp
+     */
     public CubismFacadeAuditEvent(
             final String pluginId,
             final String permissionId,

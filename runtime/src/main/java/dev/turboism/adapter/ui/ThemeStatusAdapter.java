@@ -13,6 +13,7 @@ import java.util.Optional;
  */
 public interface ThemeStatusAdapter {
 
+    /** Capability id. */
     String CAPABILITY_ID = "cubism.theme.status.read";
 
     /**

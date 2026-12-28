@@ -36,7 +36,14 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
     private final Set<String> transformedOwners = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean active = new AtomicBoolean(true);
 
-    /** Creates a transformer bound to one exact host loader and artifact. */
+    /**
+     * Creates a transformer bound to one exact host loader and artifact.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param diagnostic the diagnostic
+     */
     public ModelingGuideNativeMethodTransformer(
             final ModelingGuideHostProfile profile,
             final ClassLoader expectedClassLoader,
@@ -300,17 +307,29 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                 || owner.equals(ModelingGuideHostProfile.settingsPanelClass());
     }
 
-    /** Returns internal names of target owners transformed successfully. */
+    /**
+     * Returns internal names of target owners transformed successfully.
+     *
+     * @return the transformed owners
+     */
     public Set<String> transformedOwners() {
         return Set.copyOf(transformedOwners);
     }
 
-    /** Returns the latest fail-closed outcome. */
+    /**
+     * Returns the latest fail-closed outcome.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
 
-    /** Returns whether at least one target owner transformed. */
+    /**
+     * Returns whether at least one target owner transformed.
+     *
+     * @return {@code true} if target transformed succeeds
+     */
     public boolean targetTransformed() {
         return active.get() && outcome.outcome() == Outcome.TARGET_TRANSFORMED;
     }
@@ -331,11 +350,17 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
 
     /** Terminal outcome of one transformation attempt. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Target transformed. */
         TARGET_TRANSFORMED,
+        /** Method shape mismatch. */
         METHOD_SHAPE_MISMATCH,
+        /** Loader mismatch. */
         LOADER_MISMATCH,
+        /** Artifact mismatch. */
         ARTIFACT_MISMATCH,
+        /** Transformation failed. */
         TRANSFORMATION_FAILED
     }
 }

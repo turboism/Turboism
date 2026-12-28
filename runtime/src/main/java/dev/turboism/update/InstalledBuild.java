@@ -21,6 +21,13 @@ import java.util.Set;
  * <p>The numeric version is empty when the packaged identity has no canonical
  * numeric core; an unrecorded historical build never receives an invented build
  * number.</p>
+ *
+ * @param version the version
+ * @param buildNumber the build number
+ * @param display the display
+ * @param channel the channel
+ * @param variant the variant
+ * @param localBuild whether local build is enabled
  */
 public record InstalledBuild(
         Optional<UpdateVersion> version,
@@ -29,8 +36,11 @@ public record InstalledBuild(
         String channel,
         String variant,
         boolean localBuild) {
+    /** Variant full. */
     public static final String VARIANT_FULL = "full";
+    /** Variant thin. */
     public static final String VARIANT_THIN = "thin";
+    /** Metadata file name. */
     public static final String METADATA_FILE_NAME = "installed-build.json";
 
     private static final String RELEASE_PLUGINS_RESOURCE = "/META-INF/turboism/release-plugins.txt";
@@ -44,7 +54,15 @@ public record InstalledBuild(
      */
     public static final Set<String> FIRST_PARTY_PLUGIN_JARS = loadFirstPartyPluginJars();
 
-    /** Creates an installed build identity, defaulting localBuild to false. */
+    /**
+     * Creates an installed build identity, defaulting localBuild to false.
+     *
+     * @param version the version
+     * @param buildNumber the build number
+     * @param display the display
+     * @param channel the channel
+     * @param variant the variant
+     */
     public InstalledBuild(
             final Optional<UpdateVersion> version,
             final OptionalLong buildNumber,
@@ -54,7 +72,14 @@ public record InstalledBuild(
         this(version, buildNumber, display, channel, variant, false);
     }
 
-    /** Creates an installed build identity, defaulting variant to full. */
+    /**
+     * Creates an installed build identity, defaulting variant to full.
+     *
+     * @param version the version
+     * @param buildNumber the build number
+     * @param display the display
+     * @param channel the channel
+     */
     public InstalledBuild(
             final Optional<UpdateVersion> version,
             final OptionalLong buildNumber,
@@ -63,11 +88,27 @@ public record InstalledBuild(
         this(version, buildNumber, display, channel, VARIANT_FULL, false);
     }
 
-    /** Creates an installed build identity, inferring the release channel from {@code display}. */
+    /**
+     * Creates an installed build identity, inferring the release channel from {@code display}.
+     *
+     * @param version the version
+     * @param buildNumber the build number
+     * @param display the display
+     */
     public InstalledBuild(final Optional<UpdateVersion> version, final OptionalLong buildNumber, final String display) {
         this(version, buildNumber, display, inferChannel(display), VARIANT_FULL, false);
     }
 
+    /**
+     * Creates a new {@code InstalledBuild} instance.
+     *
+     * @param version the version
+     * @param buildNumber the build number
+     * @param display the display
+     * @param channel the channel
+     * @param variant the variant
+     * @param localBuild whether local build is enabled
+     */
     public InstalledBuild {
         version = Objects.requireNonNull(version, "version");
         buildNumber = Objects.requireNonNull(buildNumber, "buildNumber");
@@ -87,22 +128,42 @@ public record InstalledBuild(
         }
     }
 
-    /** Reads the packaged framework identity; never consults the network. */
+    /**
+     * Reads the packaged framework identity; never consults the network.
+     *
+     * @return the current
+     */
     public static InstalledBuild current() {
         return from(FrameworkBuildInfo.current());
     }
 
-    /** Projects the packaged framework identity with explicit home directory to detect installed-build metadata. */
+    /**
+     * Projects the packaged framework identity with explicit home directory to detect installed-build metadata.
+     *
+     * @param home the home
+     * @return the for home
+     */
     public static InstalledBuild forHome(final Path home) {
         return from(FrameworkBuildInfo.current(), home);
     }
 
-    /** Projects the packaged framework identity into the update-comparison view, defaulting variant to full. */
+    /**
+     * Projects the packaged framework identity into the update-comparison view, defaulting variant to full.
+     *
+     * @param info the info
+     * @return the resulting installed build
+     */
     public static InstalledBuild from(final FrameworkBuildInfo info) {
         return from(info, null);
     }
 
-    /** Projects the packaged framework identity into the update-comparison view, resolving variant from home. */
+    /**
+     * Projects the packaged framework identity into the update-comparison view, resolving variant from home.
+     *
+     * @param info the info
+     * @param home the home
+     * @return the resulting installed build
+     */
     public static InstalledBuild from(final FrameworkBuildInfo info, final Path home) {
         Objects.requireNonNull(info, "info");
         return new InstalledBuild(
@@ -145,7 +206,12 @@ public record InstalledBuild(
         }
     }
 
-    /** Detects whether the installed variant is full or thin from metadata or plugin presence. */
+    /**
+     * Detects whether the installed variant is full or thin from metadata or plugin presence.
+     *
+     * @param home the home
+     * @return the infer variant
+     */
     public static String inferVariant(final Path home) {
         if (home == null) return VARIANT_FULL;
         final Path metadata = home.resolve(METADATA_FILE_NAME);
@@ -179,18 +245,42 @@ public record InstalledBuild(
         return VARIANT_THIN;
     }
 
-    /** Deterministic construction seam used by focused tests. */
+    /**
+     * Deterministic construction seam used by focused tests.
+     *
+     * @param version the version
+     * @param buildNumber the build number
+     * @param display the display
+     * @return the resulting installed build
+     */
     public static InstalledBuild of(final String version, final OptionalLong buildNumber, final String display) {
         return new InstalledBuild(numericCore(version), buildNumber, display, inferChannel(version), VARIANT_FULL);
     }
 
-    /** Deterministic construction seam with an explicit release channel used by focused tests. */
+    /**
+     * Deterministic construction seam with an explicit release channel used by focused tests.
+     *
+     * @param version the version
+     * @param channel the channel
+     * @param buildNumber the build number
+     * @param display the display
+     * @return the resulting installed build
+     */
     public static InstalledBuild of(
             final String version, final String channel, final OptionalLong buildNumber, final String display) {
         return new InstalledBuild(numericCore(version), buildNumber, display, channel, VARIANT_FULL);
     }
 
-    /** Deterministic construction seam with an explicit variant used by focused tests. */
+    /**
+     * Deterministic construction seam with an explicit variant used by focused tests.
+     *
+     * @param version the version
+     * @param channel the channel
+     * @param variant the variant
+     * @param buildNumber the build number
+     * @param display the display
+     * @return the resulting installed build
+     */
     public static InstalledBuild of(
             final String version,
             final String channel,
@@ -200,12 +290,24 @@ public record InstalledBuild(
         return new InstalledBuild(numericCore(version), buildNumber, display, channel, variant);
     }
 
-    /** Deterministic construction seam for unnumbered local builds used by focused tests. */
+    /**
+     * Deterministic construction seam for unnumbered local builds used by focused tests.
+     *
+     * @param version the version
+     * @param channel the channel
+     * @param display the display
+     * @return the local of
+     */
     public static InstalledBuild localOf(final String version, final String channel, final String display) {
         return new InstalledBuild(numericCore(version), OptionalLong.empty(), display, channel, VARIANT_FULL, true);
     }
 
-    /** Maps a packaged build channel to the release-discovery channel wire name. */
+    /**
+     * Maps a packaged build channel to the release-discovery channel wire name.
+     *
+     * @param channel the channel
+     * @return the channel for
+     */
     public static String channelFor(final FrameworkBuildInfo.Channel channel) {
         Objects.requireNonNull(channel, "channel");
         return switch (channel) {
@@ -229,7 +331,11 @@ public record InstalledBuild(
         return UpdateDiscovery.CHANNEL_STABLE;
     }
 
-    /** Returns the exact installed version text used in reminders and diagnostics. */
+    /**
+     * Returns the exact installed version text used in reminders and diagnostics.
+     *
+     * @return the version text
+     */
     public String versionText() {
         return display;
     }

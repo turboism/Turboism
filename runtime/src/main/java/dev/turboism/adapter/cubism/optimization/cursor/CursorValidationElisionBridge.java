@@ -143,7 +143,11 @@ public final class CursorValidationElisionBridge implements AutoCloseable {
         }
     }
 
-    /** Returns an immutable snapshot of bridge invocation and elision counters. */
+    /**
+     * Returns an immutable snapshot of bridge invocation and elision counters.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.of(
                 "validateCalls", validateCalls,

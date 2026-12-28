@@ -21,9 +21,13 @@ public final class VerifiedAtlasCacheReuseInstaller {
 
     /** Lifecycle outcome of one installation attempt. */
     public enum Status {
+        /** Installed. */
         INSTALLED,
+        /** Target already loaded. */
         TARGET_ALREADY_LOADED,
+        /** Install failed. */
         INSTALL_FAILED,
+        /** Closed. */
         CLOSED
     }
 
@@ -35,18 +39,30 @@ public final class VerifiedAtlasCacheReuseInstaller {
             this.handle = handle;
         }
 
-        /** Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}. */
+        /**
+         * Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}.
+         *
+         * @return the status
+         */
         public Status status() {
             return mapStatus(handle.status());
         }
 
-        /** Outcome of the transform itself, only meaningful once the target was defined. */
+        /**
+         * Outcome of the transform itself, only meaningful once the target was defined.
+         *
+         * @return the transform outcome
+         */
         public AtlasCacheReuseTransformer.Outcome transformOutcome() {
             final AtlasCacheReuseTransformer transformer = handle.transformer();
             return transformer == null ? AtlasCacheReuseTransformer.Outcome.NONE : transformer.outcome();
         }
 
-        /** Transformer diagnostic detail, or the empty string when none was installed. */
+        /**
+         * Transformer diagnostic detail, or the empty string when none was installed.
+         *
+         * @return the diagnostic
+         */
         public String diagnostic() {
             final AtlasCacheReuseTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.diagnostic();

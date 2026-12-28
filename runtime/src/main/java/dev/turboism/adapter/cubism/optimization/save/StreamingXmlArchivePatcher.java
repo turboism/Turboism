@@ -27,6 +27,7 @@ public final class StreamingXmlArchivePatcher {
     private static final String CONTRACT_ID = "save-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
+    /** Target. */
     public static final String TARGET = "com/live2d/serialize/UUSerialize";
 
     private static final String STREAMING_BRIDGE_OWNER =

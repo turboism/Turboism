@@ -32,17 +32,29 @@ public enum OptimizationPreset {
         this.labelKey = labelKey;
     }
 
-    /** Returns the stable identifier used by settings bindings and choice options. */
+    /**
+     * Returns the stable identifier used by settings bindings and choice options.
+     *
+     * @return the config value
+     */
     public String configValue() {
         return configValue;
     }
 
-    /** Returns the i18n key for the localized preset display label. */
+    /**
+     * Returns the i18n key for the localized preset display label.
+     *
+     * @return the label key
+     */
     public String labelKey() {
         return labelKey;
     }
 
-    /** Returns {@code true} when selecting this preset prescribes fixed optimization flags. */
+    /**
+     * Returns {@code true} when selecting this preset prescribes fixed optimization flags.
+     *
+     * @return {@code true} if applies flags succeeds
+     */
     public boolean appliesFlags() {
         return this != CUSTOM;
     }

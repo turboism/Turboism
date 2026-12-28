@@ -5,9 +5,20 @@ import dev.turboism.sdk.hostread.ProjectWorkspaceSnapshot;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Closed runtime result; no adapter or throwable crosses into the async service. */
+/**
+ * Closed runtime result; no adapter or throwable crosses into the async service.
+ *
+ * @param value the value
+ * @param errorCode the error code
+ */
 public record ProjectWorkspaceHostReadResult(
         Optional<ProjectWorkspaceSnapshot> value, Optional<AsyncHostReadErrorCode> errorCode) {
+    /**
+     * Creates a new {@code ProjectWorkspaceHostReadResult} instance.
+     *
+     * @param value the value
+     * @param errorCode the error code
+     */
     public ProjectWorkspaceHostReadResult {
         value = Objects.requireNonNull(value, "value");
         errorCode = Objects.requireNonNull(errorCode, "errorCode");

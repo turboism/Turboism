@@ -33,6 +33,15 @@ public final class RuntimeTemporaryDeformToolRegistry implements TemporaryDeform
     private final Map<String, Registration> registrations = new LinkedHashMap<>();
     private boolean closed;
 
+    /**
+     * Creates a new {@code RuntimeTemporaryDeformToolRegistry} instance.
+     *
+     * @param pluginId the plugin id
+     * @param generation the generation
+     * @param permissions the permissions
+     * @param coordinator the coordinator
+     * @param authority the authority
+     */
     public RuntimeTemporaryDeformToolRegistry(
             final String pluginId,
             final long generation,

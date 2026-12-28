@@ -42,7 +42,9 @@ import java.util.function.Supplier;
 
 /** Plugin-scoped permission and lifecycle boundary for semantic Editor commands. */
 public final class RuntimeEditorCommandService implements EditorCommandService {
+    /** Read permission. */
     public static final String READ_PERMISSION = CubismFacadeImpl.MODEL_READ_PERMISSION;
+    /** Write permission. */
     public static final String WRITE_PERMISSION = CubismFacadeImpl.MODEL_WRITE_PERMISSION;
 
     private final EditorCommandAdapter adapter;
@@ -75,10 +77,23 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         }
     }
 
+    /**
+     * Creates a new {@code RuntimeEditorCommandService} instance.
+     *
+     * @param adapter the adapter
+     * @param permissions the permissions
+     */
     public RuntimeEditorCommandService(final EditorCommandAdapter adapter, final CubismPermissionGate permissions) {
         this(adapter, permissions, EditorFileCommandResolver.unavailable());
     }
 
+    /**
+     * Creates a new {@code RuntimeEditorCommandService} instance.
+     *
+     * @param adapter the adapter
+     * @param permissions the permissions
+     * @param fileResolver the file resolver
+     */
     public RuntimeEditorCommandService(
             final EditorCommandAdapter adapter,
             final CubismPermissionGate permissions,
@@ -86,6 +101,14 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         this(adapter, permissions, fileResolver, () -> true);
     }
 
+    /**
+     * Creates a new {@code RuntimeEditorCommandService} instance.
+     *
+     * @param adapter the adapter
+     * @param permissions the permissions
+     * @param fileResolver the file resolver
+     * @param active the active
+     */
     public RuntimeEditorCommandService(
             final EditorCommandAdapter adapter,
             final CubismPermissionGate permissions,

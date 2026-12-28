@@ -29,6 +29,12 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
     private final String ownerInternalName;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code PhysicsEditorConstructorTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param expectedClassLoader the expected class loader
+     */
     public PhysicsEditorConstructorTransformer(final String ownerInternalName, final ClassLoader expectedClassLoader) {
         this.ownerInternalName = Objects.requireNonNull(ownerInternalName, "ownerInternalName");
         this.expectedClassLoader = expectedClassLoader;

@@ -21,6 +21,14 @@ public final class FloatingFrameDisposeNativeMethodTransformer implements ClassF
     private final String descriptor;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code FloatingFrameDisposeNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     */
     public FloatingFrameDisposeNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,

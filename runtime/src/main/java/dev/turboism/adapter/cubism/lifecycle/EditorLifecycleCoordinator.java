@@ -25,7 +25,9 @@ import java.util.function.Consumer;
 /** Runtime-owned coordinator for editor startup and pre-shutdown lifecycle callbacks. */
 public final class EditorLifecycleCoordinator implements AutoCloseable {
 
+    /** Operation id. */
     public static final String OPERATION_ID = "cubism.editor.lifecycle";
+
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.editor-lifecycle";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
@@ -39,10 +41,16 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
     private volatile PluginEventOwnerKey internalOwner;
     private volatile EditorLifecycleSnapshot current;
 
+    /** Creates a new {@code EditorLifecycleCoordinator} instance. */
     public EditorLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
+    /**
+     * Creates a new {@code EditorLifecycleCoordinator} instance.
+     *
+     * @param executors the executors
+     */
     public EditorLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
         this.registrations = new LifecycleRegistrationSupport<>(
                 "Editor",
@@ -54,7 +62,11 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
                 LifecycleRegistrationSupport.REQUIRE_NON_NULL_PLUGIN_ID);
     }
 
-    /** Attaches the session event broker used by the preview plugin runtime. */
+    /**
+     * Attaches the session event broker used by the preview plugin runtime.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker previous = registrations.eventBroker();
         registrations.attachEventBroker(broker);
@@ -175,7 +187,11 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         return () -> removeStartupListener(target);
     }
 
-    /** Publishes startup exactly once after plugins are loaded and the verified host is ready. */
+    /**
+     * Publishes startup exactly once after plugins are loaded and the verified host is ready.
+     *
+     * @param hostVersion the host version
+     */
     public void publishStartup(final String hostVersion) {
         final EditorLifecycleSnapshot editor =
                 new EditorLifecycleSnapshot(Objects.requireNonNull(hostVersion, "hostVersion"), Instant.now());
@@ -197,7 +213,12 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         }
     }
 
-    /** Synchronous before phase invoked at the beginning of Cubism's exit command. */
+    /**
+     * Synchronous before phase invoked at the beginning of Cubism's exit command.
+     *
+     * @param hostVersion the host version
+     * @return the begin exit
+     */
     @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public ExitInvocation beginExit(final String hostVersion) {
         final EditorLifecycleSnapshot editor =
@@ -252,6 +273,10 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      * <p>Exit completion is intentionally synchronous: Cubism may terminate immediately after
      * {@code command_exit()} returns, so queued callbacks would not be guaranteed to run before
      * process shutdown. Plugin failures remain isolated and cannot cancel the host exit.</p>
+     *
+     * @param invocation the invocation
+     * @param accepted whether accepted is enabled
+     * @param failure the failure
      */
     @SuppressWarnings("deprecation") // Dispatches legacy EditorLifecycleHooks in standalone mode
     public void completeExit(final ExitInvocation invocation, final boolean accepted, final Throwable failure) {
@@ -434,6 +459,12 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
             this(editor, Optional.empty());
         }
 
+        /**
+         * Creates a new {@code ExitInvocation} instance.
+         *
+         * @param editor the editor
+         * @param cancellationReason the cancellation reason
+         */
         public ExitInvocation {
             editor = Objects.requireNonNull(editor, "editor");
             cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
@@ -464,6 +495,14 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
             List<? extends EditorLifecycleHooks> entrypoints,
             PluginLogger logger,
             boolean observeAllowed) {
+        /**
+         * Creates a new {@code PluginHooks} instance.
+         *
+         * @param descriptor the descriptor
+         * @param entrypoints the entrypoints
+         * @param logger the logger
+         * @param observeAllowed whether observe allowed is enabled
+         */
         public PluginHooks {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             entrypoints = List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));

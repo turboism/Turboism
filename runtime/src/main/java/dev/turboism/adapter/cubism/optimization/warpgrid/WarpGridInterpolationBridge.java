@@ -202,12 +202,20 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         binder.virtual("warpSourceIsQuadTransform", MethodType.methodType(boolean.class, Object.class));
     }
 
-    /** Returns the resolved host helper class bound by this bridge. */
+    /**
+     * Returns the resolved host helper class bound by this bridge.
+     *
+     * @return the utils class
+     */
     public Class<?> utilsClass() {
         return utilsClass;
     }
 
-    /** Returns the bound host method handle for verification tests. */
+    /**
+     * Returns the bound host method handle for verification tests.
+     *
+     * @return the transform handle
+     */
     public MethodHandle transformHandle() {
         return transformHandle;
     }
@@ -243,7 +251,11 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         return threadStatsSet.size();
     }
 
-    /** Returns an immutable counters snapshot for diagnostics. */
+    /**
+     * Returns an immutable counters snapshot for diagnostics.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final long calls;
         final long points;

@@ -14,6 +14,7 @@ public class DurableWriteException extends IOException {
 
     private static final long serialVersionUID = 1L;
 
+    /** Failure. */
     private final Failure failure;
 
     /**

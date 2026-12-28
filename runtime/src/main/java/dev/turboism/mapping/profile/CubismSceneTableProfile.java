@@ -15,38 +15,67 @@ import java.util.List;
 public final class CubismSceneTableProfile {
     private CubismSceneTableProfile() {}
 
+    /** Controller class. */
     public static final String CONTROLLER_CLASS = "cubism.scene-palette.controller.class";
+    /** Listener class. */
     public static final String LISTENER_CLASS = "cubism.scene-palette.listener.class";
+    /** Modeling document class. */
     public static final String MODELING_DOCUMENT_CLASS = "cubism.scene-palette.modeling-document.class";
+    /** Scene document class. */
     public static final String SCENE_DOCUMENT_CLASS = "cubism.scene-palette.document.class";
+    /** Controller table data. */
     public static final String CONTROLLER_TABLE_DATA = "cubism.scene-palette.controller.table-data";
+    /** Listener palette. */
     public static final String LISTENER_PALETTE = "cubism.scene-palette.listener.palette";
+    /** Controller complete pack. */
     public static final String CONTROLLER_COMPLETE_PACK = "cubism.scene-palette.controller.complete-pack";
+    /** Controller table. */
     public static final String CONTROLLER_TABLE = "cubism.scene-palette.controller.table";
+    /** Controller selected row. */
     public static final String CONTROLLER_SELECTED_ROW = "cubism.scene-palette.controller.selected-row";
+    /** Controller select row. */
     public static final String CONTROLLER_SELECT_ROW = "cubism.scene-palette.controller.select-row";
+    /** Controller select row fallback. */
     public static final String CONTROLLER_SELECT_ROW_FALLBACK = "cubism.scene-palette.controller.select-row-fallback";
+    /** Controller content. */
     public static final String CONTROLLER_CONTENT = "cubism.scene-palette.controller.content";
+    /** Table swing. */
     public static final String TABLE_SWING = "cubism.scene-palette.table.swing";
+    /** Content scene docs. */
     public static final String CONTENT_SCENE_DOCS = "cubism.scene-palette.content.scene-docs";
+    /** Content file. */
     public static final String CONTENT_FILE = "cubism.scene-palette.content.file";
+    /** Document scene source. */
     public static final String DOCUMENT_SCENE_SOURCE = "cubism.scene-palette.document.scene-source";
+    /** Document open scene. */
     public static final String DOCUMENT_OPEN_SCENE = "cubism.scene-palette.document.open-scene";
+    /** Document switch scene default. */
     public static final String DOCUMENT_SWITCH_SCENE_DEFAULT = "cubism.scene-palette.document.switch-scene-default";
+    /** Source scene name. */
     public static final String SOURCE_SCENE_NAME = "cubism.scene-palette.source.scene-name";
+    /** Source guid. */
     public static final String SOURCE_GUID = "cubism.scene-palette.source.guid";
+    /** Source tag. */
     public static final String SOURCE_TAG = "cubism.scene-palette.source.tag";
+    /** Source movie info. */
     public static final String SOURCE_MOVIE_INFO = "cubism.scene-palette.source.movie-info";
+    /** Movie info display duration. */
     public static final String MOVIE_INFO_DISPLAY_DURATION = "cubism.scene-palette.movie-info.display-duration";
+    /** Complete pack view context. */
     public static final String COMPLETE_PACK_VIEW_CONTEXT = "cubism.scene-palette.complete-pack.view-context";
+    /** View context doc. */
     public static final String VIEW_CONTEXT_DOC = "cubism.scene-palette.view-context.doc";
 
     /** Optional host undo types used when attaching native Undo entries to authoritative scene reorders. */
     public static final String UNDOABLE_CLASS = "com.live2d.undo.ACUndoable";
 
+    /** List undo class. */
     public static final String LIST_UNDO_CLASS = "com.live2d.undo.ListUndo";
+    /** Simple undo class. */
     public static final String SIMPLE_UNDO_CLASS = "com.live2d.undo.SimpleUndo";
+    /** Copyable class. */
     public static final String COPYABLE_CLASS = "com.live2d.core.ICopyable";
+    /** C array list class. */
     public static final String C_ARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
 
     private static final int PRIVATE_FINAL = Modifier.PRIVATE | Modifier.FINAL;
@@ -89,6 +118,7 @@ public final class CubismSceneTableProfile {
     private static final String CONTROLLER_CONTENT_MEMBER = shared("controllerContentMethod");
     private static final String LISTENER_PALETTE_MEMBER = shared("listenerPaletteField");
 
+    /** Reviewed selectors. */
     public static final List<StaticSelector> REVIEWED_SELECTORS = List.of(
             StaticSelector.classSelector(CONTROLLER_CLASS, CONTROLLER_OWNER),
             StaticSelector.classSelector(LISTENER_CLASS, LISTENER_OWNER),

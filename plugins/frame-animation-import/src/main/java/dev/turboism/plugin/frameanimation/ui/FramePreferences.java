@@ -37,6 +37,11 @@ public final class FramePreferences {
 
     private final PluginConfigStore<Key> options;
 
+    /**
+     * Creates a new {@code FramePreferences} instance.
+     *
+     * @param context the context
+     */
     public FramePreferences(PluginContext context) {
         options = new PluginConfigStore<>(
                 Key.class,

@@ -245,7 +245,11 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 .ifPresent(content -> removeModel(content.contentId()));
     }
 
-    /** Removes retained group overrides for a closed model or document identity. */
+    /**
+     * Removes retained group overrides for a closed model or document identity.
+     *
+     * @param modelId the model id
+     */
     public void removeModel(final String modelId) {
         if (modelId == null || modelId.isBlank()) return;
         synchronized (lock) {
@@ -257,6 +261,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     /**
      * Exposes the deprecated {@link PhysicsEditorService} view for compatibility with existing
      * third-party plugins.
+     *
+     * @return the as physics editor service
      */
     @SuppressWarnings("deprecation") // Exposes deprecated PhysicsEditorService view for plugin compatibility
     public PhysicsEditorService asPhysicsEditorService() {
@@ -276,6 +282,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     /**
      * Registers a legacy Physics Settings contribution. Closing the returned {@link Registration}
      * withdraws the contribution.
+     *
+     * @param requested the requested
+     * @return the contribute
      */
     @SuppressWarnings("deprecation") // Implements deprecated PhysicsEditorService.contribute for plugin compatibility
     public Registration contribute(final PhysicsEditorContribution requested) {

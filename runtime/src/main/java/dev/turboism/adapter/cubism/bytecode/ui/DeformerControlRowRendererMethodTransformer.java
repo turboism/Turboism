@@ -21,6 +21,14 @@ public final class DeformerControlRowRendererMethodTransformer implements ClassF
     private final String descriptor;
     private final ClassLoader loader;
 
+    /**
+     * Creates a new {@code DeformerControlRowRendererMethodTransformer} instance.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     * @param loader the loader
+     */
     public DeformerControlRowRendererMethodTransformer(
             final String owner, final String method, final String descriptor, final ClassLoader loader) {
         this.owner = Requirements.text(owner, "owner");

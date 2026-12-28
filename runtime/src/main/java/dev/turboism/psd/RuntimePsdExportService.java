@@ -58,7 +58,14 @@ public final class RuntimePsdExportService implements AutoCloseable {
     private final ExecutorService executor;
     private final List<RuntimePsdEditFile> handles = new ArrayList<>();
 
-    /** Creates the service with the owning plugin task completion lane. */
+    /**
+     * Creates the service with the owning plugin task completion lane.
+     *
+     * @param pluginId the plugin id
+     * @param permissionChecker the permission checker
+     * @param activeScope the active scope
+     * @param pluginTasks the plugin tasks
+     */
     public RuntimePsdExportService(
             final String pluginId,
             final PermissionChecker permissionChecker,
@@ -160,6 +167,10 @@ public final class RuntimePsdExportService implements AutoCloseable {
      * <p>Admission is non-blocking. Permission and scope checks are repeated before queueing,
      * inside the worker, from the native admission callback, and on the completion lane before
      * publication.</p>
+     *
+     * @param host the host
+     * @param source the source
+     * @return the export raw image psd
      */
     public CompletionStage<PsdExportResult> exportRawImagePsd(final PsdExportHost host, final RawImageId source) {
         final PsdExportHost exportHost = Objects.requireNonNull(host, "host");

@@ -5,9 +5,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** Immutable Editor UI host state exposed to runtime policy modules. */
+/**
+ * Immutable Editor UI host state exposed to runtime policy modules.
+ *
+ * @param state the state
+ * @param generation the generation
+ * @param readyFamilies the ready families
+ * @param failure the failure
+ */
 public record EditorUiHostSnapshot(
         State state, long generation, Set<EditorUiFamily> readyFamilies, Optional<EditorUiHostFailure> failure) {
+    /**
+     * Creates a new {@code EditorUiHostSnapshot} instance.
+     *
+     * @param state the state
+     * @param generation the generation
+     * @param readyFamilies the ready families
+     * @param failure the failure
+     */
     public EditorUiHostSnapshot {
         state = Objects.requireNonNull(state, "state");
         if (generation < 0) {

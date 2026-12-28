@@ -103,7 +103,12 @@ public final class LazyTriangulationEdgeBridge {
         }
     }
 
-    /** Acquire a thread-confined operation lease, or null for the original native path. */
+    /**
+     * Acquire a thread-confined operation lease, or null for the original native path.
+     *
+     * @param owner the owner
+     * @return the enter
+     */
     public static AutoCloseable enter(Class<?> owner) {
         if (owner == null || !HOST.equals(owner.getName()) || TriangulationDefinitionLifecycle.inTransformerCallback())
             return null;
@@ -123,6 +128,9 @@ public final class LazyTriangulationEdgeBridge {
      * Acquire the same captured dependency lease for a local TriangleList builder.
      * Resolving the operation owner here keeps missing or invalid host dependencies
      * inside the guarded fallback rather than a woven class-literal linkage failure.
+     *
+     * @param owner the owner
+     * @return the enter builder
      */
     public static AutoCloseable enterBuilder(Class<?> owner) {
         if (owner == null
@@ -140,6 +148,9 @@ public final class LazyTriangulationEdgeBridge {
      * Acquire the same captured gate for the native mesh suffix. The factory must have
      * included the woven mesh and its dependencies; legacy plans always preserve native
      * mesh lookup. Parent delegation cannot substitute another loader's captured owner.
+     *
+     * @param owner the owner
+     * @return the enter mesh
      */
     public static AutoCloseable enterMesh(Class<?> owner) {
         if (owner == null
@@ -164,7 +175,11 @@ public final class LazyTriangulationEdgeBridge {
         }
     }
 
-    /** Release the method's lease; the woven finally path also calls this on failure. */
+    /**
+     * Release the method's lease; the woven finally path also calls this on failure.
+     *
+     * @param lease the lease
+     */
     public static void leave(AutoCloseable lease) {
         if (lease == null) return;
         try {

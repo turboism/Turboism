@@ -24,9 +24,13 @@ import org.objectweb.asm.Type;
  */
 public final class AtlasDirectCompositingPatcher {
 
+    /** Texture atlas. */
     public static final String TEXTURE_ATLAS = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
+    /** Confirm loop. */
     public static final String CONFIRM_LOOP = OptimizationAtlasHostNames.CONFIRM_LOOP;
+    /** Texture update loop. */
     public static final String TEXTURE_UPDATE_LOOP = OptimizationAtlasHostNames.TEXTURE_UPDATE_LOOP;
+
     static final Set<String> TILE_HELPER_TARGETS = Set.of(
             OptimizationAtlasHostNames.tileHelperTargets1Default(),
             OptimizationAtlasHostNames.tileHelperTargets2Default(),
@@ -69,7 +73,13 @@ public final class AtlasDirectCompositingPatcher {
 
     private AtlasDirectCompositingPatcher() {}
 
-    /** Patches a supported host class if its structure matches and it is not yet patched. */
+    /**
+     * Patches a supported host class if its structure matches and it is not yet patched.
+     *
+     * @param className the class name
+     * @param bytes the bytes
+     * @return the patch
+     */
     public static byte[] patch(final String className, final byte[] bytes) {
         if (bytes == null || className == null) {
             return null;

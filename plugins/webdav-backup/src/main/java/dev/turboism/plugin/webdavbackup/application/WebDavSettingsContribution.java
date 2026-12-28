@@ -26,6 +26,7 @@ import java.util.Objects;
  */
 public final class WebDavSettingsContribution {
 
+    /** Tab id. */
     public static final String TAB_ID = "webdav-backup";
 
     private static final String CONTROL_ID_PREFIX = "webdav-backup.";

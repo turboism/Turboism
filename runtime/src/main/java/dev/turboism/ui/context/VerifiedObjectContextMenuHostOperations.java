@@ -20,7 +20,12 @@ public final class VerifiedObjectContextMenuHostOperations
     private final PersistentAppender persistentAppender;
     private final Consumer<Location> onMenuOpened;
 
-    /** Creates host operations with a transient appender and no menu-open observer. */
+    /**
+     * Creates host operations with a transient appender and no menu-open observer.
+     *
+     * @param selectionResolver the selection resolver
+     * @param appender the appender
+     */
     public VerifiedObjectContextMenuHostOperations(
             final SelectionResolver selectionResolver, final NativeAppender appender) {
         this(
@@ -33,7 +38,13 @@ public final class VerifiedObjectContextMenuHostOperations
                 location -> {});
     }
 
-    /** Creates host operations with transient and persistent appenders and no menu-open observer. */
+    /**
+     * Creates host operations with transient and persistent appenders and no menu-open observer.
+     *
+     * @param selectionResolver the selection resolver
+     * @param appender the appender
+     * @param persistentAppender the persistent appender
+     */
     public VerifiedObjectContextMenuHostOperations(
             final SelectionResolver selectionResolver,
             final NativeAppender appender,
@@ -130,7 +141,13 @@ public final class VerifiedObjectContextMenuHostOperations
         return menu;
     }
 
-    /** Installs entries once into a persistent native menu while resolving selection at click time. */
+    /**
+     * Installs entries once into a persistent native menu while resolving selection at click time.
+     *
+     * @param menu the menu
+     * @param location the location
+     * @param selection the selection
+     */
     public void installPersistent(
             final Object menu,
             final Location location,
@@ -184,7 +201,12 @@ public final class VerifiedObjectContextMenuHostOperations
     /** Appends one contributed item to a transient (per-show) native menu. */
     @FunctionalInterface
     public interface NativeAppender {
-        /** Prepares the native menu when a contribution matches the selection. */
+        /**
+         * Prepares the native menu when a contribution matches the selection.
+         *
+         * @param menu the menu
+         * @param location the location
+         */
         default void begin(final Object menu, final Location location) {}
 
         /**

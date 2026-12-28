@@ -11,6 +11,7 @@ public final class AutoMeshWriteRefusal extends Exception {
 
     private static final long serialVersionUID = 1L;
 
+    /** Reason code. */
     private final String reasonCode;
 
     /**

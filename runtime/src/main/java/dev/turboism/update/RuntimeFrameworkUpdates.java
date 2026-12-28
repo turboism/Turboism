@@ -51,6 +51,15 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
     private Runnable ownedShutdown = () -> {};
     private volatile Consumer<String> diagnosticSink = ignored -> {};
 
+    /**
+     * Creates a new {@code RuntimeFrameworkUpdates} instance.
+     *
+     * @param discovery the discovery
+     * @param receipt the receipt
+     * @param downloader the downloader
+     * @param coordinator the coordinator
+     * @param io the io
+     */
     public RuntimeFrameworkUpdates(
             final RuntimeUpdateService discovery,
             final FrameworkInstallationReceiptLoader receipt,
@@ -107,7 +116,14 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
     private static final int DOWNLOAD_IO_WORKERS = 4;
     private static final int DOWNLOAD_IO_QUEUE_CAPACITY = 64;
 
-    /** Production startup seam: absence of release activation or dedicated keys leaves installation unavailable. */
+    /**
+     * Production startup seam: absence of release activation or dedicated keys leaves installation unavailable.
+     *
+     * @param home the home
+     * @param discovery the discovery
+     * @param diagnostic the diagnostic
+     * @return the created configured
+     */
     public static CoreFrameworkUpdates createConfigured(
             final java.nio.file.Path home, final RuntimeUpdateService discovery, final Consumer<String> diagnostic) {
         java.util.concurrent.ExecutorService worker = null;

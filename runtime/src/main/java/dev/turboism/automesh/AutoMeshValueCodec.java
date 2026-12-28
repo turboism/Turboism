@@ -286,28 +286,68 @@ public final class AutoMeshValueCodec {
         /** @return the parameter id this value belongs to */
         String parameterId();
 
-        /** Value of an {@link AlgorithmParameterDescriptor.IntParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.IntParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         record IntegerValue(String parameterId, int value) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.DoubleParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.DoubleParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         record DecimalValue(String parameterId, double value) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.BoolParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.BoolParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value whether value is enabled
+         */
         record BooleanValue(String parameterId, boolean value) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.EnumParameter}, as the chosen option value. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.EnumParameter}, as the chosen option value.
+         *
+         * @param parameterId the parameter id
+         * @param optionValue the option value
+         */
         record EnumValue(String parameterId, String optionValue) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.TextParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.TextParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         record TextValue(String parameterId, String value) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.ObjectParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.ObjectParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         record ObjectValue(String parameterId, Map<String, Object> value) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.ArrayParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.ArrayParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         record ArrayValue(String parameterId, List<Object> value) implements Value {}
 
-        /** Value of an {@link AlgorithmParameterDescriptor.MapParameter}. */
+        /**
+         * Value of an {@link AlgorithmParameterDescriptor.MapParameter}.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         record MapValue(String parameterId, Map<String, Object> value) implements Value {}
     }
 }

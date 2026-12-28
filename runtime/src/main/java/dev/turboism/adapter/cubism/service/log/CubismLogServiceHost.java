@@ -93,6 +93,7 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
 
     private record ListenerBinding(Consumer<LogEntry> listener, Registration registration) {}
 
+    /** Creates a new {@code CubismLogServiceHost} instance. */
     public CubismLogServiceHost() {
         this(DEFAULT_EVENT_QUEUE_CAPACITY, DEFAULT_EVENT_BATCH_SIZE, DEFAULT_EVENT_FLUSH_DELAY);
     }
@@ -117,6 +118,9 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
      * Attaches the session event broker used for both direct log listeners and privacy-safe
      * batched observations. Reattachment migrates active listeners and discards queued entries
      * owned by the previous composition.
+     *
+     * @param broker the broker
+     * @param scheduler the scheduler
      */
     public void attachEventBroker(final RuntimeEventBroker broker, final RuntimeScheduler scheduler) {
         final RuntimeEventBroker targetBroker = Objects.requireNonNull(broker, "broker");
@@ -155,7 +159,11 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         }
     }
 
-    /** Connects to Cubism's Log4j2 context. Logs the appender topology for diagnosis. */
+    /**
+     * Connects to Cubism's Log4j2 context. Logs the appender topology for diagnosis.
+     *
+     * @param hostClassLoader the host class loader
+     */
     public synchronized void connect(final ClassLoader hostClassLoader) {
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         if (closed.get()) {
@@ -425,7 +433,13 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         return filter.get();
     }
 
-    /** Publishes one entry to subscribers and batched observations via the single event broker. */
+    /**
+     * Publishes one entry to subscribers and batched observations via the single event broker.
+     *
+     * @param level the level
+     * @param message the message
+     * @param timestampNanos the timestamp nanos
+     */
     public void publish(final LogLevel level, final String message, final long timestampNanos) {
         if (closed.get()) {
             return;

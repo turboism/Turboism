@@ -10,10 +10,25 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
 
-/** Immutable operation-time projection; never retains the form or resolver. */
+/**
+ * Immutable operation-time projection; never retains the form or resolver.
+ *
+ * @param target the target
+ * @param context the context
+ * @param property the property
+ * @param value the value
+ * @param degradationCode the degradation code
+ */
 public record ArtMeshPropertyCapture(
         HistoryTarget target, HistoryEditContext context, String property, String value, String degradationCode) {
-    /** Must be called on the authoring thread, before/after the actual operation. */
+    /**
+     * Must be called on the authoring thread, before/after the actual operation.
+     *
+     * @param resolver the resolver
+     * @param form the form
+     * @param property the property
+     * @return the capture
+     */
     public static Optional<ArtMeshPropertyCapture> capture(
             final VerifiedMemberResolver resolver, final Object form, final String property) {
         try {
@@ -23,7 +38,14 @@ public record ArtMeshPropertyCapture(
         }
     }
 
-    /** Builds an incomplete before-only annotation, or freezes a matching actual-after projection. */
+    /**
+     * Builds an incomplete before-only annotation, or freezes a matching actual-after projection.
+     *
+     * @param label the label
+     * @param origin the origin
+     * @param after the after
+     * @return the detail
+     */
     public HistoryEntryDetail detail(
             final String label, final HistoryOrigin origin, final Optional<ArtMeshPropertyCapture> after) {
         final boolean sameScope = after.filter(value -> target.equals(value.target())

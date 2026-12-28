@@ -13,7 +13,16 @@ import java.util.List;
  */
 public final class RegionSegmenter {
 
-    /** One autonomous placement region, as a subset of mask cells. */
+    /**
+     * One autonomous placement region, as a subset of mask cells.
+     *
+     * @param id the id
+     * @param cells the cells
+     * @param minX the min x
+     * @param minY the min y
+     * @param maxX the max x
+     * @param maxY the max y
+     */
     public record Region(int id, int[] cells, int minX, int minY, int maxX, int maxY) {
         /**
          * Number of mask cells belonging to this region.

@@ -61,6 +61,14 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
         this(resolver, current, generation, DEFAULT_DISPATCH_TIMEOUT_MS);
     }
 
+    /**
+     * Creates a new {@code VerifiedEditorEditSessionHost} instance.
+     *
+     * @param resolver the resolver
+     * @param current the current
+     * @param generation the generation
+     * @param dispatchTimeoutMs the dispatch timeout ms
+     */
     public VerifiedEditorEditSessionHost(
             final VerifiedMemberResolver resolver,
             final Supplier<VerifiedEditorAuthoringTransactionHost.NativeBinding> current,

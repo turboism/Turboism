@@ -51,6 +51,7 @@ public final class TriangulationEdgeIndexTransformer implements ModuleClassFileT
     private final TransformOutcome<Outcome> lazyEdgeOutcome = new TransformOutcome<>(Outcome.NONE);
     private final TransformOutcome<Outcome> builderOutcome = new TransformOutcome<>(Outcome.NONE);
 
+    /** Creates a new {@code TriangulationEdgeIndexTransformer} instance. */
     public TriangulationEdgeIndexTransformer() {
         this(ignored -> {});
     }
@@ -65,52 +66,92 @@ public final class TriangulationEdgeIndexTransformer implements ModuleClassFileT
         this.lifecycle = lifecycle;
     }
 
-    /** Latest observed outcome; {@code NONE} until the target class has been defined. */
+    /**
+     * Latest observed outcome; {@code NONE} until the target class has been defined.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
 
-    /** Human-readable detail for a non-clean outcome, or the empty string. */
+    /**
+     * Human-readable detail for a non-clean outcome, or the empty string.
+     *
+     * @return the diagnostic
+     */
     public String diagnostic() {
         return outcome.diagnostic();
     }
 
-    /** Outcome for the membership caller, independent of the edge-query transformation. */
+    /**
+     * Outcome for the membership caller, independent of the edge-query transformation.
+     *
+     * @return the membership outcome
+     */
     public Outcome membershipOutcome() {
         return membershipOutcome.outcome();
     }
 
-    /** Rejection detail for the membership caller, or empty when no rejection was observed. */
+    /**
+     * Rejection detail for the membership caller, or empty when no rejection was observed.
+     *
+     * @return the membership diagnostic
+     */
     public String membershipDiagnostic() {
         return membershipOutcome.diagnostic();
     }
 
-    /** Outcome for fresh-edge search elimination, separate from membership fusion. */
+    /**
+     * Outcome for fresh-edge search elimination, separate from membership fusion.
+     *
+     * @return the fresh edge outcome
+     */
     public Outcome freshEdgeOutcome() {
         return freshEdgeOutcome.outcome();
     }
 
-    /** Rejection detail for the fresh-edge caller. */
+    /**
+     * Rejection detail for the fresh-edge caller.
+     *
+     * @return the fresh edge diagnostic
+     */
     public String freshEdgeDiagnostic() {
         return freshEdgeOutcome.diagnostic();
     }
 
-    /** Outcome for guarded temporary-edge construction, independent of the older stages. */
+    /**
+     * Outcome for guarded temporary-edge construction, independent of the older stages.
+     *
+     * @return the lazy edge outcome
+     */
     public Outcome lazyEdgeOutcome() {
         return lazyEdgeOutcome.outcome();
     }
 
-    /** Why the guarded construction weave declined; ordinary unsupported starts do not attempt it. */
+    /**
+     * Why the guarded construction weave declined; ordinary unsupported starts do not attempt it.
+     *
+     * @return the lazy edge diagnostic
+     */
     public String lazyEdgeDiagnostic() {
         return lazyEdgeOutcome.diagnostic();
     }
 
-    /** Outcome for leased local edge-list construction, independent of indexed triangle queries. */
+    /**
+     * Outcome for leased local edge-list construction, independent of indexed triangle queries.
+     *
+     * @return the builder outcome
+     */
     public Outcome builderOutcome() {
         return builderOutcome.outcome();
     }
 
-    /** Why the local edge-list construction weave declined, or empty if it was not attempted. */
+    /**
+     * Why the local edge-list construction weave declined, or empty if it was not attempted.
+     *
+     * @return the builder diagnostic
+     */
     public String builderDiagnostic() {
         return builderOutcome.diagnostic();
     }

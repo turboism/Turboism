@@ -18,6 +18,15 @@ import java.util.Optional;
  * version-specific window panel descriptors are externalized in
  * {@code compatibility/cubism/verification-src/export-settings.json} and verified statically
  * against every reviewed Cubism Editor jar.</p>
+ *
+ * @param hostVersion the host version
+ * @param dialogOwner the dialog owner
+ * @param dialogConstructor the dialog constructor
+ * @param dialogShow the dialog show
+ * @param dialogContentBuilder the dialog content builder
+ * @param dialogWindowField the dialog window field
+ * @param windowClass the window class
+ * @param windowJDialog the window j dialog
  */
 public record ExportSettingsHostProfile(
         String hostVersion,
@@ -47,6 +56,18 @@ public record ExportSettingsHostProfile(
     /** Alias of the window's {@code JDialog} accessor selector. */
     public static final String WINDOW_JDIALOG_ALIAS = "cubism.export-settings.window.jdialog";
 
+    /**
+     * Creates a new {@code ExportSettingsHostProfile} instance.
+     *
+     * @param hostVersion the host version
+     * @param dialogOwner the dialog owner
+     * @param dialogConstructor the dialog constructor
+     * @param dialogShow the dialog show
+     * @param dialogContentBuilder the dialog content builder
+     * @param dialogWindowField the dialog window field
+     * @param windowClass the window class
+     * @param windowJDialog the window j dialog
+     */
     public ExportSettingsHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         dialogOwner = Objects.requireNonNull(dialogOwner, "dialogOwner");

@@ -57,12 +57,17 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  */
 public final class FrameAnimationDialog extends JDialog {
 
+    /** Loc. */
     private final PluginLocalization loc;
 
     // Sprite sheet tab controls
+    /** Txt sheet path. */
     private final JTextField txtSheetPath = new JTextField(20);
+    /** Spin rows. */
     private final JSpinner spinRows = new JSpinner(new SpinnerNumberModel(2, 1, 64, 1));
+    /** Spin cols. */
     private final JSpinner spinCols = new JSpinner(new SpinnerNumberModel(4, 1, 64, 1));
+    /** Spin frame count. */
     private final JSpinner spinFrameCount = new JSpinner(new SpinnerNumberModel(7, 0, 4096, 1));
 
     private enum ScanOrder {
@@ -85,33 +90,63 @@ public final class FrameAnimationDialog extends JDialog {
     private static final String FLIP_HINT = "dialog.placement.flipHint";
     private static final String ANCHOR_PREFIX = "dialog.anchor.";
     private static final String ANCHOR_HINT = "dialog.placement.anchorHint";
+    /** Scan order. */
     private final JComboBox<ScanOrder> scanOrder = new JComboBox<>(ScanOrder.values());
+    /** Preview panel. */
     private final SpriteSheetPreviewPanel previewPanel;
+    /** Current sprite sheet. */
     private BufferedImage currentSpriteSheet;
+    /** Sheet load generation. */
     private long sheetLoadGeneration;
+    /** Active sheet loader. */
     private SwingWorker<BufferedImage, Void> activeSheetLoader;
 
     // Image sequence tab controls
+    /** Image list panel. */
     private ImageSequenceListPanel imageListPanel;
 
     // Shared parameter & placement controls
+    /** Txt param name. */
     private final JTextField txtParamName = new JTextField("Frame Animation", 15);
+    /** Txt param id. */
     private final JTextField txtParamId = new JTextField("PARAM_FRAME", 15);
+    /** Chk repeat. */
     private final JCheckBox chkRepeat = new JCheckBox();
+    /** Combo strategy. */
     private final JComboBox<DisplayStrategy> comboStrategy = new JComboBox<>(DisplayStrategy.values());
+    /** Combo binding. */
     private final JComboBox<KeyformBindingMode> comboBinding = new JComboBox<>(KeyformBindingMode.values());
+    /** Txt part name. */
     private final JTextField txtPartName = new JTextField("Part_FrameAnim", 15);
+    /** Combo anchor. */
     private final JComboBox<AnchorPoint> comboAnchor = new JComboBox<>(AnchorPoint.values());
+    /** Spin draw order. */
     private final JSpinner spinDrawOrder = new JSpinner(new SpinnerNumberModel(500, 0, 1000, 10));
+    /** Chk flip vertical. */
     private final JCheckBox chkFlipVertical = new JCheckBox();
 
+    /** Tabbed pane. */
     private final JTabbedPane tabbedPane = new JTabbedPane();
+    /** Importer. */
     private BiConsumer<FrameAnimationImportPlan, FrameProgress> importer;
 
+    /**
+     * Creates a new {@code FrameAnimationDialog} instance.
+     *
+     * @param owner the owner
+     * @param localization the localization
+     */
     public FrameAnimationDialog(final Frame owner, final PluginLocalization localization) {
         this((Window) owner, localization, null);
     }
 
+    /**
+     * Creates a new {@code FrameAnimationDialog} instance.
+     *
+     * @param owner the owner
+     * @param localization the localization
+     * @param preferences the preferences
+     */
     public FrameAnimationDialog(
             final Frame owner, final PluginLocalization localization, FramePreferences preferences) {
         this((Window) owner, localization, preferences);
@@ -177,7 +212,11 @@ public final class FrameAnimationDialog extends JDialog {
                 list, value == null ? null : loc.text(label.apply(value)), index, selected, focus));
     }
 
-    /** Keeps the wizard open until the import transaction ends. */
+    /**
+     * Keeps the wizard open until the import transaction ends.
+     *
+     * @param importer the importer
+     */
     public void showDialog(final BiConsumer<FrameAnimationImportPlan, FrameProgress> importer) {
         this.importer = importer;
         setVisible(true);

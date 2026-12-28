@@ -78,6 +78,13 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
      *              retained beyond the consumer call
      */
     public record Event(Kind kind, Optional<String> label, Optional<Object> entry) {
+        /**
+         * Creates a new {@code Event} instance.
+         *
+         * @param kind the kind
+         * @param label the label
+         * @param entry the entry
+         */
         public Event {
             Objects.requireNonNull(kind, "kind");
             label = Objects.requireNonNull(label, "label");

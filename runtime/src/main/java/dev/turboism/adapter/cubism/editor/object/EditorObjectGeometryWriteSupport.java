@@ -27,6 +27,14 @@ import java.util.function.BooleanSupplier;
 /** Vertex, mesh, warp-form, and Bezier geometry write helpers for {@link EditorObjectWriteAccess}. */
 abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWriteSupport {
 
+    /**
+     * Preset.
+     *
+     * @param value the value
+     * @param modelSource the model source
+     * @param preset the preset
+     * @return the auto generate art mesh
+     */
     public boolean autoGenerateArtMesh(final Object modelSource, final ObjectRef value, final String preset) {
         return autoGenerateArtMesh(
                 modelSource, value, dev.turboism.sdk.cubism.model.NativeAutoMeshOptions.forPreset(preset));
@@ -47,6 +55,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
         return result;
     }
 
+    /**
+     * Value.
+     *
+     * @param modelSource the model source
+     * @param value the value
+     * @return the fit art mesh contour
+     */
     public boolean fitArtMeshContour(final Object modelSource, final ObjectRef value) {
         if (!EditorHostThread.isCurrent()) {
             return EditorHostThread.dispatch("Cubism fit ArtMesh contour", () -> fitArtMeshContour(modelSource, value));
@@ -79,6 +94,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
         return updated[0];
     }
 
+    /**
+     * Value.
+     *
+     * @param modelSource the model source
+     * @param value the value
+     * @return the auto connect art mesh
+     */
     public boolean autoConnectArtMesh(final Object modelSource, final ObjectRef value) {
         if (!EditorHostThread.isCurrent()) {
             return EditorHostThread.dispatch(
@@ -112,6 +134,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
         return updated[0];
     }
 
+    /**
+     * Grid.
+     *
+     * @param value the value
+     * @param modelSource the model source
+     * @param grid the grid
+     */
     public void replaceWarpGrid(final Object modelSource, final DeformerRef value, final WarpGrid grid) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
@@ -289,7 +318,16 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
         }
     }
 
-    /** Bilinearly resamples row-major Warp control coordinates from one grid resolution to another. */
+    /**
+     * Bilinearly resamples row-major Warp control coordinates from one grid resolution to another.
+     *
+     * @param oldCols the old cols
+     * @param newCols the new cols
+     * @param oldPositions the old positions
+     * @param newRows the new rows
+     * @param oldRows the old rows
+     * @return the resample warp positions
+     */
     public static float[] resampleWarpPositions(
             final float[] oldPositions, final int oldRows, final int oldCols, final int newRows, final int newCols) {
         final int oldStride = oldCols + 1;
@@ -345,6 +383,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
         return true;
     }
 
+    /**
+     * Replace bezier grid.
+     *
+     * @param modelSource the model source
+     * @param grid the grid
+     * @param source the source
+     */
     public void replaceBezierGrid(
             Object modelSource, Object source, dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid grid) {
         if (!EditorHostThread.isCurrent()) {
@@ -439,6 +484,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         detail));
     }
 
+    /**
+     * Replace rotation form.
+     *
+     * @param modelSource the model source
+     * @param value the value
+     * @param form the form
+     */
     public void replaceRotationForm(
             final Object modelSource, final DeformerRef value, final RotationDeformerForm form) {
         if (!EditorHostThread.isCurrent()) {
@@ -681,6 +733,19 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         }));
     }
 
+    /**
+     * Write art path property.
+     *
+     * @param undoKind the undo kind
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param modelSource the model source
+     * @param label the label
+     * @param property the property
+     * @param restored the restored
+     * @param objectSource the object source
+     * @param compensation the compensation
+     */
     public void writeArtPathProperty(
             final UndoKind undoKind,
             final Object modelSource,
@@ -784,6 +849,19 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         detail));
     }
 
+    /**
+     * Write glue keyform property.
+     *
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param modelSource the model source
+     * @param label the label
+     * @param property the property
+     * @param objectSource the object source
+     * @param restored the restored
+     * @param compensation the compensation
+     * @param undoKind the undo kind
+     */
     public void writeGlueKeyformProperty(
             final UndoKind undoKind,
             final Object modelSource,
@@ -889,6 +967,14 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
             final BooleanSupplier verifyApplied,
             final boolean inspectorRefresh);
 
+    /**
+     * Auto generate art mesh.
+     *
+     * @param value the value
+     * @param modelSource the model source
+     * @param options the options
+     * @return the auto generate art mesh
+     */
     public abstract boolean autoGenerateArtMesh(
             final Object modelSource,
             final ObjectRef value,

@@ -17,7 +17,13 @@ import java.util.Set;
  */
 public record CapabilityRule(String hookId, Set<String> anyOfCapabilities, Set<String> allOfPermissions) {
 
-    /** Validates that a row names a hook, at least one capability and no null sets. */
+    /**
+     * Validates that a row names a hook, at least one capability and no null sets.
+     *
+     * @param hookId the hook id
+     * @param anyOfCapabilities the any of capabilities
+     * @param allOfPermissions the all of permissions
+     */
     public CapabilityRule {
         if (hookId == null || hookId.isBlank()) {
             throw new IllegalArgumentException("hookId must not be blank");

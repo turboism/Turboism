@@ -63,6 +63,11 @@ public final class VerifiedObjectContextMenuNativeAccess
      * Creates the adapter. {@code documentIdentity} is queried once per resolved selection so a
      * captured menu always carries the binding live at menu build time; a later action invoke can
      * then detect a document or model switch by comparing it against the executing binding.
+     *
+     * @param resolver the resolver
+     * @param hostGeneration the host generation
+     * @param documentIdentity the document identity
+     * @param locale the locale
      */
     public VerifiedObjectContextMenuNativeAccess(
             final VerifiedMemberResolver resolver,
@@ -101,7 +106,12 @@ public final class VerifiedObjectContextMenuNativeAccess
         return new ContextMenuSelection(hostGeneration, documentIdentity.get(), location, items);
     }
 
-    /** Builds the typed parameter selection carried by a persistent parameter-point Q context. */
+    /**
+     * Builds the typed parameter selection carried by a persistent parameter-point Q context.
+     *
+     * @param context the context
+     * @return the resolved parameter point
+     */
     public ContextMenuSelection resolveParameterPoint(final Object context) {
         Objects.requireNonNull(context, "context");
         final Object value = resolver.invoke(PARAMETER_POINT_GUID_VALUE, context);
@@ -175,7 +185,14 @@ public final class VerifiedObjectContextMenuNativeAccess
         return row;
     }
 
-    /** Appends to a persistent native Q menu and returns reversible Swing removal. */
+    /**
+     * Appends to a persistent native Q menu and returns reversible Swing removal.
+     *
+     * @param menu the menu
+     * @param contribution the contribution
+     * @param action the action
+     * @return the append persistent
+     */
     public dev.turboism.sdk.plugin.Registration appendPersistent(
             final Object menu,
             final ContextMenuContributionDescriptor contribution,

@@ -12,6 +12,12 @@ import java.util.Objects;
  * @param failureCode short stable code naming the failure, empty when there was none
  */
 public record PluginWorkResult(PluginWorkStatus status, String failureCode) {
+    /**
+     * Creates a new {@code PluginWorkResult} instance.
+     *
+     * @param status the status
+     * @param failureCode the failure code
+     */
     public PluginWorkResult {
         status = Objects.requireNonNull(status, "status");
         failureCode = failureCode == null ? "" : failureCode;

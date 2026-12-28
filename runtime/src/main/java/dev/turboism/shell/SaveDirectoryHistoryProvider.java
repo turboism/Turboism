@@ -30,6 +30,11 @@ public final class SaveDirectoryHistoryProvider implements FileChooserHistorySer
 
     private final Path file;
 
+    /**
+     * Creates a new {@code SaveDirectoryHistoryProvider} instance.
+     *
+     * @param configDir the config dir
+     */
     public SaveDirectoryHistoryProvider(final Path configDir) {
         this.file = Objects.requireNonNull(configDir, "configDir").resolve(FILE_NAME);
     }

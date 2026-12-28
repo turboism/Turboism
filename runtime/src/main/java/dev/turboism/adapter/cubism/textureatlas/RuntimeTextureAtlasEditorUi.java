@@ -105,12 +105,21 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         }
     }
 
-    /** Loader-neutral ingress receiving the constructed host editor view. */
+    /**
+     * Loader-neutral ingress receiving the constructed host editor view.
+     *
+     * @return the ingress
+     */
     public Consumer<Object> ingress() {
         return this::bindView;
     }
 
-    /** Binds the verified resolver for the given host generation before its view is captured. */
+    /**
+     * Binds the verified resolver for the given host generation before its view is captured.
+     *
+     * @param generation the generation
+     * @param resolver the resolver
+     */
     public synchronized void bind(final long generation, final VerifiedMemberResolver resolver) {
         if (closed) return;
         if (generation < 1) throw new IllegalArgumentException("generation must be positive");
@@ -390,7 +399,11 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         return null;
     }
 
-    /** Atomically captured resolver/view pair for the active host generation. */
+    /**
+     * Atomically captured resolver/view pair for the active host generation.
+     *
+     * @return the binding
+     */
     public synchronized RuntimeTextureAtlasEditorSession.GenerationBinding binding() {
         if (closed || boundResolver == null) return null;
         final Object view = panels.view(ANCHOR);
@@ -399,7 +412,11 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
                 : new RuntimeTextureAtlasEditorSession.GenerationBinding(boundGeneration, boundResolver, view);
     }
 
-    /** Current host editor view, for callers that only need the native component. */
+    /**
+     * Current host editor view, for callers that only need the native component.
+     *
+     * @return the view
+     */
     public Object view() {
         return closed ? null : panels.view(ANCHOR);
     }

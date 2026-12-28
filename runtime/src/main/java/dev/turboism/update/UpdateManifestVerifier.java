@@ -27,9 +27,13 @@ import java.util.regex.Pattern;
  */
 public final class UpdateManifestVerifier {
 
+    /** Signature format. */
     public static final String SIGNATURE_FORMAT = "turboism-update-manifest-sig-v1";
+    /** Signature schema version. */
     public static final int SIGNATURE_SCHEMA_VERSION = 1;
+    /** Max envelope bytes. */
     public static final int MAX_ENVELOPE_BYTES = 16 * 1024; // 16 KiB
+    /** Ed25519 signature bytes. */
     public static final int ED25519_SIGNATURE_BYTES = 64;
 
     private static final Pattern KEY_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
@@ -42,11 +46,21 @@ public final class UpdateManifestVerifier {
     private final Map<String, PublicKey> trustedKeys;
     private final Set<String> revokedKeys;
 
+    /**
+     * Creates a new {@code UpdateManifestVerifier} instance.
+     *
+     * @param trustedKeys the trusted keys
+     */
     public UpdateManifestVerifier(final Map<String, PublicKey> trustedKeys) {
         this(trustedKeys, Set.of());
     }
 
-    /** Historical keys may remain trusted across rotation; explicit revocation overrides trust. */
+    /**
+     * Historical keys may remain trusted across rotation; explicit revocation overrides trust.
+     *
+     * @param trustedKeys the trusted keys
+     * @param revokedKeys the revoked keys
+     */
     public UpdateManifestVerifier(final Map<String, PublicKey> trustedKeys, final Set<String> revokedKeys) {
         this.revokedKeys = Set.copyOf(revokedKeys);
         this.trustedKeys = Map.copyOf(Objects.requireNonNull(trustedKeys, "trustedKeys"));
@@ -57,6 +71,13 @@ public final class UpdateManifestVerifier {
 
     /**
      * Verifies manifest bytes and detached signature envelope against trusted keys and expected context.
+     *
+     * @param manifestBytes the manifest bytes
+     * @param signatureEnvelopeBytes the signature envelope bytes
+     * @param context the context
+     * @param now the now
+     * @return the verify
+     * @throws UpdateManifestVerificationException if an error occurs
      */
     public TrustedUpdateManifest verify(
             final byte[] manifestBytes,
@@ -77,6 +98,11 @@ public final class UpdateManifestVerifier {
      * Authenticates the exact published bytes and schema, without new-release admission.
      * This can inspect an old signed installation manifest but does not establish installation
      * ownership or bind it to a local build/root. It does not return a planner-authorizing result.
+     *
+     * @param manifestBytes the manifest bytes
+     * @param signatureEnvelopeBytes the signature envelope bytes
+     * @return the authenticate
+     * @throws UpdateManifestVerificationException if an error occurs
      */
     public UpdateManifest authenticate(final byte[] manifestBytes, final byte[] signatureEnvelopeBytes)
             throws UpdateManifestVerificationException {
@@ -334,13 +360,27 @@ public final class UpdateManifestVerifier {
      * parse the message text.</p>
      */
     public static final class UpdateManifestVerificationException extends Exception {
+        /** Error code. */
         private final String errorCode;
 
+        /**
+         * Creates a new {@code UpdateManifestVerificationException} instance.
+         *
+         * @param errorCode the error code
+         * @param message the message
+         */
         public UpdateManifestVerificationException(final String errorCode, final String message) {
             super(errorCode + ": " + message);
             this.errorCode = errorCode;
         }
 
+        /**
+         * Creates a new {@code UpdateManifestVerificationException} instance.
+         *
+         * @param errorCode the error code
+         * @param message the message
+         * @param cause the cause
+         */
         public UpdateManifestVerificationException(
                 final String errorCode, final String message, final Throwable cause) {
             super(errorCode + ": " + message, cause);

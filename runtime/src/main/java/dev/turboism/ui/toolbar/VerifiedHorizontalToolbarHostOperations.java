@@ -41,6 +41,12 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
 
+    /**
+     * Creates a new {@code VerifiedHorizontalToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     */
     public VerifiedHorizontalToolbarHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiPluginResourceRegistry resources) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");

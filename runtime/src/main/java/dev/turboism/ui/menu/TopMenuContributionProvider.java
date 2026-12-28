@@ -31,6 +31,14 @@ public final class TopMenuContributionProvider implements EditorUiContributionPr
     private final Supplier<String> sharedRootLabel;
     private final Supplier<String> pluginsGroupLabel;
 
+    /**
+     * Creates a new {@code TopMenuContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     * @param sharedRootLabel the shared root label
+     */
     public TopMenuContributionProvider(
             final EditorUiProviderAdmission admission,
             final TopMenuHostOperations host,
@@ -42,6 +50,9 @@ public final class TopMenuContributionProvider implements EditorUiContributionPr
     /**
      * @param sharedRootLabel resolves the localized shared-root label at apply
      *     time, so a locale settled after this provider's construction is honored
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
      */
     public TopMenuContributionProvider(
             final EditorUiProviderAdmission admission,
@@ -51,6 +62,15 @@ public final class TopMenuContributionProvider implements EditorUiContributionPr
         this(admission, host, actionRouter, sharedRootLabel, () -> "Plugins");
     }
 
+    /**
+     * Creates a new {@code TopMenuContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     * @param sharedRootLabel the shared root label
+     * @param pluginsGroupLabel the plugins group label
+     */
     public TopMenuContributionProvider(
             final EditorUiProviderAdmission admission,
             final TopMenuHostOperations host,

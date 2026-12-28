@@ -34,7 +34,11 @@ public final class AtlasParallelPatcher {
 
     private AtlasParallelPatcher() {}
 
-    /** Registers atlas parallel rebuild routes on a {@link BytecodePatchRouter.Builder}. */
+    /**
+     * Registers atlas parallel rebuild routes on a {@link BytecodePatchRouter.Builder}.
+     *
+     * @param builder the builder
+     */
     public static void registerRoutes(final BytecodePatchRouter.Builder builder) {
         builder.exact(TARGET, (internalName, loader, classfileBuffer) -> patch(internalName, classfileBuffer))
                 .exact(

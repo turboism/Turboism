@@ -147,12 +147,21 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 detectGraphDrawCurveShape(requireReference(AnimationAccelerationTarget.GRAPH_EDITOR_OWNER));
     }
 
-    /** Returns the most recent refusal reason recorded during transformation, or {@code null}. */
+    /**
+     * Returns the most recent refusal reason recorded during transformation, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns rewritten match count ({@code 0} or {@code 1}) for one owner class internal name. */
+    /**
+     * Returns rewritten match count ({@code 0} or {@code 1}) for one owner class internal name.
+     *
+     * @param internalName the internal name
+     * @return the matches for
+     */
     public int matchesFor(final String internalName) {
         if (AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER.equals(internalName)) {
             return groupMatches;
@@ -172,17 +181,30 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         return 0;
     }
 
-    /** Returns expected match count for one owner class internal name. */
+    /**
+     * Returns expected match count for one owner class internal name.
+     *
+     * @param internalName the internal name
+     * @return the expected matches for
+     */
     public int expectedMatchesFor(final String internalName) {
         return target.rewrittenOwners().contains(internalName) ? 1 : 0;
     }
 
-    /** Returns total rewritten method sites across transformed owners. */
+    /**
+     * Returns total rewritten method sites across transformed owners.
+     *
+     * @return the sites
+     */
     public int sites() {
         return totalSites;
     }
 
-    /** Returns total expected rewritten method sites for this admitted build. */
+    /**
+     * Returns total expected rewritten method sites for this admitted build.
+     *
+     * @return the expected total sites
+     */
     public int expectedTotalSites() {
         return EXPECTED_TOTAL_SITES;
     }

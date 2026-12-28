@@ -37,7 +37,12 @@ public final class PrivateAclSupport {
 
     private PrivateAclSupport() {}
 
-    /** Returns true when {@code principal} represents the Windows {@code Administrators} group. */
+    /**
+     * Returns true when {@code principal} represents the Windows {@code Administrators} group.
+     *
+     * @param principal the principal
+     * @return {@code true} if is administrators principal
+     */
     public static boolean isAdministratorsPrincipal(final UserPrincipal principal) {
         if (principal == null || principal.getName() == null) {
             return false;
@@ -46,7 +51,12 @@ public final class PrivateAclSupport {
         return name.endsWith(ADMINISTRATORS_SUFFIX) || name.equals(ADMINISTRATORS_NAME);
     }
 
-    /** Returns true when {@code principal} represents Windows {@code SYSTEM} or {@code Administrators}. */
+    /**
+     * Returns true when {@code principal} represents Windows {@code SYSTEM} or {@code Administrators}.
+     *
+     * @param principal the principal
+     * @return {@code true} if is system or administrators
+     */
     public static boolean isSystemOrAdministrators(final UserPrincipal principal) {
         if (principal == null || principal.getName() == null) {
             return false;
@@ -60,6 +70,10 @@ public final class PrivateAclSupport {
 
     /**
      * Resolves the current interactive user principal only when {@code owner} is {@code Administrators}.
+     *
+     * @param path the path
+     * @param owner the owner
+     * @return the current user if owner is administrators
      */
     public static Optional<UserPrincipal> currentUserIfOwnerIsAdministrators(
             final Path path, final UserPrincipal owner) {
@@ -98,7 +112,13 @@ public final class PrivateAclSupport {
         return Optional.empty();
     }
 
-    /** Returns the principals allowed on an owner-only ACL entry list. */
+    /**
+     * Returns the principals allowed on an owner-only ACL entry list.
+     *
+     * @param path the path
+     * @param owner the owner
+     * @return the owner only principals
+     */
     public static List<UserPrincipal> ownerOnlyPrincipals(final Path path, final UserPrincipal owner) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(owner, "owner");
@@ -128,6 +148,10 @@ public final class PrivateAclSupport {
      *
      * <p>Includes {@code READ_ACL}, {@code WRITE_ACL}, and {@code DELETE} so a standard process can
      * inspect, tighten, and atomically replace files owned by {@code BUILTIN\Administrators}.</p>
+     *
+     * @param principal the principal
+     * @param directory whether directory is enabled
+     * @return the owner only entry
      */
     public static AclEntry ownerOnlyEntry(final UserPrincipal principal, final boolean directory) {
         Objects.requireNonNull(principal, "principal");
@@ -154,7 +178,13 @@ public final class PrivateAclSupport {
                 .build();
     }
 
-    /** Returns deduplicated principals allowed on private update state (owner, active user if admin-owned, SYSTEM, Administrators). */
+    /**
+     * Returns deduplicated principals allowed on private update state (owner, active user if admin-owned, SYSTEM, Administrators).
+     *
+     * @param path the path
+     * @param owner the owner
+     * @return the private state principals
+     */
     public static List<UserPrincipal> privateStatePrincipals(final Path path, final UserPrincipal owner) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(owner, "owner");
@@ -189,13 +219,27 @@ public final class PrivateAclSupport {
         return List.copyOf(principals);
     }
 
-    /** Returns true when {@code principal} is permitted on private state owned by {@code owner}. */
+    /**
+     * Returns true when {@code principal} is permitted on private state owned by {@code owner}.
+     *
+     * @param path the path
+     * @param principal the principal
+     * @param owner the owner
+     * @return {@code true} if is trusted private principal
+     */
     public static boolean isTrustedPrivatePrincipal(
             final Path path, final UserPrincipal principal, final UserPrincipal owner) {
         return isTrustedPrivatePrincipal(principal, owner, currentUserIfOwnerIsAdministrators(path, owner));
     }
 
-    /** Returns true when {@code principal} is permitted using a pre-resolved active user principal. */
+    /**
+     * Returns true when {@code principal} is permitted using a pre-resolved active user principal.
+     *
+     * @param principal the principal
+     * @param owner the owner
+     * @param adminOwnerActiveUser the admin owner active user
+     * @return {@code true} if is trusted private principal
+     */
     public static boolean isTrustedPrivatePrincipal(
             final UserPrincipal principal,
             final UserPrincipal owner,
@@ -217,6 +261,12 @@ public final class PrivateAclSupport {
      * <p>POSIX requires exact owner equality. Windows allows UAC split-token pairs where an elevated
      * process owns the root as {@code Administrators} and a standard process owns children as the
      * active interactive user, or vice versa.
+     *
+     * @param posix whether posix is enabled
+     * @param childOwner the child owner
+     * @param rootOwner the root owner
+     * @param adminOwnerActiveUser the admin owner active user
+     * @return {@code true} if is compatible child owner
      */
     public static boolean isCompatibleChildOwner(
             final boolean posix,

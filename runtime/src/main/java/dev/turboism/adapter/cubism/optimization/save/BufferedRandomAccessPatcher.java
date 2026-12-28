@@ -16,6 +16,7 @@ import java.util.Set;
  */
 public final class BufferedRandomAccessPatcher {
 
+    /** Target. */
     public static final String TARGET = OptimizationPersistenceHostNames.BUFFERED_RANDOM_ACCESS_TARGET;
 
     private static final String WRITER_INTERNAL =

@@ -129,17 +129,29 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
         return new ClassSpec(owner, Map.copyOf(shapes), Map.copyOf(byMethod));
     }
 
-    /** Internal names this transformer actually rewrote. */
+    /**
+     * Internal names this transformer actually rewrote.
+     *
+     * @return the woven owners
+     */
     public java.util.Set<String> wovenOwners() {
         return java.util.Set.copyOf(wovenOwners);
     }
 
-    /** Rewritten methods observed so far. */
+    /**
+     * Rewritten methods observed so far.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches.get();
     }
 
-    /** Most recent rejection, or null when none has occurred. */
+    /**
+     * Most recent rejection, or null when none has occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }

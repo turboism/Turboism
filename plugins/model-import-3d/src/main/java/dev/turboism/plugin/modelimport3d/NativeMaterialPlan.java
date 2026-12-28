@@ -24,9 +24,20 @@ import javax.imageio.ImageIO;
  * when meshes lack a baseColorTexture), correctly handles sRGB/linear blending for base and emissive textures,
  * supports varying texture resolutions, respects alpha modes (OPAQUE, MASK, BLEND), and generates
  * bounded constant RGBA textures for untextured or constant materials to ensure valid Cubism bindings.</p>
+ *
+ * @param scene the scene
+ * @param meshImageIndices the mesh image indices
+ * @param images the images
  */
 public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndices, List<Image> images) {
 
+    /**
+     * Creates a new {@code NativeMaterialPlan} instance.
+     *
+     * @param scene the scene
+     * @param meshImageIndices the mesh image indices
+     * @param images the images
+     */
     public NativeMaterialPlan {
         Objects.requireNonNull(scene, "scene cannot be null");
         meshImageIndices = List.copyOf(meshImageIndices);
@@ -35,9 +46,22 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
 
     /**
      * Bounded, deduplicated PNG model image deliverable.
+     *
+     * @param width the width
+     * @param height the height
+     * @param png the png
+     * @param contentHash the content hash
      */
     public record Image(int width, int height, byte[] png, String contentHash) {
 
+        /**
+         * Creates a new {@code Image} instance.
+         *
+         * @param width the width
+         * @param height the height
+         * @param png the png
+         * @param contentHash the content hash
+         */
         public Image {
             Objects.requireNonNull(png, "png bytes cannot be null");
             Objects.requireNonNull(contentHash, "contentHash cannot be null");
@@ -47,6 +71,11 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
             png = png.clone();
         }
 
+        /**
+         * Png.
+         *
+         * @return the png
+         */
         @Override
         public byte[] png() {
             return png.clone();
@@ -54,6 +83,8 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
 
         /**
          * Dispatches an authorized image grant with a default source description.
+         *
+         * @return the new grant
          */
         public AuthorizedImageContent newGrant() {
             return newGrant("Native GLB material texture " + width + "x" + height);
@@ -61,6 +92,9 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
 
         /**
          * Dispatches an authorized image grant matching SDK ofDimensionsBounded 4-arg signature.
+         *
+         * @param sourceDescription the source description
+         * @return the new grant
          */
         public AuthorizedImageContent newGrant(String sourceDescription) {
             Objects.requireNonNull(sourceDescription, "sourceDescription cannot be null");
@@ -70,10 +104,16 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
 
     /**
      * Preparation options and budgets.
+     *
+     * @param maxCumulativePixels the max cumulative pixels
+     * @param maxCumulativePngBytes the max cumulative png bytes
+     * @param maxImageDimension the max image dimension
+     * @param constantImageDimension the constant image dimension
      */
     public record Options(
             long maxCumulativePixels, long maxCumulativePngBytes, int maxImageDimension, int constantImageDimension) {
 
+        /** Default. */
         public static final Options DEFAULT = new Options(
                 67_108_864L, // 64 Mpx cumulative
                 128 * 1024 * 1024L, // 128 MiB PNG cumulative
@@ -86,6 +126,9 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
     /**
      * Returns the deduplicated {@link Image} assigned to the mesh at {@code sourceMeshIndex},
      * or {@code null} if the index is out of range.
+     *
+     * @param sourceMeshIndex the source mesh index
+     * @return the image for mesh
      */
     public Image imageForMesh(int sourceMeshIndex) {
         if (sourceMeshIndex < 0 || sourceMeshIndex >= meshImageIndices.size()) {
@@ -97,6 +140,8 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
 
     /**
      * Returns a 1:1 list of images aligned with {@code scene.meshes()}.
+     *
+     * @return the mesh images
      */
     public List<Image> meshImages() {
         return meshImageIndices.stream()
@@ -107,6 +152,9 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
     /**
      * Returns the deduplicated image index for the mesh at {@code sourceMeshIndex},
      * or -1 if the index is out of range.
+     *
+     * @param sourceMeshIndex the source mesh index
+     * @return the image index for mesh
      */
     public int imageIndexForMesh(int sourceMeshIndex) {
         if (sourceMeshIndex < 0 || sourceMeshIndex >= meshImageIndices.size()) {
@@ -131,17 +179,35 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
         return new NativeMaterialPlan(scene, indices, images);
     }
 
-    /** Bakes scene materials using default budgets. */
+    /**
+     * Bakes scene materials using default budgets.
+     *
+     * @param scene the scene
+     * @return the prepare
+     */
     public static NativeMaterialPlan prepare(ViewerScene scene) {
         return prepare(scene, Options.DEFAULT, () -> false);
     }
 
-    /** Bakes scene materials with cooperative cancellation. */
+    /**
+     * Bakes scene materials with cooperative cancellation.
+     *
+     * @param scene the scene
+     * @param cancelled the cancelled
+     * @return the prepare
+     */
     public static NativeMaterialPlan prepare(ViewerScene scene, BooleanSupplier cancelled) {
         return prepare(scene, Options.DEFAULT, cancelled);
     }
 
-    /** Bakes scene materials within explicit image budgets and cancellation checks. */
+    /**
+     * Bakes scene materials within explicit image budgets and cancellation checks.
+     *
+     * @param scene the scene
+     * @param options the options
+     * @param cancelled the cancelled
+     * @return the prepare
+     */
     public static NativeMaterialPlan prepare(ViewerScene scene, Options options, BooleanSupplier cancelled) {
         Objects.requireNonNull(scene, "scene cannot be null");
         Objects.requireNonNull(options, "options cannot be null");
@@ -768,7 +834,12 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
         return ModelImportDigests.sha256Hex(bb.array());
     }
 
-    /** Decodes an sRGB component to linear light. */
+    /**
+     * Decodes an sRGB component to linear light.
+     *
+     * @param c the c value
+     * @return the srgb to linear
+     */
     public static float srgbToLinear(float c) {
         if (c <= 0.04045f) {
             return Math.max(0.0f, c / 12.92f);
@@ -777,7 +848,12 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
         }
     }
 
-    /** Encodes a linear light component as sRGB. */
+    /**
+     * Encodes a linear light component as sRGB.
+     *
+     * @param c the c value
+     * @return the linear to srgb
+     */
     public static float linearToSrgb(float c) {
         if (c <= 0.0031308f) {
             return Math.max(0.0f, c * 12.92f);

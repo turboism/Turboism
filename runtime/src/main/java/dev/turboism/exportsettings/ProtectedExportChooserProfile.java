@@ -15,6 +15,14 @@ import java.util.Optional;
  * <p>All exporter owner, continuation, and chooser descriptors are externalized in
  * {@code compatibility/cubism/verification-src/protected-export.json} and statically verified
  * against every reviewed Cubism Editor jar.</p>
+ *
+ * @param hostVersion the host version
+ * @param exporterOwner the exporter owner
+ * @param exportEntry the export entry
+ * @param moc3Continuation the moc3 continuation
+ * @param moc3Chooser the moc3 chooser
+ * @param gatedContinuation the gated continuation
+ * @param gatedChooser the gated chooser
  */
 public record ProtectedExportChooserProfile(
         String hostVersion,
@@ -44,6 +52,17 @@ public record ProtectedExportChooserProfile(
     /** Alias of the save-gated chooser selector. */
     public static final String GATED_CHOOSER_ALIAS = "cubism.protected-export.exporter.gated-chooser";
 
+    /**
+     * Creates a new {@code ProtectedExportChooserProfile} instance.
+     *
+     * @param hostVersion the host version
+     * @param exporterOwner the exporter owner
+     * @param exportEntry the export entry
+     * @param moc3Continuation the moc3 continuation
+     * @param moc3Chooser the moc3 chooser
+     * @param gatedContinuation the gated continuation
+     * @param gatedChooser the gated chooser
+     */
     public ProtectedExportChooserProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         exporterOwner = Objects.requireNonNull(exporterOwner, "exporterOwner");

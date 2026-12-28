@@ -145,6 +145,7 @@ public interface EditorCommandAdapter {
      * result for the request's command id.
      */
     enum Unavailable implements EditorCommandAdapter {
+        /** Instance. */
         INSTANCE;
 
         @Override

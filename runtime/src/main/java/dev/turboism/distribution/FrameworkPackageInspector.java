@@ -61,6 +61,11 @@ public interface FrameworkPackageInspector {
      * @param problems the observed problems, copied defensively; never empty
      */
     record Rejected(List<DistributionProblem> problems) implements Result {
+        /**
+         * Creates a new {@code Rejected} instance.
+         *
+         * @param problems the problems
+         */
         public Rejected {
             problems = List.copyOf(problems);
             if (problems.isEmpty()) throw new IllegalArgumentException("problems must not be empty");

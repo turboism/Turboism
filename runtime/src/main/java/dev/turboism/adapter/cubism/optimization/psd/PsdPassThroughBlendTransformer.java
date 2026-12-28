@@ -81,17 +81,29 @@ public final class PsdPassThroughBlendTransformer implements ClassFileTransforme
         verifyReferenceShape(reference);
     }
 
-    /** Returns reviewed target classes keyed by Cubism Editor version. */
+    /**
+     * Returns reviewed target classes keyed by Cubism Editor version.
+     *
+     * @return the target classes
+     */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;
     }
 
-    /** Returns the most recent rejection reason, or null when no rejection occurred. */
+    /**
+     * Returns the most recent rejection reason, or null when no rejection occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of successful transformations. */
+    /**
+     * Returns the number of successful transformations.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

@@ -11,9 +11,17 @@ package dev.turboism.psd;
  * document that happens to share a model id.</p>
  */
 public interface PsdSessionBoundHost {
-    /** Opaque runtime-issued document/model session identity; callers must not parse it. */
+    /**
+     * Opaque runtime-issued document/model session identity; callers must not parse it.
+     *
+     * @return the session identity
+     */
     String sessionIdentity();
 
-    /** Monotonic generation of that same session; any change invalidates previously issued handles. */
+    /**
+     * Monotonic generation of that same session; any change invalidates previously issued handles.
+     *
+     * @return the generation
+     */
     long generation();
 }

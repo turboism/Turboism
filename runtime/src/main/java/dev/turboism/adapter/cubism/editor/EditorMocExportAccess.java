@@ -98,12 +98,21 @@ public final class EditorMocExportAccess {
     private final VerifiedMemberResolver resolver;
     private final EditorModelGuard modelGuard;
 
-    /** Creates an exporter access using a no-op model currency guard. */
+    /**
+     * Creates an exporter access using a no-op model currency guard.
+     *
+     * @param resolver the resolver
+     */
     public EditorMocExportAccess(final VerifiedMemberResolver resolver) {
         this(resolver, (id, model) -> {});
     }
 
-    /** Creates an exporter access using the given verified resolver and model currency guard. */
+    /**
+     * Creates an exporter access using the given verified resolver and model currency guard.
+     *
+     * @param resolver the resolver
+     * @param modelGuard the model guard
+     */
     public EditorMocExportAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");

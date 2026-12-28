@@ -5,12 +5,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Thread-safe bounded store that replaces values by key and evicts the oldest entry. */
+/**
+ * Thread-safe bounded store that replaces values by key and evicts the oldest entry.
+ *
+ * @param <K> the key type
+ * @param <V> the value type
+ */
 public final class BoundedKeyedStore<K, V> {
 
     private final int capacity;
     private final LinkedHashMap<K, V> values = new LinkedHashMap<>();
 
+    /**
+     * Creates a new {@code BoundedKeyedStore} instance.
+     *
+     * @param capacity the capacity
+     */
     public BoundedKeyedStore(final int capacity) {
         if (capacity < 1) {
             throw new IllegalArgumentException("capacity must be positive");

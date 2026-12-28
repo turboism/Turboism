@@ -64,6 +64,7 @@ public final class ClipMaskViewerPlugin implements TurboismPlugin {
     private boolean enabled;
     private long generation;
 
+    /** Creates a new {@code ClipMaskViewerPlugin} instance. */
     public ClipMaskViewerPlugin() {
         this(new SwingUiAccess());
     }
@@ -110,7 +111,11 @@ public final class ClipMaskViewerPlugin implements TurboismPlugin {
                 "ClipMaskViewerPlugin enabled: open-viewer action, Turboism tab section and menu enrolled in disposable scope");
     }
 
-    /** Applies the latest detached Cubism selection to the open viewer window. */
+    /**
+     * Applies the latest detached Cubism selection to the open viewer window.
+     *
+     * @param event the event
+     */
     @SubscribeEvent
     public void onSelectionChanged(final SelectionChangedEvent event) {
         final WindowView current = window.get();

@@ -148,12 +148,27 @@ public final class ModelingGuideGeometry {
         return deltaX * -line.direction().y() + deltaY * line.direction().x();
     }
 
-    /** A 2D document coordinate or direction. */
+    /**
+     * A 2D document coordinate or direction.
+     *
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     */
     public record Point(float x, float y) {}
 
-    /** An infinite guide line in document coordinates. */
+    /**
+     * An infinite guide line in document coordinates.
+     *
+     * @param anchor the anchor
+     * @param direction the direction
+     */
     public record Line(Point anchor, Point direction) {}
 
-    /** A finite line segment covering the visible viewport. */
+    /**
+     * A finite line segment covering the visible viewport.
+     *
+     * @param start the start
+     * @param end the end
+     */
     public record Segment(Point start, Point end) {}
 }

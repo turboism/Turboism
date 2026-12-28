@@ -31,6 +31,10 @@ public final class FrameKeyformBinder {
 
     /**
      * Resolves or creates the Cubism parameter according to {@code config}.
+     *
+     * @param model the model
+     * @param config the config
+     * @return the or create parameter
      */
     public static Parameter getOrCreateParameter(final CubismModel model, final ParameterConfig config) {
         Objects.requireNonNull(model, "model");

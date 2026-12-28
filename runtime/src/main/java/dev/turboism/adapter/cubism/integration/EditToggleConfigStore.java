@@ -55,6 +55,8 @@ public final class EditToggleConfigStore {
      * <p>Admission mirrors the injector's: capability plus the three config aliases on the
      * exact editor-model slice. A missing or unresolved member yields {@link Optional#empty()}
      * — the toggle then runs unpersisted rather than failing injection.</p>
+     *
+     * @param resolver the resolver
      */
     public static Optional<EditToggleConfigStore> fromVerifiedResolver(final VerifiedMemberResolver resolver) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(resolver, "resolver");
@@ -91,6 +93,8 @@ public final class EditToggleConfigStore {
      * Persists the toggle state through the verified {@code UUConfig.b} write — the same
      * call the native remote-connect callback issues for its own key. Failures are
      * swallowed: a persistence hiccup must never break the checkbox or its approval semantics.
+     *
+     * @param enabled whether enabled is enabled
      */
     public void store(final boolean enabled) {
         try {

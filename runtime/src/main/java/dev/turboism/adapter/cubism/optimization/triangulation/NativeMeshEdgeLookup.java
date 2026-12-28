@@ -106,7 +106,12 @@ public final class NativeMeshEdgeLookup {
         }
     }
 
-    /** Null preserves native suffix execution. Unavailable plans do not resolve native fields. */
+    /**
+     * Null preserves native suffix execution. Unavailable plans do not resolve native fields.
+     *
+     * @param mesh the mesh
+     * @return the enter
+     */
     public static AutoCloseable enter(Object mesh) {
         if (mesh == null || !MESH.equals(mesh.getClass().getName())) return null;
         AutoCloseable definition = LazyTriangulationEdgeBridge.enterMesh(mesh.getClass());
@@ -161,7 +166,15 @@ public final class NativeMeshEdgeLookup {
         }
     }
 
-    /** UNKNOWN requires the original invokespecial lookup; ABSENT converts to native null. */
+    /**
+     * UNKNOWN requires the original invokespecial lookup; ABSENT converts to native null.
+     *
+     * @param mesh the mesh
+     * @param first the first
+     * @param second the second
+     * @param filtered whether filtered is enabled
+     * @return the find
+     */
     public static int find(Object mesh, int first, int second, boolean filtered) {
         Scope scope = CURRENT.get();
         if (scope == null || scope.table == null || scope.mesh != mesh || filtered) return NativeMeshEdgeTable.UNKNOWN;
@@ -179,7 +192,11 @@ public final class NativeMeshEdgeLookup {
         }
     }
 
-    /** Called only after the original successful append. Native typed promotion stays untouched. */
+    /**
+     * Called only after the original successful append. Native typed promotion stays untouched.
+     *
+     * @param mesh the mesh
+     */
     public static void appended(Object mesh) {
         Scope scope = CURRENT.get();
         if (scope == null || scope.table == null || scope.mesh != mesh) return;

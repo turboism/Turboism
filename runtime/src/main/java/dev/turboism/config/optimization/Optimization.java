@@ -23,6 +23,18 @@ import java.util.Set;
  * <p>{@link #relations()} carries the cross-entry knowledge that used to live in contributor
  * {@code if} blocks, so one launch decision and one refusal code serve every hook that would
  * otherwise restate it.</p>
+ *
+ * @param key the key
+ * @param contributionId the contribution id
+ * @param access the access
+ * @param overrideProperties the override properties
+ * @param protocols the protocols
+ * @param hookIds the hook ids
+ * @param placement the placement
+ * @param labelKey the label key
+ * @param tooltipKey the tooltip key
+ * @param relations the relations
+ * @param referenceLink the reference link
  */
 public record Optimization(
         /** {@code config.json} key; empty for a diagnostic-only probe. */
@@ -48,7 +60,20 @@ public record Optimization(
         /** Optional external HTTPS reference shown beside the settings row. */
         Optional<ReferenceLink> referenceLink) {
 
-    /** Constructs an optimization declaration without an external reference link. */
+    /**
+     * Constructs an optimization declaration without an external reference link.
+     *
+     * @param key the key
+     * @param contributionId the contribution id
+     * @param access the access
+     * @param overrideProperties the override properties
+     * @param protocols the protocols
+     * @param hookIds the hook ids
+     * @param placement the placement
+     * @param labelKey the label key
+     * @param tooltipKey the tooltip key
+     * @param relations the relations
+     */
     public Optimization(
             final String key,
             final String contributionId,
@@ -74,6 +99,21 @@ public record Optimization(
                 Optional.empty());
     }
 
+    /**
+     * Creates a new {@code Optimization} instance.
+     *
+     * @param key the key
+     * @param contributionId the contribution id
+     * @param access the access
+     * @param overrideProperties the override properties
+     * @param protocols the protocols
+     * @param hookIds the hook ids
+     * @param placement the placement
+     * @param labelKey the label key
+     * @param tooltipKey the tooltip key
+     * @param relations the relations
+     * @param referenceLink the reference link
+     */
     public Optimization {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(contributionId, "contributionId");
@@ -125,6 +165,13 @@ public record Optimization(
      */
     public record Relation(Kind kind, Optimization target, String reasonCode) {
 
+        /**
+         * Creates a new {@code Relation} instance.
+         *
+         * @param kind the kind
+         * @param target the target
+         * @param reasonCode the reason code
+         */
         public Relation {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(target, "target");
@@ -150,7 +197,12 @@ public record Optimization(
             DERIVED_FROM
         }
 
-        /** @return the refusal code this relation's kind and target imply */
+        /**
+         * @return the refusal code this relation's kind and target imply
+         *
+         * @param kind the kind
+         * @param target the target
+         */
         public static String expectedReasonCode(final Kind kind, final Optimization target) {
             return switch (kind) {
                 case REQUIRES -> target.key() + "-disabled";
@@ -160,17 +212,39 @@ public record Optimization(
         }
     }
 
-    /** The settings row a persisted entry renders as: section id plus render index. */
+    /**
+     * The settings row a persisted entry renders as: section id plus render index.
+     *
+     * @param section the section
+     * @param index the index
+     */
     public record Placement(String section, int index) {
+        /**
+         * Creates a new {@code Placement} instance.
+         *
+         * @param section the section
+         * @param index the index
+         */
         public Placement {
             Objects.requireNonNull(section, "section");
         }
     }
 
-    /** Represents an external HTTPS reference link displayed beside a settings row. */
+    /**
+     * Represents an external HTTPS reference link displayed beside a settings row.
+     *
+     * @param labelKey the label key
+     * @param uri the uri
+     */
     public record ReferenceLink(String labelKey, URI uri) {
         private static final String HTTPS_SCHEME = "https";
 
+        /**
+         * Creates a new {@code ReferenceLink} instance.
+         *
+         * @param labelKey the label key
+         * @param uri the uri
+         */
         public ReferenceLink {
             Objects.requireNonNull(labelKey, "labelKey");
             if (labelKey.isBlank()) {
@@ -186,12 +260,20 @@ public record Optimization(
         }
     }
 
-    /** The property a user sets to force this entry, ignoring the persisted preference. */
+    /**
+     * The property a user sets to force this entry, ignoring the persisted preference.
+     *
+     * @return the property
+     */
     public String property() {
         return overrideProperties.isEmpty() ? "" : overrideProperties.get(0);
     }
 
-    /** {@code true} when this entry renders a settings row, i.e. it is persisted. */
+    /**
+     * {@code true} when this entry renders a settings row, i.e. it is persisted.
+     *
+     * @return {@code true} if persisted succeeds
+     */
     public boolean persisted() {
         return access != Access.DIAGNOSTIC_ONLY;
     }

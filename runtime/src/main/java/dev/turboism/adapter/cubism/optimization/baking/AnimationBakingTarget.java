@@ -17,6 +17,13 @@ import java.util.Set;
  * <p>Covers Physics-to-Animation baking, Motion Sync baking, form-animation structural invalidation,
  * and timeline/Graph Editor/viewport repaint suppression across all reviewed Cubism Editor
  * builds.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param bakePhysicsMethod the bake physics method
+ * @param bakeMotionSyncMethod the bake motion sync method
+ * @param viewportDisplayMethod the viewport display method
+ * @param targetClasses the target classes
  */
 public record AnimationBakingTarget(
         HostArtifactDigest digest,
@@ -148,7 +155,16 @@ public record AnimationBakingTarget(
 
     private static final Map<String, List<String>> TARGET_CLASSES = TargetClassTable.load(TARGET_CLASSES_RESOURCE);
 
-    /** Compact constructor validating non-null fields and defensively copying {@code targetClasses}. */
+    /**
+     * Compact constructor validating non-null fields and defensively copying {@code targetClasses}.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param bakePhysicsMethod the bake physics method
+     * @param bakeMotionSyncMethod the bake motion sync method
+     * @param viewportDisplayMethod the viewport display method
+     * @param targetClasses the target classes
+     */
     public AnimationBakingTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");

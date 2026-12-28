@@ -38,6 +38,13 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
     private final Consumer<FileChooserHistoryHostProfile.SaveDialogMethod> transformedMethod;
     private final boolean validationDialogShim;
 
+    /**
+     * Creates a new {@code FileChooserHistoryNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methods the methods
+     * @param expectedClassLoader the expected class loader
+     */
     public FileChooserHistoryNativeMethodTransformer(
             final String ownerInternalName,
             final List<FileChooserHistoryHostProfile.SaveDialogMethod> methods,
@@ -45,6 +52,14 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
         this(ownerInternalName, methods, expectedClassLoader, ignored -> {}, false);
     }
 
+    /**
+     * Creates a new {@code FileChooserHistoryNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methods the methods
+     * @param expectedClassLoader the expected class loader
+     * @param transformedMethod the transformed method
+     */
     public FileChooserHistoryNativeMethodTransformer(
             final String ownerInternalName,
             final List<FileChooserHistoryHostProfile.SaveDialogMethod> methods,
@@ -53,6 +68,15 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
         this(ownerInternalName, methods, expectedClassLoader, transformedMethod, false);
     }
 
+    /**
+     * Creates a new {@code FileChooserHistoryNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methods the methods
+     * @param expectedClassLoader the expected class loader
+     * @param transformedMethod the transformed method
+     * @param validationDialogShim whether validation dialog shim is enabled
+     */
     public FileChooserHistoryNativeMethodTransformer(
             final String ownerInternalName,
             final List<FileChooserHistoryHostProfile.SaveDialogMethod> methods,

@@ -35,6 +35,14 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
     private final PanelTabMenuCoordinator panelTabMenus;
     private final RuntimeDockMaintenanceCoordinator dockMaintenance;
 
+    /**
+     * Creates a new {@code EmbeddedPanelContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param activationCoordinator the activation coordinator
+     * @param actionRouter the action router
+     */
     public EmbeddedPanelContributionProvider(
             final EditorUiProviderAdmission admission,
             final EmbeddedPanelHostOperations host,
@@ -49,6 +57,15 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
                 new RuntimeDockMaintenanceCoordinator());
     }
 
+    /**
+     * Creates a new {@code EmbeddedPanelContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param activationCoordinator the activation coordinator
+     * @param actionRouter the action router
+     * @param panelTabMenus the panel tab menus
+     */
     public EmbeddedPanelContributionProvider(
             final EditorUiProviderAdmission admission,
             final EmbeddedPanelHostOperations host,
@@ -64,6 +81,16 @@ public final class EmbeddedPanelContributionProvider implements EditorUiContribu
                 new RuntimeDockMaintenanceCoordinator());
     }
 
+    /**
+     * Creates a new {@code EmbeddedPanelContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param activationCoordinator the activation coordinator
+     * @param actionRouter the action router
+     * @param panelTabMenus the panel tab menus
+     * @param dockMaintenance the dock maintenance
+     */
     public EmbeddedPanelContributionProvider(
             final EditorUiProviderAdmission admission,
             final EmbeddedPanelHostOperations host,

@@ -15,6 +15,11 @@ package dev.turboism.adapter.cubism.editor.transaction;
  */
 public final class EditorAmbientTransactionRejection extends IllegalStateException {
 
+    /**
+     * Creates a new {@code EditorAmbientTransactionRejection} instance.
+     *
+     * @param writeLabel the write label
+     */
     public EditorAmbientTransactionRejection(final String writeLabel) {
         super(writeLabel + " cannot run inside an active authoring transaction: this write cannot"
                 + " join the ambient Undo group, and running it would create a detached Undo"

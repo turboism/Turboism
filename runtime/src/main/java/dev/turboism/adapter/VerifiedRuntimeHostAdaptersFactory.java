@@ -27,6 +27,7 @@ public final class VerifiedRuntimeHostAdaptersFactory {
     private final java.util.function.Supplier<java.util.Locale> locale;
     private final Consumer<String> diagnostics;
 
+    /** Creates a new {@code VerifiedRuntimeHostAdaptersFactory} instance. */
     public VerifiedRuntimeHostAdaptersFactory() {
         this(
                 SliceRegistry.PROJECT_WORKSPACE.resolverFactory(),
@@ -36,12 +37,21 @@ public final class VerifiedRuntimeHostAdaptersFactory {
                 ignored -> {});
     }
 
-    /** Production factory: receives the one startup-resolved effective locale. */
+    /**
+     * Production factory: receives the one startup-resolved effective locale.
+     *
+     * @param effectiveLocale the effective locale
+     */
     public VerifiedRuntimeHostAdaptersFactory(final java.util.Locale effectiveLocale) {
         this(effectiveLocale, ignored -> {});
     }
 
-    /** Production factory with a sanitized recent-preview diagnostics sink. */
+    /**
+     * Production factory with a sanitized recent-preview diagnostics sink.
+     *
+     * @param effectiveLocale the effective locale
+     * @param diagnostics the diagnostics
+     */
     public VerifiedRuntimeHostAdaptersFactory(
             final java.util.Locale effectiveLocale, final Consumer<String> diagnostics) {
         this(fixedLocale(effectiveLocale), diagnostics);
@@ -50,12 +60,19 @@ public final class VerifiedRuntimeHostAdaptersFactory {
     /**
      * Production factory: receives the runtime's shared effective-locale source, so
      * locale settled after this factory's composition is honored at render time.
+     *
+     * @param effectiveLocale the effective locale
      */
     public VerifiedRuntimeHostAdaptersFactory(final java.util.function.Supplier<java.util.Locale> effectiveLocale) {
         this(effectiveLocale, ignored -> {});
     }
 
-    /** Production factory with an effective-locale source and a sanitized diagnostics sink. */
+    /**
+     * Production factory with an effective-locale source and a sanitized diagnostics sink.
+     *
+     * @param effectiveLocale the effective locale
+     * @param diagnostics the diagnostics
+     */
     public VerifiedRuntimeHostAdaptersFactory(
             final java.util.function.Supplier<java.util.Locale> effectiveLocale, final Consumer<String> diagnostics) {
         this(

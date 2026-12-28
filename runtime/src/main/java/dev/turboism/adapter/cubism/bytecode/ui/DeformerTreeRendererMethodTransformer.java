@@ -19,6 +19,14 @@ public final class DeformerTreeRendererMethodTransformer implements ClassFileTra
     private final String descriptor;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code DeformerTreeRendererMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     */
     public DeformerTreeRendererMethodTransformer(
             final String ownerInternalName,
             final String methodName,

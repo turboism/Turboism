@@ -38,6 +38,17 @@ public record PluginCatalog(
     /** Required signature algorithm. */
     public static final String ALGORITHM_ED25519 = "Ed25519";
 
+    /**
+     * Creates a new {@code PluginCatalog} instance.
+     *
+     * @param format the format
+     * @param schemaVersion the schema version
+     * @param catalogVersion the catalog version
+     * @param publishedAt the published at
+     * @param catalogSha256 the catalog sha256
+     * @param keyId the key id
+     * @param plugins the plugins
+     */
     public PluginCatalog {
         format = Objects.requireNonNull(format, "format");
         if (!FORMAT.equals(format)) {
@@ -55,7 +66,12 @@ public record PluginCatalog(
         plugins = List.copyOf(Objects.requireNonNull(plugins, "plugins"));
     }
 
-    /** Finds a cataloged plugin by its exact plugin identifier. */
+    /**
+     * Finds a cataloged plugin by its exact plugin identifier.
+     *
+     * @param pluginId the plugin id
+     * @return the plugin
+     */
     public Optional<CatalogPlugin> findPlugin(final String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
         return plugins.stream().filter(plugin -> plugin.id().equals(pluginId)).findFirst();
@@ -94,6 +110,21 @@ public record PluginCatalog(
         /** Reviewed third-party trust tier value. */
         public static final String TRUST_REVIEWED_THIRD_PARTY = "reviewed-third-party";
 
+        /**
+         * Creates a new {@code CatalogPlugin} instance.
+         *
+         * @param id the id
+         * @param slug the slug
+         * @param name the name
+         * @param summary the summary
+         * @param trust the trust
+         * @param author the author
+         * @param license the license
+         * @param repository the repository
+         * @param support the support
+         * @param localizations the localizations
+         * @param releases the releases
+         */
         public CatalogPlugin {
             id = Objects.requireNonNull(id, "id");
             slug = Objects.requireNonNull(slug, "slug");
@@ -111,7 +142,11 @@ public record PluginCatalog(
             }
         }
 
-        /** Returns {@code true} when this entry has {@code trust == "official"}. */
+        /**
+         * Returns {@code true} when this entry has {@code trust == "official"}.
+         *
+         * @return {@code true} if is official
+         */
         public boolean isOfficial() {
             return TRUST_OFFICIAL.equals(trust);
         }
@@ -124,6 +159,12 @@ public record PluginCatalog(
      * @param summary localized summary
      */
     public record CatalogLocalization(String name, String summary) {
+        /**
+         * Creates a new {@code CatalogLocalization} instance.
+         *
+         * @param name the name
+         * @param summary the summary
+         */
         public CatalogLocalization {
             name = Objects.requireNonNull(name, "name");
             summary = Objects.requireNonNull(summary, "summary");
@@ -149,6 +190,8 @@ public record PluginCatalog(
      * @param sourceRevision optional 40-hex source commit SHA
      * @param artifact immutable JAR artifact metadata
      * @param hotReload whether this release supports safe runtime hot reload / install / update
+     * @param runtime the runtime
+     * @param requiresPython the requires python
      */
     public record CatalogRelease(
             String version,
@@ -187,6 +230,25 @@ public record PluginCatalog(
         /** Python plugin runtime identifier. */
         public static final String RUNTIME_PYTHON = "python";
 
+        /**
+         * Creates a new {@code CatalogRelease} instance.
+         *
+         * @param version the version
+         * @param channel the channel
+         * @param status the status
+         * @param publishedAt the published at
+         * @param category the category
+         * @param tags the tags
+         * @param turboismApi the turboism api
+         * @param requiresCubism whether requires cubism is enabled
+         * @param cubismVersions the cubism versions
+         * @param platforms the platforms
+         * @param dependencies the dependencies
+         * @param permissions the permissions
+         * @param releaseUrl the release url
+         * @param sourceRevision the source revision
+         * @param artifact the artifact
+         */
         public CatalogRelease(
                 String version,
                 String channel,
@@ -224,6 +286,26 @@ public record PluginCatalog(
                     Optional.empty());
         }
 
+        /**
+         * Creates a new {@code CatalogRelease} instance.
+         *
+         * @param version the version
+         * @param channel the channel
+         * @param status the status
+         * @param publishedAt the published at
+         * @param category the category
+         * @param tags the tags
+         * @param turboismApi the turboism api
+         * @param requiresCubism whether requires cubism is enabled
+         * @param cubismVersions the cubism versions
+         * @param platforms the platforms
+         * @param dependencies the dependencies
+         * @param permissions the permissions
+         * @param releaseUrl the release url
+         * @param sourceRevision the source revision
+         * @param artifact the artifact
+         * @param hotReload whether hot reload is enabled
+         */
         public CatalogRelease(
                 String version,
                 String channel,
@@ -322,6 +404,28 @@ public record PluginCatalog(
                     Optional.empty());
         }
 
+        /**
+         * Creates a new {@code CatalogRelease} instance.
+         *
+         * @param version the version
+         * @param channel the channel
+         * @param status the status
+         * @param publishedAt the published at
+         * @param category the category
+         * @param tags the tags
+         * @param turboismApi the turboism api
+         * @param requiresCubism whether requires cubism is enabled
+         * @param cubismVersions the cubism versions
+         * @param platforms the platforms
+         * @param dependencies the dependencies
+         * @param permissions the permissions
+         * @param releaseUrl the release url
+         * @param sourceRevision the source revision
+         * @param artifact the artifact
+         * @param hotReload whether hot reload is enabled
+         * @param runtime the runtime
+         * @param requiresPython the requires python
+         */
         public CatalogRelease {
             version = Objects.requireNonNull(version, "version");
             channel = Objects.requireNonNull(channel, "channel");
@@ -343,7 +447,11 @@ public record PluginCatalog(
                     : requiresPython.map(String::trim).filter(value -> !value.isEmpty());
         }
 
-        /** Returns {@code true} when this release targets the Python plugin runtime. */
+        /**
+         * Returns {@code true} when this release targets the Python plugin runtime.
+         *
+         * @return {@code true} if is python
+         */
         public boolean isPython() {
             return RUNTIME_PYTHON.equalsIgnoreCase(runtime);
         }
@@ -358,18 +466,30 @@ public record PluginCatalog(
             return RUNTIME_JAVA;
         }
 
-        /** Returns whether any explanatory reason was shortened while parsing the verified catalog. */
+        /**
+         * Returns whether any explanatory reason was shortened while parsing the verified catalog.
+         *
+         * @return {@code true} if has truncated reasons
+         */
         public boolean hasTruncatedReasons() {
             return dependencies.stream().anyMatch(CatalogDependency::reasonTruncated)
                     || permissions.stream().anyMatch(CatalogPermission::reasonTruncated);
         }
 
-        /** Returns {@code true} only when this release has {@code status == "active"}. */
+        /**
+         * Returns {@code true} only when this release has {@code status == "active"}.
+         *
+         * @return {@code true} if is active
+         */
         public boolean isActive() {
             return STATUS_ACTIVE.equals(status);
         }
 
-        /** Returns {@code true} when this release was yanked and must not be offered for update. */
+        /**
+         * Returns {@code true} when this release was yanked and must not be offered for update.
+         *
+         * @return {@code true} if is yanked
+         */
         public boolean isYanked() {
             return STATUS_YANKED.equals(status);
         }
@@ -393,11 +513,29 @@ public record PluginCatalog(
         /** Optional dependency type value. */
         public static final String TYPE_OPTIONAL = "optional";
 
-        /** Creates a dependency whose reason has not been truncated. */
+        /**
+         * Creates a dependency whose reason has not been truncated.
+         *
+         * @param id the id
+         * @param version the version
+         * @param type the type
+         * @param ordering the ordering
+         * @param reason the reason
+         */
         public CatalogDependency(String id, String version, String type, String ordering, Optional<String> reason) {
             this(id, version, type, ordering, reason, false);
         }
 
+        /**
+         * Creates a new {@code CatalogDependency} instance.
+         *
+         * @param id the id
+         * @param version the version
+         * @param type the type
+         * @param ordering the ordering
+         * @param reason the reason
+         * @param reasonTruncated whether reason truncated is enabled
+         */
         public CatalogDependency {
             id = Objects.requireNonNull(id, "id");
             version = Objects.requireNonNull(version, "version");
@@ -406,7 +544,11 @@ public record PluginCatalog(
             reason = Objects.requireNonNull(reason, "reason");
         }
 
-        /** Returns {@code true} when this dependency is required. */
+        /**
+         * Returns {@code true} when this dependency is required.
+         *
+         * @return {@code true} if is required
+         */
         public boolean isRequired() {
             return TYPE_REQUIRED.equals(type);
         }
@@ -421,11 +563,25 @@ public record PluginCatalog(
      * @param reasonTruncated whether the original reason exceeded the retained text limit
      */
     public record CatalogPermission(String id, String scope, String reason, boolean reasonTruncated) {
-        /** Creates a permission whose reason has not been truncated. */
+        /**
+         * Creates a permission whose reason has not been truncated.
+         *
+         * @param id the id
+         * @param scope the scope
+         * @param reason the reason
+         */
         public CatalogPermission(String id, String scope, String reason) {
             this(id, scope, reason, false);
         }
 
+        /**
+         * Creates a new {@code CatalogPermission} instance.
+         *
+         * @param id the id
+         * @param scope the scope
+         * @param reason the reason
+         * @param reasonTruncated whether reason truncated is enabled
+         */
         public CatalogPermission {
             id = Objects.requireNonNull(id, "id");
             scope = Objects.requireNonNull(scope, "scope");
@@ -450,6 +606,16 @@ public record PluginCatalog(
         /** Archive media type for Python ZIP plugins. */
         public static final String MEDIA_TYPE_ZIP = "application/zip";
 
+        /**
+         * Creates a new {@code CatalogArtifact} instance.
+         *
+         * @param mediaType the media type
+         * @param fileName the file name
+         * @param url the url
+         * @param sha256 the sha256
+         * @param descriptorSha256 the descriptor sha256
+         * @param size the size
+         */
         public CatalogArtifact {
             mediaType = Objects.requireNonNull(mediaType, "mediaType");
             fileName = Objects.requireNonNull(fileName, "fileName");
@@ -461,7 +627,11 @@ public record PluginCatalog(
             }
         }
 
-        /** Returns {@code true} when this artifact is a Python plugin ZIP package. */
+        /**
+         * Returns {@code true} when this artifact is a Python plugin ZIP package.
+         *
+         * @return {@code true} if is zip
+         */
         public boolean isZip() {
             return MEDIA_TYPE_ZIP.equalsIgnoreCase(mediaType)
                     || fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".zip");

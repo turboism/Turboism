@@ -9,12 +9,20 @@ package dev.turboism.core.runtime.work;
  * admitted but settled without running — a queued item dropped by cancellation or shutdown.
  */
 public enum PluginWorkStatus {
+    /** Succeeded. */
     SUCCEEDED,
+    /** Failed. */
     FAILED,
+    /** Timed out. */
     TIMED_OUT,
+    /** Canceled. */
     CANCELED,
+    /** Rejected backpressure. */
     REJECTED_BACKPRESSURE,
+    /** Rejected circuit open. */
     REJECTED_CIRCUIT_OPEN,
+    /** Policy rejected. */
     POLICY_REJECTED,
+    /** Runtime unavailable. */
     RUNTIME_UNAVAILABLE
 }

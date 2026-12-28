@@ -27,11 +27,15 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String TRIANGULATION_PKG = "com/live2d/graphics3d/editableMesh/triangulation/";
+    /** Target list internal name. */
     public static final String TARGET_LIST_INTERNAL_NAME = TRIANGULATION_PKG + "TriangleList";
+    /** Target edge set internal name. */
     public static final String TARGET_EDGE_SET_INTERNAL_NAME =
             TRIANGULATION_PKG + OptimizationMeshHostNames.TARGET_EDGE_SET_INTERNAL_NAME;
+    /** Target solver internal name. */
     public static final String TARGET_SOLVER_INTERNAL_NAME =
             TRIANGULATION_PKG + OptimizationMeshHostNames.TARGET_SOLVER_INTERNAL_NAME;
+    /** Target base solver internal name. */
     public static final String TARGET_BASE_SOLVER_INTERNAL_NAME =
             TRIANGULATION_PKG + OptimizationMeshHostNames.TARGET_BASE_SOLVER_INTERNAL_NAME;
 
@@ -86,12 +90,19 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
 
     /** Result of the most recent transform invocation for diagnostics and testing. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Patched. */
         PATCHED,
+        /** Shape rejected. */
         SHAPE_REJECTED
     }
 
-    /** Returns the most recent transformation outcome for diagnostics and tests. */
+    /**
+     * Returns the most recent transformation outcome for diagnostics and tests.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return lastOutcome.outcome();
     }

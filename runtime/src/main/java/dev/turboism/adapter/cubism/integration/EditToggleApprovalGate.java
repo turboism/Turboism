@@ -24,6 +24,11 @@ public final class EditToggleApprovalGate implements EditApprovalGate {
 
     private final EditToggleState state;
 
+    /**
+     * Creates a new {@code EditToggleApprovalGate} instance.
+     *
+     * @param state the state
+     */
     public EditToggleApprovalGate(final EditToggleState state) {
         this.state = Objects.requireNonNull(state, "state");
     }

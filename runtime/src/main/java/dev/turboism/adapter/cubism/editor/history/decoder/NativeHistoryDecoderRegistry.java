@@ -38,7 +38,14 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
     private final GenericUndoableDecoder genericUndoable = new GenericUndoableDecoder();
     private final Map<VerifiedMemberResolver, ResolverBinding> exactDispatchCache = new WeakHashMap<>();
 
-    /** Decodes one exact native history entry through independently authorized families. */
+    /**
+     * Decodes one exact native history entry through independently authorized families.
+     *
+     * @param resolver the resolver
+     * @param entry the entry
+     * @param label the label
+     * @return the decode
+     */
     public NativeHistoryDecodeResult decode(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
         return decode(resolver, entry, label, false);
@@ -50,6 +57,10 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
      * @param livePostStateAllowed whether the caller has proved that this entry is still the undo
      *     manager's current tip, so no later edit has overwritten its result. It stays false for
      *     the history projection, which decodes entries at any cursor position.
+     * @param resolver the resolver
+     * @param entry the entry
+     * @param label the label
+     * @return the decode
      */
     public NativeHistoryDecodeResult decode(
             final VerifiedMemberResolver resolver,

@@ -82,6 +82,7 @@ public final class TriangulationEdgeIndexPatcher {
 
     private final String bridge;
 
+    /** Creates a new {@code TriangulationEdgeIndexPatcher} instance. */
     public TriangulationEdgeIndexPatcher() {
         this(BRIDGE);
     }
@@ -99,7 +100,12 @@ public final class TriangulationEdgeIndexPatcher {
         }
     }
 
-    /** Returns patched bytes, or throws {@link NotApplicable} when the shape is not recognised. */
+    /**
+     * Returns patched bytes, or throws {@link NotApplicable} when the shape is not recognised.
+     *
+     * @param original the original
+     * @return the patch
+     */
     public byte[] patch(final byte[] original) {
         verify(original);
         return emit(original);

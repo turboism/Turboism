@@ -69,7 +69,12 @@ public final class NativeModelingGuideBridge {
 
     private NativeModelingGuideBridge() {}
 
-    /** Binds the bridge to the reviewed profile and shared guide state. */
+    /**
+     * Binds the bridge to the reviewed profile and shared guide state.
+     *
+     * @param hostProfile the host profile
+     * @param guideState the guide state
+     */
     public static void install(final ModelingGuideHostProfile hostProfile, final RuntimeModelingGuideState guideState) {
         profile = hostProfile;
         state = guideState;
@@ -91,7 +96,11 @@ public final class NativeModelingGuideBridge {
         }
     }
 
-    /** Reports whether the native bridge is bound. */
+    /**
+     * Reports whether the native bridge is bound.
+     *
+     * @return {@code true} if installed succeeds
+     */
     public static boolean installed() {
         return installed;
     }
@@ -106,7 +115,11 @@ public final class NativeModelingGuideBridge {
         return installed && currentState != null && currentState.hasAngleOverrides();
     }
 
-    /** Records the modeling view initialized by the native draw implementation. */
+    /**
+     * Records the modeling view initialized by the native draw implementation.
+     *
+     * @param owner the owner
+     */
     public static void contextAttached(final Object owner) {
         if (!installed || owner == null) {
             return;
@@ -123,7 +136,11 @@ public final class NativeModelingGuideBridge {
         }
     }
 
-    /** Refreshes the cached guide snapshot before each native guide render pass. */
+    /**
+     * Refreshes the cached guide snapshot before each native guide render pass.
+     *
+     * @param owner the owner
+     */
     public static void beforeGuidePass(final Object owner) {
         final RuntimeModelingGuideState currentState = state;
         if (!installed || currentState == null || owner == null) {
@@ -153,6 +170,17 @@ public final class NativeModelingGuideBridge {
      *
      * <p>Stack order from the woven call site is drawer, start, end, color, width, depth, flags,
      * defaults, owner, guide.</p>
+     *
+     * @param drawer the drawer
+     * @param start the start
+     * @param end the end
+     * @param color the color
+     * @param width the width
+     * @param depth the depth
+     * @param flags the flags
+     * @param defaults the defaults
+     * @param owner the owner
+     * @param guide the guide
      */
     // Invoked by bytecode-instrumented Cubism modeling guide rendering hooks.
     @SuppressWarnings("unused")
@@ -225,7 +253,14 @@ public final class NativeModelingGuideBridge {
         }
     }
 
-    /** Snaps a moved point to the nearest angled guide when it lies inside the native threshold. */
+    /**
+     * Snaps a moved point to the nearest angled guide when it lies inside the native threshold.
+     *
+     * @param actionPack the action pack
+     * @param point the point
+     * @param selectionMode whether selection mode is enabled
+     * @return {@code true} if snap to angled guides succeeds
+     */
     public static boolean snapToAngledGuides(final Object actionPack, final Object point, final boolean selectionMode) {
         final ModelingGuideHostProfile currentProfile = profile;
         final RuntimeModelingGuideState currentState = state;
@@ -303,7 +338,13 @@ public final class NativeModelingGuideBridge {
         }
     }
 
-    /** Projects the native drag delta onto the guide direction closest to the requested movement. */
+    /**
+     * Projects the native drag delta onto the guide direction closest to the requested movement.
+     *
+     * @param delta the delta
+     * @param actionPack the action pack
+     * @return the constrain delta
+     */
     public static Object constrainDelta(final Object delta, final Object actionPack) {
         final ModelingGuideHostProfile currentProfile = profile;
         final RuntimeModelingGuideState currentState = state;
@@ -343,7 +384,11 @@ public final class NativeModelingGuideBridge {
         return delta;
     }
 
-    /** Returns the current modeling guide snapshot after refreshing from the bound view. */
+    /**
+     * Returns the current modeling guide snapshot after refreshing from the bound view.
+     *
+     * @return the current guides
+     */
     public static List<ModelingGuide> currentGuides() {
         final RuntimeModelingGuideState currentState = state;
         if (!installed || currentState == null) {
@@ -356,7 +401,13 @@ public final class NativeModelingGuideBridge {
         return currentState.snapshot();
     }
 
-    /** Applies one guide angle to the active model and repaints the modeling canvas. */
+    /**
+     * Applies one guide angle to the active model and repaints the modeling canvas.
+     *
+     * @param id the id
+     * @param angleDegrees the angle degrees
+     * @return {@code true} if set guide angle succeeds
+     */
     public static boolean setGuideAngle(final GuideId id, final float angleDegrees) {
         final RuntimeModelingGuideState currentState = state;
         if (!installed || currentState == null || id == null) {
@@ -397,7 +448,11 @@ public final class NativeModelingGuideBridge {
         }
     }
 
-    /** Enables or disables the direction constraint on the shared state. */
+    /**
+     * Enables or disables the direction constraint on the shared state.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setDirectionConstraintEnabled(final boolean enabled) {
         final RuntimeModelingGuideState currentState = state;
         if (currentState != null) {
@@ -405,13 +460,22 @@ public final class NativeModelingGuideBridge {
         }
     }
 
-    /** Returns whether the direction constraint is enabled. */
+    /**
+     * Returns whether the direction constraint is enabled.
+     *
+     * @return {@code true} if is direction constraint enabled
+     */
     public static boolean isDirectionConstraintEnabled() {
         final RuntimeModelingGuideState currentState = state;
         return currentState != null && currentState.isConstraintEnabled();
     }
 
-    /** Subscribes to guide snapshot changes. */
+    /**
+     * Subscribes to guide snapshot changes.
+     *
+     * @param listener the listener
+     * @return the observe
+     */
     public static dev.turboism.sdk.plugin.Registration observe(
             final java.util.function.Consumer<List<ModelingGuide>> listener) {
         final RuntimeModelingGuideState currentState = state;

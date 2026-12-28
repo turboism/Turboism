@@ -67,6 +67,9 @@ public final class FrameImageProcessor {
 
     /**
      * Encodes a BufferedImage to a PNG byte array.
+     *
+     * @param image the image
+     * @return the png bytes representation
      */
     public static byte[] toPngBytes(final BufferedImage image) {
         Objects.requireNonNull(image, "image");
