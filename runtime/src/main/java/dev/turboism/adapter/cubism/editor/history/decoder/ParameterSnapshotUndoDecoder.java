@@ -41,16 +41,17 @@ final class ParameterSnapshotUndoDecoder {
             return Optional.empty();
         }
         final VerifiedMemberResolver resolver = context.resolver();
+        final HistoryDecoderCallSites handles = context.handles();
         if (NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.PARAMETER_SNAPSHOT_REQUIRED_ALIASES)
-                && resolver.isExactInstance("cubism.editor-model.parameter-source.class", target)
-                && resolver.isExactInstance("cubism.editor-model.parameter-source.class", undo)) {
+                && handles.isExactInstance("cubism.editor-model.parameter-source.class", target)
+                && handles.isExactInstance("cubism.editor-model.parameter-source.class", undo)) {
             return Optional.of(decodeParameter(entry, context.boundedLabel(label), target, undo, redo, context));
         }
         if (NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES)
-                && resolver.isExactInstance("cubism.editor-model.parameter-group.class", target)
-                && resolver.isExactInstance("cubism.editor-model.parameter-group.class", undo)) {
+                && handles.isExactInstance("cubism.editor-model.parameter-group.class", target)
+                && handles.isExactInstance("cubism.editor-model.parameter-group.class", undo)) {
             return Optional.of(decodeParameterGroup(entry, context.boundedLabel(label), target, undo, redo, context));
         }
         return Optional.empty();
@@ -63,8 +64,8 @@ final class ParameterSnapshotUndoDecoder {
             final Object undo,
             final Object redo,
             final NativeHistoryDecodeContext context) {
-        final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryTarget historyTarget = resolveParameterTarget(resolver, target);
+        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryTarget historyTarget = resolveParameterTarget(handles, target);
         if (historyTarget.id().isEmpty()) {
             return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
         }
@@ -72,33 +73,31 @@ final class ParameterSnapshotUndoDecoder {
         if (post == null) {
             return targetWithoutPostState(label, historyTarget);
         }
-        if (!resolver.isExactInstance("cubism.editor-model.parameter-source.class", post)) {
+        if (!handles.isExactInstance("cubism.editor-model.parameter-source.class", post)) {
             return NativeHistoryDecodeResult.unsupported("history.detail.value-unsupported");
         }
         final List<HistoryChange> changes = new ArrayList<>();
         String degradation =
-                compareString(resolver, undo, post, "name", "cubism.editor-model.parameter-source.name", changes);
+                compareString(handles, undo, post, "name", "cubism.editor-model.parameter-source.name", changes);
         degradation = first(
                 degradation,
                 compareFloat(
-                        resolver, undo, post, "defaultValue", "cubism.editor-model.parameter-source.default", changes));
+                        handles, undo, post, "defaultValue", "cubism.editor-model.parameter-source.default", changes));
         degradation = first(
                 degradation,
-                compareFloat(
-                        resolver, undo, post, "minValue", "cubism.editor-model.parameter-source.minimum", changes));
+                compareFloat(handles, undo, post, "minValue", "cubism.editor-model.parameter-source.minimum", changes));
         degradation = first(
                 degradation,
-                compareFloat(
-                        resolver, undo, post, "maxValue", "cubism.editor-model.parameter-source.maximum", changes));
+                compareFloat(handles, undo, post, "maxValue", "cubism.editor-model.parameter-source.maximum", changes));
         degradation = first(
                 degradation,
-                compareBoolean(resolver, undo, post, "repeat", "cubism.editor-model.parameter-source.repeat", changes));
+                compareBoolean(handles, undo, post, "repeat", "cubism.editor-model.parameter-source.repeat", changes));
         degradation =
-                first(degradation, compareId(resolver, undo, post, "cubism.editor-model.parameter-source.id", changes));
+                first(degradation, compareId(handles, undo, post, "cubism.editor-model.parameter-source.id", changes));
         degradation = first(
                 degradation,
                 compareString(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "description",
@@ -107,11 +106,11 @@ final class ParameterSnapshotUndoDecoder {
         degradation = first(
                 degradation,
                 compareBoolean(
-                        resolver, undo, post, "combined", "cubism.editor-model.parameter-source.combined", changes));
+                        handles, undo, post, "combined", "cubism.editor-model.parameter-source.combined", changes));
         degradation = first(
                 degradation,
                 compareNullableGuid(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "parentGroupGuid",
@@ -120,7 +119,7 @@ final class ParameterSnapshotUndoDecoder {
         degradation = first(
                 degradation,
                 compareInt(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "decimalPlaces",
@@ -129,7 +128,7 @@ final class ParameterSnapshotUndoDecoder {
         degradation = first(
                 degradation,
                 compareFloat(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "snapEpsilon",
@@ -145,8 +144,8 @@ final class ParameterSnapshotUndoDecoder {
             final Object undo,
             final Object redo,
             final NativeHistoryDecodeContext context) {
-        final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryTarget historyTarget = resolveParameterGroupTarget(resolver, target);
+        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryTarget historyTarget = resolveParameterGroupTarget(handles, target);
         if (historyTarget.id().isEmpty()) {
             return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
         }
@@ -154,19 +153,19 @@ final class ParameterSnapshotUndoDecoder {
         if (post == null) {
             return targetWithoutPostState(label, historyTarget);
         }
-        if (!resolver.isExactInstance("cubism.editor-model.parameter-group.class", post)) {
+        if (!handles.isExactInstance("cubism.editor-model.parameter-group.class", post)) {
             return NativeHistoryDecodeResult.unsupported("history.detail.value-unsupported");
         }
         final List<HistoryChange> changes = new ArrayList<>();
         String degradation =
-                compareString(resolver, undo, post, "name", "cubism.editor-model.parameter-group.name", changes);
-        degradation = first(degradation, compareLabelColor(resolver, undo, post, changes));
+                compareString(handles, undo, post, "name", "cubism.editor-model.parameter-group.name", changes);
+        degradation = first(degradation, compareLabelColor(handles, undo, post, changes));
         degradation =
-                first(degradation, compareId(resolver, undo, post, "cubism.editor-model.parameter-group.id", changes));
+                first(degradation, compareId(handles, undo, post, "cubism.editor-model.parameter-group.id", changes));
         degradation = first(
                 degradation,
                 compareString(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "description",
@@ -175,7 +174,7 @@ final class ParameterSnapshotUndoDecoder {
         degradation = first(
                 degradation,
                 compareNullableGuid(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "parentGroupGuid",
@@ -184,16 +183,11 @@ final class ParameterSnapshotUndoDecoder {
         degradation = first(
                 degradation,
                 compareGuidList(
-                        resolver,
-                        undo,
-                        post,
-                        "childGuids",
-                        "cubism.editor-model.parameter-group.child-guids",
-                        changes));
+                        handles, undo, post, "childGuids", "cubism.editor-model.parameter-group.child-guids", changes));
         degradation = first(
                 degradation,
                 compareBoolean(
-                        resolver,
+                        handles,
                         undo,
                         post,
                         "folderIsOpened",
@@ -244,10 +238,10 @@ final class ParameterSnapshotUndoDecoder {
                 degradation.isEmpty() ? Optional.empty() : Optional.of(degradation)));
     }
 
-    private static HistoryTarget resolveParameterTarget(final VerifiedMemberResolver resolver, final Object source) {
-        final Object rawId = resolver.invoke("cubism.editor-model.parameter-source.id", source);
-        final String id = rawId == null ? "" : semanticString(resolver.invoke("cubism.editor-model.id.value", rawId));
-        final String name = semanticString(resolver.invoke("cubism.editor-model.parameter-source.name", source));
+    private static HistoryTarget resolveParameterTarget(final HistoryDecoderCallSites handles, final Object source) {
+        final Object rawId = handles.invoke("cubism.editor-model.parameter-source.id", source);
+        final String id = rawId == null ? "" : semanticString(handles.invoke("cubism.editor-model.id.value", rawId));
+        final String name = semanticString(handles.invoke("cubism.editor-model.parameter-source.name", source));
         return new HistoryTarget(
                 "PARAMETER",
                 id.isEmpty() ? Optional.empty() : Optional.of(id),
@@ -255,10 +249,10 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static HistoryTarget resolveParameterGroupTarget(
-            final VerifiedMemberResolver resolver, final Object source) {
-        final Object rawId = resolver.invoke("cubism.editor-model.parameter-group.id", source);
-        final String id = rawId == null ? "" : semanticString(resolver.invoke("cubism.editor-model.id.value", rawId));
-        final String name = semanticString(resolver.invoke("cubism.editor-model.parameter-group.name", source));
+            final HistoryDecoderCallSites handles, final Object source) {
+        final Object rawId = handles.invoke("cubism.editor-model.parameter-group.id", source);
+        final String id = rawId == null ? "" : semanticString(handles.invoke("cubism.editor-model.id.value", rawId));
+        final String name = semanticString(handles.invoke("cubism.editor-model.parameter-group.name", source));
         return new HistoryTarget(
                 "PARAMETER_GROUP",
                 id.isEmpty() ? Optional.empty() : Optional.of(id),
@@ -266,14 +260,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareString(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final BoundedString left = boundedString(resolver.invoke(alias, before));
-        final BoundedString right = boundedString(resolver.invoke(alias, after));
+        final BoundedString left = boundedString(handles.invoke(alias, before));
+        final BoundedString right = boundedString(handles.invoke(alias, after));
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -288,14 +282,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareFloat(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
+        final Object rawBefore = handles.invoke(alias, before);
+        final Object rawAfter = handles.invoke(alias, after);
         if (!(rawBefore instanceof Number left)
                 || !(rawAfter instanceof Number right)
                 || !Float.isFinite(left.floatValue())
@@ -313,14 +307,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareBoolean(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
+        final Object rawBefore = handles.invoke(alias, before);
+        final Object rawAfter = handles.invoke(alias, after);
         if (!(rawBefore instanceof Boolean left) || !(rawAfter instanceof Boolean right)) {
             return "history.value-codec-unavailable";
         }
@@ -335,14 +329,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareInt(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Integer left = exactInt(resolver.invoke(alias, before));
-        final Integer right = exactInt(resolver.invoke(alias, after));
+        final Integer left = exactInt(handles.invoke(alias, before));
+        final Integer right = exactInt(handles.invoke(alias, after));
         if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
@@ -375,13 +369,13 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareId(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String alias,
             final List<HistoryChange> changes) {
-        final BoundedString left = idValue(resolver, resolver.invoke(alias, before));
-        final BoundedString right = idValue(resolver, resolver.invoke(alias, after));
+        final BoundedString left = idValue(handles, handles.invoke(alias, before));
+        final BoundedString right = idValue(handles, handles.invoke(alias, after));
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -396,14 +390,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareNullableGuid(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final BoundedString left = guidValue(resolver, resolver.invoke(alias, before));
-        final BoundedString right = guidValue(resolver, resolver.invoke(alias, after));
+        final BoundedString left = guidValue(handles, handles.invoke(alias, before));
+        final BoundedString right = guidValue(handles, handles.invoke(alias, after));
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -418,20 +412,20 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareGuidList(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
+        final Object rawBefore = handles.invoke(alias, before);
+        final Object rawAfter = handles.invoke(alias, after);
         if ((rawBefore != null && !(rawBefore instanceof Collection<?>))
                 || (rawAfter != null && !(rawAfter instanceof Collection<?>))) {
             return "history.value-codec-unavailable";
         }
-        final FormattedGuidList left = formatGuidList(resolver, (Collection<?>) rawBefore);
-        final FormattedGuidList right = formatGuidList(resolver, (Collection<?>) rawAfter);
+        final FormattedGuidList left = formatGuidList(handles, (Collection<?>) rawBefore);
+        final FormattedGuidList right = formatGuidList(handles, (Collection<?>) rawAfter);
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -445,29 +439,29 @@ final class ParameterSnapshotUndoDecoder {
         return truncated ? "history.detail.node-or-depth-limit" : "";
     }
 
-    private static BoundedString idValue(final VerifiedMemberResolver resolver, final Object id) {
+    private static BoundedString idValue(final HistoryDecoderCallSites handles, final Object id) {
         if (id == null) {
             return BoundedString.EMPTY;
         }
-        final Object raw = resolver.invoke("cubism.editor-model.id.value", id);
+        final Object raw = handles.invoke("cubism.editor-model.id.value", id);
         if (!(raw instanceof String text)) {
             return BoundedString.INVALID;
         }
         return boundText(text);
     }
 
-    private static BoundedString guidValue(final VerifiedMemberResolver resolver, final Object guid) {
+    private static BoundedString guidValue(final HistoryDecoderCallSites handles, final Object guid) {
         if (guid == null) {
             return BoundedString.EMPTY;
         }
-        final Object raw = resolver.invoke("cubism.editor-model.guid.value", guid);
+        final Object raw = handles.invoke("cubism.editor-model.guid.value", guid);
         if (!(raw instanceof String text)) {
             return BoundedString.INVALID;
         }
         return boundText(text);
     }
 
-    private static FormattedGuidList formatGuidList(final VerifiedMemberResolver resolver, final Collection<?> list) {
+    private static FormattedGuidList formatGuidList(final HistoryDecoderCallSites handles, final Collection<?> list) {
         if (list == null || list.isEmpty()) {
             return new FormattedGuidList("", false, false);
         }
@@ -483,7 +477,7 @@ final class ParameterSnapshotUndoDecoder {
             if (item == null) {
                 continue;
             }
-            final Object raw = resolver.invoke("cubism.editor-model.guid.value", item);
+            final Object raw = handles.invoke("cubism.editor-model.guid.value", item);
             if (!(raw instanceof String text)) {
                 return FormattedGuidList.INVALID;
             }
@@ -537,14 +531,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareLabelColor(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object before,
             final Object after,
             final List<HistoryChange> changes) {
-        final Object beforeLabel = resolver.invoke("cubism.editor-model.parameter-group.label-color", before);
-        final Object afterLabel = resolver.invoke("cubism.editor-model.parameter-group.label-color", after);
-        final String left = labelColorHex(resolver, beforeLabel);
-        final String right = labelColorHex(resolver, afterLabel);
+        final Object beforeLabel = handles.invoke("cubism.editor-model.parameter-group.label-color", before);
+        final Object afterLabel = handles.invoke("cubism.editor-model.parameter-group.label-color", after);
+        final String left = labelColorHex(handles, beforeLabel);
+        final String right = labelColorHex(handles, afterLabel);
         if (left.equals(right)) {
             return "";
         }
@@ -558,17 +552,17 @@ final class ParameterSnapshotUndoDecoder {
         return "";
     }
 
-    private static String labelColorHex(final VerifiedMemberResolver resolver, final Object labelColor) {
+    private static String labelColorHex(final HistoryDecoderCallSites handles, final Object labelColor) {
         if (labelColor == null) {
             return "";
         }
-        final Object color = resolver.invoke("cubism.editor-model.label-color.color", labelColor);
+        final Object color = handles.invoke("cubism.editor-model.label-color.color", labelColor);
         if (color == null) {
             return "";
         }
-        final Object red = resolver.invoke("cubism.editor-model.color.red", color);
-        final Object green = resolver.invoke("cubism.editor-model.color.green", color);
-        final Object blue = resolver.invoke("cubism.editor-model.color.blue", color);
+        final Object red = handles.invoke("cubism.editor-model.color.red", color);
+        final Object green = handles.invoke("cubism.editor-model.color.green", color);
+        final Object blue = handles.invoke("cubism.editor-model.color.blue", color);
         if (!(red instanceof Number r)
                 || !(green instanceof Number g)
                 || !(blue instanceof Number b)

@@ -298,49 +298,52 @@ final class DomainUndoDecoder {
         if (snapshot == null || rule.summaryFields().isEmpty() || !rule.matches(resolver, snapshot)) {
             return Optional.empty();
         }
-        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
-        final List<String> parts = new ArrayList<>();
-        String encoded = null;
-        int visited = 0;
-        for (final NativeHistoryDomainCatalog.SummaryField field : rule.summaryFields()) {
-            if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
-                break;
-            }
-            visited++;
-            if (!resolver.hasAlias(field.alias())
-                    || vocabulary.valueToken(field.valueToken()).isEmpty()) {
-                continue;
-            }
-            Object raw;
-            try {
-                raw = resolver.invoke(field.alias(), snapshot);
-                if (raw != null && field.valueAlias().isPresent()) {
-                    final String valueAlias = field.valueAlias().orElseThrow();
-                    raw = resolver.hasAlias(valueAlias) ? resolver.invoke(valueAlias, raw) : null;
-                }
-            } catch (RuntimeException unavailable) {
-                continue;
-            }
-            final String formatted = formatSafeValue(raw);
-            if (formatted == null) {
-                continue;
-            }
-            final String part = encodeFieldToken(field.valueToken(), formatted, raw instanceof String, parts.isEmpty());
-            if (part == null) {
-                continue;
-            }
-            parts.add(part);
-            final String candidate = encodeSummaryParts(parts);
-            if (candidate.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
-                parts.remove(parts.size() - 1);
-                if (encoded != null) {
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+            final List<String> parts = new ArrayList<>();
+            String encoded = null;
+            int visited = 0;
+            for (final NativeHistoryDomainCatalog.SummaryField field : rule.summaryFields()) {
+                if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
                     break;
                 }
-                continue;
+                visited++;
+                if (!handles.hasMethod(field.alias())
+                        || vocabulary.valueToken(field.valueToken()).isEmpty()) {
+                    continue;
+                }
+                Object raw;
+                try {
+                    raw = handles.invoke(field.alias(), snapshot);
+                    if (raw != null && field.valueAlias().isPresent()) {
+                        final String valueAlias = field.valueAlias().orElseThrow();
+                        raw = handles.hasMethod(valueAlias) ? handles.invoke(valueAlias, raw) : null;
+                    }
+                } catch (RuntimeException unavailable) {
+                    continue;
+                }
+                final String formatted = formatSafeValue(raw);
+                if (formatted == null) {
+                    continue;
+                }
+                final String part =
+                        encodeFieldToken(field.valueToken(), formatted, raw instanceof String, parts.isEmpty());
+                if (part == null) {
+                    continue;
+                }
+                parts.add(part);
+                final String candidate = encodeSummaryParts(parts);
+                if (candidate.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+                    parts.remove(parts.size() - 1);
+                    if (encoded != null) {
+                        break;
+                    }
+                    continue;
+                }
+                encoded = candidate;
             }
-            encoded = candidate;
-        }
-        return Optional.ofNullable(encoded);
+            return Optional.ofNullable(encoded);
+        });
     }
 
     private static String encodeFieldToken(

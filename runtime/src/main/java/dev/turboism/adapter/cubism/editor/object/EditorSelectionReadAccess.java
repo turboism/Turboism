@@ -44,9 +44,11 @@ import java.util.Set;
  * {@link EditorHostThread}. An absent app controller or document yields an honest empty
  * selection, while a live-document read failure propagates instead of being masked.
  */
-public final class EditorSelectionReadAccess {
+public final class EditorSelectionReadAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final java.util.function.Supplier<List<Object>> parameterPaletteSelection;
     private volatile ModelSelectionCache cache;
 
@@ -56,7 +58,24 @@ public final class EditorSelectionReadAccess {
      * @param resolver resolver
      */
     public EditorSelectionReadAccess(final VerifiedMemberResolver resolver) {
-        this(resolver, dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources);
+        this(
+                resolver,
+                dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources,
+                null);
+    }
+
+    /**
+     * Creates a new editor selection read access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorSelectionReadAccess(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedCallSites) {
+        this(
+                resolver,
+                dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources,
+                sharedCallSites);
     }
 
     /**
@@ -68,8 +87,31 @@ public final class EditorSelectionReadAccess {
     public EditorSelectionReadAccess(
             final VerifiedMemberResolver resolver,
             final java.util.function.Supplier<List<Object>> parameterPaletteSelection) {
+        this(resolver, parameterPaletteSelection, null);
+    }
+
+    /**
+     * Creates a new editor selection read access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param parameterPaletteSelection parameter palette selection
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorSelectionReadAccess(
+            final VerifiedMemberResolver resolver,
+            final java.util.function.Supplier<List<Object>> parameterPaletteSelection,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.parameterPaletteSelection = Objects.requireNonNull(parameterPaletteSelection, "parameterPaletteSelection");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**
@@ -90,17 +132,17 @@ public final class EditorSelectionReadAccess {
      * @return current selection result
      */
     public HostSelection currentSelection() {
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         if (app == null) {
             clearCache();
             return HostSelection.empty();
         }
-        final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
+        final Object updateManager = callSites.invoke("cubism.editor-model.app-controller.update-manager", app);
         if (updateManager == null) {
             throw unavailable("Editor update manager is unavailable.");
         }
         final List<?> guidElements = list(
-                resolver.invoke("cubism.editor-model.update-manager.selection-guid-list", updateManager),
+                callSites.invoke("cubism.editor-model.update-manager.selection-guid-list", updateManager),
                 "Editor selection GUID list");
         final List<Object> paletteSources = parameterPaletteSelection.get();
         if (guidElements.isEmpty() && paletteSources.isEmpty()) {
@@ -108,13 +150,13 @@ public final class EditorSelectionReadAccess {
             traceProjection(0, 0);
             return HostSelection.empty();
         }
-        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-        if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+        final Object document = callSites.invoke("cubism.editor-model.app-controller.current-document", app);
+        if (!callSites.isInstance("cubism.editor-model.modeling-document.class", document)) {
             clearCache();
             if (guidElements.isEmpty()) return HostSelection.empty();
             throw unavailable("Editor selection cannot be projected without an active modeling document.");
         }
-        final Object modelSource = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object modelSource = callSites.invoke("cubism.editor-model.modeling-document.model-source", document);
         if (modelSource == null) {
             clearCache();
             throw unavailable("Editor model source is unavailable.");
@@ -197,12 +239,12 @@ public final class EditorSelectionReadAccess {
             clearCache();
             return;
         }
-        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-        if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+        final Object document = callSites.invoke("cubism.editor-model.app-controller.current-document", app);
+        if (!callSites.isInstance("cubism.editor-model.modeling-document.class", document)) {
             clearCache();
             return;
         }
-        final Object modelSource = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object modelSource = callSites.invoke("cubism.editor-model.modeling-document.model-source", document);
         if (modelSource == null || modelSource != cachedSource) {
             clearCache();
         }
@@ -210,7 +252,7 @@ public final class EditorSelectionReadAccess {
 
     private SourceGuidCache controllableSourcesByGuid(final Object modelSource, final ModelSelectionCache activeCache) {
         final List<?> sources = list(
-                resolver.invoke("cubism.editor-model.model-source.all-objects", modelSource),
+                callSites.invoke("cubism.editor-model.model-source.all-objects", modelSource),
                 "Editor object source collection");
         if (matchesSourceIdentity(sources, activeCache.objectSources)) {
             return activeCache.objectSources;
@@ -223,9 +265,9 @@ public final class EditorSelectionReadAccess {
             final Object source = sources.get(index);
             final WeakReference<Object> sourceRef = new WeakReference<>(source);
             snapshot[index] = sourceRef;
-            final Object guid = resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", source);
+            final Object guid = callSites.invoke("cubism.editor-model.parameter-controllable-source.guid", source);
             final String guidValue =
-                    text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor object GUID");
+                    text(callSites.invoke("cubism.editor-model.guid.value", guid), "Editor object GUID");
             if (sourcesByGuid.put(guidValue, sourceRef) != null) {
                 throw unavailable("Editor object GUIDs are not unique.");
             }
@@ -234,13 +276,13 @@ public final class EditorSelectionReadAccess {
     }
 
     private String controllableId(final Object source) {
-        final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        return text(resolver.invoke("cubism.editor-model.id.value", id), "Editor object ID");
+        final Object id = callSites.invoke("cubism.editor-model.parameter-controllable-source.id", source);
+        return text(callSites.invoke("cubism.editor-model.id.value", id), "Editor object ID");
     }
 
     private List<?> parameterSources(final Object modelSource) {
         return list(
-                resolver.invoke("cubism.editor-model.model-source.all-parameters", modelSource),
+                callSites.invoke("cubism.editor-model.model-source.all-parameters", modelSource),
                 "Editor parameter source collection");
     }
 
@@ -256,9 +298,9 @@ public final class EditorSelectionReadAccess {
             final Object source = sources.get(index);
             final WeakReference<Object> sourceRef = new WeakReference<>(source);
             snapshot[index] = sourceRef;
-            final Object guid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
+            final Object guid = callSites.invoke("cubism.editor-model.parameter-source.guid", source);
             final String guidValue =
-                    text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor parameter GUID");
+                    text(callSites.invoke("cubism.editor-model.guid.value", guid), "Editor parameter GUID");
             if (sourcesByGuid.put(guidValue, sourceRef) != null) {
                 throw unavailable("Editor parameter GUIDs are not unique.");
             }
@@ -267,8 +309,8 @@ public final class EditorSelectionReadAccess {
     }
 
     private String parameterId(final Object source) {
-        final Object id = resolver.invoke("cubism.editor-model.parameter-source.id", source);
-        return text(resolver.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
+        final Object id = callSites.invoke("cubism.editor-model.parameter-source.id", source);
+        return text(callSites.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
     }
 
     private static boolean matchesSourceIdentity(final List<?> sources, final SourceGuidCache cached) {
@@ -292,7 +334,7 @@ public final class EditorSelectionReadAccess {
         if (element instanceof String value) {
             return value;
         }
-        return text(resolver.invoke("cubism.editor-model.guid.value", element), "Editor selection GUID");
+        return text(callSites.invoke("cubism.editor-model.guid.value", element), "Editor selection GUID");
     }
 
     private static final class SourceGuidCache {

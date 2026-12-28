@@ -474,7 +474,7 @@ abstract class EditorObjectPropertyWriteSupport {
                 objectSource,
                 "Set ArtMesh ID",
                 () -> {
-                    final Object drawableId = resolver.construct("cubism.editor-model.drawable-id.create", id);
+                    final Object drawableId = handles().construct("cubism.editor-model.drawable-id.create", id);
                     handles().drawableSourceSetId().invoke(objectSource, drawableId);
                     handles()
                             .modelSourceVerify()

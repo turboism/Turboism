@@ -14,9 +14,11 @@ import java.util.Objects;
 final class EditorGlueVertexBindingCodec {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
 
     public EditorGlueVertexBindingCodec(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorObjectCallSites.open(this.resolver);
     }
 
     public void requireReadAuthorized() {
@@ -50,8 +52,8 @@ final class EditorGlueVertexBindingCodec {
         if (uids.length == 0) {
             return List.of();
         }
-        final Object meshA = resolver.invoke("cubism.editor-model.glue-source.target-art-mesh-a", glueSource);
-        final Object meshB = resolver.invoke("cubism.editor-model.glue-source.target-art-mesh-b", glueSource);
+        final Object meshA = callSites.invoke("cubism.editor-model.glue-source.target-art-mesh-a", glueSource);
+        final Object meshB = callSites.invoke("cubism.editor-model.glue-source.target-art-mesh-b", glueSource);
         final int[] cached = readCachedIndices(glueSource);
         final HashMap<Long, Integer> uidToIndexA = cachedValid(cached, uids.length) ? null : uidIndexMap(meshA);
         final HashMap<Long, Integer> uidToIndexB = cachedValid(cached, uids.length) ? null : uidIndexMap(meshB);
@@ -117,15 +119,15 @@ final class EditorGlueVertexBindingCodec {
     }
 
     public void writeRaw(final Object glueSource, final Encoded encoded) {
-        resolver.invoke(
+        callSites.invoke(
                 "cubism.editor-model.glue-source.set-bind-vertex-uids",
                 glueSource,
                 Arrays.copyOf(encoded.bindVertexUids(), encoded.bindVertexUids().length));
-        resolver.invoke(
+        callSites.invoke(
                 "cubism.editor-model.glue-source.set-weights",
                 glueSource,
                 Arrays.copyOf(encoded.weights(), encoded.weights().length));
-        resolver.invoke("cubism.editor-model.glue-source.set-updated", glueSource);
+        callSites.invoke("cubism.editor-model.glue-source.set-updated", glueSource);
     }
 
     public boolean matchesRaw(final Object glueSource, final Encoded expected) {
@@ -134,7 +136,7 @@ final class EditorGlueVertexBindingCodec {
     }
 
     private long[] readUids(final Object glueSource) {
-        final Object raw = resolver.invoke("cubism.editor-model.glue-source.bind-vertex-uids", glueSource);
+        final Object raw = callSites.invoke("cubism.editor-model.glue-source.bind-vertex-uids", glueSource);
         if (!(raw instanceof long[] values)) {
             throw new IllegalStateException("Editor Glue bindVertexUids is not a long[].");
         }
@@ -142,7 +144,7 @@ final class EditorGlueVertexBindingCodec {
     }
 
     private float[] readWeights(final Object glueSource) {
-        final Object raw = resolver.invoke("cubism.editor-model.glue-source.weights", glueSource);
+        final Object raw = callSites.invoke("cubism.editor-model.glue-source.weights", glueSource);
         if (!(raw instanceof float[] values)) {
             throw new IllegalStateException("Editor Glue weights is not a float[].");
         }
@@ -150,7 +152,7 @@ final class EditorGlueVertexBindingCodec {
     }
 
     private int[] readCachedIndices(final Object glueSource) {
-        final Object raw = resolver.invoke("cubism.editor-model.glue-source.cached-bind-vertex-indices", glueSource);
+        final Object raw = callSites.invoke("cubism.editor-model.glue-source.cached-bind-vertex-indices", glueSource);
         return raw instanceof int[] values ? values : null;
     }
 
@@ -178,28 +180,28 @@ final class EditorGlueVertexBindingCodec {
             throw new IllegalStateException("Glue " + label + " is missing.");
         }
         final Object extensionsRaw =
-                resolver.invoke("cubism.editor-model.parameter-controllable-source.extensions", artMeshSource);
+                callSites.invoke("cubism.editor-model.parameter-controllable-source.extensions", artMeshSource);
         if (!(extensionsRaw instanceof List<?> extensions)) {
             throw new IllegalStateException("Editor ArtMesh extensions are unavailable for " + label + ".");
         }
         Object editableMesh = null;
         for (Object extension : extensions) {
             if (extension != null
-                    && resolver.isInstance("cubism.editor-model.editable-mesh-extension.class", extension)) {
-                editableMesh = resolver.invoke("cubism.editor-model.editable-mesh-extension.mesh", extension);
+                    && callSites.isInstance("cubism.editor-model.editable-mesh-extension.class", extension)) {
+                editableMesh = callSites.invoke("cubism.editor-model.editable-mesh-extension.mesh", extension);
                 break;
             }
         }
         if (editableMesh == null) {
             throw new IllegalStateException("Editable mesh extension is missing for " + label + ".");
         }
-        final Object pointsRaw = resolver.invoke("cubism.editor-model.editable-mesh.points", editableMesh);
+        final Object pointsRaw = callSites.invoke("cubism.editor-model.editable-mesh.points", editableMesh);
         if (!(pointsRaw instanceof List<?> points)) {
             throw new IllegalStateException("Editable mesh points are unavailable for " + label + ".");
         }
         final long[] uids = new long[points.size()];
         for (int i = 0; i < points.size(); i++) {
-            final Object uidRaw = resolver.invoke("cubism.editor-model.editable-mesh-point.uid", points.get(i));
+            final Object uidRaw = callSites.invoke("cubism.editor-model.editable-mesh-point.uid", points.get(i));
             if (!(uidRaw instanceof Number number)) {
                 throw new IllegalStateException("Editable mesh point UID is not numeric for " + label + ".");
             }

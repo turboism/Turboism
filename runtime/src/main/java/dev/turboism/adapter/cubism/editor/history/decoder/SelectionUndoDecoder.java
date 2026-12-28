@@ -32,7 +32,8 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)
-                && resolver.isExactInstance(SELECTION_CLASS_ALIAS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(SELECTION_CLASS_ALIAS, entry));
     }
 
     @Override
@@ -93,7 +94,7 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            final Object raw = resolver.invoke(alias, entry);
+            final Object raw = HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, entry));
             if (raw instanceof List<?> list) {
                 return Optional.of(Integer.toString(list.size()));
             }

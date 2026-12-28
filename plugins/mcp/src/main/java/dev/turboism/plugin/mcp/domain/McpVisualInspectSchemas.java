@@ -4,7 +4,6 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
-import dev.turboism.plugin.mcp.geometry.McpTexelDensityProjection;
 import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -219,9 +218,7 @@ final class McpVisualInspectSchemas {
                         entry("targetOnly", booleanSchema()),
                         entry("weightHeatmap", booleanSchema()),
                         entry("weightPies", booleanSchema()),
-                        entry("weights", weightOverlayConfigInputSchema()),
-                        entry("texelDensity", booleanSchema()),
-                        entry("texelDensityReference", McpTexelDensityProjection.referenceInputSchema())),
+                        entry("weights", weightOverlayConfigInputSchema())),
                 List.of());
     }
 
@@ -331,9 +328,7 @@ final class McpVisualInspectSchemas {
                         entry("targetOnly", booleanSchema()),
                         entry("weightHeatmap", booleanSchema()),
                         entry("weightPies", booleanSchema()),
-                        entry("weights", nullable(weightOverlayConfigOutputSchema())),
-                        entry("texelDensity", booleanSchema()),
-                        entry("texelDensityReference", McpTexelDensityProjection.referenceOutputSchema())),
+                        entry("weights", nullable(weightOverlayConfigOutputSchema()))),
                 List.of(
                         "wireframe",
                         "strain",
@@ -345,9 +340,7 @@ final class McpVisualInspectSchemas {
                         "targetOnly",
                         "weightHeatmap",
                         "weightPies",
-                        "weights",
-                        "texelDensity",
-                        "texelDensityReference"));
+                        "weights"));
     }
 
     private static Map<String, Object> weightSummarySchema() {
@@ -642,8 +635,6 @@ final class McpVisualInspectSchemas {
         props.put("overlays", overlaysOutputSchema());
         props.put("strainSummary", nullable(strainSummarySchema()));
         props.put("weightSummary", nullable(weightSummarySchema()));
-        props.put("texelDensitySummary", nullable(McpTexelDensityProjection.summarySchema()));
-        props.put("texelDensityByMesh", nullable(array(McpTexelDensityProjection.meshDensityEntrySchema())));
         props.put("meshes", array(meshRow));
         props.put("width", nonNegativeInteger());
         props.put("height", nonNegativeInteger());
