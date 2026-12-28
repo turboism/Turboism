@@ -410,7 +410,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "optimization/baking",
                 "warpalt",
             ),
-        "editor/deformer" to setOf("editor/transaction"),
+        "editor/deformer" to setOf("editor/transaction", "model"),
         "editor/history" to
             setOf("editor/history/decoder", "editor/transaction", "lifecycle", "optimization"),
         "editor/history/decoder" to emptySet(),
@@ -485,7 +485,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "service/log" to emptySet(),
         "service/query" to emptySet(),
         "service/read" to emptySet(),
-        "shapecopypaste" to emptySet(),
+        "shapecopypaste" to setOf("editor/transaction"),
         "temporarydeform" to setOf("optimization"),
         "textureatlas" to setOf("editor/transaction", "lifecycle", "optimization"),
         "warp" to emptySet(),
