@@ -842,24 +842,27 @@ public final class HistoryPanelService {
         return switch (context.kind()) {
             case OBJECT, DOCUMENT, UNKNOWN -> Optional.empty();
             case DEFAULT_FORM -> Optional.of(localization.text("history.entry.action.context.default-form"));
-            case KEYFORM, MORPH_KEYFORM -> {
-                if (context.coordinates().isEmpty()) {
-                    yield Optional.empty();
-                }
-                final List<String> coordinates = new ArrayList<>();
-                for (final var coordinate : context.coordinates()) {
-                    final Optional<String> parameter =
-                            coordinate.parameter().displayName().or(coordinate.parameter()::id);
-                    if (parameter.isEmpty()) {
-                        yield Optional.empty();
-                    }
-                    coordinates.add(localization.format(
-                            "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
-                }
-                yield Optional.of(
-                        localization.format("history.entry.action.context.keyform", String.join(", ", coordinates)));
-            }
+            case KEYFORM, MORPH_KEYFORM ->
+                formattedKeyformCoordinates(context)
+                        .map(joined -> localization.format("history.entry.action.context.keyform", joined));
         };
+    }
+
+    private Optional<String> formattedKeyformCoordinates(final HistoryEditContext context) {
+        if (context.coordinates().isEmpty()) {
+            return Optional.empty();
+        }
+        final List<String> coordinates = new ArrayList<>();
+        for (final var coordinate : context.coordinates()) {
+            final Optional<String> parameter =
+                    coordinate.parameter().displayName().or(coordinate.parameter()::id);
+            if (parameter.isEmpty()) {
+                return Optional.empty();
+            }
+            coordinates.add(localization.format(
+                    "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
+        }
+        return Optional.of(String.join(", ", coordinates));
     }
 
     private String localizeValue(final String raw) {
@@ -1194,22 +1197,9 @@ public final class HistoryPanelService {
         return switch (context.kind()) {
             case OBJECT, DOCUMENT -> Optional.of("");
             case DEFAULT_FORM -> Optional.of(localization.text("history.entry.context.default-form"));
-            case KEYFORM, MORPH_KEYFORM -> {
-                if (context.coordinates().isEmpty()) {
-                    yield Optional.empty();
-                }
-                final List<String> coordinates = new ArrayList<>();
-                for (final var coordinate : context.coordinates()) {
-                    final Optional<String> parameter =
-                            coordinate.parameter().displayName().or(coordinate.parameter()::id);
-                    if (parameter.isEmpty()) {
-                        yield Optional.empty();
-                    }
-                    coordinates.add(localization.format(
-                            "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
-                }
-                yield Optional.of(localization.format("history.entry.context.keyform", String.join(", ", coordinates)));
-            }
+            case KEYFORM, MORPH_KEYFORM ->
+                formattedKeyformCoordinates(context)
+                        .map(joined -> localization.format("history.entry.context.keyform", joined));
             case UNKNOWN -> Optional.empty();
         };
     }
