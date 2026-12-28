@@ -49,6 +49,11 @@ final class HookInstallCostProbe {
         return COST.get()[0];
     }
 
+    /** @return total nanoseconds spent in reference-byte reads since {@link #begin()} on this thread */
+    static long referenceReadNanos() {
+        return COST.get()[1];
+    }
+
     /** @return the number of uncached loaded-byte captures recorded since {@link #begin()} on this thread */
     static long loadedCaptures() {
         return COST.get()[2];
@@ -62,6 +67,11 @@ final class HookInstallCostProbe {
     /** Adds {@code nanos} to the named step of the hook that {@link #begin()} last started. */
     static void recordStep(final String step, final long nanos) {
         STEPS.get().merge(step, nanos, Long::sum);
+    }
+
+    /** @return total nanoseconds recorded for {@code step} since {@link #begin()} on this thread */
+    static long stepNanos(final String step) {
+        return STEPS.get().getOrDefault(step, 0L);
     }
 
     /** @return the reading for the hook that {@link #begin()} last started on this thread */

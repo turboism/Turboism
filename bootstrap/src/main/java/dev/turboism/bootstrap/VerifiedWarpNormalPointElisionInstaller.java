@@ -47,7 +47,7 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
             ADMISSION,
             "warp normal-point elision",
             VerifiedWarpNormalPointElisionInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedWarpNormalPointElisionInstaller::targets,
                     VerifiedWarpNormalPointElisionInstaller::sitesProven),
             BridgeFactory.none(),

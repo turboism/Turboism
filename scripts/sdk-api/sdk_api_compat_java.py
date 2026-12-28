@@ -109,6 +109,14 @@ class PythonStubExceptionEntry:
 
 
 @dataclass(frozen=True)
+class PythonPropertyPromotionExceptionEntry:
+    """One audited Python zero-arg ``method -> @property`` promotion exception."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
 class PythonNarrowingExceptionEntry:
     """One audited Python SDK surface narrowing exception (e.g. moving misplaced base methods)."""
 
@@ -125,6 +133,7 @@ class CompatPolicy:
     closed_sealed_types: tuple[ClosedSealedTypeEntry, ...] = ()
     cubism_narrowing_exceptions: tuple[CubismNarrowingExceptionEntry, ...] = ()
     python_stub_exceptions: tuple[PythonStubExceptionEntry, ...] = ()
+    python_property_promotion_exceptions: tuple[PythonPropertyPromotionExceptionEntry, ...] = ()
     python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
@@ -143,6 +152,9 @@ class CompatPolicy:
 
     def is_python_stub_exception(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.python_stub_exceptions)
+
+    def is_python_property_promotion_exception(self, symbol: str) -> bool:
+        return any(entry.symbol == symbol for entry in self.python_property_promotion_exceptions)
 
     def is_python_narrowing_exception(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
@@ -223,6 +235,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "closed_sealed_types",
         "cubism_narrowing_exceptions",
         "python_stub_exceptions",
+        "python_property_promotion_exceptions",
         "python_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
@@ -389,6 +402,45 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             )
         py_stub_entries.append(PythonStubExceptionEntry(symbol=symbol, rationale=rationale.strip()))
 
+    raw_py_prop_exceptions = data.get("python_property_promotion_exceptions", [])
+    if not isinstance(raw_py_prop_exceptions, list):
+        raise CompatPolicyError(
+            "compat policy 'python_property_promotion_exceptions' must be a JSON array"
+        )
+
+    py_prop_entries: list[PythonPropertyPromotionExceptionEntry] = []
+    seen_py_prop: set[str] = set()
+    allowed_py_prop_keys = {"symbol", "rationale"}
+    for idx, item in enumerate(raw_py_prop_exceptions):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"compat policy python_property_promotion_exceptions[{idx}] must be a JSON object"
+            )
+        unknown_keys = sorted(set(item.keys()) - allowed_py_prop_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy python_property_promotion_exceptions[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy python_property_promotion_exceptions[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        if symbol in seen_py_prop:
+            raise CompatPolicyError(
+                f"duplicate symbol {symbol!r} in compat policy python_property_promotion_exceptions"
+            )
+        seen_py_prop.add(symbol)
+
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy python_property_promotion_exceptions[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+        py_prop_entries.append(
+            PythonPropertyPromotionExceptionEntry(symbol=symbol, rationale=rationale.strip())
+        )
+
     raw_py_narrowing_pairs, _ = _parse_sealed_policy_entries(
         data.get("python_narrowing_exceptions", []),
         field_name="python_narrowing_exceptions",
@@ -404,6 +456,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         closed_sealed_types=tuple(closed_entries),
         cubism_narrowing_exceptions=tuple(narrowing_entries),
         python_stub_exceptions=tuple(py_stub_entries),
+        python_property_promotion_exceptions=tuple(py_prop_entries),
         python_narrowing_exceptions=tuple(py_narrowing_entries),
     )
 

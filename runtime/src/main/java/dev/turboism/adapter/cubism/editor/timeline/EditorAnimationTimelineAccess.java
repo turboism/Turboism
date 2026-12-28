@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -287,6 +288,100 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
      */
     public void removeResourceGroup(final Object fileContent, final Object animation, final String groupGuid) {
         resourceAccess.removeResourceGroup(fileContent, animation, groupGuid);
+    }
+
+    /**
+     * Reads the document-level animation target version.
+     *
+     * @param animation host animation object
+     * @return animation target version
+     */
+    public AnimationTargetVersion targetVersion(final Object animation) {
+        return EditorHostThread.dispatch("Cubism animation document read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.animationTargetVersion(
+                    core.handles().animationTargetVersion().invoke(animation));
+        });
+    }
+
+    /**
+     * Sets the document-level animation target version inside an undoable edit envelope.
+     *
+     * @param fileContent host animation file content
+     * @param animation host animation object
+     * @param targetVersion new target version
+     */
+    public void setTargetVersion(
+            final Object fileContent, final Object animation, final AnimationTargetVersion targetVersion) {
+        Objects.requireNonNull(targetVersion, "targetVersion");
+        EditorHostThread.dispatch("Cubism animation document target version write", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object hostSceneDoc = core.anySceneDocument(fileContent);
+            final Object previous = core.handles().animationTargetVersion().invoke(animation);
+            final Object next = core.hostAnimationTargetVersion(targetVersion);
+            core.writeWithLambdaUndo(
+                    hostSceneDoc,
+                    animation,
+                    "Turboism: Set Animation Target Version",
+                    () -> core.handles().animationSetTargetVersion().invoke(animation, previous),
+                    () -> core.handles().animationSetTargetVersion().invoke(animation, next),
+                    () -> core.handles().animationSetTargetVersion().invoke(animation, next),
+                    () -> targetVersion.equals(core.animationTargetVersion(
+                            core.handles().animationTargetVersion().invoke(animation))));
+            return null;
+        });
+    }
+
+    /**
+     * Reads whether the document uses Cubism 4.x legacy smooth-curve interpolation.
+     *
+     * @param animation host animation object
+     * @return {@code true} if legacy smooth-curve mode is enabled
+     */
+    public boolean smoothCurveLegacyMode(final Object animation) {
+        return EditorHostThread.dispatch("Cubism animation document read", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            return core.flag(
+                    core.handles().animationSmoothCurveLegacyMode().invoke(animation),
+                    "Editor animation smooth curve legacy mode");
+        });
+    }
+
+    /**
+     * Sets whether the document uses Cubism 4.x legacy smooth-curve interpolation inside an undoable
+     * edit envelope.
+     *
+     * @param fileContent host animation file content
+     * @param animation host animation object
+     * @param smoothCurveLegacyMode whether to enable legacy smooth-curve mode
+     */
+    public void setSmoothCurveLegacyMode(
+            final Object fileContent, final Object animation, final boolean smoothCurveLegacyMode) {
+        EditorHostThread.dispatch("Cubism animation document smooth curve legacy mode write", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object hostSceneDoc = core.anySceneDocument(fileContent);
+            final boolean previous = core.flag(
+                    core.handles().animationSmoothCurveLegacyMode().invoke(animation),
+                    "Editor animation smooth curve legacy mode");
+            core.writeWithLambdaUndo(
+                    hostSceneDoc,
+                    animation,
+                    "Turboism: Set Smooth Curve Legacy Mode",
+                    () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, previous),
+                    () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, smoothCurveLegacyMode),
+                    () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, smoothCurveLegacyMode),
+                    () -> core.flag(
+                                    core.handles()
+                                            .animationSmoothCurveLegacyMode()
+                                            .invoke(animation),
+                                    "Editor animation smooth curve legacy mode")
+                            == smoothCurveLegacyMode);
+            return null;
+        });
     }
 
     /**

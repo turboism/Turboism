@@ -120,6 +120,70 @@ class RuntimePluginManagementServiceTest {
     }
 
     @Test
+    void setEnabledBatchUpdatesSubsetAtomicallyFiltersCoreAndReportsPartialMissing() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        installNow("example.gamma", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+
+        // Empty and core-only selections are rejected.
+        assertEquals(
+                "PLUGIN_BATCH_EMPTY", service.setEnabledBatch(List.of(), false).code());
+        assertEquals(
+                "PLUGIN_CORE_PROTECTED",
+                service.setEnabledBatch(List.of(CorePluginManagement.CORE_PLUGIN_ID), false)
+                        .code());
+
+        // Mixed selection with core plugin silently ignores core and disables only the selected subset.
+        final var disabled = service.setEnabledBatch(
+                List.of(CorePluginManagement.CORE_PLUGIN_ID, "example.alpha", "example.beta"), false);
+        assertTrue(disabled.accepted(), disabled.message());
+        assertEquals("PLUGIN_BATCH_DISABLE_PENDING", disabled.code());
+        assertTrue(disabled.message().contains("2 pending restart"), disabled.message());
+        final var disabledSet = new RuntimeConfigRepository(home, ignored -> {}).disabledPlugins();
+        assertTrue(disabledSet.contains("example.alpha"));
+        assertTrue(disabledSet.contains("example.beta"));
+        assertFalse(disabledSet.contains("example.gamma"));
+        assertFalse(disabledSet.contains(CorePluginManagement.CORE_PLUGIN_ID));
+
+        // Partial selection with one installed and one missing plugin updates installed and reports partial.
+        final var reenabled = service.setEnabledBatch(List.of("example.alpha", "example.missing"), true);
+        assertTrue(reenabled.accepted(), reenabled.message());
+        assertEquals("PLUGIN_BATCH_ENABLE_PARTIAL", reenabled.code());
+        assertTrue(reenabled.message().contains("1 pending restart"), reenabled.message());
+        assertTrue(reenabled.message().contains("1 failed"), reenabled.message());
+        final var afterEnable = new RuntimeConfigRepository(home, ignored -> {}).disabledPlugins();
+        assertFalse(afterEnable.contains("example.alpha"));
+        assertTrue(afterEnable.contains("example.beta"));
+    }
+
+    @Test
+    void uninstallBatchStagesSubsetFiltersCoreAndReportsPartialMissing() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        installNow("example.gamma", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+
+        assertEquals("PLUGIN_BATCH_EMPTY", service.uninstallBatch(List.of()).code());
+        assertEquals(
+                "PLUGIN_CORE_PROTECTED",
+                service.uninstallBatch(List.of(CorePluginManagement.CORE_PLUGIN_ID))
+                        .code());
+
+        final var result = service.uninstallBatch(
+                List.of(CorePluginManagement.CORE_PLUGIN_ID, "example.alpha", "example.beta", "example.missing"));
+        assertTrue(result.accepted(), result.message());
+        assertEquals("PLUGIN_BATCH_UNINSTALL_PARTIAL", result.code());
+        assertTrue(result.message().contains("2 pending restart"), result.message());
+        assertTrue(result.message().contains("1 failed"), result.message());
+
+        assertTrue(RuntimePluginManagementService.applyPending(home).applied());
+        assertFalse(Files.exists(home.resolve("plugins/example.alpha.jar")));
+        assertFalse(Files.exists(home.resolve("plugins/example.beta.jar")));
+        assertTrue(Files.exists(home.resolve("plugins/example.gamma.jar")));
+    }
+
+    @Test
     void uninstallIsPendingAndDoesNotDeleteLoadedJar() throws Exception {
         installNow("example.plugin", "1.0.0");
         final RuntimePluginManagementService service = service(Optional::empty);
@@ -573,6 +637,128 @@ class RuntimePluginManagementServiceTest {
         assertTrue(restored.accepted(), restored.message());
         assertEquals("PLUGIN_EVENT_ROUTES_RESTORED", restored.code());
         assertTrue(restored.message().contains("2"), restored.message());
+    }
+
+    @Test
+    void setEnabledBatchContainsHotReloadExceptionAndContinuesBatch() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+        final java.util.Set<String> loaded = new java.util.HashSet<>(List.of("example.alpha", "example.beta"));
+        final List<String> unloaded = new java.util.ArrayList<>();
+        final List<Path> hotLoaded = new java.util.ArrayList<>();
+        service.bindHotReloadCoordinator(new dev.turboism.core.plugin.PluginHotReloadPort() {
+            @Override
+            public void clearCrashFault(final String pluginId) {}
+
+            @Override
+            public boolean isHotReloadSafe(final Path artifactPath) {
+                return true;
+            }
+
+            @Override
+            public boolean isLoaded(final String pluginId) {
+                return loaded.contains(pluginId);
+            }
+
+            @Override
+            public HotReloadResult hotLoad(final Path artifactPath) {
+                if (artifactPath.getFileName().toString().contains("alpha")) {
+                    throw new IllegalStateException("simulated hot-load crash");
+                }
+                hotLoaded.add(artifactPath);
+                loaded.add("example.beta");
+                return HotReloadResult.success();
+            }
+
+            @Override
+            public HotReloadResult hotUnload(final String pluginId) {
+                if ("example.alpha".equals(pluginId)) {
+                    throw new IllegalStateException("simulated hot-unload crash");
+                }
+                unloaded.add(pluginId);
+                loaded.remove(pluginId);
+                return HotReloadResult.success();
+            }
+
+            @Override
+            public HotReloadResult hotReplace(
+                    final String pluginId, final Path stagedArtifact, final Path installedTarget) {
+                return HotReloadResult.rejected("UNSUPPORTED", "not used");
+            }
+        });
+
+        final var disableResult = service.setEnabledBatch(List.of("example.alpha", "example.beta"), false);
+        assertTrue(disableResult.accepted(), disableResult.message());
+        assertEquals("PLUGIN_BATCH_DISABLE_PENDING", disableResult.code());
+        assertEquals(List.of("example.beta"), unloaded);
+        assertTrue(new dev.turboism.config.RuntimeConfigRepository(home, ignored -> {})
+                .disabledPlugins()
+                .containsAll(List.of("example.alpha", "example.beta")));
+
+        loaded.remove("example.alpha");
+        final var enableResult = service.setEnabledBatch(List.of("example.alpha", "example.beta"), true);
+        assertTrue(enableResult.accepted(), enableResult.message());
+        assertEquals("PLUGIN_BATCH_ENABLE_PENDING", enableResult.code());
+        assertEquals(1, hotLoaded.size());
+        assertTrue(hotLoaded.get(0).getFileName().toString().contains("beta"));
+        assertTrue(new dev.turboism.config.RuntimeConfigRepository(home, ignored -> {})
+                .disabledPlugins()
+                .isEmpty());
+    }
+
+    @Test
+    void uninstallBatchContainsHotUnloadAndClearCrashFaultExceptions() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+        final java.util.Set<String> loaded = new java.util.HashSet<>(List.of("example.alpha", "example.beta"));
+        service.bindHotReloadCoordinator(new dev.turboism.core.plugin.PluginHotReloadPort() {
+            @Override
+            public void clearCrashFault(final String pluginId) {
+                throw new IllegalStateException("simulated crash fault clear failure");
+            }
+
+            @Override
+            public boolean isHotReloadSafe(final Path artifactPath) {
+                return true;
+            }
+
+            @Override
+            public boolean isLoaded(final String pluginId) {
+                return loaded.contains(pluginId);
+            }
+
+            @Override
+            public HotReloadResult hotLoad(final Path artifactPath) {
+                return HotReloadResult.rejected("UNSUPPORTED", "not used");
+            }
+
+            @Override
+            public HotReloadResult hotUnload(final String pluginId) {
+                if ("example.alpha".equals(pluginId)) {
+                    throw new IllegalStateException("simulated hot-unload crash");
+                }
+                loaded.remove(pluginId);
+                return HotReloadResult.success();
+            }
+
+            @Override
+            public HotReloadResult hotReplace(
+                    final String pluginId, final Path stagedArtifact, final Path installedTarget) {
+                return HotReloadResult.rejected("UNSUPPORTED", "not used");
+            }
+        });
+
+        final var result = service.uninstallBatch(List.of("example.alpha", "example.beta"));
+        assertTrue(result.accepted(), result.message());
+        assertEquals("PLUGIN_BATCH_UNINSTALL_PENDING", result.code());
+        assertTrue(result.message().contains("1 applied immediately"), result.message());
+        assertTrue(result.message().contains("1 pending restart"), result.message());
+        assertFalse(Files.exists(home.resolve("plugins/example.beta.jar")));
+        assertTrue(Files.exists(home.resolve("plugins/example.alpha.jar")));
+        assertTrue(service.pendingOperations().operations().stream()
+                .anyMatch(op -> "example.alpha".equals(op.pluginId()) && "UNINSTALL".equals(op.type())));
     }
 
     private void installNow(final String id, final String version) throws Exception {
