@@ -5,7 +5,7 @@
       "constructors": 0,
       "members": 0,
       "tags": 0,
-      "packages": 0
+      "packages": 1
     },
     "artmesh-mirror": {
       "constructors": 0,
@@ -23,7 +23,7 @@
       "constructors": 6,
       "members": 8,
       "tags": 85,
-      "packages": 0
+      "packages": 1
     },
     "atlas-folder-layout": {
       "constructors": 3,
@@ -47,7 +47,7 @@
       "constructors": 5,
       "members": 0,
       "tags": 24,
-      "packages": 0
+      "packages": 1
     },
     "command-palette": {
       "constructors": 2,
@@ -107,7 +107,7 @@
       "constructors": 0,
       "members": 0,
       "tags": 0,
-      "packages": 0
+      "packages": 1
     },
     "mesh-edit-mirror-axis-enhance": {
       "constructors": 0,
@@ -167,7 +167,7 @@
       "constructors": 13,
       "members": 8,
       "tags": 138,
-      "packages": 0
+      "packages": 1
     },
     "paste-in-place": {
       "constructors": 0,
@@ -275,7 +275,7 @@
       "constructors": 6,
       "members": 3,
       "tags": 234,
-      "packages": 0
+      "packages": 1
     },
     "ui-theme": {
       "constructors": 25,
