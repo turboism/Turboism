@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import org.objectweb.asm.Handle;
@@ -44,6 +43,7 @@ public final class InstructionReplayBuffer {
             TABLE_SWITCH,
             LOOKUP_SWITCH,
             MULTI_ANEW_ARRAY,
+            TRY_CATCH_BLOCK,
             LINE_NUMBER,
             LOCAL_VARIABLE,
             MAXS
@@ -53,6 +53,7 @@ public final class InstructionReplayBuffer {
         private final int opcode;
         private final int intArg1;
         private final int intArg2;
+        private final int intArg3;
         private final String strArg1;
         private final String strArg2;
         private final String strArg3;
@@ -60,6 +61,7 @@ public final class InstructionReplayBuffer {
         private final Object objArg;
         private final Label labelArg1;
         private final Label labelArg2;
+        private final Label labelArg3;
         private final Object[] objArray1;
         private final Object[] objArray2;
         private final Label[] labelArray;
@@ -81,10 +83,49 @@ public final class InstructionReplayBuffer {
                 final Object[] objArray2,
                 final Label[] labelArray,
                 final int[] intArray) {
+            this(
+                    kind,
+                    opcode,
+                    intArg1,
+                    intArg2,
+                    0,
+                    strArg1,
+                    strArg2,
+                    strArg3,
+                    boolArg,
+                    objArg,
+                    labelArg1,
+                    labelArg2,
+                    null,
+                    objArray1,
+                    objArray2,
+                    labelArray,
+                    intArray);
+        }
+
+        private Entry(
+                final Kind kind,
+                final int opcode,
+                final int intArg1,
+                final int intArg2,
+                final int intArg3,
+                final String strArg1,
+                final String strArg2,
+                final String strArg3,
+                final boolean boolArg,
+                final Object objArg,
+                final Label labelArg1,
+                final Label labelArg2,
+                final Label labelArg3,
+                final Object[] objArray1,
+                final Object[] objArray2,
+                final Label[] labelArray,
+                final int[] intArray) {
             this.kind = kind;
             this.opcode = opcode;
             this.intArg1 = intArg1;
             this.intArg2 = intArg2;
+            this.intArg3 = intArg3;
             this.strArg1 = strArg1;
             this.strArg2 = strArg2;
             this.strArg3 = strArg3;
@@ -92,6 +133,7 @@ public final class InstructionReplayBuffer {
             this.objArg = objArg;
             this.labelArg1 = labelArg1;
             this.labelArg2 = labelArg2;
+            this.labelArg3 = labelArg3;
             this.objArray1 = objArray1;
             this.objArray2 = objArray2;
             this.labelArray = labelArray;
@@ -204,7 +246,7 @@ public final class InstructionReplayBuffer {
                 case FRAME ->
                     target.visitFrame(
                             intArg1,
-                            objArray1 == null ? 0 : objArray1.length,
+                            intArg3,
                             objArray1 == null ? null : objArray1.clone(),
                             intArg2,
                             objArray2 == null ? null : objArray2.clone());
@@ -213,6 +255,7 @@ public final class InstructionReplayBuffer {
                 case TABLE_SWITCH -> target.visitTableSwitchInsn(intArg1, intArg2, labelArg1, labelArray.clone());
                 case LOOKUP_SWITCH -> target.visitLookupSwitchInsn(labelArg1, intArray.clone(), labelArray.clone());
                 case MULTI_ANEW_ARRAY -> target.visitMultiANewArrayInsn(strArg3, intArg1);
+                case TRY_CATCH_BLOCK -> target.visitTryCatchBlock(labelArg1, labelArg2, labelArg3, strArg1);
                 case LINE_NUMBER -> target.visitLineNumber(intArg1, labelArg1);
                 case LOCAL_VARIABLE ->
                     target.visitLocalVariable(strArg2, strArg3, strArg1, labelArg1, labelArg2, intArg1);
@@ -578,17 +621,19 @@ public final class InstructionReplayBuffer {
      */
     public Entry recordFrame(
             final int type, final int numLocal, final Object[] local, final int numStack, final Object[] stack) {
-        final Object[] localCopy = local == null ? null : Arrays.copyOf(local, numLocal);
-        final Object[] stackCopy = stack == null ? null : Arrays.copyOf(stack, numStack);
+        final Object[] localCopy = local == null ? null : local.clone();
+        final Object[] stackCopy = stack == null ? null : stack.clone();
         return append(new Entry(
                 Entry.Kind.FRAME,
                 -1,
                 type,
                 numStack,
+                numLocal,
                 null,
                 null,
                 null,
                 false,
+                null,
                 null,
                 null,
                 null,
@@ -727,6 +772,36 @@ public final class InstructionReplayBuffer {
                 null,
                 null,
                 null,
+                null,
+                null,
+                null,
+                null));
+    }
+
+    /**
+     * Records {@link MethodVisitor#visitTryCatchBlock(Label, Label, Label, String)}.
+     *
+     * @param start beginning of the exception handler's scope (inclusive)
+     * @param end end of the exception handler's scope (exclusive)
+     * @param handler beginning of the exception handler's code
+     * @param type internal name of the exception type handled, or {@code null} for {@code finally}
+     * @return recorded entry
+     */
+    public Entry recordTryCatchBlock(final Label start, final Label end, final Label handler, final String type) {
+        return append(new Entry(
+                Entry.Kind.TRY_CATCH_BLOCK,
+                -1,
+                0,
+                0,
+                0,
+                type,
+                null,
+                null,
+                false,
+                null,
+                start,
+                end,
+                handler,
                 null,
                 null,
                 null,

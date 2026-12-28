@@ -4134,7 +4134,7 @@
         "descriptor": "Z"
       },
       "timelineFrameMethod": {
-        "owner": "com/live2d/cubism/doc/animation/movie/core/b",
+        "owner": "@cubism.doc.animation.movie.core.b",
         "memberKind": "method",
         "descriptor": "()I"
       },
@@ -4144,7 +4144,7 @@
         "descriptor": "()Z"
       },
       "utilsSceneMethod": {
-        "owner": "@value:timelineUtilsOwner",
+        "owner": "@cubism.view.palette.timeline.utils",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
       }
@@ -15353,27 +15353,33 @@
     },
     "warp-deform-edit-acceleration.json": {
       "actionLegacyHelperFieldName": {
-        "owner": "@value:actionLegacyHelperOwner",
+        "owner": "@cubism.view.context.action.z.c",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/cubism/view/context/action/z$c;",
         "overrides": {
           "5.0.00..5.2.03": {
+            "owner": "@cubism.view.context.action.y.d",
             "descriptor": "Lcom/live2d/cubism/view/context/action/y$d;"
           }
         }
       },
       "actionLegacyHelperMethodName": {
-        "owner": "@value:actionLegacyHelperOwner",
+        "owner": "@cubism.view.context.action.z.c",
         "memberKind": "method",
-        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F"
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "owner": "@cubism.view.context.action.y.d"
+          }
+        }
       },
       "actionLegacySampleMethodName": {
-        "owner": "@value:actionLegacyOwner",
+        "owner": "@cubism.view.context.action.actionLegacyTransformFloats",
         "memberKind": "method",
         "descriptor": "(IFLcom/live2d/cubism/view/context/actionManager/aG;)F"
       },
       "actionOffsetFieldName": {
-        "owner": "@value:actionOffsetOwner",
+        "owner": "@cubism.view.context.action.a",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/cubism/view/context/action/a$a;"
       },
@@ -15381,7 +15387,7 @@
         "kind": "non_host_descriptor"
       },
       "actionOffsetGetterName": {
-        "owner": "@value:actionOffsetGetterOwner",
+        "owner": "@cubism.view.context.action.a.a",
         "memberKind": "method",
         "descriptor": "()[F"
       },

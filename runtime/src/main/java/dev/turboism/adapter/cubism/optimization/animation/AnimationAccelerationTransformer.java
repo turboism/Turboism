@@ -736,6 +736,17 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "utilsLogOwner");
         final String declaredLambdaOwner = TargetClassTable.value(
                 AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "utilsLambdaOwner");
+        if (!declaredUtilsOwner.equals(utilsOwner)
+                || !declaredSceneMethod.equals(scanned[1])
+                || !declaredFrameMethod.equals(scanned[2])
+                || !declaredLogOwner.equals(scanned[3])
+                || !declaredLambdaOwner.equals(scanned[4])) {
+            throw new IllegalArgumentException(FAILURE_SHAPE_MISMATCH
+                    + ": "
+                    + utilsOwner
+                    + " timecode formatter symbols mismatch declared target table for "
+                    + target.version());
+        }
         final String scannedMethodName = scanned[0];
         final boolean supportsNegative = scannedNeg[0];
         return new AnimationMethodEmitters.UtilsTimecodeShape(
@@ -792,6 +803,10 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "getPointColorDescriptor");
         final String declaredTextColor = TargetClassTable.baselineValue(
                 AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "getPointTextColorDescriptor");
+        if (!declaredPointColor.equals(colorDescs[0]) || !declaredTextColor.equals(colorDescs[1])) {
+            throw new IllegalArgumentException(
+                    FAILURE_SHAPE_MISMATCH + ": GraphEditor helper descriptors mismatch declared target table");
+        }
         return new AnimationMethodEmitters.GraphDrawCurveShape(declaredPointColor, declaredTextColor);
     }
 

@@ -6,9 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -25,10 +29,12 @@ final class InstructionReplayBufferTest {
 
         final Label l1 = new Label();
         final Label l2 = new Label();
+        final Label l3 = new Label();
         final Handle bsm = new Handle(Opcodes.H_INVOKESTATIC, "pkg/Bsm", "boot", "()V", false);
         final Object[] bsmArgs = {"arg0"};
-        final Object[] locals = {"java/lang/Object"};
-        final Object[] stack = {Opcodes.INTEGER};
+        // Include extra trailing slots beyond numLocal/numStack (expanded-frame ASM contract).
+        final Object[] locals = {"java/lang/Object", Opcodes.TOP};
+        final Object[] stack = {Opcodes.INTEGER, Opcodes.TOP};
         final Label[] switchLabels = {l2};
         final int[] switchKeys = {42};
 
@@ -47,6 +53,7 @@ final class InstructionReplayBufferTest {
         buffer.recordTableSwitchInsn(0, 0, l1, switchLabels);
         buffer.recordLookupSwitchInsn(l1, switchKeys, switchLabels);
         buffer.recordMultiANewArrayInsn("[[I", 2);
+        buffer.recordTryCatchBlock(l1, l2, l3, "java/lang/RuntimeException");
         buffer.recordLineNumber(123, l1);
         buffer.recordLocalVariable("x", "I", null, l1, l2, 2);
         buffer.recordMaxs(4, 5);
@@ -54,11 +61,13 @@ final class InstructionReplayBufferTest {
         // Mutating caller arrays after recording must not affect buffered entries.
         bsmArgs[0] = "mutated";
         locals[0] = "mutated";
+        locals[1] = "mutated";
         stack[0] = Opcodes.DOUBLE;
+        stack[1] = Opcodes.DOUBLE;
         switchLabels[0] = l1;
         switchKeys[0] = -1;
 
-        assertEquals(18, buffer.size());
+        assertEquals(19, buffer.size());
         assertFalse(buffer.isEmpty());
         assertEquals(first, buffer.peekFirst());
         assertTrue(first.isVarInsn());
@@ -79,12 +88,13 @@ final class InstructionReplayBufferTest {
                         "indy:dyn:()V:arg0",
                         "jump:" + Opcodes.IFEQ,
                         "label",
-                        "frame:" + Opcodes.F_NEW + ":1:java/lang/Object:1:" + Opcodes.INTEGER,
+                        "frame:" + Opcodes.F_NEW + ":1:2:java/lang/Object:1:2:" + Opcodes.INTEGER,
                         "ldc:const",
                         "iinc:2:1",
                         "tableswitch:0:0:1",
                         "lookupswitch:42",
                         "multianewarray:[[I:2",
+                        "trycatch:java/lang/RuntimeException",
                         "line:123",
                         "local:x:I:2",
                         "maxs:4:5"),
@@ -115,6 +125,80 @@ final class InstructionReplayBufferTest {
         assertThrows(IllegalStateException.class, () -> buffer.replayFirst(recordingVisitor(firstOut)));
         assertThrows(IndexOutOfBoundsException.class, () -> buffer.get(0));
         assertThrows(IndexOutOfBoundsException.class, () -> buffer.replayRange(0, 1, recordingVisitor(firstOut)));
+    }
+
+    @Test
+    void roundTripsReplayedBytecodeThroughClassWriterClassReaderAndJvmVerification() throws Exception {
+        final String internalName = "dev/turboism/adapter/cubism/optimization/ReplayedSample";
+        final InstructionReplayBuffer buffer = new InstructionReplayBuffer();
+        final Label tryStart = new Label();
+        final Label tryEnd = new Label();
+        final Label catchHandler = new Label();
+
+        // static int safeDivide(int a, int b) { try { return a / b; } catch (ArithmeticException e) { return -1; } }
+        buffer.recordTryCatchBlock(tryStart, tryEnd, catchHandler, "java/lang/ArithmeticException");
+        buffer.recordLabel(tryStart);
+        buffer.recordVarInsn(Opcodes.ILOAD, 0);
+        buffer.recordVarInsn(Opcodes.ILOAD, 1);
+        buffer.recordInsn(Opcodes.IDIV);
+        buffer.recordLabel(tryEnd);
+        buffer.recordInsn(Opcodes.IRETURN);
+        buffer.recordLabel(catchHandler);
+        buffer.recordFrame(Opcodes.F_FULL, 2, new Object[] {Opcodes.INTEGER, Opcodes.INTEGER}, 1, new Object[] {
+            "java/lang/ArithmeticException"
+        });
+        buffer.recordInsn(Opcodes.POP);
+        buffer.recordInsn(Opcodes.ICONST_M1);
+        buffer.recordInsn(Opcodes.IRETURN);
+        buffer.recordMaxs(2, 2);
+
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        final MethodVisitor mv =
+                cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "safeDivide", "(II)I", null, null);
+        mv.visitCode();
+        buffer.replayAndClear(mv);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        final byte[] classBytes = cw.toByteArray();
+        final List<String> readBackTryCatches = new ArrayList<>();
+        new ClassReader(classBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!"safeDivide".equals(name)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitTryCatchBlock(
+                                            final Label start,
+                                            final Label end,
+                                            final Label handler,
+                                            final String type) {
+                                        readBackTryCatches.add(type);
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        assertEquals(List.of("java/lang/ArithmeticException"), readBackTryCatches);
+
+        final Class<?> defined = new ClassLoader(InstructionReplayBufferTest.class.getClassLoader()) {
+            Class<?> loadGenerated() {
+                return defineClass(internalName.replace('/', '.'), classBytes, 0, classBytes.length);
+            }
+        }.loadGenerated();
+        final Method safeDivide = defined.getMethod("safeDivide", int.class, int.class);
+        assertEquals(5, safeDivide.invoke(null, 10, 2));
+        assertEquals(-1, safeDivide.invoke(null, 10, 0));
     }
 
     private static MethodVisitor recordingVisitor(final List<String> out) {
@@ -181,7 +265,20 @@ final class InstructionReplayBufferTest {
                     final Object[] local,
                     final int numStack,
                     final Object[] stack) {
-                out.add("frame:" + type + ":" + numLocal + ":" + local[0] + ":" + numStack + ":" + stack[0]);
+                out.add("frame:"
+                        + type
+                        + ":"
+                        + numLocal
+                        + ":"
+                        + local.length
+                        + ":"
+                        + local[0]
+                        + ":"
+                        + numStack
+                        + ":"
+                        + stack.length
+                        + ":"
+                        + stack[0]);
             }
 
             @Override
@@ -207,6 +304,11 @@ final class InstructionReplayBufferTest {
             @Override
             public void visitMultiANewArrayInsn(final String descriptor, final int numDimensions) {
                 out.add("multianewarray:" + descriptor + ":" + numDimensions);
+            }
+
+            @Override
+            public void visitTryCatchBlock(final Label start, final Label end, final Label handler, final String type) {
+                out.add("trycatch:" + type);
             }
 
             @Override
