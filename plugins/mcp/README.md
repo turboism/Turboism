@@ -339,8 +339,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.apply_auto_mesh_preset` | Applies a named native `MeshGeneratePreset` to an ArtMesh's persisted `MeshGenerateSetting` in one native Undo step. |
 | `turboism.authoring.meshes.algorithms_inspect` | Lists registered AutoMesh algorithms from `AutoMeshAlgorithmRegistry` along with their parameters, presets, and active selection. |
 | `turboism.authoring.meshes.algorithms_configure` | Selects a registered AutoMesh algorithm, selects a preset, or updates algorithm parameter values in session. |
-| `turboism.authoring.meshes.edit_snapshot` | Reads point and edge topology for an explicit `artMeshId` or the active `MeshEditService` session. |
+| `turboism.authoring.meshes.edit_snapshot` | Reads point and edge topology or paginated `vertices`/`triangles`/`outline` sections with an optimistic concurrency `state` token for an explicit `artMeshId`, or reads the active `MeshEditService` session when `artMeshId` is omitted. |
 | `turboism.authoring.meshes.edit_points_edges` | Applies `add_points`, `move_points`, `delete_points`, `add_edges`, or `delete_edges` to an ArtMesh or active mesh-edit session with native Undo. |
+| `turboism.authoring.meshes.topology_edit` | Applies rig-preserving local mesh topology edits (`knife`, `subdivide`, `merge`, `connect`, `delete_with_fill`, `local_retriangulate`) with optimistic `expectedState`, `dryRun` preview, multi-shape convexity checks across rest/ordinary/morph keyforms, Glue binding migration, and single-Undo transactional commit. |
 | `turboism.authoring.skinning.inspect` | Lists ArtMesh identities, parent-first connected rotation-chain candidates, and existing Glue identities for Skinning workflows. |
 | `turboism.authoring.skinning.apply` | Applies native Skinning to a single ArtMesh along a connected Rotation Deformer chain with native Undo. |
 | `turboism.authoring.skinning.apply_from_deform_path` | Generates a Rotation Deformer chain and applies native Skinning from an ArtMesh Deform Path with native Undo. |

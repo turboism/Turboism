@@ -315,6 +315,7 @@ tool-name.turboism.authoring.meshes.set_auto_mesh_options
 tool-name.turboism.authoring.meshes.set_mesh_lock
 tool-name.turboism.authoring.meshes.set_smoothing
 tool-name.turboism.authoring.meshes.shift_draw_orders
+tool-name.turboism.authoring.meshes.topology_edit
 tool-name.turboism.authoring.meshes.topology_op
 tool-name.turboism.authoring.mirror.apply
 tool-name.turboism.authoring.mirror.art_mesh.control

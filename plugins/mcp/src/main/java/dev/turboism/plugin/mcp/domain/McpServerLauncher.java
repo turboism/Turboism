@@ -336,8 +336,9 @@ public final class McpServerLauncher {
                 storedAuthoring::context);
         final McpAutoMeshAlgorithmDomain autoMeshAlgorithms =
                 new McpAutoMeshAlgorithmDomain(checked.autoMeshAlgorithms(), execution);
+        final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpMeshEditDomain meshEdit =
-                new McpMeshEditDomain(checked.meshEdit(), execution, storedAuthoring::context);
+                new McpMeshEditDomain(checked.meshEdit(), authoringTransactions, execution, storedAuthoring::context);
         final McpBlendShapeDomain blendShapes =
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpParameterInterpolationDomain parameterInterpolation =
@@ -377,7 +378,6 @@ public final class McpServerLauncher {
                 checked.eventBus()
                         .subscribe(
                                 ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
-        final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(
                         production.tools(),
