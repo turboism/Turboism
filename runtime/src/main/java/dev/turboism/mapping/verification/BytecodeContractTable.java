@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
@@ -8,10 +9,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -109,18 +108,13 @@ public final class BytecodeContractTable {
      */
     public static String computeShapeDigest(final List<String> shape) {
         Objects.requireNonNull(shape, "shape");
-        final MessageDigest md;
-        try {
-            md = MessageDigest.getInstance("SHA-256");
-        } catch (final NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 MessageDigest unavailable", impossible);
-        }
+        final MessageDigest md = Sha256.digest();
         for (final String token : shape) {
             final String nonNull = Objects.requireNonNull(token, "shape token");
             final String framed = nonNull.length() + ":" + nonNull + "\n";
             md.update(framed.getBytes(StandardCharsets.UTF_8));
         }
-        return SHAPE_DIGEST_PREFIX + HexFormat.of().formatHex(md.digest());
+        return SHAPE_DIGEST_PREFIX + Sha256.hex(md);
     }
 
     /** Allowed pattern for target-class table ids inside {@code @targetTable:<tableId>#<key>}. */
@@ -678,12 +672,20 @@ public final class BytecodeContractTable {
             return !expectedShape.isEmpty();
         }
 
-        /** Returns whether this method contract declares an explicit SHA-256 expected-shape digest. */
+        /**
+         * Returns whether this method contract declares an explicit SHA-256 expected-shape digest.
+         *
+         * @return {@code true} when {@code expectedShapeDigest} is declared
+         */
         public boolean hasExpectedShapeDigest() {
             return expectedShapeDigest != null;
         }
 
-        /** Returns whether this method contract declares either {@code expectedShape} or {@code expectedShapeDigest}. */
+        /**
+         * Returns whether this method contract declares either {@code expectedShape} or {@code expectedShapeDigest}.
+         *
+         * @return {@code true} when either {@code expectedShape} or {@code expectedShapeDigest} is declared
+         */
         public boolean hasExpectedShapeOrDigest() {
             return hasExpectedShape() || hasExpectedShapeDigest();
         }
