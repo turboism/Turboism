@@ -107767,7 +107767,7 @@
             "DEFORMER_TREE_CUSTOM_OBJECTS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 57,
+              "order": 58,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "DEFORMER_TREE_CUSTOM_OBJECTS"
