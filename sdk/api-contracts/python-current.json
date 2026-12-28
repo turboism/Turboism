@@ -90529,32 +90529,7 @@
           "bases": [
             "SdkObject"
           ],
-          "fields": {
-            "MAX_GLUES_PER_REQUEST": {
-              "annotation": "Final[int]",
-              "has_default": false,
-              "order": 2,
-              "value": 128
-            },
-            "MAX_TRIANGLES_PER_MESH": {
-              "annotation": "Final[int]",
-              "has_default": false,
-              "order": 1,
-              "value": 200000
-            },
-            "MAX_UNMATCHED_SAMPLE_INDICES": {
-              "annotation": "Final[int]",
-              "has_default": false,
-              "order": 3,
-              "value": 256
-            },
-            "MAX_VERTICES_PER_MESH": {
-              "annotation": "Final[int]",
-              "has_default": false,
-              "order": 0,
-              "value": 100000
-            }
-          },
+          "fields": {},
           "is_dataclass": false,
           "methods": {
             "apply_weight_transfer": [
@@ -90569,7 +90544,7 @@
                     "name": "request"
                   }
                 ],
-                "return_annotation": "SkinningWeightTransferService.WeightTransferResult"
+                "return_annotation": "SkinningWeightTransferService.WeightTransferApplyResult"
               }
             ],
             "cleanup_weights": [
@@ -90596,7 +90571,7 @@
                     "annotation": "_sdk_cubism.CubismFacade",
                     "has_default": false,
                     "kind": "pos_or_kw",
-                    "name": "cubism"
+                    "name": "facade"
                   }
                 ],
                 "return_annotation": "SkinningWeightTransferService"
@@ -90612,6 +90587,12 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "model"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_transaction.AuthoringTransactionService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "transactions"
                   }
                 ],
                 "return_annotation": "SkinningWeightTransferService"
@@ -90650,26 +90631,26 @@
           "is_dataclass": false,
           "methods": {}
         },
-        "SkinningWeightTransferService.EmptyRowPolicy": {
+        "SkinningWeightTransferService.EmptyVertexPolicy": {
           "bases": [
             "SdkEnum"
           ],
           "fields": {
             "KEEP_DOMINANT": {
-              "annotation": "SkinningWeightTransferService.EmptyRowPolicy",
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
               "has_default": false,
               "order": 0,
               "value": [
-                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$EmptyRowPolicy",
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$EmptyVertexPolicy",
                 "KEEP_DOMINANT"
               ]
             },
             "REJECT": {
-              "annotation": "SkinningWeightTransferService.EmptyRowPolicy",
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
               "has_default": false,
               "order": 1,
               "value": [
-                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$EmptyRowPolicy",
+                "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService$EmptyVertexPolicy",
                 "REJECT"
               ]
             }
@@ -90677,19 +90658,19 @@
           "is_dataclass": false,
           "methods": {}
         },
-        "SkinningWeightTransferService.EmptyWeightRowException": {
+        "SkinningWeightTransferService.EmptyVertexWeightsException": {
           "bases": [
             "SdkException"
           ],
           "fields": {},
           "is_dataclass": false,
           "methods": {
-            "offending_vertex_indices": [
+            "vertex_index": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
-                "return_annotation": "list[int]"
+                "return_annotation": "int"
               }
             ]
           }
@@ -90719,106 +90700,6 @@
             }
           },
           "is_dataclass": false,
-          "methods": {}
-        },
-        "SkinningWeightTransferService.GlueCleanupSummary": {
-          "bases": [
-            "SdkRecord"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "binding_count_after": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "binding_count_before": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "glue_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "removed_bindings": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "renormalized_bindings": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "SkinningWeightTransferService.GlueTransferSummary": {
-          "bases": [
-            "SdkRecord"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "binding_count_after": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "binding_count_before": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "changed_bindings": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "create_new": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "source_glue_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "target_glue_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
           "methods": {}
         },
         "SkinningWeightTransferService.TransferMode": {
@@ -90876,10 +90757,10 @@
               "order": 1,
               "value": null
             },
-            "empty_row_policy": {
-              "annotation": "SkinningWeightTransferService.EmptyRowPolicy",
+            "empty_vertex_policy": {
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
               "has_default": true,
-              "order": 4,
+              "order": 3,
               "value": null
             },
             "max_influences": {
@@ -90892,12 +90773,6 @@
               "annotation": "list[str]",
               "has_default": true,
               "order": 2,
-              "value": null
-            },
-            "vertex_indices": {
-              "annotation": "list[int]",
-              "has_default": true,
-              "order": 3,
               "value": null
             }
           },
@@ -90923,16 +90798,40 @@
               "order": 0,
               "value": null
             },
-            "dry_run": {
-              "annotation": "bool",
+            "cutoff": {
+              "annotation": "float",
               "has_default": true,
               "order": 2,
               "value": null
             },
-            "options": {
-              "annotation": "SkinningWeightTransferService.WeightCleanupOptions",
+            "dry_run": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "empty_vertex_policy": {
+              "annotation": "SkinningWeightTransferService.EmptyVertexPolicy",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "max_influences": {
+              "annotation": "int",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "restrict_to_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "vertex_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4,
               "value": null
             }
           },
@@ -90955,19 +90854,19 @@
             "affected_glue_ids": {
               "annotation": "list[str]",
               "has_default": true,
-              "order": 6,
-              "value": null
-            },
-            "applied": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 2,
+              "order": 7,
               "value": null
             },
             "art_mesh_id": {
               "annotation": "str",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "changed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
               "value": null
             },
             "dry_run": {
@@ -90979,13 +90878,7 @@
             "fallback_vertices": {
               "annotation": "int",
               "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "glue_summaries": {
-              "annotation": "list[SkinningWeightTransferService.GlueCleanupSummary]",
-              "has_default": true,
-              "order": 7,
+              "order": 6,
               "value": null
             },
             "modified_vertices": {
@@ -90994,29 +90887,35 @@
               "order": 4,
               "value": null
             },
-            "total_removed_bindings": {
+            "processed_vertices": {
               "annotation": "int",
               "has_default": true,
-              "order": 8,
+              "order": 3,
               "value": null
             },
-            "total_renormalized_bindings": {
+            "pruned_binding_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "total_bindings_after": {
               "annotation": "int",
               "has_default": true,
               "order": 9,
               "value": null
             },
-            "total_vertices_inspected": {
+            "total_bindings_before": {
               "annotation": "int",
               "has_default": true,
-              "order": 3,
+              "order": 8,
               "value": null
             }
           },
           "is_dataclass": true,
           "methods": {}
         },
-        "SkinningWeightTransferService.WeightTransferPreview": {
+        "SkinningWeightTransferService.WeightTransferApplyResult": {
           "bases": [
             "SdkRecord"
           ],
@@ -91035,16 +90934,28 @@
               "order": 9,
               "value": null
             },
+            "changed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "changed_weight_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "created_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
             "geometry_space": {
               "annotation": "SkinningWeightTransferService.GeometrySpace",
               "has_default": true,
               "order": 3,
-              "value": null
-            },
-            "glue_summaries": {
-              "annotation": "list[SkinningWeightTransferService.GlueTransferSummary]",
-              "has_default": true,
-              "order": 10,
               "value": null
             },
             "matched_vertices": {
@@ -91071,26 +90982,103 @@
               "order": 1,
               "value": null
             },
-            "total_changed_bindings": {
-              "annotation": "int",
+            "unmatched_vertex_indices": {
+              "annotation": "list[int]",
               "has_default": true,
-              "order": 11,
+              "order": 7,
               "value": null
             },
-            "total_target_vertices": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "unmatched_indices_truncated": {
+            "unmatched_vertex_indices_truncated": {
               "annotation": "bool",
               "has_default": true,
               "order": 8,
               "value": null
             },
+            "unmatched_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "updated_binding_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningWeightTransferService.WeightTransferPreview": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "changed_weight_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "geometry_space": {
+              "annotation": "SkinningWeightTransferService.GeometrySpace",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "matched_vertices": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "mode": {
+              "annotation": "SkinningWeightTransferService.TransferMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "planned_new_glue_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "source_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
             "unmatched_vertex_indices": {
               "annotation": "list[int]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "unmatched_vertex_indices_truncated": {
+              "annotation": "bool",
               "has_default": true,
               "order": 7,
               "value": null
@@ -91098,7 +91086,13 @@
             "unmatched_vertices": {
               "annotation": "int",
               "has_default": true,
-              "order": 6,
+              "order": 5,
+              "value": null
+            },
+            "updated_binding_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10,
               "value": null
             }
           },
@@ -91118,8 +91112,14 @@
             "slots": false
           },
           "fields": {
-            "cleanup_options": {
+            "cleanup": {
               "annotation": "SkinningWeightTransferService.WeightCleanupOptions | None",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "create_missing_glues": {
+              "annotation": "bool",
               "has_default": true,
               "order": 9,
               "value": null
@@ -91167,7 +91167,7 @@
               "value": null
             },
             "tolerance": {
-              "annotation": "float | None",
+              "annotation": "float",
               "has_default": true,
               "order": 4,
               "value": null
@@ -91176,47 +91176,6 @@
               "annotation": "list[int]",
               "has_default": true,
               "order": 8,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "SkinningWeightTransferService.WeightTransferResult": {
-          "bases": [
-            "SdkRecord"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "applied": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "created_glue_ids": {
-              "annotation": "list[str]",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "summary": {
-              "annotation": "SkinningWeightTransferService.WeightTransferPreview",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "updated_glue_ids": {
-              "annotation": "list[str]",
-              "has_default": true,
-              "order": 1,
               "value": null
             }
           },
@@ -91240,19 +91199,13 @@
         "DeformPathSkinningResult": {
           "annotation": null
         },
-        "EmptyRowPolicy": {
+        "EmptyVertexPolicy": {
           "annotation": null
         },
-        "EmptyWeightRowException": {
+        "EmptyVertexWeightsException": {
           "annotation": null
         },
         "GeometrySpace": {
-          "annotation": null
-        },
-        "GlueCleanupSummary": {
-          "annotation": null
-        },
-        "GlueTransferSummary": {
           "annotation": null
         },
         "Inspection": {
@@ -91285,13 +91238,13 @@
         "WeightCleanupResult": {
           "annotation": null
         },
+        "WeightTransferApplyResult": {
+          "annotation": null
+        },
         "WeightTransferPreview": {
           "annotation": null
         },
         "WeightTransferRequest": {
-          "annotation": null
-        },
-        "WeightTransferResult": {
           "annotation": null
         }
       },
@@ -91302,11 +91255,9 @@
         "CurveExtensionElement",
         "DeformPathSkinningRequest",
         "DeformPathSkinningResult",
-        "EmptyRowPolicy",
-        "EmptyWeightRowException",
+        "EmptyVertexPolicy",
+        "EmptyVertexWeightsException",
         "GeometrySpace",
-        "GlueCleanupSummary",
-        "GlueTransferSummary",
         "Inspection",
         "MultiApplyRequest",
         "MultiApplyResult",
@@ -91323,9 +91274,9 @@
         "WeightCleanupOptions",
         "WeightCleanupRequest",
         "WeightCleanupResult",
+        "WeightTransferApplyResult",
         "WeightTransferPreview",
-        "WeightTransferRequest",
-        "WeightTransferResult"
+        "WeightTransferRequest"
       ],
       "functions": {}
     },

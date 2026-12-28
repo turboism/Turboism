@@ -23,9 +23,6 @@ public final class McpSkinningDomain {
     public static final String INSPECT = "turboism.authoring.skinning.inspect";
     /** Cross-package constant or field for apply. */
     public static final String APPLY = "turboism.authoring.skinning.apply";
-
-    static final String APPLY_FROM_DEFORM_PATH = "turboism.authoring.skinning.apply_from_deform_path";
-    static final String APPLY_MULTI = "turboism.authoring.skinning.apply_multi";
     /** Cross-package constant or field for transfer weights preview. */
     public static final String TRANSFER_WEIGHTS_PREVIEW = "turboism.authoring.skinning.transfer_weights.preview";
     /** Cross-package constant or field for transfer weights apply. */
@@ -33,6 +30,8 @@ public final class McpSkinningDomain {
     /** Cross-package constant or field for cleanup weights. */
     public static final String CLEANUP_WEIGHTS = "turboism.authoring.skinning.cleanup_weights";
 
+    static final String APPLY_FROM_DEFORM_PATH = "turboism.authoring.skinning.apply_from_deform_path";
+    static final String APPLY_MULTI = "turboism.authoring.skinning.apply_multi";
     private static final String NAME = "name";
     private static final String TITLE = "title";
     private static final String DESCRIPTION = "description";
@@ -206,7 +205,7 @@ public final class McpSkinningDomain {
                         execution,
                         this::applyMulti),
                 McpRegisteredTool.typed(
-                        McpSkinningWeightTransferSupport.previewDefinition(),
+                        McpSkinningWeightTransferSupport.transferPreviewDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -219,11 +218,11 @@ public final class McpSkinningDomain {
                                         true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         readVersions,
-                                        "Read-only preview of cross-ArtMesh spatial Glue weight transfer"))),
+                                        "Computes a read-only cross-mesh Glue skinning weight transfer preview"))),
                         execution,
                         arguments -> McpSkinningWeightTransferSupport.previewTransfer(cubism, arguments)),
                 McpRegisteredTool.typed(
-                        McpSkinningWeightTransferSupport.applyDefinition(),
+                        McpSkinningWeightTransferSupport.transferApplyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -236,7 +235,7 @@ public final class McpSkinningDomain {
                                         true,
                                         McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                         writeVersions,
-                                        "Transfers cross-ArtMesh Glue skinning weights inside one native Undo group"))),
+                                        "Transfers Glue skinning weights across ArtMeshes in one native Undo group"))),
                         execution,
                         arguments -> McpSkinningWeightTransferSupport.applyTransfer(cubism, arguments)),
                 McpRegisteredTool.typed(
@@ -247,13 +246,14 @@ public final class McpSkinningDomain {
                         McpVersionSupport.exact(
                                 writeCap,
                                 writeVersions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "cleanup_weights",
-                                        McpOperationEffect.UNDOABLE_WRITE,
-                                        true,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        writeVersions,
-                                        "Prunes and renormalizes ArtMesh Glue weights inside one native Undo group"))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "cleanup_weights",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                writeVersions,
+                                                "Prunes and normalizes Glue skinning weights in one native Undo group (or dry run)"))),
                         execution,
                         arguments -> McpSkinningWeightTransferSupport.cleanupWeights(cubism, arguments))));
     }

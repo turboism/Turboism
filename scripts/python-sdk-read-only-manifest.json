@@ -6008,8 +6008,8 @@
     "method": "previewWeightTransfer",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$EmptyWeightRowException",
-    "method": "offendingVertexIndices",
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$EmptyVertexWeightsException",
+    "method": "vertexIndex",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/template/ModelTemplateService",

@@ -16902,7 +16902,7 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Inspects skinning targets and rotation deformer chains through turboism.authoring.skinning.inspect."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService#applyWeightTransfer(Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightTransferRequest;)Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightTransferResult;",
+    "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService#applyWeightTransfer(Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightTransferRequest;)Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightTransferApplyResult;",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.skinning.transfer_weights.apply",
     "operation": "transfer_weights_apply",
@@ -16910,7 +16910,7 @@
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Transfers cross-ArtMesh Glue skinning weights inside one native Undo group through turboism.authoring.skinning.transfer_weights.apply."
+    "reason": "Transfers Glue skinning weights across ArtMeshes in one native Undo group through turboism.authoring.skinning.transfer_weights.apply."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService#cleanupWeights(Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightCleanupRequest;)Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightCleanupResult;",
     "classification": "MCP_WRITE_UNDOABLE",
@@ -16920,7 +16920,7 @@
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Prunes and deterministically renormalizes ArtMesh Glue weights inside one native Undo group through turboism.authoring.skinning.cleanup_weights."
+    "reason": "Prunes and normalizes Glue skinning weights in one native Undo group (or read-only dry run) through turboism.authoring.skinning.cleanup_weights."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService#previewWeightTransfer(Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightTransferRequest;)Ldev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$WeightTransferPreview;",
     "classification": "MCP_READ",
@@ -16930,7 +16930,7 @@
     "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Read-only preview of cross-ArtMesh spatial Glue weight transfer through turboism.authoring.skinning.transfer_weights.preview."
+    "reason": "Computes a read-only cross-mesh Glue skinning weight transfer preview through turboism.authoring.skinning.transfer_weights.preview."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.template.ModelTemplateService#apply(Ldev/turboism/sdk/cubism/template/ModelTemplateService$ApplyRequest;)Ldev/turboism/sdk/cubism/template/ModelTemplateService$ApplyResult;",
     "classification": "MCP_WRITE_STANDALONE_UNDO",

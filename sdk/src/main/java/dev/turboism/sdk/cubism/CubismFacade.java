@@ -20,7 +20,7 @@ public interface CubismFacade {
     }
 
     /**
-     * Returns the cross-ArtMesh spatial Glue weight transfer, read-only preview, and cleanup service.
+     * Returns the cross-mesh spatial Glue skinning weight transfer, preview, and cleanup service.
      *
      * @return the skinning weight transfer service
      */

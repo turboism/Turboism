@@ -4,24 +4,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
-import dev.turboism.sdk.cubism.DocumentKind;
-import dev.turboism.sdk.cubism.DocumentSnapshot;
-import dev.turboism.sdk.cubism.ModelSnapshot;
-import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.history.CubismHistory;
-import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
-import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.FloatSequence;
@@ -30,10 +22,9 @@ import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.IntSequence;
-import dev.turboism.sdk.cubism.model.Parameters;
-import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
+import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -80,6 +71,18 @@ class McpSkinningDomainTest {
                                         List.of("mesh1", "mesh2"),
                                         "rotationDeformerIds",
                                         List.of("root", "tip"))))
+                        .get("code"));
+        assertEquals(
+                "UNAVAILABLE",
+                result(tools.call(
+                                McpSkinningDomain.TRANSFER_WEIGHTS_PREVIEW,
+                                Map.of("sourceArtMeshId", "src", "targetArtMeshId", "dst")))
+                        .get("code"));
+        assertEquals(
+                "UNAVAILABLE",
+                result(tools.call(
+                                McpSkinningDomain.CLEANUP_WEIGHTS,
+                                Map.of("artMeshId", "mesh", "maxInfluences", 2, "cutoff", 0.05, "dryRun", true)))
                         .get("code"));
     }
 
@@ -313,58 +316,13 @@ class McpSkinningDomainTest {
     }
 
     @Test
-    void transferWeightsPreviewIsReadOnlyAndApplyUsesSingleUndoGroupWithStaleCheck() {
-        final FakeWeightHost host = new FakeWeightHost();
-        final ArtMeshGeometry srcGeom =
-                mesh(List.of(new Point2(0, 0), new Point2(10, 0), new Point2(0, 10)), List.of(0, 1, 2));
-        final ArtMeshGeometry dstGeom = mesh(List.of(new Point2(2.5f, 2.5f), new Point2(30f, 30f)), List.of());
-        host.addDrawable("SrcMesh", srcGeom);
-        host.addDrawable("DstMesh", dstGeom);
-        host.addDrawable("Proxy1", srcGeom);
-        host.addDrawable("Proxy2", srcGeom);
-        host.addGlue(
-                "SrcG1",
-                "SrcMesh",
-                "Proxy1",
-                List.of(
-                        new GlueVertexBinding(0, 0, 1.0f, 0.0f),
-                        new GlueVertexBinding(1, 0, 0.2f, 0.8f),
-                        new GlueVertexBinding(2, 0, 0.6f, 0.4f)));
-        host.addGlue(
-                "SrcG2",
-                "SrcMesh",
-                "Proxy2",
-                List.of(
-                        new GlueVertexBinding(0, 0, 0.0f, 1.0f),
-                        new GlueVertexBinding(1, 0, 0.8f, 0.2f),
-                        new GlueVertexBinding(2, 0, 0.4f, 0.6f)));
-        host.addGlue("DstG1", "DstMesh", "Proxy1", List.of());
-        host.addGlue("DstG2", "DstMesh", "Proxy2", List.of());
+    void weightTransferPreviewIsReadOnlyAndApplyUsesSingleUndoGroupWithStaleProtection() {
+        final StatefulTransferHarness harness = new StatefulTransferHarness();
+        final McpToolCatalog tools = harness.tools();
 
-        final McpToolCatalog tools =
-                new McpSkinningDomain(host.facade(), new McpExecutionBridge(new FakeDirectUiScheduler())).tools();
-
-        // Preview is strictly read-only
+        // Preview does zero writes and does not grow Undo history
         final Map<?, ?> preview = result(tools.call(
                 McpSkinningDomain.TRANSFER_WEIGHTS_PREVIEW,
-                Map.of(
-                        "sourceArtMeshId", "SrcMesh",
-                        "targetArtMeshId", "DstMesh",
-                        "mode", "INTERPOLATE")));
-        assertEquals(true, preview.get("ok"));
-        assertEquals(1, preview.get("matchedVertices"));
-        assertEquals(1, preview.get("unmatchedVertices"));
-        assertEquals(List.of(1), preview.get("unmatchedVertexIndices"));
-        assertEquals(0, host.transactionCount);
-        assertEquals(1L, host.historyRevision);
-        assertTrue(host.glue("DstG1").vertexBindings().isEmpty());
-        assertTrue(host.glue("DstG2").vertexBindings().isEmpty());
-
-        final Map<?, ?> stateToken = assertInstanceOf(Map.class, preview.get("state"));
-
-        // Stale expectedState returns REJECTED_STALE with zero mutations
-        final Map<?, ?> stale = result(tools.call(
-                McpSkinningDomain.TRANSFER_WEIGHTS_APPLY,
                 Map.of(
                         "sourceArtMeshId",
                         "SrcMesh",
@@ -372,214 +330,352 @@ class McpSkinningDomainTest {
                         "DstMesh",
                         "mode",
                         "INTERPOLATE",
-                        "expectedState",
-                        Map.of(
-                                "documentId",
-                                "doc-1",
-                                "modelId",
-                                "model-1",
-                                "historyGeneration",
-                                1,
-                                "historyRevision",
-                                999))));
-        assertEquals(false, stale.get("ok"));
-        assertEquals("REJECTED_STALE", stale.get("code"));
-        assertEquals("REJECTED_STALE", stale.get("outcome"));
-        assertEquals(0, host.transactionCount);
+                        "glueMapping",
+                        Map.of("GlueSrcA", "GlueDstA", "GlueSrcB", "GlueDstB"))));
+        assertEquals(true, preview.get("ok"));
+        assertEquals("OK", preview.get("code"));
+        assertEquals(2, preview.get("matchedVertices"));
+        assertEquals(1, preview.get("unmatchedVertices"));
+        assertEquals(List.of(2), preview.get("unmatchedVertexIndices"));
+        assertEquals(false, preview.get("unmatchedVertexIndicesTruncated"));
+        assertEquals(0, harness.historySize());
+        assertTrue(harness.glueBindings("GlueDstA").isEmpty());
+        final Map<?, ?> initialState = assertInstanceOf(Map.class, preview.get("state"));
 
-        // Apply with fresh expectedState updates both Glues in ONE native Undo group
+        // Apply with stale expectedState is rejected with REJECTED_STALE and zero writes
+        final Map<String, Object> staleState = new LinkedHashMap<>();
+        staleState.put("documentId", initialState.get("documentId"));
+        staleState.put("modelId", initialState.get("modelId"));
+        staleState.put("historyGeneration", initialState.get("historyGeneration"));
+        staleState.put("historyRevision", 999L);
+        final Map<?, ?> staleRes = result(tools.call(
+                McpSkinningDomain.TRANSFER_WEIGHTS_APPLY,
+                Map.of(
+                        "expectedState",
+                        staleState,
+                        "sourceArtMeshId",
+                        "SrcMesh",
+                        "targetArtMeshId",
+                        "DstMesh",
+                        "mode",
+                        "INTERPOLATE",
+                        "glueMapping",
+                        Map.of("GlueSrcA", "GlueDstA", "GlueSrcB", "GlueDstB"))));
+        assertEquals(false, staleRes.get("ok"));
+        assertEquals("REJECTED_STALE", staleRes.get("code"));
+        assertEquals("REJECTED_STALE", staleRes.get("outcome"));
+        assertEquals(0, harness.historySize());
+
+        // Apply with current expectedState commits both Glues in ONE Undo group
         final Map<?, ?> applied = result(tools.call(
                 McpSkinningDomain.TRANSFER_WEIGHTS_APPLY,
                 Map.of(
-                        "sourceArtMeshId", "SrcMesh",
-                        "targetArtMeshId", "DstMesh",
-                        "mode", "INTERPOLATE",
-                        "expectedState", stateToken)));
+                        "expectedState",
+                        initialState,
+                        "sourceArtMeshId",
+                        "SrcMesh",
+                        "targetArtMeshId",
+                        "DstMesh",
+                        "mode",
+                        "INTERPOLATE",
+                        "glueMapping",
+                        Map.of("GlueSrcA", "GlueDstA", "GlueSrcB", "GlueDstB"))));
         assertEquals(true, applied.get("ok"));
         assertEquals("APPLIED", applied.get("outcome"));
-        assertEquals(1, host.transactionCount);
-        assertEquals(2L, host.historyRevision);
-        assertEquals(1, host.glue("DstG1").vertexBindings().size());
-        assertEquals(1, host.glue("DstG2").vertexBindings().size());
+        assertEquals(1, harness.historySize());
+        assertEquals(2, harness.glueBindings("GlueDstA").size());
+        assertEquals(2, harness.glueBindings("GlueDstB").size());
 
-        // Single Undo restores both Glues; single Redo reapplies both
-        host.undo();
-        assertTrue(host.glue("DstG1").vertexBindings().isEmpty());
-        assertTrue(host.glue("DstG2").vertexBindings().isEmpty());
-        host.redo();
-        assertEquals(1, host.glue("DstG1").vertexBindings().size());
-        assertEquals(1, host.glue("DstG2").vertexBindings().size());
+        // Single Undo restores both Glues to empty; Redo restores both Glues
+        harness.undo();
+        assertTrue(harness.glueBindings("GlueDstA").isEmpty());
+        assertTrue(harness.glueBindings("GlueDstB").isEmpty());
+        harness.redo();
+        assertEquals(2, harness.glueBindings("GlueDstA").size());
+        assertEquals(2, harness.glueBindings("GlueDstB").size());
     }
 
     @Test
-    void cleanupWeightsSupportsDryRunSingleUndoAndRejectsStaleOrEmptyRow() {
-        final FakeWeightHost host = new FakeWeightHost();
-        final ArtMeshGeometry geom = mesh(List.of(new Point2(0, 0), new Point2(1, 0)), List.of());
-        host.addDrawable("Mesh", geom);
-        host.addDrawable("P1", geom);
-        host.addDrawable("P2", geom);
-        host.addGlue(
-                "G1",
-                "Mesh",
-                "P1",
-                List.of(new GlueVertexBinding(0, 0, 0.8f, 0.2f), new GlueVertexBinding(1, 0, 0.05f, 0.95f)));
-        host.addGlue(
-                "G2",
-                "Mesh",
-                "P2",
-                List.of(new GlueVertexBinding(0, 0, 0.05f, 0.95f), new GlueVertexBinding(1, 0, 0.02f, 0.98f)));
+    void cleanupWeightsSupportsDryRunSingleUndoGroupAndRejectPolicy() {
+        final StatefulTransferHarness harness = new StatefulTransferHarness();
+        harness.setGlueBindings(
+                "GlueDstA",
+                List.of(new GlueVertexBinding(0, 0, 0.6F, 0.4F), new GlueVertexBinding(1, 1, 0.04F, 0.96F)));
+        harness.setGlueBindings(
+                "GlueDstB",
+                List.of(new GlueVertexBinding(0, 0, 0.3F, 0.7F), new GlueVertexBinding(1, 1, 0.02F, 0.98F)));
+        final McpToolCatalog tools = harness.tools();
 
-        final McpToolCatalog tools =
-                new McpSkinningDomain(host.facade(), new McpExecutionBridge(new FakeDirectUiScheduler())).tools();
-
-        // Dry run does not mutate model or history
-        final Map<?, ?> dry = result(tools.call(
-                McpSkinningDomain.CLEANUP_WEIGHTS,
-                Map.of("artMeshId", "Mesh", "maxInfluences", 1, "cutoff", 0.1, "dryRun", true)));
-        assertEquals(true, dry.get("ok"));
-        assertEquals(true, dry.get("dryRun"));
-        assertEquals(false, dry.get("applied"));
-        assertEquals(1, dry.get("fallbackVertices"));
-        assertEquals(0, host.transactionCount);
-
-        // REJECT policy returns EMPTY_WEIGHT_ROW with offendingVertexIndices
-        final Map<?, ?> rejectedEmpty = result(tools.call(
+        // Dry run requires no expectedState, mutates nothing, adds no Undo entry
+        final Map<?, ?> dryRun = result(tools.call(
                 McpSkinningDomain.CLEANUP_WEIGHTS,
                 Map.of(
                         "artMeshId",
-                        "Mesh",
+                        "DstMesh",
                         "maxInfluences",
-                        1,
+                        2,
                         "cutoff",
                         0.1,
-                        "emptyRowPolicy",
-                        "REJECT",
+                        "emptyVertexPolicy",
+                        "KEEP_DOMINANT",
                         "dryRun",
                         true)));
-        assertEquals(false, rejectedEmpty.get("ok"));
-        assertEquals("EMPTY_WEIGHT_ROW", rejectedEmpty.get("code"));
-        assertEquals(List.of(1), rejectedEmpty.get("offendingVertexIndices"));
+        assertEquals(true, dryRun.get("ok"));
+        assertEquals("DRY_RUN", dryRun.get("outcome"));
+        assertEquals(true, dryRun.get("changed"));
+        assertEquals(1, dryRun.get("fallbackVertices"));
+        assertEquals(0, harness.historySize());
+        final Map<?, ?> state = assertInstanceOf(Map.class, dryRun.get("state"));
 
-        // Stale expectedState returns REJECTED_STALE
-        final Map<?, ?> stale = result(tools.call(
+        // REJECT policy returns EMPTY_VERTEX_WEIGHTS with zero history changes
+        final Map<?, ?> rejected = result(tools.call(
                 McpSkinningDomain.CLEANUP_WEIGHTS,
                 Map.of(
+                        "expectedState",
+                        state,
                         "artMeshId",
-                        "Mesh",
+                        "DstMesh",
                         "maxInfluences",
-                        1,
+                        2,
                         "cutoff",
                         0.1,
-                        "expectedState",
-                        Map.of(
-                                "documentId",
-                                "doc-1",
-                                "modelId",
-                                "model-1",
-                                "historyGeneration",
-                                1,
-                                "historyRevision",
-                                42))));
-        assertEquals(false, stale.get("ok"));
-        assertEquals("REJECTED_STALE", stale.get("code"));
-        assertEquals(0, host.transactionCount);
+                        "emptyVertexPolicy",
+                        "REJECT",
+                        "dryRun",
+                        false)));
+        assertEquals(false, rejected.get("ok"));
+        assertEquals("EMPTY_VERTEX_WEIGHTS", rejected.get("code"));
+        assertEquals(0, harness.historySize());
 
-        // Real cleanup executes in 1 Undo group
-        final Map<?, ?> cleaned = result(tools.call(
+        // Apply cleanup commits in a single Undo group and supports Undo/Redo
+        final Map<?, ?> applied = result(tools.call(
                 McpSkinningDomain.CLEANUP_WEIGHTS,
                 Map.of(
+                        "expectedState",
+                        state,
                         "artMeshId",
-                        "Mesh",
+                        "DstMesh",
                         "maxInfluences",
-                        1,
+                        2,
                         "cutoff",
                         0.1,
-                        "expectedState",
-                        Map.of(
-                                "documentId",
-                                "doc-1",
-                                "modelId",
-                                "model-1",
-                                "historyGeneration",
-                                1,
-                                "historyRevision",
-                                1))));
-        assertEquals(true, cleaned.get("ok"));
-        assertEquals(true, cleaned.get("applied"));
-        assertEquals(1, host.transactionCount);
-        assertTrue(host.glue("G2").vertexBindings().isEmpty());
+                        "emptyVertexPolicy",
+                        "KEEP_DOMINANT",
+                        "dryRun",
+                        false)));
+        assertEquals(true, applied.get("ok"));
+        assertEquals("APPLIED", applied.get("outcome"));
+        assertEquals(1, harness.historySize());
+        assertEquals(1, harness.glueBindings("GlueDstB").size());
+
+        harness.undo();
+        assertEquals(2, harness.glueBindings("GlueDstB").size());
+        harness.redo();
+        assertEquals(1, harness.glueBindings("GlueDstB").size());
     }
 
-    private static ArtMeshGeometry mesh(final List<Point2> positions, final List<Integer> triangles) {
-        final ArrayList<Point2> uvs = new ArrayList<>(positions.size());
-        for (int i = 0; i < positions.size(); i++) {
-            uvs.add(new Point2(0, 0));
-        }
-        return new ArtMeshGeometry(positions, uvs, triangles);
+    private static McpToolCatalog tools(final SkinningService service) {
+        final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(),
+                new Class<?>[] {CubismFacade.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "skinning" -> service;
+                    case "skinningWeightTransfer" -> SkinningWeightTransferService.unavailable();
+                    case "model" -> CubismModelAccess.unavailable();
+                    case "activeDocument" -> Optional.empty();
+                    case "history" -> CubismHistory.unavailable();
+                    case "authoringTransactions" -> AuthoringTransactionService.unavailable();
+                    default -> throw new AssertionError(method.getName());
+                });
+        return new McpSkinningDomain(facade, new McpExecutionBridge(new FakeDirectUiScheduler())).tools();
     }
 
-    private static final class FakeWeightHost {
-        final Map<String, FakeDrawable> drawables = new LinkedHashMap<>();
-        final Map<String, FakeGlue> glues = new LinkedHashMap<>();
-        final Deque<Map<String, List<GlueVertexBinding>>> undoStack = new ArrayDeque<>();
-        final Deque<Map<String, List<GlueVertexBinding>>> redoStack = new ArrayDeque<>();
-        int transactionCount = 0;
-        long historyRevision = 1;
+    private static Map<?, ?> result(final Map<String, Object> envelope) {
+        return assertInstanceOf(Map.class, envelope.get("structuredContent"));
+    }
 
-        void addDrawable(final String id, final ArtMeshGeometry geom) {
-            drawables.put(id, new FakeDrawable(id, geom));
+    private static final class StatefulTransferHarness {
+        private final LinkedHashMap<String, FakeDrawable> drawables = new LinkedHashMap<>();
+        private final LinkedHashMap<String, FakeGlue> glues = new LinkedHashMap<>();
+        private final Deque<Map<String, List<GlueVertexBinding>>> undoStack = new ArrayDeque<>();
+        private final Deque<Map<String, List<GlueVertexBinding>>> redoStack = new ArrayDeque<>();
+        private long revision = 1L;
+
+        StatefulTransferHarness() {
+            final ArtMeshGeometry srcGeom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+            final ArtMeshGeometry dstGeom = mesh(
+                    List.of(new Point2(0.5F, 0.5F), new Point2(0.0F, 0.0F), new Point2(5.0F, 5.0F)), List.of(0, 1, 2));
+            drawables.put("SrcMesh", new FakeDrawable("SrcMesh", srcGeom));
+            drawables.put("DstMesh", new FakeDrawable("DstMesh", dstGeom));
+            drawables.put("BoneA", new FakeDrawable("BoneA", srcGeom));
+            drawables.put("BoneB", new FakeDrawable("BoneB", srcGeom));
+            glues.put(
+                    "GlueSrcA",
+                    new FakeGlue(
+                            "GlueSrcA",
+                            "SrcMesh",
+                            "BoneA",
+                            List.of(
+                                    new GlueVertexBinding(0, 0, 1.0F, 0.0F),
+                                    new GlueVertexBinding(1, 1, 0.0F, 1.0F),
+                                    new GlueVertexBinding(2, 2, 0.0F, 1.0F),
+                                    new GlueVertexBinding(3, 3, 1.0F, 0.0F))));
+            glues.put(
+                    "GlueSrcB",
+                    new FakeGlue(
+                            "GlueSrcB",
+                            "SrcMesh",
+                            "BoneB",
+                            List.of(
+                                    new GlueVertexBinding(0, 0, 0.0F, 1.0F),
+                                    new GlueVertexBinding(1, 1, 1.0F, 0.0F),
+                                    new GlueVertexBinding(2, 2, 1.0F, 0.0F),
+                                    new GlueVertexBinding(3, 3, 0.0F, 1.0F))));
+            glues.put("GlueDstA", new FakeGlue("GlueDstA", "DstMesh", "BoneA", List.of()));
+            glues.put("GlueDstB", new FakeGlue("GlueDstB", "DstMesh", "BoneB", List.of()));
         }
 
-        void addGlue(final String id, final String a, final String b, final List<GlueVertexBinding> bindings) {
-            glues.put(id, new FakeGlue(id, a, b, bindings));
+        void setGlueBindings(final String glueId, final List<GlueVertexBinding> bindings) {
+            glues.get(glueId).setVertexBindings(bindings);
         }
 
-        FakeGlue glue(final String id) {
-            return glues.get(id);
+        List<GlueVertexBinding> glueBindings(final String glueId) {
+            return glues.get(glueId).vertexBindings();
+        }
+
+        int historySize() {
+            return undoStack.size();
         }
 
         void undo() {
             final Map<String, List<GlueVertexBinding>> prev = undoStack.pop();
-            redoStack.push(snapshot());
-            restore(prev);
-            historyRevision++;
+            redoStack.push(snapshotGlues());
+            restoreGlues(prev);
+            revision++;
         }
 
         void redo() {
             final Map<String, List<GlueVertexBinding>> next = redoStack.pop();
-            undoStack.push(snapshot());
-            restore(next);
-            historyRevision++;
+            undoStack.push(snapshotGlues());
+            restoreGlues(next);
+            revision++;
         }
 
-        private Map<String, List<GlueVertexBinding>> snapshot() {
-            final Map<String, List<GlueVertexBinding>> snap = new LinkedHashMap<>();
-            for (FakeGlue g : glues.values()) {
-                snap.put(g.id, List.copyOf(g.bindings));
+        McpToolCatalog tools() {
+            final CubismModel model = buildModel();
+            final AuthoringTransactionService tx = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    final Map<String, List<GlueVertexBinding>> before = snapshotGlues();
+                    final HistorySnapshot beforeSnap = new HistorySnapshot(
+                            HistorySnapshot.Availability.AVAILABLE,
+                            1L,
+                            revision,
+                            0,
+                            List.of(),
+                            !undoStack.isEmpty(),
+                            !redoStack.isEmpty());
+                    try {
+                        final T value = work.run();
+                        undoStack.push(before);
+                        redoStack.clear();
+                        revision++;
+                        final HistorySnapshot afterSnap = new HistorySnapshot(
+                                HistorySnapshot.Availability.AVAILABLE,
+                                1L,
+                                revision,
+                                0,
+                                List.of(),
+                                !undoStack.isEmpty(),
+                                !redoStack.isEmpty());
+                        final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                                "tx-" + revision,
+                                options.label(),
+                                beforeSnap,
+                                afterSnap,
+                                Optional.of("entry-" + revision));
+                        return AuthoringTransactionResult.committed(value, receipt);
+                    } catch (RuntimeException failure) {
+                        restoreGlues(before);
+                        throw failure;
+                    } catch (Exception checked) {
+                        restoreGlues(before);
+                        throw new RuntimeException(checked);
+                    }
+                }
+            };
+            final CubismHistory history = new CubismHistory() {
+                @Override
+                public dev.turboism.sdk.cubism.history.HistorySnapshot snapshot() {
+                    return new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                            dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                            1L,
+                            revision,
+                            0,
+                            List.of(),
+                            !undoStack.isEmpty(),
+                            !redoStack.isEmpty());
+                }
+
+                @Override
+                public HistoryMoveResult moveTo(
+                        final long expectedGeneration, final long expectedRevision, final int position) {
+                    throw new UnsupportedOperationException("moveTo");
+                }
+            };
+            final dev.turboism.sdk.cubism.DocumentSnapshot doc = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                    "doc-1",
+                    "model.cmo3",
+                    "model.cmo3",
+                    Optional.empty(),
+                    Optional.of(new dev.turboism.sdk.cubism.ModelSnapshot(
+                            "model-1", "Model", List.of(), List.of(), List.of(), List.of())),
+                    dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                    Optional.empty(),
+                    Optional.empty());
+            final CubismModelAccess modelAccess = new CubismModelAccess() {
+                @Override
+                public boolean isAvailable() {
+                    return true;
+                }
+
+                @Override
+                public CubismModel active() {
+                    return model;
+                }
+            };
+            final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
+                    CubismFacade.class.getClassLoader(),
+                    new Class<?>[] {CubismFacade.class},
+                    (proxy, method, arguments) -> switch (method.getName()) {
+                        case "skinning" -> SkinningService.unavailable();
+                        case "skinningWeightTransfer" -> SkinningWeightTransferService.forModel(model, tx);
+                        case "model" -> modelAccess;
+                        case "activeDocument" -> Optional.of(doc);
+                        case "history" -> history;
+                        case "authoringTransactions" -> tx;
+                        default -> throw new AssertionError(method.getName());
+                    });
+            return new McpSkinningDomain(facade, new McpExecutionBridge(new FakeDirectUiScheduler())).tools();
+        }
+
+        private Map<String, List<GlueVertexBinding>> snapshotGlues() {
+            final LinkedHashMap<String, List<GlueVertexBinding>> snap = new LinkedHashMap<>();
+            for (final Map.Entry<String, FakeGlue> e : glues.entrySet()) {
+                snap.put(e.getKey(), List.copyOf(e.getValue().vertexBindings()));
             }
             return snap;
         }
 
-        private void restore(final Map<String, List<GlueVertexBinding>> snap) {
-            glues.keySet().retainAll(snap.keySet());
-            for (Map.Entry<String, List<GlueVertexBinding>> e : snap.entrySet()) {
-                glues.get(e.getKey()).bindings = new ArrayList<>(e.getValue());
+        private void restoreGlues(final Map<String, List<GlueVertexBinding>> snap) {
+            for (final Map.Entry<String, List<GlueVertexBinding>> e : snap.entrySet()) {
+                glues.get(e.getKey()).setVertexBindings(e.getValue());
             }
         }
 
-        CubismFacade facade() {
-            final ModelSnapshot modelSnap =
-                    new ModelSnapshot("model-1", "Model", List.of(), List.of(), List.of(), List.of());
-            final DocumentSnapshot docSnap = new DocumentSnapshot(
-                    "doc-1",
-                    "Doc",
-                    "Doc.cmo3",
-                    Optional.empty(),
-                    Optional.of(modelSnap),
-                    DocumentKind.MODEL,
-                    Optional.empty(),
-                    Optional.empty());
-            final Drawables drawableApi = new Drawables() {
+        private CubismModel buildModel() {
+            final Drawables drawableRepo = new Drawables() {
                 @Override
                 public List<Drawable> all() {
                     return List.copyOf(drawables.values());
@@ -592,7 +688,7 @@ class McpSkinningDomainTest {
                     return d;
                 }
             };
-            final Glues gluesApi = new Glues() {
+            final Glues glueRepo = new Glues() {
                 @Override
                 public List<Glue> all() {
                     return List.copyOf(glues.values());
@@ -604,164 +700,53 @@ class McpSkinningDomainTest {
                     if (g == null) throw new NoSuchElementException(id.value());
                     return g;
                 }
-
-                @Override
-                public Glue create(
-                        final String name,
-                        final ArtMeshId drawableA,
-                        final ArtMeshId drawableB,
-                        final List<GlueVertexBinding> vertexBindings) {
-                    final FakeGlue created = new FakeGlue(name, drawableA.value(), drawableB.value(), vertexBindings);
-                    glues.put(name, created);
-                    return created;
-                }
             };
-            final CubismModel model = new CubismModel() {
-                @Override
-                public ModelId id() {
-                    return new ModelId("model-1");
-                }
+            return (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(),
+                    new Class<?>[] {CubismModel.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "drawables" -> drawableRepo;
+                        case "glues" -> glueRepo;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+        }
 
-                @Override
-                public Parameters parameters() {
-                    throw new UnsupportedOperationException();
-                }
+        private static ArtMeshGeometry quad(final float x0, final float y0, final float x1, final float y1) {
+            return mesh(
+                    List.of(new Point2(x0, y0), new Point2(x1, y0), new Point2(x1, y1), new Point2(x0, y1)),
+                    List.of(0, 1, 2, 0, 2, 3));
+        }
 
-                @Override
-                public Parts parts() {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Drawables drawables() {
-                    return drawableApi;
-                }
-
-                @Override
-                public Deformers deformers() {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Glues glues() {
-                    return gluesApi;
-                }
-
-                @Override
-                public void update() {}
-            };
-            final CubismHistory historyApi = new CubismHistory() {
-                @Override
-                public HistorySnapshot snapshot() {
-                    return new HistorySnapshot(
-                            HistorySnapshot.Availability.AVAILABLE, 1L, historyRevision, 0, List.of(), false, false);
-                }
-
-                @Override
-                public HistoryMoveResult moveTo(
-                        final long expectedGeneration, final long expectedRevision, final int position) {
-                    throw new UnsupportedOperationException();
-                }
-            };
-            final AuthoringTransactionService txService = new AuthoringTransactionService() {
-                @Override
-                public <T> AuthoringTransactionResult<T> execute(
-                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
-                    final Map<String, List<GlueVertexBinding>> before = snapshot();
-                    final HistorySnapshot hBefore = historyApi.snapshot();
-                    try {
-                        final T value = work.run();
-                        undoStack.push(before);
-                        redoStack.clear();
-                        transactionCount++;
-                        historyRevision++;
-                        final List<HistoryEntry> entries = List.of(new HistoryEntry(0, options.label(), true));
-                        final HistorySnapshot hAfter = new HistorySnapshot(
-                                HistorySnapshot.Availability.AVAILABLE, 1L, historyRevision, 1, entries, true, false);
-                        return AuthoringTransactionResult.committed(
-                                value,
-                                new AuthoringTransactionReceipt(
-                                        "tx-" + transactionCount,
-                                        options.label(),
-                                        hBefore,
-                                        hAfter,
-                                        Optional.of("tx-" + transactionCount)));
-                    } catch (Exception ex) {
-                        restore(before);
-                        return AuthoringTransactionResult.rolledBack(
-                                new AuthoringTransactionReceipt(
-                                        "tx-fail", options.label(), hBefore, hBefore, Optional.empty()),
-                                "test.tx.failed");
-                    }
-                }
-            };
-            return new CubismFacade() {
-                @Override
-                public CubismRuntimeSnapshot runtime() {
-                    return null;
-                }
-
-                @Override
-                public Optional<ProjectSnapshot> activeProject() {
-                    return Optional.empty();
-                }
-
-                @Override
-                public Optional<DocumentSnapshot> activeDocument() {
-                    return Optional.of(docSnap);
-                }
-
-                @Override
-                public Optional<ModelSnapshot> activeModel() {
-                    return Optional.of(modelSnap);
-                }
-
-                @Override
-                public boolean isHostPresent() {
-                    return true;
-                }
-
-                @Override
-                public CubismModelAccess model() {
-                    return () -> model;
-                }
-
-                @Override
-                public CubismHistory history() {
-                    return historyApi;
-                }
-
-                @Override
-                public AuthoringTransactionService authoringTransactions() {
-                    return txService;
-                }
-            };
+        private static ArtMeshGeometry mesh(final List<Point2> positions, final List<Integer> triangles) {
+            final ArrayList<Point2> uvs = new ArrayList<>(positions.size());
+            for (int i = 0; i < positions.size(); i++) uvs.add(new Point2(0.0F, 0.0F));
+            return new ArtMeshGeometry(positions, uvs, triangles);
         }
     }
 
     private static final class FakeDrawable implements Drawable {
-        final String id;
-        final ArtMeshGeometry geom;
+        private final ArtMeshId id;
+        private final ArtMeshGeometry geometry;
 
-        FakeDrawable(final String id, final ArtMeshGeometry geom) {
-            this.id = id;
-            this.geom = geom;
+        FakeDrawable(final String id, final ArtMeshGeometry geometry) {
+            this.id = new ArtMeshId(id);
+            this.geometry = geometry;
         }
 
         @Override
         public ArtMeshId id() {
-            return new ArtMeshId(id);
+            return id;
+        }
+
+        @Override
+        public ArtMeshGeometry geometry() {
+            return geometry;
         }
 
         @Override
         public ArtMeshAuthoringSnapshot authoringSnapshot() {
             return new ArtMeshAuthoringSnapshot(
-                    new ArtMeshId(id), "src-guid-" + id, geom, List.of(), List.of(), List.of(), List.of());
-        }
-
-        @Override
-        public ArtMeshGeometry geometry() {
-            return geom;
+                    id, "guid-" + id.value(), geometry, List.of(), List.of(), List.of(), List.of());
         }
 
         @Override
@@ -786,52 +771,27 @@ class McpSkinningDomainTest {
 
         @Override
         public int drawOrder() {
-            return 0;
+            return 500;
         }
 
         @Override
         public int renderOrder() {
-            return 0;
+            return 500;
         }
 
         @Override
         public float getOpacity() {
-            return 1.0f;
+            return 1.0F;
         }
 
         @Override
         public IntSequence masks() {
-            return emptyInts();
+            return EMPTY_INTS;
         }
 
         @Override
-        public FloatSequence vertexPositions() {
-            return emptyFloats();
-        }
-
-        @Override
-        public FloatSequence vertexUvs() {
-            return emptyFloats();
-        }
-
-        @Override
-        public IntSequence indices() {
-            return emptyInts();
-        }
-
-        @Override
-        public Color multiplyColor() {
-            return new Color(1, 1, 1, 1);
-        }
-
-        @Override
-        public Color screenColor() {
-            return new Color(0, 0, 0, 1);
-        }
-
-        @Override
-        public int parentPartIndex() {
-            return -1;
+        public IntSequence parameters() {
+            return EMPTY_INTS;
         }
 
         @Override
@@ -840,55 +800,80 @@ class McpSkinningDomainTest {
         }
 
         @Override
-        public IntSequence parameters() {
-            return emptyInts();
+        public int parentPartIndex() {
+            return -1;
         }
 
-        private static IntSequence emptyInts() {
-            return new IntSequence() {
-                @Override
-                public int size() {
-                    return 0;
-                }
-
-                @Override
-                public int get(final int index) {
-                    throw new IndexOutOfBoundsException(index);
-                }
-            };
+        @Override
+        public FloatSequence vertexPositions() {
+            return EMPTY_FLOATS;
         }
 
-        private static FloatSequence emptyFloats() {
-            return new FloatSequence() {
-                @Override
-                public int size() {
-                    return 0;
-                }
+        @Override
+        public FloatSequence vertexUvs() {
+            return EMPTY_FLOATS;
+        }
 
-                @Override
-                public float get(final int index) {
-                    throw new IndexOutOfBoundsException(index);
-                }
-            };
+        @Override
+        public IntSequence indices() {
+            return EMPTY_INTS;
+        }
+
+        @Override
+        public Color multiplyColor() {
+            return new Color(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+
+        @Override
+        public Color screenColor() {
+            return new Color(0.0F, 0.0F, 0.0F, 1.0F);
         }
     }
 
-    private static final class FakeGlue implements Glue {
-        final String id;
-        final String a;
-        final String b;
-        List<GlueVertexBinding> bindings;
+    private static final FloatSequence EMPTY_FLOATS = new FloatSequence() {
+        @Override
+        public int size() {
+            return 0;
+        }
 
-        FakeGlue(final String id, final String a, final String b, final List<GlueVertexBinding> bindings) {
-            this.id = id;
-            this.a = a;
-            this.b = b;
-            this.bindings = new ArrayList<>(bindings);
+        @Override
+        public float get(final int index) {
+            throw new IndexOutOfBoundsException(index);
+        }
+    };
+
+    private static final IntSequence EMPTY_INTS = new IntSequence() {
+        @Override
+        public int size() {
+            return 0;
+        }
+
+        @Override
+        public int get(final int index) {
+            throw new IndexOutOfBoundsException(index);
+        }
+    };
+
+    private static final class FakeGlue implements Glue {
+        private final GlueId id;
+        private final ArtMeshId drawableA;
+        private final ArtMeshId drawableB;
+        private List<GlueVertexBinding> bindings;
+
+        FakeGlue(
+                final String id,
+                final String drawableA,
+                final String drawableB,
+                final List<GlueVertexBinding> bindings) {
+            this.id = new GlueId(id);
+            this.drawableA = new ArtMeshId(drawableA);
+            this.drawableB = new ArtMeshId(drawableB);
+            this.bindings = List.copyOf(bindings);
         }
 
         @Override
         public GlueId id() {
-            return new GlueId(id);
+            return id;
         }
 
         @Override
@@ -903,52 +888,27 @@ class McpSkinningDomainTest {
 
         @Override
         public IntSequence parameters() {
-            return new IntSequence() {
-                @Override
-                public int size() {
-                    return 0;
-                }
-
-                @Override
-                public int get(final int index) {
-                    throw new IndexOutOfBoundsException(index);
-                }
-            };
+            return EMPTY_INTS;
         }
 
         @Override
         public ArtMeshId drawableAId() {
-            return new ArtMeshId(a);
+            return drawableA;
         }
 
         @Override
         public ArtMeshId drawableBId() {
-            return new ArtMeshId(b);
+            return drawableB;
         }
 
         @Override
         public List<GlueVertexBinding> vertexBindings() {
-            return List.copyOf(bindings);
+            return bindings;
         }
 
         @Override
-        public void setVertexBindings(final List<GlueVertexBinding> next) {
-            this.bindings = new ArrayList<>(next);
+        public void setVertexBindings(final List<GlueVertexBinding> newBindings) {
+            this.bindings = List.copyOf(newBindings);
         }
-    }
-
-    private static McpToolCatalog tools(final SkinningService service) {
-        final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
-                CubismFacade.class.getClassLoader(),
-                new Class<?>[] {CubismFacade.class},
-                (proxy, method, arguments) -> {
-                    if (method.getName().equals("skinning")) return service;
-                    throw new AssertionError(method.getName());
-                });
-        return new McpSkinningDomain(facade, new McpExecutionBridge(new FakeDirectUiScheduler())).tools();
-    }
-
-    private static Map<?, ?> result(final Map<String, Object> envelope) {
-        return assertInstanceOf(Map.class, envelope.get("structuredContent"));
     }
 }

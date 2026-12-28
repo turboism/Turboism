@@ -330,9 +330,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.skinning.apply` | ネイティブ Undo 対応で連結 Rotation Deformer チェーンに沿って単一 ArtMesh へネイティブスキニングを適用します。 |
 | `turboism.authoring.skinning.apply_from_deform_path` | ネイティブ Undo 対応で ArtMesh の変形パスから Rotation Deformer チェーンを生成し、ネイティブスキニングを適用します。 |
 | `turboism.authoring.skinning.apply_multi` | 1 つのネイティブ Undo ステップで連結 Rotation Deformer チェーンを共有する複数 ArtMesh へネイティブスキニングを適用します。 |
-| `turboism.authoring.skinning.transfer_weights.preview` | ArtMesh 間の空間 Glue ウェイト転送（`INTERPOLATE` / `NEAREST` / `TOPOLOGY`、ミラー投影・Glue マッピング・頂点サブセット・転送後クリーンアップ対応）を読み取り専用でプレビューします。 |
-| `turboism.authoring.skinning.transfer_weights.apply` | `expectedState` の楽観的検証を行い、1 つのネイティブ Undo グループで ArtMesh 間の Glue スキニングウェイトを転送します。 |
-| `turboism.authoring.skinning.cleanup_weights` | `maxInfluences` と `cutoff` に基づき ArtMesh の Glue ウェイトを剪定・決定論的に再正規化します（`dryRun` プレビューまたは単一ネイティブ Undo 対応）。 |
+| `turboism.authoring.skinning.transfer_weights.preview` | モデル変更や Undo 履歴の追加を行わずに、ArtMesh 間の Glue スキニングウェイト転送（INTERPOLATE / NEAREST / TOPOLOGY）をプレビューします。 |
+| `turboism.authoring.skinning.transfer_weights.apply` | `expectedState` を検証した後、単一のネイティブ Undo グループ内で転送元 ArtMesh から転送先 ArtMesh へ Glue スキニングウェイトを転送します。 |
+| `turboism.authoring.skinning.cleanup_weights` | ArtMesh の低ウェイトや上限超過の Glue 影響をトリミングして決定論的に正規化します（`dryRun` 対応）。 |
 | `turboism.render.art_mesh` | 単一 ArtMesh の読み取り専用ビジュアル検査 PNG（任意のワイヤーフレームおよび UV/境界オーバーレイ付き）を描画します。 |
 | `turboism.render.texture_atlas` | メッシュ UV 輪郭とラベル付きのテクスチャアトラスページの読み取り専用ビジュアル検査 PNG を描画します。 |
 | `turboism.render.deformer` | 現在姿勢におけるデフォーマサブツリーとグリッド/ピボットオーバーレイの読み取り専用ビジュアル検査 PNG を描画します。 |

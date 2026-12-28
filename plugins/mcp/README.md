@@ -346,9 +346,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.skinning.apply` | Applies native Skinning to a single ArtMesh along a connected Rotation Deformer chain with native Undo. |
 | `turboism.authoring.skinning.apply_from_deform_path` | Generates a Rotation Deformer chain and applies native Skinning from an ArtMesh Deform Path with native Undo. |
 | `turboism.authoring.skinning.apply_multi` | Applies native Skinning across multiple ArtMeshes sharing a connected Rotation Deformer chain in one native Undo step. |
-| `turboism.authoring.skinning.transfer_weights.preview` | Read-only preview of cross-ArtMesh spatial Glue weight transfer (`INTERPOLATE`, `NEAREST`, `TOPOLOGY`) with optional mirror projection, Glue mapping, vertex subset, and post-transfer cleanup. |
-| `turboism.authoring.skinning.transfer_weights.apply` | Transfers cross-ArtMesh Glue skinning weights in one native Undo group with compare-and-swap `expectedState` validation. |
-| `turboism.authoring.skinning.cleanup_weights` | Prunes and deterministically renormalizes ArtMesh Glue weights by `maxInfluences` and `cutoff` with `dryRun` preview or one native Undo group. |
+| `turboism.authoring.skinning.transfer_weights.preview` | Computes a read-only preview of cross-mesh Glue skinning weight transfer (INTERPOLATE, NEAREST, or TOPOLOGY) without writing or modifying Undo history. |
+| `turboism.authoring.skinning.transfer_weights.apply` | Transfers Glue skinning weights from a source ArtMesh to a target ArtMesh in one native Undo group after verifying `expectedState`. |
+| `turboism.authoring.skinning.cleanup_weights` | Prunes low-weight and excess Glue influences on an ArtMesh and deterministically re-normalizes remaining weights, with optional `dryRun`. |
 | `turboism.render.art_mesh` | Renders an isolated read-only visual inspection PNG of an ArtMesh (with optional wireframe and UV/bounds overlays). |
 | `turboism.render.texture_atlas` | Renders a read-only visual inspection PNG of a Texture Atlas page with mesh UV outlines and labels. |
 | `turboism.render.deformer` | Renders a read-only visual inspection PNG of a deformer subtree and its grid/pivot overlay at the current pose. |

@@ -330,9 +330,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.skinning.apply` | 네이티브 Undo와 함께 연결된 Rotation 디포머 체인을 따라 단일 ArtMesh에 네이티브 스키닝을 적용합니다. |
 | `turboism.authoring.skinning.apply_from_deform_path` | 네이티브 Undo와 함께 ArtMesh 변형 경로에서 Rotation 디포머 체인을 생성하고 네이티브 스키닝을 적용합니다. |
 | `turboism.authoring.skinning.apply_multi` | 단일 네이티브 Undo 단계에서 연결된 Rotation 디포머 체인을 공유하는 여러 ArtMesh에 네이티브 스키닝을 적용합니다. |
-| `turboism.authoring.skinning.transfer_weights.preview` | ArtMesh 간 공간 Glue 웨이트 전송(`INTERPOLATE`, `NEAREST`, `TOPOLOGY`, 미러 투영·Glue 매핑·버텍스 부분집합·전송 후 정리 지원)을 읽기 전용으로 미리 봅니다. |
-| `turboism.authoring.skinning.transfer_weights.apply` | `expectedState` 검증 후 단일 네이티브 Undo 그룹으로 ArtMesh 간 Glue 스키닝 웨이트를 전송합니다. |
-| `turboism.authoring.skinning.cleanup_weights` | `maxInfluences`와 `cutoff` 기준으로 ArtMesh Glue 웨이트를 정리하고 결정론적으로 재정규화합니다(`dryRun` 미리보기 또는 단일 네이티브 Undo 지원). |
+| `turboism.authoring.skinning.transfer_weights.preview` | 모델 쓰기나 Undo 기록 변경 없이 ArtMesh 간 Glue 스키닝 가중치 전송(INTERPOLATE, NEAREST, TOPOLOGY)을 읽기 전용으로 미리 봅니다. |
+| `turboism.authoring.skinning.transfer_weights.apply` | `expectedState` 검증 후 단일 네이티브 Undo 그룹에서 소스 ArtMesh의 Glue 스키닝 가중치를 대상 ArtMesh로 전송합니다. |
+| `turboism.authoring.skinning.cleanup_weights` | ArtMesh의 낮은 가중치와 초과 Glue 영향을 정리하고 남은 가중치를 결정론적으로 정규화합니다(`dryRun` 지원). |
 | `turboism.render.art_mesh` | 선택적 와이어프레임 및 UV/경계 오버레이와 함께 단일 ArtMesh의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
 | `turboism.render.texture_atlas` | 메시 UV 외곽선과 레이블이 포함된 텍스처 아틀라스 페이지의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
 | `turboism.render.deformer` | 현재 포즈에서 디포머 하위 트리와 그리드/피벗 오버레이의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
