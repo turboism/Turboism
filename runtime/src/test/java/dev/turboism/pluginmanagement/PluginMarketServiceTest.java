@@ -2079,6 +2079,171 @@ class PluginMarketServiceTest {
         }
     }
 
+    @Test
+    void loadChangelogRunsOffEdtCachesHitsNegativeCaches404AndSupportsCancellation() throws Exception {
+        final AtomicInteger changelogRequests = new AtomicInteger();
+        final AtomicInteger missingRequests = new AtomicInteger();
+        final AtomicInteger flakyRequests = new AtomicInteger();
+        final CountDownLatch blockerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseBlocker = new CountDownLatch(1);
+
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI,
+                PluginCatalogClient.SIGNATURE_URI,
+                java.time.Duration.ofSeconds(5),
+                uri -> {
+                    final String path = uri.getPath();
+                    if (path.contains("/dev.market.hit/")) {
+                        changelogRequests.incrementAndGet();
+                        return new java.net.HttpURLConnection(uri.toURL()) {
+                            public void connect() {}
+
+                            public void disconnect() {}
+
+                            public boolean usingProxy() {
+                                return false;
+                            }
+
+                            public int getResponseCode() {
+                                return 200;
+                            }
+
+                            public java.io.InputStream getInputStream() {
+                                return new java.io.ByteArrayInputStream("## 2.0.0\n\n- Added dark mode."
+                                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            }
+                        };
+                    }
+                    if (path.contains("/dev.market.missing/")) {
+                        missingRequests.incrementAndGet();
+                        return new java.net.HttpURLConnection(uri.toURL()) {
+                            public void connect() {}
+
+                            public void disconnect() {}
+
+                            public boolean usingProxy() {
+                                return false;
+                            }
+
+                            public int getResponseCode() {
+                                return 404;
+                            }
+
+                            public java.io.InputStream getErrorStream() {
+                                return new java.io.ByteArrayInputStream(new byte[0]);
+                            }
+                        };
+                    }
+                    if (path.contains("/dev.market.flaky/")) {
+                        if (flakyRequests.incrementAndGet() == 1) {
+                            throw new java.io.IOException("transient network error");
+                        }
+                        return new java.net.HttpURLConnection(uri.toURL()) {
+                            public void connect() {}
+
+                            public void disconnect() {}
+
+                            public boolean usingProxy() {
+                                return false;
+                            }
+
+                            public int getResponseCode() {
+                                return 200;
+                            }
+
+                            public java.io.InputStream getInputStream() {
+                                return new java.io.ByteArrayInputStream(
+                                        "## 1.0.1\n\n- Recovered.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            }
+                        };
+                    }
+                    if (path.contains("/dev.market.slow/")) {
+                        blockerEntered.countDown();
+                        try {
+                            releaseBlocker.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    return new java.net.HttpURLConnection(uri.toURL()) {
+                        public void connect() {}
+
+                        public void disconnect() {}
+
+                        public boolean usingProxy() {
+                            return false;
+                        }
+
+                        public int getResponseCode() {
+                            return 404;
+                        }
+                    };
+                });
+
+        try (var management = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        client,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        management.pendingOperations(),
+                        management,
+                        Optional::empty,
+                        dev.turboism.core.version.PluginVersion.parse("0.70.0"),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            final Optional<String> first = market.loadChangelog(42L, "dev.market.hit", "2.0.0", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertEquals(Optional.of("## 2.0.0\n\n- Added dark mode."), first);
+            assertEquals(1, changelogRequests.get());
+
+            // Second call must hit LRU cache without re-fetching.
+            final Optional<String> second = market.loadChangelog(42L, "dev.market.hit", "2.0.0", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertEquals(first, second);
+            assertEquals(1, changelogRequests.get());
+
+            // 404 must be negative-cached.
+            assertTrue(market.loadChangelog(42L, "dev.market.missing", "1.0.0", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .isEmpty());
+            assertEquals(1, missingRequests.get());
+            assertTrue(market.loadChangelog(42L, "dev.market.missing", "1.0.0", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .isEmpty());
+            assertEquals(1, missingRequests.get(), "404 changelog should be negative-cached");
+
+            // Transient IO error must not be negative-cached.
+            assertTrue(market.loadChangelog(42L, "dev.market.flaky", "1.0.1", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS)
+                    .isEmpty());
+            assertEquals(
+                    Optional.of("## 1.0.1\n\n- Recovered."),
+                    market.loadChangelog(42L, "dev.market.flaky", "1.0.1", Locale.ENGLISH)
+                            .toCompletableFuture()
+                            .get(5, TimeUnit.SECONDS));
+
+            // Queued changelog request can be cancelled while read workers are busy.
+            final var slow1 = market.loadChangelog(42L, "dev.market.slow", "1.0.0", Locale.ENGLISH)
+                    .toCompletableFuture();
+            final var slow2 = market.loadChangelog(42L, "dev.market.slow", "1.0.1", Locale.ENGLISH)
+                    .toCompletableFuture();
+            assertTrue(blockerEntered.await(5, TimeUnit.SECONDS));
+            final var queued = market.loadChangelog(42L, "dev.market.queued", "1.0.0", Locale.ENGLISH)
+                    .toCompletableFuture();
+            assertTrue(queued.cancel(false));
+            assertTrue(queued.isCancelled());
+            releaseBlocker.countDown();
+            slow1.get(5, TimeUnit.SECONDS);
+            slow2.get(5, TimeUnit.SECONDS);
+        }
+    }
+
     private static PluginCatalog.CatalogDependency requiredDep(final String id, final String versionRange) {
         return new PluginCatalog.CatalogDependency(id, versionRange, "required", "before", Optional.empty());
     }
