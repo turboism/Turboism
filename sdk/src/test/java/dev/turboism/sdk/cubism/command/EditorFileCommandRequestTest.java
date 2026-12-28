@@ -399,6 +399,80 @@ class EditorFileCommandRequestTest {
                 unavailable.importParts(read, importOpts).status());
     }
 
+    @Test
+    void validatesSceneImportOptionsAndRequestBinding() {
+        UserFileHandle read = handle(UserFileMode.READ, UserFileHandleState.ACTIVE, false);
+        UserFileHandle write = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+        UserFileHandle bundleWrite = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, true);
+
+        EditorSceneImportOptions defaults = EditorSceneImportOptions.defaults();
+        assertEquals(List.of(), defaults.sceneNames());
+        assertEquals(List.of(), defaults.sceneGuids());
+        assertEquals(Optional.empty(), defaults.tagSuffix());
+        assertEquals(false, defaults.openImportedScenes());
+        assertTrue(defaults.supports(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION));
+        assertEquals(false, defaults.supports(EditorFileCommand.OPEN));
+        assertEquals(false, defaults.supports(EditorFileCommand.IMPORT_MOTION));
+
+        EditorSceneImportOptions normalizedBlankTag =
+                new EditorSceneImportOptions(List.of("Idle_Happy"), List.of("guid-1"), Optional.of("   "), true);
+        assertEquals(Optional.empty(), normalizedBlankTag.tagSuffix());
+        assertEquals(List.of("Idle_Happy"), normalizedBlankTag.sceneNames());
+        assertEquals(List.of("guid-1"), normalizedBlankTag.sceneGuids());
+        assertTrue(normalizedBlankTag.openImportedScenes());
+
+        EditorSceneImportOptions trimmedTag =
+                new EditorSceneImportOptions(List.of(), List.of(), Optional.of("  v2  "), false);
+        assertEquals(Optional.of("v2"), trimmedTag.tagSuffix());
+
+        EditorFileCommandRequest request = new EditorFileCommandRequest(
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                read,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                Optional.of(normalizedBlankTag));
+        assertEquals(Optional.of(normalizedBlankTag), request.options());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorSceneImportOptions(List.of(" "), List.of(), Optional.empty(), false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorSceneImportOptions(List.of("A", "A"), List.of(), Optional.empty(), false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorSceneImportOptions(List.of(), List.of(" "), Optional.empty(), false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorSceneImportOptions(List.of(), List.of("g1", "g1"), Optional.empty(), false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorSceneImportOptions(null, List.of(), Optional.empty(), false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorSceneImportOptions(List.of(), null, Optional.empty(), false));
+        assertThrows(NullPointerException.class, () -> new EditorSceneImportOptions(List.of(), List.of(), null, false));
+
+        // Reject binding to other commands or non-READ / bundle grants
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.OPEN, read, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(defaults)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(defaults)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                        bundleWrite,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(defaults)));
+    }
+
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {
         return handle(mode, state, false);
     }

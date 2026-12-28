@@ -59,6 +59,7 @@
     "dev.turboism.sdk.cubism.command.EditorPsdReimportOptions$Mode": "0.70.19",
     "dev.turboism.sdk.cubism.command.EditorReflectFadeRequest": "0.70.19",
     "dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest": "0.70.19",
+    "dev.turboism.sdk.cubism.command.EditorSceneImportOptions": "0.70.20",
     "dev.turboism.sdk.cubism.command.EditorVideoExportOptions": "0.70.19",
     "dev.turboism.sdk.cubism.command.EditorVideoExportOptions$VideoFormat": "0.70.19",
     "dev.turboism.sdk.cubism.command.ReviewedVersions": "0.67.2",

@@ -32,7 +32,16 @@ public enum EditorFileCommand {
     /** Csv export model IDs parameter option. */
     CSV_EXPORT_MODEL_IDS_PARAMETER(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // Record scope: timeline scene import exists on Cubism 5.0.03 and later.
-    /** Import scene from animation option. */
+    /**
+     * Imports one or more scenes from an authorized {@code .can3} animation file into the active
+     * animation document under a single animation-document Undo group without modal dialogs.
+     *
+     * <p>Accepts optional {@link EditorSceneImportOptions} to filter source scenes by name or
+     * GUID, append a space-delimited tag suffix, and optionally open imported scenes in editor
+     * tabs. When omitted, all source scenes are imported with tags unchanged and without opening
+     * tabs. Undoing the recorded Undo entry removes all scenes added by the import and refreshes
+     * the scene list and document dirty state; redoing re-adds the copied scenes.</p>
+     */
     IMPORT_SCENE_FROM_ANIMATION(UserFileMode.READ, ReviewedVersions.since("5.0.03")),
     // Record scope: modeling template export exists on Cubism 5.1.00 and later.
     /** Export as template option. */
