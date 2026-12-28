@@ -198,7 +198,11 @@ public final class McpSoftwarePoseEvaluator {
             Map<String, ParameterInterpolation> axisInterpolations) {}
 
     /** Evaluated scene ready for unified draw-order software rasterization. */
-    record EvaluatedScene(List<McpMeshRasterizer.RenderMesh> meshes, List<McpMeshRasterizer.RenderArtPath> artPaths) {}
+    public record EvaluatedScene(
+            List<McpMeshRasterizer.RenderMesh> meshes, List<McpMeshRasterizer.RenderArtPath> artPaths) {}
+
+    /** Result of evaluating and software-rasterizing one pose with its exact reversible view transform. */
+    public record RenderedPose(BufferedImage image, McpMeshRasterizer.ViewTransform transform, int[] cleanPixels) {}
 
     /** Complete immutable model snapshot used for off-UI-thread pose evaluation. */
     public record ModelPoseSnapshot(
@@ -218,6 +222,129 @@ public final class McpSoftwarePoseEvaluator {
             List<AliasNode> aliases,
             Set<String> referencedMaskIds,
             List<String> diagnostics) {
+
+        /**
+         * Returns the snapshot's default model-space viewport as a {@link McpMeshRasterizer.ModelRoi}.
+         *
+         * @return the default viewport ROI
+         */
+        public McpMeshRasterizer.ModelRoi viewportRoi() {
+            return new McpMeshRasterizer.ModelRoi(
+                    viewport.minX(),
+                    viewport.minY(),
+                    viewport.minX() + viewport.width(),
+                    viewport.minY() + viewport.height());
+        }
+
+        /**
+         * Returns baseline vertex positions keyed by drawable ID (used for deformation strain overlays).
+         *
+         * @return map of drawable ID to baseline positions
+         */
+        public Map<String, float[]> baselinePositionsByDrawableId() {
+            final Map<String, float[]> map = new HashMap<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                if (node.baselinePositions() != null && node.baselinePositions().length > 0) {
+                    map.put(node.id(), node.baselinePositions());
+                }
+            }
+            return map;
+        }
+
+        /**
+         * Returns parent Part IDs keyed by drawable ID.
+         *
+         * @return map of drawable ID to parent Part ID
+         */
+        public Map<String, String> partIdByDrawableId() {
+            final Map<String, String> map = new HashMap<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                if (node.parentPartId() != null) {
+                    map.put(node.id(), node.parentPartId());
+                }
+            }
+            return map;
+        }
+
+        /**
+         * Resolves requested ArtMesh, Deformer, and Part target IDs against this snapshot,
+         * validating that each referenced ID exists and expanding child deformers/parts when
+         * requested.
+         *
+         * @param artMeshIds requested ArtMesh IDs
+         * @param deformerIds requested Deformer IDs
+         * @param partIds requested Part IDs
+         * @param includeChildDeformers whether to include descendant deformers
+         * @param includeChildParts whether to include descendant parts
+         * @return resolved set of target ArtMesh IDs
+         */
+        public Set<String> resolveTargetArtMeshIds(
+                final List<String> artMeshIds,
+                final List<String> deformerIds,
+                final List<String> partIds,
+                final boolean includeChildDeformers,
+                final boolean includeChildParts) {
+            final Set<String> knownDrawables = new HashSet<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                knownDrawables.add(node.id());
+            }
+            final Set<String> resolvedTargets = new LinkedHashSet<>();
+            for (String meshId : artMeshIds) {
+                if (!knownDrawables.contains(meshId)) {
+                    throw new java.util.NoSuchElementException("ArtMesh not found: " + meshId);
+                }
+                resolvedTargets.add(meshId);
+            }
+            final Set<String> deformerScope = new LinkedHashSet<>();
+            for (String deformerId : deformerIds) {
+                if (!deformersById.containsKey(deformerId)) {
+                    throw new java.util.NoSuchElementException("Deformer not found: " + deformerId);
+                }
+                deformerScope.add(deformerId);
+                if (includeChildDeformers) {
+                    boolean added = true;
+                    while (added) {
+                        added = false;
+                        for (DeformerNode node : deformersById.values()) {
+                            if (node.parentDeformerId() != null
+                                    && deformerScope.contains(node.parentDeformerId())
+                                    && deformerScope.add(node.id())) {
+                                added = true;
+                            }
+                        }
+                    }
+                }
+            }
+            final Set<String> partScope = new LinkedHashSet<>();
+            for (String partId : partIds) {
+                if (!partsById.containsKey(partId)) {
+                    throw new java.util.NoSuchElementException("Part not found: " + partId);
+                }
+                partScope.add(partId);
+                if (includeChildParts) {
+                    boolean added = true;
+                    while (added) {
+                        added = false;
+                        for (PartNode node : partsById.values()) {
+                            if (node.parentPartId() != null
+                                    && partScope.contains(node.parentPartId())
+                                    && partScope.add(node.id())) {
+                                added = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!deformerScope.isEmpty() || !partScope.isEmpty()) {
+                for (DrawableNode node : drawables) {
+                    if ((node.parentDeformerId() != null && deformerScope.contains(node.parentDeformerId()))
+                            || (node.parentPartId() != null && partScope.contains(node.parentPartId()))) {
+                        resolvedTargets.add(node.id());
+                    }
+                }
+            }
+            return Collections.unmodifiableSet(resolvedTargets);
+        }
 
         /**
          * Computes the pose-specific state binding (same document/history, updated poseHash).
@@ -265,6 +392,26 @@ public final class McpSoftwarePoseEvaluator {
             final McpRenderGeometry.RenderContextSource render,
             final Object expectedState,
             final Set<String> bindingParameterIds) {
+        return captureSnapshot(cubism, render, expectedState, bindingParameterIds, false);
+    }
+
+    /**
+     * Captures one immutable model snapshot on the UI thread with optional inclusion of hidden
+     * drawables and ArtPaths.
+     *
+     * @param cubism the cubism facade
+     * @param render the render context source
+     * @param expectedState optional expected state binding
+     * @param bindingParameterIds optional parameter IDs whose bindings should be read
+     * @param includeHidden whether hidden drawables and ArtPaths should retain geometry and textures
+     * @return immutable model pose snapshot
+     */
+    public static ModelPoseSnapshot captureSnapshot(
+            final CubismFacade cubism,
+            final McpRenderGeometry.RenderContextSource render,
+            final Object expectedState,
+            final Set<String> bindingParameterIds,
+            final boolean includeHidden) {
         final McpRenderGeometry.RenderContext before = render.context();
         if (expectedState != null) {
             McpRenderGeometry.requireExpected(expectedState, before.state());
@@ -274,7 +421,8 @@ public final class McpSoftwarePoseEvaluator {
 
         final CubismModel model = before.model();
         try (CubismModel.ReadScope ignored = openReadScope(model)) {
-            return captureScopedSnapshot(cubism, render, before, historyBefore, model, bindingParameterIds);
+            return captureScopedSnapshot(
+                    cubism, render, before, historyBefore, model, bindingParameterIds, includeHidden);
         }
     }
 
@@ -293,7 +441,8 @@ public final class McpSoftwarePoseEvaluator {
             final McpRenderGeometry.RenderContext before,
             final HistorySnapshot historyBefore,
             final CubismModel model,
-            final Set<String> bindingParameterIds) {
+            final Set<String> bindingParameterIds,
+            final boolean includeHidden) {
         final List<Parameter> allParams = model.parameters().all();
         final Map<String, ParameterSpec> paramsById = new LinkedHashMap<>();
         final Map<String, String> guidToId = new HashMap<>();
@@ -490,7 +639,7 @@ public final class McpSoftwarePoseEvaluator {
                     .map(PartId::value)
                     .orElse(null);
             final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
-            final boolean needed = visible || referencedMaskIds.contains(id);
+            final boolean needed = includeHidden || visible || referencedMaskIds.contains(id);
             final int drawOrder = safeCall(drawable::drawOrder, 0);
             final float opacity = clamp01(safeCall(drawable::getOpacity, 1.0F));
             final BlendMode blendMode = safeCall(drawable::blendMode, BlendMode.NORMAL);
@@ -556,13 +705,14 @@ public final class McpSoftwarePoseEvaluator {
             final boolean closed = safeCall(path::closed, false);
             final String curveType =
                     safeCall(path::curveType, Optional.<String>empty()).orElse(null);
-            final List<ArtPathPoint> baselinePts = visible ? safeCall(path::controlPoints, List.of()) : List.of();
+            final boolean pathNeeded = includeHidden || visible;
+            final List<ArtPathPoint> baselinePts = pathNeeded ? safeCall(path::controlPoints, List.of()) : List.of();
             final BlendMode blendMode = safeCall(path::blendMode, BlendMode.NORMAL);
             final Color multiply = safeCall(path::multiplyColor, null);
             final Color screen = safeCall(path::screenColor, null);
             final List<String> masks = artPathMaskLists.get(index);
             final boolean invertedMask = safeCall(path::invertClippingMask, false);
-            final ArtPathAuthoringSnapshot pathSnap = visible ? safeCall(path::authoringSnapshot, null) : null;
+            final ArtPathAuthoringSnapshot pathSnap = pathNeeded ? safeCall(path::authoringSnapshot, null) : null;
             final Map<String, ParameterInterpolation> interps =
                     (pathSnap == null || pathSnap.axes().isEmpty())
                             ? Map.of()
@@ -858,7 +1008,9 @@ public final class McpSoftwarePoseEvaluator {
                 new ArrayList<>(snapshot.drawables().size());
         for (DrawableNode drawable : snapshot.drawables()) {
             final boolean isMaskSource = snapshot.referencedMaskIds().contains(drawable.id());
-            if (!drawable.visibleInHierarchy() && !isMaskSource) {
+            final boolean hasCapturedGeometry =
+                    drawable.baselinePositions() != null && drawable.baselinePositions().length > 0;
+            if (!drawable.visibleInHierarchy() && !isMaskSource && !hasCapturedGeometry) {
                 continue;
             }
             McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> grid = null;
@@ -879,7 +1031,9 @@ public final class McpSoftwarePoseEvaluator {
         final List<CompiledArtPath> activeArtPaths =
                 new ArrayList<>(snapshot.artPaths().size());
         for (ArtPathNode path : snapshot.artPaths()) {
-            if (!path.visibleInHierarchy()) {
+            final boolean hasCapturedPoints =
+                    path.baselinePoints() != null && !path.baselinePoints().isEmpty();
+            if (!path.visibleInHierarchy() && !hasCapturedPoints) {
                 continue;
             }
             McpSoftwareInterpolation.CompiledKeyformGrid<ArtPathAuthoringSnapshot.Form> grid = null;
@@ -945,8 +1099,13 @@ public final class McpSoftwarePoseEvaluator {
     /**
      * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
      * {@code poseValues} off the UI thread using a precompiled {@link CompiledPoseSnapshot}.
+     *
+     * @param compiled the precompiled pose snapshot
+     * @param poseValues parameter values for this pose
+     * @return draw-order-sorted evaluated scene
      */
-    static EvaluatedScene evaluateScene(final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
+    public static EvaluatedScene evaluateScene(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
         final ModelPoseSnapshot snapshot = compiled.snapshot;
         final Map<String, Float> resolvedParams = new HashMap<>(compiled.parameters.size());
         for (ParameterSpec spec : compiled.parameters) {
@@ -1161,18 +1320,81 @@ public final class McpSoftwarePoseEvaluator {
             final int fullWidth,
             final int fullHeight,
             final McpRenderGeometry.Crop crop) {
+        return renderPoseWithTransform(compiled, poseValues, fullWidth, fullHeight, crop)
+                .image();
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose from a precompiled {@link CompiledPoseSnapshot}
+     * into the default viewport and crop, returning the image, reversible
+     * {@link McpMeshRasterizer.ViewTransform}, and clean pre-overlay ARGB pixels.
+     *
+     * @param compiled precompiled pose snapshot
+     * @param poseValues parameter values for this pose
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @return rendered pose with transform and clean ARGB pixels
+     */
+    public static RenderedPose renderPoseWithTransform(
+            final CompiledPoseSnapshot compiled,
+            final Map<String, Float> poseValues,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
         final EvaluatedScene scene = evaluateScene(compiled, poseValues);
-        final ViewportBounds vp = compiled.snapshot().viewport();
-        return McpMeshRasterizer.rasterizeToViewport(
+        return renderEvaluatedScene(scene, compiled.snapshot().viewportRoi(), fullWidth, fullHeight, crop);
+    }
+
+    /**
+     * Software-rasterizes an already evaluated scene into an explicit model-space {@code roi} and
+     * pixel {@code crop}, returning the image, reversible {@link McpMeshRasterizer.ViewTransform},
+     * and clean pre-overlay ARGB pixels.
+     *
+     * @param scene evaluated scene for one pose
+     * @param roi model-space framing ROI
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @return rendered pose with transform and clean ARGB pixels
+     */
+    public static RenderedPose renderEvaluatedScene(
+            final EvaluatedScene scene,
+            final McpMeshRasterizer.ModelRoi roi,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        final McpMeshRasterizer.ViewportRenderResult rendered = McpMeshRasterizer.rasterizeToViewportWithTransform(
                 scene.meshes(),
                 scene.artPaths(),
                 fullWidth,
                 fullHeight,
                 crop,
-                vp.minX(),
-                vp.minY(),
-                vp.width(),
-                vp.height());
+                roi.minX(),
+                roi.minY(),
+                roi.width(),
+                roi.height());
+        return new RenderedPose(rendered.image(), rendered.transform(), rendered.cleanPixels());
+    }
+
+    /**
+     * Computes the reversible {@link McpMeshRasterizer.ViewTransform} for a snapshot's default
+     * viewport and pixel crop.
+     *
+     * @param snapshot model pose snapshot
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @return exact reversible view transform
+     */
+    public static McpMeshRasterizer.ViewTransform computeViewportTransform(
+            final ModelPoseSnapshot snapshot,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        final ViewportBounds vp = snapshot.viewport();
+        return McpMeshRasterizer.computeViewportTransform(
+                fullWidth, fullHeight, crop, vp.minX(), vp.minY(), vp.width(), vp.height());
     }
 
     // ---- Part evaluation ----

@@ -531,7 +531,15 @@ final class McpPoseGridDomainTest {
             assertEquals(2, frame.get("renderHeight"));
             assertEquals(1, frame.get("width"));
             assertEquals(2, frame.get("height"));
-            assertNull(frame.get("modelToPixelTransform"));
+            final var transform = (Map<?, ?>) frame.get("modelToPixelTransform");
+            assertNotNull(transform, "pose_grid frame must include reversible modelToPixelTransform");
+            assertEquals(1, transform.get("imageWidth"));
+            assertEquals(2, transform.get("imageHeight"));
+            assertTrue(((Number) transform.get("scale")).doubleValue() > 0.0);
+            final var visibleRoi = (Map<?, ?>) transform.get("visibleRoi");
+            assertNotNull(visibleRoi);
+            assertEquals(500.0, ((Number) visibleRoi.get("minX")).doubleValue(), 1e-6);
+            assertEquals(1000.0, ((Number) visibleRoi.get("maxX")).doubleValue(), 1e-6);
             var image = (Map<?, ?>)
                     ((List<?>) response.get("content")).get(((Number) frame.get("imageContentIndex")).intValue());
             var png = ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode((String) image.get("data"))));
@@ -974,6 +982,197 @@ final class McpPoseGridDomainTest {
     }
 
     @Test
+    void poseGridReversibleTransformRoundTripsIntoRenderPick() {
+        ExecutorService exec = Executors.newSingleThreadExecutor();
+        try {
+            var f = new Fixture(exec);
+            var req = f.request("pick-roundtrip", List.of(pose("neutral", Map.of("X", 0F, "Y", 0F))));
+            req.put("width", 128);
+            req.put("height", 128);
+            var res = f.call(McpPoseGridDomain.SCAN, req);
+            var r = output(res);
+            assertEquals("COMPLETED", r.get("outcome"), r.toString());
+            var frame = (Map<?, ?>) ((List<?>) r.get("frames")).get(0);
+            var transform = (Map<?, ?>) frame.get("modelToPixelTransform");
+            assertNotNull(transform);
+
+            // Project model center (500, 500) using the returned modelToPixelTransform
+            double scale = ((Number) transform.get("scale")).doubleValue();
+            double offsetX = ((Number) transform.get("offsetX")).doubleValue();
+            double offsetY = ((Number) transform.get("offsetY")).doubleValue();
+            double minModelX = ((Number) transform.get("minModelX")).doubleValue();
+            double minModelY = ((Number) transform.get("minModelY")).doubleValue();
+            double px = offsetX + (500.0 - minModelX) * scale;
+            double py = offsetY + (500.0 - minModelY) * scale;
+
+            var pickRes = f.call(
+                    McpVisualInspectDomain.PICK,
+                    Map.of(
+                            "coordinateSpace",
+                            "pixel",
+                            "modelToPixelTransform",
+                            transform,
+                            "points",
+                            List.of(Map.of("x", px, "y", py))));
+            var pickOut = output(pickRes);
+            assertEquals(Boolean.TRUE, pickOut.get("ok"), pickOut.toString());
+            var results = (List<?>) pickOut.get("results");
+            assertEquals(1, results.size());
+            var hits = (List<?>) ((Map<?, ?>) results.get(0)).get("hits");
+            assertFalse(hits.isEmpty(), "Expected render.pick to hit 'eye' at projected pixel coordinates");
+            assertEquals("eye", ((Map<?, ?>) hits.get(0)).get("artMeshId"));
+        } finally {
+            exec.shutdownNow();
+        }
+    }
+
+    @Test
+    void poseGridTargetsUnionSharesTransformAndTargetsFollowRecentersPerPose() {
+        ExecutorService exec = Executors.newSingleThreadExecutor();
+        try {
+            var f = new Fixture(exec);
+            var poses = List.of(pose("left", Map.of("X", -1F, "Y", 0F)), pose("right", Map.of("X", 1F, "Y", 0F)));
+
+            // targets_union: both frames share identical modelToPixelTransform and visibleRoi
+            var unionReq = f.request("targets-union", poses);
+            unionReq.put("width", 128);
+            unionReq.put("height", 128);
+            unionReq.put("artMeshIds", List.of("eye"));
+            unionReq.put("paddingModel", 10.0);
+            unionReq.put("framingMode", "targets_union");
+            var unionOut = output(f.call(McpPoseGridDomain.SCAN, unionReq));
+            assertEquals("COMPLETED", unionOut.get("outcome"), unionOut.toString());
+            assertEquals("targets_union", unionOut.get("framingMode"));
+            var unionFrames = (List<?>) unionOut.get("frames");
+            var unionXf0 = (Map<?, ?>) ((Map<?, ?>) unionFrames.get(0)).get("modelToPixelTransform");
+            var unionXf1 = (Map<?, ?>) ((Map<?, ?>) unionFrames.get(1)).get("modelToPixelTransform");
+            assertEquals(unionXf0, unionXf1, "targets_union must produce identical transforms across poses");
+            var unionRoi = (Map<?, ?>) unionXf0.get("visibleRoi");
+            // At X=-1 center is 220 (minX=100), at X=+1 center is 780 (maxX=900); with padding 10 -> [90, 910]
+            assertTrue(((Number) unionRoi.get("minX")).doubleValue() <= 90.0 + 1e-3);
+            assertTrue(((Number) unionRoi.get("maxX")).doubleValue() >= 910.0 - 1e-3);
+
+            // targets_follow: each frame re-centers visibleRoi around its own pose's target bounds
+            var followReq = f.request("targets-follow", poses);
+            followReq.put("width", 128);
+            followReq.put("height", 128);
+            followReq.put("artMeshIds", List.of("eye"));
+            followReq.put("paddingModel", 10.0);
+            followReq.put("framingMode", "targets_follow");
+            var followOut = output(f.call(McpPoseGridDomain.SCAN, followReq));
+            assertEquals("COMPLETED", followOut.get("outcome"), followOut.toString());
+            assertEquals("targets_follow", followOut.get("framingMode"));
+            var followFrames = (List<?>) followOut.get("frames");
+            var roiLeft = (Map<?, ?>)
+                    ((Map<?, ?>) ((Map<?, ?>) followFrames.get(0)).get("modelToPixelTransform")).get("visibleRoi");
+            var roiRight = (Map<?, ?>)
+                    ((Map<?, ?>) ((Map<?, ?>) followFrames.get(1)).get("modelToPixelTransform")).get("visibleRoi");
+            double leftCenter =
+                    (((Number) roiLeft.get("minX")).doubleValue() + ((Number) roiLeft.get("maxX")).doubleValue()) * 0.5;
+            double rightCenter =
+                    (((Number) roiRight.get("minX")).doubleValue() + ((Number) roiRight.get("maxX")).doubleValue())
+                            * 0.5;
+            assertEquals(220.0, leftCenter, 1.0);
+            assertEquals(780.0, rightCenter, 1.0);
+        } finally {
+            exec.shutdownNow();
+        }
+    }
+
+    @Test
+    void poseGridAndInspectCompareCleanPreOverlayFramesAndDetectPoseDiffs() {
+        ExecutorService exec = Executors.newSingleThreadExecutor();
+        try {
+            var f = new Fixture(exec);
+            final Map<String, Object> roi = Map.of("minX", 0.0, "minY", 0.0, "maxX", 1000.0, "maxY", 1000.0);
+
+            // 1. Inspect with overlays enabled and retainCapture=true
+            var inspectRes = f.call(
+                    McpVisualInspectDomain.INSPECT,
+                    Map.of(
+                            "roi",
+                            roi,
+                            "width",
+                            128,
+                            "height",
+                            128,
+                            "overlays",
+                            Map.of("wireframe", true, "bounds", true),
+                            "retainCapture",
+                            true));
+            var inspectOut = output(inspectRes);
+            assertEquals(Boolean.TRUE, inspectOut.get("ok"), inspectOut.toString());
+            assertEquals(Boolean.TRUE, inspectOut.get("captureRetained"));
+            String inspectId = (String) inspectOut.get("captureId");
+
+            // 2. Clean inspect without overlays -> must have 0 changed pixels against overlaid inspect
+            var cleanInspectRes = f.call(
+                    McpVisualInspectDomain.INSPECT,
+                    Map.of("roi", roi, "width", 128, "height", 128, "retainCapture", true));
+            String cleanInspectId = (String) output(cleanInspectRes).get("captureId");
+            var overlayCmp = output(f.call(
+                    McpCaptureCompareDomain.COMPARE,
+                    Map.of("baselineCaptureId", inspectId, "candidateCaptureId", cleanInspectId)));
+            assertEquals(Boolean.TRUE, overlayCmp.get("ok"), overlayCmp.toString());
+            assertEquals(
+                    0, overlayCmp.get("changedPixels"), "Overlays must be stripped from retained inspect captures");
+
+            // 3. pose_grid with same ROI, overlays, and retainCapture=true: neutral vs shifted pose
+            var gridReq = f.request(
+                    "compare-grid",
+                    List.of(pose("neutral", Map.of("X", 0F, "Y", 0F)), pose("shifted", Map.of("X", 1F, "Y", 0F))));
+            gridReq.put("width", 128);
+            gridReq.put("height", 128);
+            gridReq.put("roi", roi);
+            gridReq.put("overlays", Map.of("wireframe", true));
+            gridReq.put("retainCapture", true);
+            var gridOut = output(f.call(McpPoseGridDomain.SCAN, gridReq));
+            assertEquals("COMPLETED", gridOut.get("outcome"), gridOut.toString());
+            var frames = (List<?>) gridOut.get("frames");
+            String neutralPoseId = (String) ((Map<?, ?>) frames.get(0)).get("captureId");
+            String shiftedPoseId = (String) ((Map<?, ?>) frames.get(1)).get("captureId");
+            assertEquals(Boolean.TRUE, ((Map<?, ?>) frames.get(0)).get("captureRetained"));
+
+            // Compare neutral pose_grid frame against shifted pose_grid frame -> must detect pixel diff!
+            var poseCmp = output(f.call(
+                    McpCaptureCompareDomain.COMPARE,
+                    Map.of("baselineCaptureId", neutralPoseId, "candidateCaptureId", shiftedPoseId)));
+            assertEquals(Boolean.TRUE, poseCmp.get("ok"), poseCmp.toString());
+            assertTrue(((Number) poseCmp.get("changedPixels")).intValue() > 0);
+            assertNotNull(poseCmp.get("changeBounds"));
+
+            // Compare inspect capture against pose_grid frame with identical ROI -> valid registration!
+            var crossCmp = output(f.call(
+                    McpCaptureCompareDomain.COMPARE,
+                    Map.of("baselineCaptureId", inspectId, "candidateCaptureId", shiftedPoseId)));
+            assertEquals(Boolean.TRUE, crossCmp.get("ok"), crossCmp.toString());
+            assertTrue(((Number) crossCmp.get("changedPixels")).intValue() > 0);
+        } finally {
+            exec.shutdownNow();
+        }
+    }
+
+    @Test
+    void poseGridFramingRejectsInvalidCombinations() {
+        var f = new Fixture();
+        // framingMode='roi' without roi
+        var missingRoi = f.request("bad-roi", List.of(pose("p0", Map.of("X", 0F))));
+        missingRoi.put("framingMode", "roi");
+        assertEquals("INVALID_ARGUMENT", error(f.call(McpPoseGridDomain.SCAN, missingRoi)));
+
+        // framingMode='targets_union' without targets
+        var missingTargets = f.request("bad-targets", List.of(pose("p0", Map.of("X", 0F))));
+        missingTargets.put("framingMode", "targets_union");
+        assertEquals("INVALID_ARGUMENT", error(f.call(McpPoseGridDomain.SCAN, missingTargets)));
+
+        // framingMode='full_model' with explicit roi
+        var conflicting = f.request("bad-conflict", List.of(pose("p0", Map.of("X", 0F))));
+        conflicting.put("framingMode", "full_model");
+        conflicting.put("roi", Map.of("minX", 0.0, "minY", 0.0, "maxX", 100.0, "maxY", 100.0));
+        assertEquals("INVALID_ARGUMENT", error(f.call(McpPoseGridDomain.SCAN, conflicting)));
+    }
+
+    @Test
     void ninePoseHeadReferenceBenchmarkShowsInMemoryParallelSpeedupOverLegacySerialDoublePng() throws Exception {
         ExecutorService parallelExec = Executors.newFixedThreadPool(Math.min(
                 McpPoseGridDomain.MAX_POSES, Math.max(2, Runtime.getRuntime().availableProcessors())));
@@ -1075,6 +1274,11 @@ final class McpPoseGridDomainTest {
         Drawable quadMesh = createBoundQuadDrawable(false);
         final Drawables drawables = proxy(Drawables.class, (m, a) -> {
             if (m.equals("all")) return List.of(quadMesh);
+            if (m.equals("find")) {
+                final ArtMeshId id = (ArtMeshId) a[0];
+                if ("eye".equals(id.value())) return quadMesh;
+                throw new NoSuchElementException("Unknown drawable: " + id.value());
+            }
             throw new UnsupportedOperationException(m);
         });
         final Deformers deformers = proxy(Deformers.class, (m, a) -> {
@@ -1126,6 +1330,9 @@ final class McpPoseGridDomainTest {
         });
         final McpExecutionBridge execution;
         final McpRenderDomain render;
+        final McpCaptureStore captureStore = new McpCaptureStore();
+        final McpVisualInspectDomain visualInspect;
+        final McpCaptureCompareDomain captureCompare;
         final McpPoseGridDomain poses;
         final McpToolCatalog tools;
 
@@ -1137,9 +1344,20 @@ final class McpPoseGridDomainTest {
             this.quadMesh = createBoundQuadDrawable(false);
             this.execution = execution;
             this.render = new McpRenderDomain(facade, execution);
+            this.visualInspect = new McpVisualInspectDomain(facade, execution, render, captureStore);
+            this.captureCompare = new McpCaptureCompareDomain(execution, captureStore);
             this.poses = new McpPoseGridDomain(
-                    facade, execution, render, clock::get, McpHead3dLibrary.presetsOnly(), this::renderHook);
-            this.tools = McpToolCatalog.combine(render.tools(), poses.tools());
+                    facade,
+                    execution,
+                    render,
+                    clock::get,
+                    McpHead3dLibrary.presetsOnly(),
+                    this::renderHook,
+                    event -> {},
+                    Executors.newSingleThreadExecutor(),
+                    captureStore);
+            this.tools = McpToolCatalog.combine(
+                    render.tools(), visualInspect.tools(), poses.tools(), captureCompare.tools());
         }
 
         Fixture(ExecutorService poseExecutor) {
@@ -1150,9 +1368,19 @@ final class McpPoseGridDomainTest {
             this.quadMesh = createBoundQuadDrawable(noisyTexture);
             this.execution = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater());
             this.render = new McpRenderDomain(facade, execution);
+            this.visualInspect = new McpVisualInspectDomain(facade, execution, render, captureStore);
+            this.captureCompare = new McpCaptureCompareDomain(execution, captureStore);
             this.poses = new McpPoseGridDomain(
-                    facade, execution, render, System::nanoTime, McpHead3dLibrary.presetsOnly(), poseExecutor);
-            this.tools = McpToolCatalog.combine(render.tools(), poses.tools());
+                    facade,
+                    execution,
+                    render,
+                    System::nanoTime,
+                    McpHead3dLibrary.presetsOnly(),
+                    event -> {},
+                    poseExecutor,
+                    captureStore);
+            this.tools = McpToolCatalog.combine(
+                    render.tools(), visualInspect.tools(), poses.tools(), captureCompare.tools());
         }
 
         private BufferedImage renderHook(
