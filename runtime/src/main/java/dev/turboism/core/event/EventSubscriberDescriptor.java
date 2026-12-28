@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import dev.turboism.core.event.failure.FailureBoundary;
 import dev.turboism.core.event.failure.NoFailureInterception;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.ContextClassLoaderScope;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.event.EventBus;
@@ -400,8 +401,8 @@ public record EventSubscriberDescriptor(
             final Object entrypoint, final Class<T> eventType, final String canonicalSignature) {
         final Object target = Objects.requireNonNull(entrypoint, "entrypoint");
         try {
-            return target.getClass()
-                    .getMethod(methodName(canonicalSignature), Objects.requireNonNull(eventType, "eventType"));
+            return ReflectAccess.publicMethod(
+                    target.getClass(), methodName(canonicalSignature), Objects.requireNonNull(eventType, "eventType"));
         } catch (NoSuchMethodException failure) {
             throw new IllegalArgumentException(
                     "Generated subscriber method is unavailable: " + canonicalSignature, failure);

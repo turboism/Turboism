@@ -2620,6 +2620,175 @@ Outer.Hidden = _Nested__Outer__Hidden
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.ZIP_TS"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.FLAG_ENABLED"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.OPTIONAL_MARKER"), codes)
+
+        # Audited python_constant_exceptions must pin the exact value transition (from -> to
+        # or from -> to_non_literal) so later un-audited changes (e.g. 100 -> 500) still fail.
+        const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 2,
+                        "to": True,
+                        "rationale": "Audited constant update 2 -> True.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(const_policy, mutated), [])
+        policy_violations = check_python_compatibility(base, mutated, compat_policy=const_policy)
+        policy_codes = {(v.code, v.symbol) for v in policy_violations}
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"), policy_codes
+        )
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.MANIFEST_FILE"), policy_codes)
+
+        # Negative test: changing the constant to an un-audited value (e.g. 500) must NOT be
+        # suppressed by the 2 -> True exception entry and must fail both compat and policy validation.
+        further_mutated_src = mutated_src.replace(
+            "PROTOCOL_VERSION = True", "PROTOCOL_VERSION = 500"
+        )
+        further_mutated = extract_python_module_from_source("turboism.demo", further_mutated_src)
+        further_policy_violations = validate_python_compat_policy(const_policy, further_mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in further_policy_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.PROTOCOL_VERSION")},
+        )
+        further_compat_violations = check_python_compatibility(
+            base, further_mutated, compat_policy=const_policy
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in further_compat_violations},
+        )
+
+        # Negative test: wrong baseline 'from' value must NOT suppress PY_CONSTANT_VALUE_CHANGED.
+        wrong_from_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 99,
+                        "to": True,
+                        "rationale": "Wrong baseline value.",
+                    }
+                ],
+            }
+        )
+        wrong_from_violations = check_python_compatibility(
+            base, mutated, compat_policy=wrong_from_policy
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in wrong_from_violations},
+        )
+
+        # Non-literal transition (e.g. hardcoded 64 -> contract-driven non-literal) passes only when
+        # current is non-literal and baseline matches 'from'; later change back to literal 500 fails.
+        non_literal_src = mutated_src.replace(
+            "PROTOCOL_VERSION = True", "_PROTO = 100\nPROTOCOL_VERSION: int = _PROTO"
+        )
+        non_literal_surface = extract_python_module_from_source("turboism.demo", non_literal_src)
+        non_literal_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 2,
+                        "to_non_literal": True,
+                        "rationale": "Transition from hardcoded literal to contract-driven value.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(non_literal_policy, non_literal_surface), [])
+        non_literal_violations = check_python_compatibility(
+            base, non_literal_surface, compat_policy=non_literal_policy
+        )
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in non_literal_violations},
+        )
+        # If constant later becomes literal 500, to_non_literal exception rejects it.
+        self.assertEqual(
+            {
+                (v.code, v.symbol)
+                for v in validate_python_compat_policy(non_literal_policy, further_mutated)
+            },
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.PROTOCOL_VERSION")},
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {
+                (v.code, v.symbol)
+                for v in check_python_compatibility(
+                    base, further_mutated, compat_policy=non_literal_policy
+                )
+            },
+        )
+
+        # Schema validation rejects missing 'from', missing 'to'/'to_non_literal', both set, or no-op.
+        for bad_entry in (
+            {"symbol": "turboism.demo.PROTOCOL_VERSION", "to": 2, "rationale": "Missing from."},
+            {"symbol": "turboism.demo.PROTOCOL_VERSION", "from": 1, "rationale": "Missing target."},
+            {
+                "symbol": "turboism.demo.PROTOCOL_VERSION",
+                "from": 1,
+                "to": 2,
+                "to_non_literal": True,
+                "rationale": "Both to and to_non_literal.",
+            },
+            {
+                "symbol": "turboism.demo.PROTOCOL_VERSION",
+                "from": 1,
+                "to": 1,
+                "rationale": "No-op transition.",
+            },
+        ):
+            with self.assertRaises(CompatPolicyError):
+                parse_compat_policy(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "closed_sealed_types": [],
+                        "cubism_narrowing_exceptions": [],
+                        "python_constant_exceptions": [bad_entry],
+                    }
+                )
+
+        stale_const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.DOES_NOT_EXIST",
+                        "from": 1,
+                        "to": 2,
+                        "rationale": "Stale entry test.",
+                    }
+                ],
+            }
+        )
+        stale_violations = validate_python_compat_policy(stale_const_policy, mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in stale_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.DOES_NOT_EXIST")},
+        )
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.RED"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.GREEN"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.AppearanceBase.NATIVE"), codes)

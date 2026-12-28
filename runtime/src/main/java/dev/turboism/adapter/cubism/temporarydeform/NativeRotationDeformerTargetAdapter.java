@@ -3,13 +3,14 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import java.lang.invoke.MethodHandle;
+import java.lang.reflect.Method;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -31,6 +32,7 @@ final class NativeRotationDeformerTargetAdapter
     private final DeformerId deformerId;
     private final int editLevel;
     private final HostClassCache classes;
+    private final TemporaryDeformHostBindings bindings;
 
     private Object actionContext;
     private TransformBaseline strokeBaseline;
@@ -48,14 +50,25 @@ final class NativeRotationDeformerTargetAdapter
             final ClassLoader hostLoader,
             final HostClassCache classes)
             throws ReflectiveOperationException {
+        this(deformer, model, editLevel, hostLoader, classes, TemporaryDeformHostBindings.forLoader(hostLoader));
+    }
+
+    NativeRotationDeformerTargetAdapter(
+            final Object deformer,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final HostClassCache classes,
+            final TemporaryDeformHostBindings bindings)
+            throws ReflectiveOperationException {
         this.deformer = Objects.requireNonNull(deformer, "deformer");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
         Objects.requireNonNull(hostLoader, "hostLoader");
         this.classes = Objects.requireNonNull(classes, "classes");
-        this.source = ReflectHandles.invoke1(ReflectHandles.method(deformer.getClass(), "getSource"), deformer);
-        final Object rawId =
-                ReflectHandles.invoke1(ReflectHandles.method(this.source.getClass(), "getId"), this.source);
+        this.bindings = Objects.requireNonNull(bindings, "bindings");
+        this.source = bindings.invoke0("rotationDeformer", "rotationDeformerGetSource", deformer, "getSource");
+        final Object rawId = bindings.invoke0("deformerSource", "deformerSourceGetId", this.source, "getId");
         this.deformerId = new DeformerId(String.valueOf(rawId));
     }
 
@@ -114,7 +127,8 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public float angleDegrees() {
         try {
-            return readFloat(resolveEditableForm(), "getAngle");
+            return bindings.invokeFloat0(
+                    "rotationDeformerForm", "rotationFormGetAngle", resolveEditableForm(), "getAngle");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to read RotationDeformer angle", failure);
         }
@@ -123,7 +137,8 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public float scale() {
         try {
-            return readFloat(resolveEditableForm(), "getScale");
+            return bindings.invokeFloat0(
+                    "rotationDeformerForm", "rotationFormGetScale", resolveEditableForm(), "getScale");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to read RotationDeformer scale", failure);
         }
@@ -146,8 +161,14 @@ final class NativeRotationDeformerTargetAdapter
             final TransformBaseline base = strokeBaseline != null ? strokeBaseline : readBaseline();
             final Object form = resolveEditableForm();
             writeOrigin(form, base.origin().x() + originDelta.x(), base.origin().y() + originDelta.y());
-            writeFloat(form, "setAngle", base.angleDegrees() + angleDeltaDegrees);
-            writeFloat(form, "setScale", base.scale() * scaleMultiplier);
+            bindings.invokeVoidFloat(
+                    "rotationDeformerForm",
+                    "rotationFormSetAngle",
+                    form,
+                    "setAngle",
+                    base.angleDegrees() + angleDeltaDegrees);
+            bindings.invokeVoidFloat(
+                    "rotationDeformerForm", "rotationFormSetScale", form, "setScale", base.scale() * scaleMultiplier);
             propagateModelChanges();
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
@@ -157,34 +178,43 @@ final class NativeRotationDeformerTargetAdapter
 
     private TransformBaseline readBaseline() throws ReflectiveOperationException {
         final Object form = resolveEditableForm();
-        return new TransformBaseline(readOrigin(form), readFloat(form, "getAngle"), readFloat(form, "getScale"));
+        return new TransformBaseline(
+                readOrigin(form),
+                bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetAngle", form, "getAngle"),
+                bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetScale", form, "getScale"));
     }
 
     private Object resolveEditableForm() throws ReflectiveOperationException {
         if (actionContext != null) {
-            final Optional<MethodHandle> getGuid = ReflectHandles.optionalMethod(source.getClass(), "getGuid");
-            if (getGuid.isPresent()) {
-                final Object guid = ReflectHandles.invoke1(getGuid.get(), source);
-                if (guid != null) {
-                    final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS);
-                    if (guidClass.isPresent()) {
-                        final Optional<MethodHandle> editableFormMethod = ReflectHandles.optionalMethod(
-                                actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
-                        if (editableFormMethod.isPresent()) {
-                            final Object editableForm = ReflectHandles.invokeObjObjBool(
-                                    editableFormMethod.get(), actionContext, guid, false);
-                            if (editableForm != null) {
-                                return editableForm;
-                            }
-                        }
-                    }
+            final Object guid = readSourceGuid();
+            if (guid != null) {
+                final Object editableForm = resolveEditableFormByGuid(guid);
+                if (editableForm != null) {
+                    return editableForm;
                 }
             }
         }
+        if (TemporaryDeformHostBindings.isCubismHostClass(deformer.getClass())
+                || bindings.isHostInstance("rotationDeformer", deformer)) {
+            for (final String bindingId :
+                    new String[] {"rotationDeformerGetCurrentKeyform", "rotationDeformerGetInterpolatedForm"}) {
+                final MethodHandle mh = bindings.resolveVirtualFor(
+                        deformer, "rotationDeformer", bindingId, TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+                if (mh != null) {
+                    final Object form = TemporaryDeformHostBindings.invokeHandle(mh, deformer);
+                    if (form != null) {
+                        return form;
+                    }
+                }
+            }
+            if (TemporaryDeformHostBindings.isCubismHostClass(deformer.getClass())) {
+                throw new IllegalStateException("RotationDeformer editable keyform is unavailable");
+            }
+        }
         for (final String methodName : new String[] {"getCurrentKeyform", "getInterpolatedForm"}) {
-            final Optional<MethodHandle> getter = ReflectHandles.optionalMethod(deformer.getClass(), methodName);
-            if (getter.isPresent()) {
-                final Object form = ReflectHandles.invoke1(getter.get(), deformer);
+            final Method getter = ReflectAccess.optionalPublicMethod(deformer.getClass(), methodName);
+            if (getter != null) {
+                final Object form = TemporaryDeformHostBindings.invokeMethod(getter, deformer);
                 if (form != null) {
                     return form;
                 }
@@ -193,62 +223,96 @@ final class NativeRotationDeformerTargetAdapter
         throw new IllegalStateException("RotationDeformer editable keyform is unavailable");
     }
 
-    private static Point2 readOrigin(final Object form) throws ReflectiveOperationException {
-        final Class<?> formClass = form.getClass();
-        final Optional<MethodHandle> getOriginX = ReflectHandles.optionalMethod(formClass, "getOriginX");
-        final Optional<MethodHandle> getOriginY = ReflectHandles.optionalMethod(formClass, "getOriginY");
-        if (getOriginX.isPresent() && getOriginY.isPresent()) {
-            final float x = ((Number) ReflectHandles.invoke1(getOriginX.get(), form)).floatValue();
-            final float y = ((Number) ReflectHandles.invoke1(getOriginY.get(), form)).floatValue();
+    private Object readSourceGuid() throws ReflectiveOperationException {
+        final MethodHandle mh = bindings.resolveVirtualFor(
+                source, "controllableSource", "controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+        if (mh != null) {
+            return TemporaryDeformHostBindings.invokeHandle(mh, source);
+        }
+        final Method getGuid = ReflectAccess.optionalPublicMethod(source.getClass(), "getGuid");
+        return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
+    }
+
+    private Object resolveEditableFormByGuid(final Object guid) throws ReflectiveOperationException {
+        final MethodHandle mh = bindings.resolveVirtualFor(
+                actionContext,
+                "actionManagerBase",
+                "actionManagerBaseResolveForm",
+                TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
+        if (mh != null) {
+            try {
+                return mh.invokeExact(actionContext, guid, false);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw TemporaryDeformHostBindings.wrapThrowable(failure);
+            }
+        }
+        final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS);
+        if (guidClass.isEmpty()) {
+            return null;
+        }
+        final Method editableFormMethod = ReflectAccess.optionalPublicMethod(
+                actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
+        return editableFormMethod != null
+                ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
+                : null;
+    }
+
+    private Point2 readOrigin(final Object form) throws ReflectiveOperationException {
+        if (bindings.isHostInstance("rotationDeformerForm", form)) {
+            final float x = bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetOriginX", form, "getOriginX");
+            final float y = bindings.invokeFloat0("rotationDeformerForm", "rotationFormGetOriginY", form, "getOriginY");
             return new Point2(x, y);
         }
-        final Object origin = ReflectHandles.invoke1(ReflectHandles.method(formClass, "getOrigin"), form);
-        final float x = ((Number) ReflectHandles.invoke1(ReflectHandles.method(origin.getClass(), "getX"), origin))
-                .floatValue();
-        final float y = ((Number) ReflectHandles.invoke1(ReflectHandles.method(origin.getClass(), "getY"), origin))
-                .floatValue();
-        return new Point2(x, y);
+        final Class<?> formClass = form.getClass();
+        final Method getOriginX = ReflectAccess.optionalPublicMethod(formClass, "getOriginX");
+        final Method getOriginY = ReflectAccess.optionalPublicMethod(formClass, "getOriginY");
+        if (getOriginX != null && getOriginY != null) {
+            final float x = ((Number) TemporaryDeformHostBindings.invokeMethod(getOriginX, form)).floatValue();
+            final float y = ((Number) TemporaryDeformHostBindings.invokeMethod(getOriginY, form)).floatValue();
+            return new Point2(x, y);
+        }
+        final Object origin = TemporaryDeformHostBindings.invokePublic(form, "getOrigin", new Class<?>[0]);
+        return new Point2(bindings.readVecX(origin), bindings.readVecY(origin));
     }
 
-    private static void writeOrigin(final Object form, final float x, final float y)
-            throws ReflectiveOperationException {
-        final Class<?> formClass = form.getClass();
-        final Optional<MethodHandle> setOriginX = ReflectHandles.optionalMethod(formClass, "setOriginX", float.class);
-        final Optional<MethodHandle> setOriginY = ReflectHandles.optionalMethod(formClass, "setOriginY", float.class);
-        if (setOriginX.isPresent() && setOriginY.isPresent()) {
-            ReflectHandles.invokeObjFloat(setOriginX.get(), form, x);
-            ReflectHandles.invokeObjFloat(setOriginY.get(), form, y);
+    private void writeOrigin(final Object form, final float x, final float y) throws ReflectiveOperationException {
+        if (bindings.isHostInstance("rotationDeformerForm", form)) {
+            bindings.invokeVoidFloat("rotationDeformerForm", "rotationFormSetOriginX", form, "setOriginX", x);
+            bindings.invokeVoidFloat("rotationDeformerForm", "rotationFormSetOriginY", form, "setOriginY", y);
             return;
         }
-        final Object origin = ReflectHandles.invoke1(ReflectHandles.method(formClass, "getOrigin"), form);
-        ReflectHandles.invokeObjFloat(ReflectHandles.method(origin.getClass(), "setX", float.class), origin, x);
-        ReflectHandles.invokeObjFloat(ReflectHandles.method(origin.getClass(), "setY", float.class), origin, y);
-    }
-
-    private static float readFloat(final Object form, final String methodName) throws ReflectiveOperationException {
-        return ((Number) ReflectHandles.invoke1(ReflectHandles.method(form.getClass(), methodName), form)).floatValue();
-    }
-
-    private static void writeFloat(final Object form, final String methodName, final float value)
-            throws ReflectiveOperationException {
-        ReflectHandles.invokeObjFloat(ReflectHandles.method(form.getClass(), methodName, float.class), form, value);
+        final Class<?> formClass = form.getClass();
+        final Method setOriginX = ReflectAccess.optionalPublicMethod(formClass, "setOriginX", float.class);
+        final Method setOriginY = ReflectAccess.optionalPublicMethod(formClass, "setOriginY", float.class);
+        if (setOriginX != null && setOriginY != null) {
+            TemporaryDeformHostBindings.invokeMethod(setOriginX, form, x);
+            TemporaryDeformHostBindings.invokeMethod(setOriginY, form, y);
+            return;
+        }
+        final Object origin = TemporaryDeformHostBindings.invokePublic(form, "getOrigin", new Class<?>[0]);
+        bindings.invokeVoidFloat("vec2", "vec2SetX", origin, "setX", x);
+        bindings.invokeVoidFloat("vec2", "vec2SetY", origin, "setY", y);
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        final Optional<MethodHandle> update = ReflectHandles.optionalMethod(model.getClass(), "update");
-        if (update.isPresent()) {
-            ReflectHandles.invoke1(update.get(), model);
+        final Method update = ReflectAccess.optionalPublicMethod(model.getClass(), "update");
+        if (update != null) {
+            TemporaryDeformHostBindings.invokeMethod(update, model);
         }
     }
 
     private void notifySourceUpdated() {
-        final Optional<MethodHandle> setUpdated =
-                ReflectHandles.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
-        if (setUpdated.isPresent()) {
-            try {
-                ReflectHandles.invoke1(setUpdated.get(), source);
-            } catch (ReflectiveOperationException ignored) {
+        try {
+            if (bindings.isHostInstance("deformerSource", source)) {
+                bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
+                return;
             }
+            final Method setUpdated = ReflectAccess.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            if (setUpdated != null) {
+                TemporaryDeformHostBindings.invokeMethod(setUpdated, source);
+            }
+        } catch (ReflectiveOperationException ignored) {
         }
     }
 

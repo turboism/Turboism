@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
@@ -88,6 +89,150 @@ class EditorParameterStructureAccessTest {
                 .find(new ParameterId("P1"));
         assertThrows(IllegalStateException.class, parameter::guid);
         assertEquals(0, f.editMode.edits.size());
+    }
+
+    @Test
+    void readsAndWritesParameterDecimalPlacesAndDescriptionWithUndoAndValidation() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var parameter = access.active().parameters().find(new ParameterId("P1"));
+
+        assertEquals(java.util.OptionalInt.of(1), parameter.decimalPlaces());
+        assertEquals(Optional.of(0.1F), parameter.snapEpsilon());
+        assertEquals(Optional.of(1.5F * 0.1F), parameter.interpolationEpsilon());
+        assertEquals(Optional.of(""), parameter.description());
+
+        // Range is [0, 1], so decimalPlaces=0 has snapEpsilon=1.0 >= 1.0 -> rejected before any edit
+        assertThrows(IllegalArgumentException.class, () -> parameter.setDecimalPlaces(0));
+        assertThrows(IllegalArgumentException.class, () -> parameter.setDecimalPlaces(-1));
+        assertThrows(IllegalArgumentException.class, () -> parameter.setDecimalPlaces(7));
+        assertThrows(NullPointerException.class, () -> parameter.setDescription(null));
+        assertEquals(0, fixture.editMode.edits.size());
+
+        parameter.setDecimalPlaces(3);
+        assertEquals(java.util.OptionalInt.of(3), parameter.decimalPlaces());
+        assertEquals(Optional.of((float) Math.pow(0.1, 3)), parameter.snapEpsilon());
+        assertEquals(Optional.of(1.5F * (float) Math.pow(0.1, 3)), parameter.interpolationEpsilon());
+        assertEquals(1, fixture.editMode.edits.size());
+
+        fixture.editMode.undo();
+        assertEquals(java.util.OptionalInt.of(1), parameter.decimalPlaces());
+        fixture.editMode.redo();
+        assertEquals(java.util.OptionalInt.of(3), parameter.decimalPlaces());
+
+        parameter.setDescription("Eye open ratio");
+        assertEquals(Optional.of("Eye open ratio"), parameter.description());
+        fixture.editMode.undo();
+        assertEquals(Optional.of(""), parameter.description());
+        fixture.editMode.redo();
+        assertEquals(Optional.of("Eye open ratio"), parameter.description());
+
+        // Clearing description to empty string is preserved as Optional.of("")
+        parameter.setDescription("");
+        assertEquals(Optional.of(""), parameter.description());
+
+        // Missing selectors gracefully return Optional.empty() for reads and fail closed for writes
+        final EditorBackedCubismModelAccess withoutMetadata = new EditorBackedCubismModelAccess(
+                resolver(
+                        true,
+                        java.util.Set.of(
+                                "cubism.editor-model.parameter-source.decimal-places",
+                                "cubism.editor-model.parameter-source.snap-epsilon",
+                                "cubism.editor-model.parameter-source.interpolation-epsilon",
+                                "cubism.editor-model.parameter-source.description",
+                                "cubism.editor-model.parameter-source.set-decimal-places",
+                                "cubism.editor-model.parameter-source.set-description")),
+                "session-a");
+        final var fallbackParam = withoutMetadata.active().parameters().find(new ParameterId("P1"));
+        assertTrue(fallbackParam.decimalPlaces().isEmpty());
+        assertTrue(fallbackParam.snapEpsilon().isEmpty());
+        assertTrue(fallbackParam.interpolationEpsilon().isEmpty());
+        assertTrue(fallbackParam.description().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> fallbackParam.setDecimalPlaces(2));
+        assertThrows(UnsupportedOperationException.class, () -> fallbackParam.setDescription("blocked"));
+        Host.document = null;
+    }
+
+    @Test
+    void updateDefinitionFailsClosedWithoutHostWriteWhenMetadataAliasMissing() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess missingMetadataAlias = new EditorBackedCubismModelAccess(
+                resolver(true, java.util.Set.of("cubism.editor-model.parameter-source.set-decimal-places")),
+                "session-a");
+        final var parameter = missingMetadataAlias.active().parameters().find(new ParameterId("P1"));
+        final ParameterDefinition updatedDefinition = new ParameterDefinition(
+                new ParameterId("P1"), "Renamed", 0.0F, 0.5F, 1.0F, ParameterType.NORMAL, false);
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> parameter.updateDefinition(updatedDefinition, ParameterMetadata.of(3, "Blocked description")));
+        assertEquals(0, fixture.editMode.edits.size());
+        assertEquals(1, fixture.p1.decimalPlaces);
+        assertEquals("", fixture.p1.description);
+        assertEquals("P1", fixture.p1.id.value);
+        Host.document = null;
+    }
+
+    @Test
+    void createsParameterWithMetadataPrecisionAndDescription() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var model = access.active();
+
+        // Reject snapEpsilon >= (max - min) before creating
+        final ParameterDefinition unitRange = new ParameterDefinition(
+                new ParameterId("BadPrecision"), "Bad", 0.0F, 0.0F, 1.0F, ParameterType.NORMAL, false);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> model.parameters().create(unitRange, ParameterMetadata.of(0, "Invalid")));
+        assertEquals(1, fixture.root.children.size());
+
+        final ParameterDefinition fineRange = new ParameterDefinition(
+                new ParameterId("FineParam"), "Fine", 0.0F, 0.5F, 1.0F, ParameterType.NORMAL, false);
+        final var created = model.parameters().create(fineRange, ParameterMetadata.of(4, "High-precision slider"));
+        assertEquals(new ParameterId("FineParam"), created.id());
+        assertEquals(java.util.OptionalInt.of(4), created.decimalPlaces());
+        assertEquals(Optional.of("High-precision slider"), created.description());
+        assertEquals(4, ModelHandler.lastAdded.decimalPlaces);
+        assertEquals("High-precision slider", ModelHandler.lastAdded.description);
+        Host.document = null;
+    }
+
+    @Test
+    void readsAndWritesParameterGroupDescriptionWithUndo() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var model = access.active();
+
+        final var group = model.parameterGroups().addGroup("Face");
+        assertEquals(Optional.of(""), group.description());
+        assertThrows(NullPointerException.class, () -> group.setDescription(null));
+
+        group.setDescription("Face parameters");
+        assertEquals(Optional.of("Face parameters"), group.description());
+        fixture.editMode.undo();
+        assertEquals(Optional.of(""), group.description());
+        fixture.editMode.redo();
+        assertEquals(Optional.of("Face parameters"), group.description());
+
+        group.setDescription("");
+        assertEquals(Optional.of(""), group.description());
+
+        final EditorBackedCubismModelAccess withoutGroupDesc = new EditorBackedCubismModelAccess(
+                resolver(
+                        true,
+                        java.util.Set.of(
+                                "cubism.editor-model.parameter-group.description",
+                                "cubism.editor-model.parameter-group.set-description")),
+                "session-a");
+        final var fallbackGroup = withoutGroupDesc.active().parameterGroups().find(group.id());
+        assertTrue(fallbackGroup.description().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> fallbackGroup.setDescription("blocked"));
+        Host.document = null;
     }
 
     @Test
@@ -236,6 +381,32 @@ class EditorParameterStructureAccessTest {
         assertNotNull(ParameterGroup.lastGuid);
         assertTrue(ParameterGroup.lastGuid instanceof CParameterGroupGuid);
         assertEquals(2, fixture.root.children.size());
+    }
+
+    @Test
+    void retainedParameterGroupsViewReflectsAddAndRemoveFromAnotherViewImmediately() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var retained = access.active().parameterGroups();
+        final var other = access.active().parameterGroups();
+
+        assertEquals(
+                List.of(new ParameterGroupId("ROOT")),
+                retained.all().stream().map(group -> group.id()).toList());
+
+        final var added = other.addGroup("Folder A");
+        final ParameterGroupId addedId = added.id();
+        assertEquals(
+                List.of(new ParameterGroupId("ROOT"), addedId),
+                retained.all().stream().map(group -> group.id()).toList());
+        assertEquals(addedId, retained.find(addedId).id());
+
+        other.removeGroup(addedId);
+        assertEquals(
+                List.of(new ParameterGroupId("ROOT")),
+                retained.all().stream().map(group -> group.id()).toList());
+        assertThrows(java.util.NoSuchElementException.class, () -> retained.find(addedId));
     }
 
     @Test
@@ -975,7 +1146,20 @@ class EditorParameterStructureAccessTest {
     }
 
     private static VerifiedMemberResolver resolver(
+            final boolean includeCapability, final java.util.Set<String> excludedAliases) {
+        return resolver(includeCapability, excludedAliases, false);
+    }
+
+    private static VerifiedMemberResolver resolver(
             final boolean includeCapability, final String excludedAlias, final boolean envelopeJoin) {
+        return resolver(
+                includeCapability,
+                excludedAlias == null || excludedAlias.isEmpty() ? java.util.Set.of() : java.util.Set.of(excludedAlias),
+                envelopeJoin);
+    }
+
+    private static VerifiedMemberResolver resolver(
+            final boolean includeCapability, final java.util.Set<String> excludedAliases, final boolean envelopeJoin) {
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(StaticSelector.classSelector("cubism.editor-model.app-controller.class", internal(Host.class)));
         selectors.add(StaticSelector.staticMethod(
@@ -1185,6 +1369,40 @@ class EditorParameterStructureAccessTest {
                 desc(ParameterGroup.class)));
         selectors.add(method(
                 "cubism.editor-model.parameter-group.name", ParameterGroup.class, "name", "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-group.description",
+                ParameterGroup.class,
+                "description",
+                "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-group.set-description",
+                ParameterGroup.class,
+                "setDescription",
+                "(Ljava/lang/String;)V"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.decimal-places", ParameterSource.class, "decimalPlaces", "()I"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.set-decimal-places",
+                ParameterSource.class,
+                "setDecimalPlaces",
+                "(I)V"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.snap-epsilon", ParameterSource.class, "snapEpsilon", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.interpolation-epsilon",
+                ParameterSource.class,
+                "interpolationEpsilon",
+                "()F"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.description",
+                ParameterSource.class,
+                "description",
+                "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.set-description",
+                ParameterSource.class,
+                "setDescription",
+                "(Ljava/lang/String;)V"));
         selectors.add(method("cubism.editor-model.parameter-group.id", ParameterGroup.class, "id", desc(Id.class)));
         selectors.add(StaticSelector.classSelector(
                 "cubism.editor-model.parameter-group-handler.class", internal(ParameterGroupHandler.class)));
@@ -1230,6 +1448,7 @@ class EditorParameterStructureAccessTest {
                 includeCapability
                         ? java.util.Set.of(
                                 "cubism.editor-model.read",
+                                "cubism.editor-model.write",
                                 "cubism.editor-history.read",
                                 EditorParameterStructureSelectorContract.CAPABILITY_ID,
                                 envelopeJoin
@@ -1240,7 +1459,7 @@ class EditorParameterStructureAccessTest {
                                         .CAPABILITY_ID)
                         : java.util.Set.of("cubism.editor-model.read"),
                 selectors.stream()
-                        .filter(selector -> !selector.alias().equals(excludedAlias))
+                        .filter(selector -> !excludedAliases.contains(selector.alias()))
                         .toList(),
                 Host.class.getClassLoader());
     }
@@ -1414,7 +1633,35 @@ class EditorParameterStructureAccessTest {
                 final Id type) {
             this.id = id;
             this.guid = guid == null ? new Id("guid-" + id.value) : guid;
+            this.description = description == null ? "" : description;
             this.groupHandler = new ParameterGroupHandler();
+        }
+
+        int decimalPlaces = 1;
+        String description = "";
+
+        public int decimalPlaces() {
+            return decimalPlaces;
+        }
+
+        public void setDecimalPlaces(final int decimalPlaces) {
+            this.decimalPlaces = decimalPlaces;
+        }
+
+        public float snapEpsilon() {
+            return (float) Math.pow(0.1, decimalPlaces);
+        }
+
+        public float interpolationEpsilon() {
+            return 1.5F * snapEpsilon();
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public void setDescription(final String description) {
+            this.description = description;
         }
 
         public Id id() {
@@ -1502,6 +1749,16 @@ class EditorParameterStructureAccessTest {
 
         public void setName(final String name) {
             this.name = name;
+        }
+
+        String description = "";
+
+        public String description() {
+            return description;
+        }
+
+        public void setDescription(final String description) {
+            this.description = description;
         }
 
         public void setFolderOpened(final boolean ignored) {}
@@ -1733,9 +1990,40 @@ class EditorParameterStructureAccessTest {
     public static class Undo {
         private final List<Listener> listeners = new ArrayList<>();
 
+        private Runnable undoAction = () -> {};
+        private Runnable redoAction = () -> {};
+
         public Undo() {}
 
-        public Undo(final String name, final Object target, final Object copyParam) {}
+        public Undo(final String name, final Object target, final Object copyParam) {
+            if (target instanceof ParameterSource source) {
+                final int prevDecimalPlaces = source.decimalPlaces;
+                final String prevDescription = source.description;
+                this.undoAction = () -> {
+                    final int redoDecimalPlaces = source.decimalPlaces;
+                    final String redoDescription = source.description;
+                    source.decimalPlaces = prevDecimalPlaces;
+                    source.description = prevDescription;
+                    this.redoAction = () -> {
+                        source.decimalPlaces = redoDecimalPlaces;
+                        source.description = redoDescription;
+                    };
+                };
+            } else if (target instanceof ParameterGroup group) {
+                final String prevName = group.name;
+                final String prevDescription = group.description;
+                this.undoAction = () -> {
+                    final String redoName = group.name;
+                    final String redoDescription = group.description;
+                    group.name = prevName;
+                    group.description = prevDescription;
+                    this.redoAction = () -> {
+                        group.name = redoName;
+                        group.description = redoDescription;
+                    };
+                };
+            }
+        }
 
         public boolean addListener(final Listener listener) {
             if (Host.document.editMode.rejectListener) return false;
@@ -1751,9 +2039,13 @@ class EditorParameterStructureAccessTest {
             listeners.forEach(listener -> listener.changed(this));
         }
 
-        public void undo() {}
+        public void undo() {
+            undoAction.run();
+        }
 
-        public void redo() {}
+        public void redo() {
+            redoAction.run();
+        }
     }
 
     @FunctionalInterface

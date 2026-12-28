@@ -6043,6 +6043,7 @@ def render_pyproject_dist(
         "maxCompressedBytes",
         "maxUncompressedBytes",
         "maxEntries",
+        "maxPermissions",
         "maxCubismVersions",
         "maxCompressionRatio",
         "disallowedArchiveExtensions",
@@ -6061,6 +6062,7 @@ def render_pyproject_dist(
     max_zip_bytes = int(python_contract["maxCompressedBytes"])
     max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
     max_entries = int(python_contract["maxEntries"])
+    max_permissions = int(python_contract["maxPermissions"])
     max_sidecar_versions = int(python_contract["maxCubismVersions"])
     max_compression_ratio = float(python_contract["maxCompressionRatio"])
     disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
@@ -6085,6 +6087,7 @@ def render_pyproject_dist(
         f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
         f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
         f"MAX_ENTRIES: int = {max_entries!r}",
+        f"MAX_PERMISSIONS: int = {max_permissions!r}",
         f"MAX_SIDECAR_VERSIONS: int = {max_sidecar_versions!r}",
         f"MAX_COMPRESSION_RATIO: float = {max_compression_ratio!r}",
         f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}",

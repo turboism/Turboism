@@ -53,6 +53,17 @@ public final class EditorParameterStructureSelectorContract {
             "cubism.editor-model.parameter.source",
             "cubism.editor-model.id.value");
 
+    /** Additional verified members required when creating a Parameter with explicit decimal places. */
+    public static final Set<String> PARAMETER_DECIMAL_PLACES_CREATE_ALIASES = Set.of(
+            "cubism.editor-model.parameter-source.decimal-places",
+            "cubism.editor-model.parameter-source.set-decimal-places");
+
+    /** Additional verified members required when updating a ParameterGroup description. */
+    public static final Set<String> GROUP_DESCRIPTION_WRITE_ALIASES = Set.of(
+            "cubism.editor-model.parameter-group.description",
+            "cubism.editor-model.parameter-group.set-description",
+            "cubism.editor-model.simple-undo.create");
+
     /** Additional verified members required before joining an authoring root. */
     public static final Set<String> TRANSACTION_CREATE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.model-source.parameter-source-set",
