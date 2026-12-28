@@ -8,6 +8,7 @@ files:
   - core/*/src/main/java/**/*.java
   - bootstrap/src/main/java/**/*.java
   - runtime/src/main/java/**/*.java
+  - runtime/src/tooling/java/**/*.java
   - plugins/**/src/main/java/**/*.java
   - sdk/src/main/java/**/*.java
 rule:

@@ -910,6 +910,11 @@ class NativeHistoryOperationsTest {
     }
 
     @Test
+    void artPathDivNumResolvesToDedicatedOperation() {
+        assertTyped("ART_PATH", "ArtPath1", "divNum", CubismOperation.SET_ART_PATH_DIV_NUM);
+    }
+
+    @Test
     void textureInputGroupRebindPromotesOnlyForSingleRemoveAndAddPair() {
         final HistoryEntryDetail removeInput =
                 addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld", HistoryChange.Operation.REMOVE);
@@ -1051,21 +1056,173 @@ class NativeHistoryOperationsTest {
         final HistoryEntryDetail mixedCombineAndUncombine =
                 group(combinedLeaf("ParamAngleX", "false", "true"), combinedLeaf("ParamAngleY", "true", "false"));
         assertEquals(
-                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
                 NativeHistoryOperations.resolve(mixedCombineAndUncombine).operation());
 
         // Extended PARAMETER and PARAMETER_GROUP properties
         assertTyped("PARAMETER", "ParamAngleX", "id", CubismOperation.UPDATE_PARAMETER_DEFINITION);
-        assertTyped("PARAMETER", "ParamAngleX", "description", CubismOperation.UPDATE_PARAMETER_DEFINITION);
-        assertTyped("PARAMETER", "ParamAngleX", "decimalPlaces", CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertTyped("PARAMETER", "ParamAngleX", "description", CubismOperation.SET_PARAMETER_DESCRIPTION);
+        assertTyped("PARAMETER", "ParamAngleX", "decimalPlaces", CubismOperation.SET_PARAMETER_DECIMAL_PLACES);
         assertTyped("PARAMETER", "ParamAngleX", "snapEpsilon", CubismOperation.UPDATE_PARAMETER_DEFINITION);
         assertTyped("PARAMETER", "ParamAngleX", "parentGroupGuid", CubismOperation.MANAGE_PARAMETER_GROUPS);
 
         assertTyped("PARAMETER_GROUP", "ParamGroup1", "id", CubismOperation.MANAGE_PARAMETER_GROUPS);
-        assertTyped("PARAMETER_GROUP", "ParamGroup1", "description", CubismOperation.MANAGE_PARAMETER_GROUPS);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "description", CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION);
         assertTyped("PARAMETER_GROUP", "ParamGroup1", "parentGroupGuid", CubismOperation.MANAGE_PARAMETER_GROUPS);
         assertTyped("PARAMETER_GROUP", "ParamGroup1", "childGuids", CubismOperation.MANAGE_PARAMETER_GROUPS);
         assertTyped("PARAMETER_GROUP", "ParamGroup1", "folderIsOpened", CubismOperation.MANAGE_PARAMETER_GROUPS);
+    }
+
+    @Test
+    void allTenSpecializedOperationsResolveAccuratelyAndPromoteSymmetrically() {
+        // 1. Single-step resolution for all 10 specialized CubismOperations
+        assertTyped("PARAMETER", "ParamAngleX", "description", CubismOperation.SET_PARAMETER_DESCRIPTION);
+        assertTyped("PARAMETER", "ParamAngleX", "decimalPlaces", CubismOperation.SET_PARAMETER_DECIMAL_PLACES);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "description", CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION);
+        assertTyped("DEFORM_PATH", "dp-1", "controller", CubismOperation.UPDATE_DEFORM_PATH);
+        assertAddRemove(
+                "DEFORM_PATH",
+                Optional.of("dp-1"),
+                Optional.empty(),
+                CubismOperation.CREATE_DEFORM_PATH,
+                CubismOperation.DELETE_DEFORM_PATH);
+        assertTyped(
+                "ANIMATION_SCENE", "scene-1", "parameterBookmark", CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK);
+        assertTyped("ANIMATION_SCENE", "scene-1", "scene", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertAddRemove(
+                "DRAWABLE_MORPH_TARGET",
+                Optional.of("ArtMesh1"),
+                Optional.empty(),
+                CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertAddRemove(
+                "WARP_MORPH_TARGET",
+                Optional.of("Warp1"),
+                Optional.empty(),
+                CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertAddRemove(
+                "ROTATION_MORPH_TARGET",
+                Optional.of("Rot1"),
+                Optional.empty(),
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+
+        // 2. Single-leaf multi-change snapshot promotions (parameter & parameter group)
+        final HistoryEntryDetail paramMultiChange = new HistoryEntryDetail(
+                "Edit parameter",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X"))),
+                List.of(change("description"), change("decimalPlaces")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(paramMultiChange));
+
+        final HistoryEntryDetail paramDescAndMin = new HistoryEntryDetail(
+                "Edit parameter",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X"))),
+                List.of(change("minValue"), change("description")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(paramDescAndMin));
+
+        final HistoryEntryDetail paramGroupMultiChange = new HistoryEntryDetail(
+                "Edit parameter group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER_GROUP", Optional.of("Group1"), Optional.of("Face"))),
+                List.of(change("description"), change("name")),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.MANAGE_PARAMETER_GROUPS, Optional.of("Group1")),
+                NativeHistoryOperations.resolve(paramGroupMultiChange));
+
+        // 3. GroupUndo symmetric promotions across all 5 families
+        // 3a. Parameter family
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("PARAMETER", "ParamAngleX", "decimalPlaces"),
+                        combinedLeaf("ParamAngleX", "false", "true"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(group(
+                        combinedLeaf("ParamAngleX", "true", "false"), leaf("PARAMETER", "ParamAngleX", "minValue"))));
+
+        // 3b. Parameter group family
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.MANAGE_PARAMETER_GROUPS, Optional.of("Group1")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("PARAMETER_GROUP", "Group1", "description"), leaf("PARAMETER_GROUP", "Group1", "id"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.MANAGE_PARAMETER_GROUPS, Optional.of("Group1")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("PARAMETER_GROUP", "Group1", "name"), leaf("PARAMETER_GROUP", "Group1", "description"))));
+
+        // 3c. Deform path family (within family -> UPDATE_DEFORM_PATH; with UPDATE_DEFORMER_PROPERTIES -> parent)
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_DEFORM_PATH, Optional.of("dp-1")),
+                NativeHistoryOperations.resolve(group(
+                        addRemoveLeaf("DEFORM_PATH", "dp-1", HistoryChange.Operation.ADD),
+                        leaf("DEFORM_PATH", "dp-1", "controller"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_DEFORM_PATH, Optional.of("dp-1")),
+                NativeHistoryOperations.resolve(group(
+                        addRemoveLeaf("DEFORM_PATH", "dp-1", HistoryChange.Operation.ADD),
+                        addRemoveLeaf("DEFORM_PATH", "dp-1", HistoryChange.Operation.REMOVE))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.empty()),
+                NativeHistoryOperations.resolve(
+                        group(leaf("DEFORM_PATH", "dp-1", "controller"), leaf("WARP_DEFORMER", "warp-1", "name"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.empty()),
+                NativeHistoryOperations.resolve(group(
+                        leaf("WARP_DEFORMER", "warp-1", "name"),
+                        addRemoveLeaf("DEFORM_PATH", "dp-1", HistoryChange.Operation.REMOVE))));
+
+        // 3d. Animation parameter bookmark + UPDATE_ANIMATION_SCENE -> UPDATE_ANIMATION_SCENE
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ANIMATION_SCENE, Optional.of("scene-1")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("ANIMATION_SCENE", "scene-1", "parameterBookmark"),
+                        leaf("ANIMATION_SCENE", "scene-1", "scene"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ANIMATION_SCENE, Optional.of("scene-1")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("ANIMATION_SCENE", "scene-1", "scene"),
+                        leaf("ANIMATION_SCENE", "scene-1", "parameterBookmark"))));
+
+        // 3e. Morph keyform creation family -> UPDATE_BLEND_SHAPE_BINDING
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_BLEND_SHAPE_BINDING, Optional.empty()),
+                NativeHistoryOperations.resolve(group(
+                        addRemoveLeaf("DRAWABLE_MORPH_TARGET", "ArtMesh1", HistoryChange.Operation.ADD),
+                        addRemoveLeaf("WARP_MORPH_TARGET", "Warp1", HistoryChange.Operation.ADD))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_BLEND_SHAPE_BINDING, Optional.of("Rot1")),
+                NativeHistoryOperations.resolve(group(
+                        addRemoveLeaf("ROTATION_MORPH_TARGET", "Rot1", HistoryChange.Operation.ADD),
+                        addRemoveLeaf("ROTATION_MORPH_TARGET", "Rot1", HistoryChange.Operation.REMOVE))));
+
+        // Cross-family unrelated operations still stay conservative EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                leaf("PARAMETER", "ParamAngleX", "description"),
+                                leaf("DEFORM_PATH", "dp-1", "controller")))
+                        .operation());
     }
 
     private static void assertCombined(

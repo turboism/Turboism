@@ -831,7 +831,7 @@ def parse_push_lines(raw):
     for lineno, line in enumerate(raw.splitlines(), 1):
         parts = line.split()
         if len(parts) != 4:
-            raise ValueError("malformed push line %d: got %d fields, need 4" % (lineno, len(parts)))
+            raise ValueError(f"malformed push line {lineno}: got {len(parts)} fields, need 4")
         local_ref, local_sha, remote_ref, remote_sha = parts
         entries.append((local_ref, local_sha, remote_ref, remote_sha))
     return entries
@@ -906,7 +906,7 @@ def load_boundary_file(path):
     if not os.path.isfile(path):
         return None
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         if not isinstance(data, dict):
             return None
@@ -928,7 +928,7 @@ def write_boundary_file(path, data):
     dir_name = os.path.dirname(os.path.abspath(path))
     if dir_name:
         os.makedirs(dir_name, exist_ok=True)
-    tmp_path = path + ".tmp.%d" % os.getpid()
+    tmp_path = f"{path}.tmp.{os.getpid()}"
     content = json.dumps(data, indent=2, sort_keys=True) + "\n"
     with open(tmp_path, "w", encoding="utf-8") as fh:
         fh.write(content)
@@ -1067,12 +1067,12 @@ def install_hooks(repo):
         "pre-push": PRE_PUSH_HOOK,
     }
     existing = {}
-    for name, body in generated.items():
+    for name in generated:
         path = os.path.join(hooks_dir, name)
         if os.path.lexists(path):
             if os.path.islink(path):
                 raise RuntimeError(
-                    "existing hook at %s is a symlink; refusing to touch it (fail closed)" % path
+                    f"existing hook at {path} is a symlink; refusing to touch it (fail closed)"
                 )
             with open(path, "rb") as fh:
                 existing[name] = (path, fh.read())
@@ -1082,8 +1082,8 @@ def install_hooks(repo):
             path, data = existing[name]
             if data != body.encode("utf-8"):
                 raise RuntimeError(
-                    "existing hook at %s differs from the generated hook; "
-                    "refusing to overwrite (fail closed)" % path
+                    f"existing hook at {path} differs from the generated hook; "
+                    "refusing to overwrite (fail closed)"
                 )
     # apply (only after the whole preflight passed)
     installed = []
@@ -1216,21 +1216,20 @@ def run(argv, repo=None):
             violations, scanned_count, skipped_count = scan_all_history(args.repo, boundary_file)
     except subprocess.CalledProcessError as exc:
         print(
-            "remote-hygiene: git error (%s); refusing (fail closed)"
-            % redact(exc.stderr or exc.stdout or str(exc)),
+            f"remote-hygiene: git error ({redact(exc.stderr or exc.stdout or str(exc))}); refusing (fail closed)",
             file=sys.stderr,
         )
         return 2
     except Exception as exc:  # noqa: BLE001 - fail closed on any checker error
         print(
-            "remote-hygiene: checker error: %s; refusing (fail closed)" % redact(str(exc)),
+            f"remote-hygiene: checker error: {redact(str(exc))}; refusing (fail closed)",
             file=sys.stderr,
         )
         return 2
 
     if violations:
         for path, rule in sorted(set(violations)):
-            print("%s: %s" % (redact(path), rule))
+            print(f"{redact(path)}: {rule}")
         if any(rule in (ASSISTANT_AUTHOR_RULE, ASSISTANT_COMMITTER_RULE) for _, rule in violations):
             print(
                 "remote-hygiene: disallowed AI author/committer identity detected; "
@@ -1241,9 +1240,9 @@ def run(argv, repo=None):
             )
         return 1
     if args.boundary_file:
-        print("remote-hygiene: clean (scanned %d, skipped %d)" % (scanned_count, skipped_count))
+        print(f"remote-hygiene: clean (scanned {scanned_count}, skipped {skipped_count})")
     elif stripped_count > 0:
-        print("remote-hygiene: stripped %d assistant co-author trailer(s)" % stripped_count)
+        print(f"remote-hygiene: stripped {stripped_count} assistant co-author trailer(s)")
     else:
         print("remote-hygiene: clean")
     return 0

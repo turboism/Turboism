@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
@@ -200,8 +200,8 @@ def _editor_variants() -> dict:
         handler = _GROUP_HANDLER_BY_VERSION[version]
         impl = _ATLAS_IMPL_BY_VERSION[version]
 
-        def add(alias, mapping, **overrides):
-            out[(alias, version)] = {"mappingId": mapping, **overrides}
+        def add(alias, mapping, *, _version=version, **overrides):
+            out[(alias, _version)] = {"mappingId": mapping, **overrides}
 
         add(
             "cubism.editor-model.parameter-operation.class",

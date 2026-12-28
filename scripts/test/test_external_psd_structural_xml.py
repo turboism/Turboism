@@ -2,9 +2,9 @@
 """Synthetic XML only: structural observation regressions, never real-host evidence."""
 
 import importlib.util
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 source = (
     Path(__file__).resolve().parents[2]

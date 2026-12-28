@@ -46,6 +46,7 @@ member devCheck checkSuppressWarnings
 member devCheck checkPluginSourceDiscoveryCoverage
 member devCheck checkValidationToolsSync
 member devCheck checkPythonLint
+member devCheck checkPythonTypecheck
 member devCheck checkFormattingCoverage
 member devCheck checkCompatibilityMatrix
 member devCheck checkCommandTables

@@ -16,14 +16,14 @@ and never runs automatically in headless CI.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,10 +34,10 @@ for _entry in (_PREVIEW_DIR, _SCRIPTS_DIR, _DEV_DIR):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
-from compat_matrix.constants import BOUNDARY_TRIAGE, TASK_PLUGIN_ALIASES  # noqa: E402
 import cubism_validation_inventory as inventory  # noqa: E402
 import host_validation as scheduler  # noqa: E402
 import host_validation_static_gates as static_gates  # noqa: E402
+from compat_matrix.constants import BOUNDARY_TRIAGE, TASK_PLUGIN_ALIASES  # noqa: E402
 
 DEFAULT_MANIFEST = ROOT / "scripts" / "preview" / "host-validation-tasks.json"
 DEFAULT_REVIEWED = ROOT / "compatibility" / "cubism" / "reviewed-releases.json"
@@ -810,7 +810,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         wave_id = args.wave_id or (
-            f"wave-{args.profile}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+            f"wave-{args.profile}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
         )
         return execute_wave(
             plan,

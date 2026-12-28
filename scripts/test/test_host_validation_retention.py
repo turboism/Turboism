@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Retention safety regressions: synthetic files and private queues; never Cubism."""
 
-from pathlib import Path
 import contextlib
 import io
 import json
@@ -14,13 +13,14 @@ import tarfile
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preview"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import host_validation as cli
 import host_validation_queue as q
 import host_validation_retention as gc
-import host_validation as cli
 
 
 def locked_submit(root, prepared, ready, done):
@@ -665,6 +665,7 @@ class RetentionTest(unittest.TestCase):
 
     def test_low_space_prevents_worker_claim_and_host_launch(self):
         import threading
+
         from test_host_validation_queue import IsolatedBackend
 
         job = self.store.submit(self.prepared, self.prepared, "space-blocked")

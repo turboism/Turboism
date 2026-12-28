@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization;
 import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -96,22 +97,81 @@ public final class ReviewedHostContract {
 
     /**
      * One reviewed class method, identified by the constant-pool-independent shape captured
-     * by {@link ReviewedMethodShape#read}.
+     * by {@link ReviewedMethodShape#read} or its canonical SHA-256 digest.
      *
      * @param owner internal class name, such as {@code "com/live2d/cubism/foo"}
      * @param method method name
      * @param descriptor JVM method descriptor
-     * @param expectedShape reviewed semantic instructions, operands, branches and handlers
+     * @param expectedShape reviewed semantic instructions, operands, branches and handlers (may be empty when digest-only)
+     * @param expectedShapeSha256 canonical 64-character lowercase SHA-256 hex digest of the expected shape
      */
-    public record MethodShapeSpec(String owner, String method, String descriptor, List<String> expectedShape) {
+    public record MethodShapeSpec(
+            String owner, String method, String descriptor, List<String> expectedShape, String expectedShapeSha256) {
         public MethodShapeSpec {
             owner = Requirements.text(owner, "owner");
             method = Requirements.text(method, "method");
             descriptor = Requirements.text(descriptor, "descriptor");
-            expectedShape = List.copyOf(Objects.requireNonNull(expectedShape, "expectedShape"));
-            if (expectedShape.isEmpty()) {
-                throw new IllegalArgumentException("expectedShape must not be empty");
+            expectedShape = expectedShape == null ? List.of() : List.copyOf(expectedShape);
+            if (expectedShape.isEmpty() && (expectedShapeSha256 == null || expectedShapeSha256.isBlank())) {
+                throw new IllegalArgumentException("expectedShape or expectedShapeSha256 must not be empty");
             }
+            if (expectedShapeSha256 != null) {
+                if (!BytecodeContractTable.isValidShapeSha256(expectedShapeSha256)) {
+                    throw new IllegalArgumentException(
+                            "expectedShapeSha256 must be a 64-character lowercase hex string: " + expectedShapeSha256);
+                }
+                if (!expectedShape.isEmpty()
+                        && !ReviewedMethodShape.digest(expectedShape).equals(expectedShapeSha256)) {
+                    throw new IllegalArgumentException("expectedShapeSha256 does not match expectedShape digest");
+                }
+            } else {
+                expectedShapeSha256 = ReviewedMethodShape.digest(expectedShape);
+            }
+        }
+
+        /**
+         * Creates a method shape spec from an explicit expected shape token list, deriving its SHA-256 digest.
+         *
+         * @param owner internal class name
+         * @param method method name
+         * @param descriptor JVM method descriptor
+         * @param expectedShape non-empty expected semantic instruction tokens
+         */
+        public MethodShapeSpec(
+                final String owner, final String method, final String descriptor, final List<String> expectedShape) {
+            this(owner, method, descriptor, Objects.requireNonNull(expectedShape, "expectedShape"), null);
+        }
+
+        /**
+         * Creates a digest-only method shape spec without retaining raw instruction tokens in memory.
+         *
+         * @param owner internal class name
+         * @param method method name
+         * @param descriptor JVM method descriptor
+         * @param expectedShapeSha256 64-character lowercase SHA-256 hex digest
+         * @return digest-backed {@link MethodShapeSpec}
+         */
+        public static MethodShapeSpec ofDigest(
+                final String owner, final String method, final String descriptor, final String expectedShapeSha256) {
+            return new MethodShapeSpec(
+                    owner,
+                    method,
+                    descriptor,
+                    List.of(),
+                    Objects.requireNonNull(expectedShapeSha256, "expectedShapeSha256"));
+        }
+
+        /**
+         * Returns whether {@code observed} matches this spec's expected shape digest.
+         *
+         * @param observed observed instruction tokens, or {@code null} when method is absent/abstract
+         * @return {@code true} when {@code observed} is non-null and its canonical SHA-256 digest matches
+         */
+        public boolean matches(final List<String> observed) {
+            if (observed == null) {
+                return false;
+            }
+            return expectedShapeSha256.equals(ReviewedMethodShape.digest(observed));
         }
     }
 
@@ -646,7 +706,7 @@ public final class ReviewedHostContract {
             }
             for (final MethodShapeSpec shape : entry.getValue()) {
                 final List<String> observed = classShapes.read(shape.method(), shape.descriptor());
-                if (!shape.expectedShape().equals(observed)) {
+                if (!shape.matches(observed)) {
                     return shape.owner() + "#" + shape.method() + shape.descriptor() + " shape mismatch";
                 }
             }

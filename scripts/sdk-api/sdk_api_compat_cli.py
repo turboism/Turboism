@@ -46,9 +46,9 @@ from sdk_api_compat_bridge import (
     validate_bridge_wire_contract,
 )
 from sdk_api_compat_java import (
+    CompatibilityViolation,
     CompatPolicy,
     CompatPolicyError,
-    CompatibilityViolation,
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
@@ -69,7 +69,6 @@ from sdk_api_compat_python import (
 )
 from sdk_api_since import STABLE_RANK, TAG, rank_of, version_key
 from turboism_dev.versions import FRAMEWORK_VERSION_RE, framework_version
-
 
 JAVA_SURFACE_REL = "sdk/api-contracts/current.txt"
 JAVA_RETIREMENTS_REL = "sdk/api-contracts/retirements.json"

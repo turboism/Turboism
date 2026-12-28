@@ -20,21 +20,21 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import sqlite3
 import stat
 import sys
 import time
 import unicodedata
-from typing import Any, Iterator
-
-from hvq.hostos import HostOs
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 import host_validation_queue as queue
 import host_validation_retention as retention
 from host_validation_evidence import checked_path, layout
+from hvq.hostos import HostOs
 
 SCHEMA_VERSION = 1
 EVENT_KIND = "operator-abandoned"
@@ -855,7 +855,9 @@ def _bound_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
     try:
         payload = json.loads(audits[0]["payload"])
     except (ValueError, TypeError) as failure:
-        raise refuse("IDENTITY_INVALID", f"administrative audit is unreadable: {failure}")
+        raise refuse(
+            "IDENTITY_INVALID", f"administrative audit is unreadable: {failure}"
+        ) from failure
     valid = (
         isinstance(payload, dict)
         and set(payload) == AUDIT_KEYS
@@ -942,7 +944,9 @@ def _verify_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
         _FinalVerdictPresent,
         _SnapshotDrift,
     ) as failure:
-        raise refuse("IDENTITY_INVALID", f"preserved evidence can no longer be verified: {failure}")
+        raise refuse(
+            "IDENTITY_INVALID", f"preserved evidence can no longer be verified: {failure}"
+        ) from failure
     if _stable_inventory(closure) != _stable_inventory(payload["evidenceInventory"]):
         raise refuse("IDENTITY_INVALID", "audit inventory no longer matches preserved evidence")
     as_approved = {

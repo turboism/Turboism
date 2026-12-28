@@ -1,21 +1,20 @@
 from __future__ import annotations
 
-import importlib.util
-import inspect
 import base64
 import hashlib
-import struct
-import zlib
-import re
+import importlib.util
+import inspect
 import json
-import unittest
-import tempfile
-import subprocess
+import re
 import shutil
+import struct
+import subprocess
 import sys
-from unittest import mock
+import tempfile
+import unittest
+import zlib
 from pathlib import Path
-
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLIENT_PATH = REPO_ROOT / "scripts" / "preview" / "mcp-host-validation-client.py"
@@ -349,28 +348,45 @@ class McpHostValidationClientTest(unittest.TestCase):
                     "parameters": [],
                 }
 
-                def tool(client, name, args):
+                def tool(
+                    client,
+                    name,
+                    args,
+                    *,
+                    _render=render,
+                    _moves=moves,
+                    _position=position,
+                ):
                     if name == "turboism.render.state":
-                        return render
+                        return _render
                     if name.startswith("turboism.history."):
-                        moves.append(name)
-                        position[0] = 0 if name.endswith("undo") else 1
+                        _moves.append(name)
+                        _position[0] = 0 if name.endswith("undo") else 1
                         return {"outcome": "MOVED"}
                     raise AssertionError(name)
 
-                def observer(*args, **kwargs):
+                def observer(
+                    *args,
+                    _uncertain=uncertain,
+                    _position=position,
+                    _receipt=receipt,
+                    _state=state,
+                    _sample=sample,
+                    _expected=expected,
+                    **kwargs,
+                ):
                     trace = {"writeAttempted": True}
-                    if not uncertain:
-                        position[0] = 1
+                    if not _uncertain:
+                        _position[0] = 1
                         trace.update(
-                            write={"outcome": "APPLIED", "receipt": receipt},
+                            write={"outcome": "APPLIED", "receipt": _receipt},
                             previewVerified=True,
                             agentReadbackVerified=True,
                         )
-                        (state / "mcp-native-edit-plan-private.json").write_text(
-                            json.dumps({"before": sample["rows"], "expected": expected})
+                        (_state / "mcp-native-edit-plan-private.json").write_text(
+                            json.dumps({"before": _sample["rows"], "expected": _expected})
                         )
-                    (state / "mcp-native-observe-proxy.json").write_text(json.dumps(trace))
+                    (_state / "mcp-native-observe-proxy.json").write_text(json.dumps(trace))
                     raise CLIENT.ValidationFailure("Agent disconnected after attempted write")
 
                 with (
@@ -380,7 +396,7 @@ class McpHostValidationClientTest(unittest.TestCase):
                     mock.patch.object(
                         CLIENT,
                         "history_snapshot",
-                        side_effect=lambda client: {"position": position[0]},
+                        side_effect=lambda client, _position=position: {"position": _position[0]},
                     ),
                     mock.patch.object(
                         CLIENT,
@@ -396,9 +412,9 @@ class McpHostValidationClientTest(unittest.TestCase):
                     mock.patch.object(
                         CLIENT,
                         "read_stored_object",
-                        side_effect=lambda *args: {
-                            **sample,
-                            "rows": expected if position[0] else sample["rows"],
+                        side_effect=lambda *args, _sample=sample, _expected=expected, _position=position: {
+                            **_sample,
+                            "rows": _expected if _position[0] else _sample["rows"],
                         },
                     ),
                 ):
@@ -602,9 +618,9 @@ class McpHostValidationClientTest(unittest.TestCase):
                 root = Path(directory)
                 reads = []
 
-                def read(client, uri):
-                    reads.append(uri)
-                    if changed and len(reads) == 4:
+                def read(client, uri, *, _reads=reads, _changed=changed):
+                    _reads.append(uri)
+                    if _changed and len(_reads) == 4:
                         return {"availability": "UNAVAILABLE"}
                     return resources[uri]
 
@@ -822,29 +838,38 @@ class McpHostValidationClientTest(unittest.TestCase):
                     "reopenVerified": False,
                 }
 
-                def call(client, name, args):
-                    calls.append((name, args))
+                def call(
+                    client,
+                    name,
+                    args,
+                    *,
+                    _calls=calls,
+                    _mode=mode,
+                    _state=state,
+                    _dispatched=dispatched,
+                ):
+                    _calls.append((name, args))
                     if name == "turboism.documents.read":
-                        changed = mode == "changed-state" and any(
-                            n == "turboism.documents.open" for n, _ in calls
+                        changed = _mode == "changed-state" and any(
+                            n == "turboism.documents.open" for n, _ in _calls
                         )
                         return {
                             "ok": True,
                             "snapshotId": "snapshot",
-                            "state": {} if changed else state,
+                            "state": {} if changed else _state,
                         }
                     if name == "turboism.files.request_grant":
                         return (
                             {"state": "CANCELED"}
-                            if mode == "ungranted"
+                            if _mode == "ungranted"
                             else {"state": "GRANTED", "grantId": "opaque"}
                         )
                     if name == "turboism.files.grant_status":
                         return {"state": "CONSUMED"}
                     if name == "turboism.documents.file_result":
-                        return {} if mode == "wrong-result" else dispatched
+                        return {} if _mode == "wrong-result" else _dispatched
                     if name == "turboism.documents.open":
-                        return dispatched
+                        return _dispatched
                     self.fail(name)
 
                 with mock.patch.object(CLIENT, "tool_call", side_effect=call):
@@ -903,13 +928,13 @@ class McpHostValidationClientTest(unittest.TestCase):
                     "reopenVerified": False,
                 }
 
-                def call(client, name, args):
-                    calls.append(name)
+                def call(client, name, args, *, _calls=calls, _mode=mode, _result=result):
+                    _calls.append(name)
                     if name == "turboism.render.state":
                         return {"state": {"documentId": "doc", "modelId": "model"}}
                     if name == "turboism.documents.read":
-                        opened = "turboism.documents.open" in calls
-                        ready = mode == "still-open" or (opened and mode != "not-ready")
+                        opened = "turboism.documents.open" in _calls
+                        ready = _mode == "still-open" or (opened and _mode != "not-ready")
                         return {
                             "snapshotId": "snapshot",
                             "state": {
@@ -920,20 +945,20 @@ class McpHostValidationClientTest(unittest.TestCase):
                     if name == "turboism.files.request_grant":
                         return {"state": "GRANTED", "grantId": "opaque"}
                     if name in ("turboism.documents.open", "turboism.documents.file_result"):
-                        return result
+                        return _result
                     if name == "turboism.files.grant_status":
                         return {"state": "CONSUMED"}
                     self.fail(name)
 
-                def read(client, kind, object_id, state):
-                    sample = next(x for x in samples if x["kind"] == kind)
+                def read(client, kind, object_id, state, *, _samples=samples, _mode=mode):
+                    sample = next(x for x in _samples if x["kind"] == kind)
                     return (
                         {**sample, "rows": [{"formGuid": "different"}]}
-                        if mode == "row-change"
+                        if _mode == "row-change"
                         else sample
                     )
 
-                def report(root, name, task, status):
+                def report(root, name, task, status, *, _native=native):
                     return (
                         {
                             "runId": task,
@@ -942,7 +967,7 @@ class McpHostValidationClientTest(unittest.TestCase):
                             "fixtureSha256": "c" * 64,
                         }
                         if status == "CLOSED"
-                        else native
+                        else _native
                     )
 
                 with (
@@ -997,13 +1022,13 @@ class McpHostValidationClientTest(unittest.TestCase):
                     "reopenVerified": False,
                 }
 
-                def call(client, tool, arguments):
-                    calls.append(tool)
-                    if tool == "turboism.documents.save_as" and mode == "lost":
+                def call(client, tool, arguments, *, _calls=calls, _mode=mode, _result=result):
+                    _calls.append(tool)
+                    if tool == "turboism.documents.save_as" and _mode == "lost":
                         raise TimeoutError()
-                    if tool == "turboism.documents.file_result" and mode == "mismatch":
+                    if tool == "turboism.documents.file_result" and _mode == "mismatch":
                         return {}
-                    return result
+                    return _result
 
                 with mock.patch.object(CLIENT, "tool_result", side_effect=call):
                     if mode in ("success", "lost"):
@@ -1031,9 +1056,9 @@ class McpHostValidationClientTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 calls = []
 
-                def read(client, name, args):
-                    calls.append(name)
-                    loaded = mode == "not-empty" or (len(calls) > 1 and mode == "ok")
+                def read(client, name, args, *, _calls=calls, _mode=mode):
+                    _calls.append(name)
+                    loaded = _mode == "not-empty" or (len(_calls) > 1 and _mode == "ok")
                     return {
                         "snapshotId": "snapshot",
                         "state": {
@@ -1072,25 +1097,34 @@ class McpHostValidationClientTest(unittest.TestCase):
                 stage = ["original"]
                 calls = []
 
-                def read(client, kind, object_id, current):
-                    source = expected if stage[0] in ("modified", "loaded") else original
+                def read(
+                    client,
+                    kind,
+                    object_id,
+                    current,
+                    *,
+                    _expected=expected,
+                    _stage=stage,
+                    _original=original,
+                ):
+                    source = _expected if _stage[0] in ("modified", "loaded") else _original
                     return next(x for x in source if x["kind"] == kind)
 
-                def call(client, name, args):
-                    calls.append(name)
+                def call(client, name, args, *, _calls=calls, _original=original, _stage=stage):
+                    _calls.append(name)
                     if name == "turboism.render.state":
-                        return {"state": original[0]["state"]}
+                        return {"state": _original[0]["state"]}
                     if name == "turboism.authoring.keyforms.preview":
                         return {"applied": False}
                     if name == "turboism.authoring.keyforms.write":
-                        stage[0] = "modified"
+                        _stage[0] = "modified"
                         return {"outcome": "APPLIED", "targets": [{"readbackVerified": True}] * 3}
                     if name == "turboism.files.grant_status":
                         return {"state": "CONSUMED"}
                     self.fail(name)
 
-                def open_saved(client, grant, operation):
-                    stage[0] = "loaded" if stage[0] == "modified" else "original"
+                def open_saved(client, grant, operation, *, _stage=stage):
+                    _stage[0] = "loaded" if _stage[0] == "modified" else "original"
                     return {"loaded": True}
 
                 baseline = {
@@ -1499,7 +1533,10 @@ class McpHostValidationClientTest(unittest.TestCase):
                     else:
                         points = edit["positions" if kind == "art_mesh" else "controlPoints"]
                         self.assertTrue(
-                            all(0 < p["x"] - x <= scale / 128 for p, x in zip(points, (0, scale)))
+                            all(
+                                0 < p["x"] - x <= scale / 128
+                                for p, x in zip(points, (0, scale), strict=False)
+                            )
                         )
                         self.assertEqual([0, 1], [p["y"] for p in points])
                         sample["rows"].append(
@@ -1564,27 +1601,27 @@ class McpHostValidationClientTest(unittest.TestCase):
                     "receipt": {"historyEntryId": "entry"},
                 }
 
-                def call(client, name, args):
-                    calls.append((name, args))
+                def call(client, name, args, *, _calls=calls, _mode=mode, _result=result):
+                    _calls.append((name, args))
                     if name.endswith(".write"):
-                        if mode == "no_injection":
-                            return result
+                        if _mode == "no_injection":
+                            return _result
                         raise CLIENT.InjectedWriteResponseLoss()
                     self.assertEqual("turboism.authoring.keyforms.result", name)
                     self.assertEqual({"operationId": "op"}, args)
-                    if mode == "query_failure":
+                    if _mode == "query_failure":
                         raise TimeoutError()
-                    if mode == "unknown":
-                        return {**result, "ok": False, "outcome": "OUTCOME_UNKNOWN"}
-                    if mode == "wrong_id":
-                        return {**result, "operationId": "other"}
-                    if mode == "no_receipt":
-                        return {**result, "receipt": None}
-                    if mode == "warning":
-                        return {**result, "outcome": "APPLIED_WITH_READBACK_WARNING"}
-                    if mode == "unstable" and len(calls) == 3:
-                        return {**result, "receipt": {"historyEntryId": "other"}}
-                    return result
+                    if _mode == "unknown":
+                        return {**_result, "ok": False, "outcome": "OUTCOME_UNKNOWN"}
+                    if _mode == "wrong_id":
+                        return {**_result, "operationId": "other"}
+                    if _mode == "no_receipt":
+                        return {**_result, "receipt": None}
+                    if _mode == "warning":
+                        return {**_result, "outcome": "APPLIED_WITH_READBACK_WARNING"}
+                    if _mode == "unstable" and len(_calls) == 3:
+                        return {**_result, "receipt": {"historyEntryId": "other"}}
+                    return _result
 
                 with mock.patch.object(CLIENT, "tool_result", side_effect=call):
                     if mode == "success":
@@ -1623,16 +1660,16 @@ class McpHostValidationClientTest(unittest.TestCase):
                 phase = ["original"]
                 written = [False]
 
-                def history(client):
+                def history(client, *, _position=position):
                     return {
                         "availability": "AVAILABLE",
                         "generation": 1,
                         "revision": 10,
-                        "position": position[0],
+                        "position": _position[0],
                         "entries": [{"index": 0, "entryId": "entry", "transactionId": "tx"}],
                     }
 
-                def call(client, name, args):
+                def call(client, name, args, *, _position=position, _phase=phase):
                     if name == "turboism.render.state":
                         return {
                             "state": {
@@ -1645,28 +1682,37 @@ class McpHostValidationClientTest(unittest.TestCase):
                     if name == "turboism.authoring.keyforms.preview":
                         return {"ok": True, "applied": False}
                     if name == "turboism.history.undo":
-                        position[0] = 0
-                        phase[0] = "original"
+                        _position[0] = 0
+                        _phase[0] = "original"
                         return {"ok": True}
                     if name == "turboism.history.redo":
-                        position[0] = 1
-                        phase[0] = "changed"
+                        _position[0] = 1
+                        _phase[0] = "changed"
                         return {"ok": True}
                     self.fail(name)
 
-                def write(client, name, args):
+                def write(
+                    client,
+                    name,
+                    args,
+                    *,
+                    _written=written,
+                    _position=position,
+                    _phase=phase,
+                    _mode=mode,
+                ):
                     if name == "turboism.authoring.keyforms.write":
-                        self.assertFalse(written[0], "A write must never be replayed")
-                        written[0] = True
-                        position[0] = 1
-                        phase[0] = "changed"
-                        if mode.startswith("loss_"):
+                        self.assertFalse(_written[0], "A write must never be replayed")
+                        _written[0] = True
+                        _position[0] = 1
+                        _phase[0] = "changed"
+                        if _mode.startswith("loss_"):
                             raise CLIENT.InjectedWriteResponseLoss()
                     else:
                         self.assertEqual("turboism.authoring.keyforms.result", name)
                         self.assertEqual({"operationId": "task-ordinary-three-kinds"}, args)
-                        self.assertEqual(1, position[0])
-                    if mode in ("unknown", "loss_unknown"):
+                        self.assertEqual(1, _position[0])
+                    if _mode in ("unknown", "loss_unknown"):
                         return {"ok": False, "outcome": "OUTCOME_UNKNOWN", "receipt": None}
                     return {
                         "ok": True,
@@ -1680,20 +1726,32 @@ class McpHostValidationClientTest(unittest.TestCase):
                         "targets": [{"readbackVerified": True}],
                     }
 
-                def read(client, kind, object_id, state):
-                    source = expected if phase[0] == "changed" else originals
+                def read(
+                    client,
+                    kind,
+                    object_id,
+                    state,
+                    *,
+                    _expected=expected,
+                    _phase=phase,
+                    _originals=originals,
+                    _corrupt=corrupt,
+                    _mode=mode,
+                    _written=written,
+                ):
+                    source = _expected if _phase[0] == "changed" else _originals
                     item = json.loads(json.dumps(next(x for x in source if x["kind"] == kind)))
-                    if (corrupt and phase[0] == "changed") or (
-                        mode == "cleanup_failure" and written[0]
+                    if (_corrupt and _phase[0] == "changed") or (
+                        _mode == "cleanup_failure" and _written[0]
                     ):
                         item["rows"].append({"kind": "unexpected_source_change"})
                     return item
 
-                def persist(*args):
-                    if mode == "persistence_unknown":
+                def persist(*args, _mode=mode, _position=position, _phase=phase):
+                    if _mode == "persistence_unknown":
                         raise CLIENT.ValidationFailure("uncertain native file result")
-                    position[0] = 0
-                    phase[0] = "original"
+                    _position[0] = 0
+                    _phase[0] = "original"
                     return {"status": "PASS"}
 
                 with (
@@ -1716,8 +1774,8 @@ class McpHostValidationClientTest(unittest.TestCase):
                     mock.patch.object(
                         CLIENT,
                         "validate_ordinary_pose_capture",
-                        side_effect=lambda *args: {
-                            "frames": [{"label": "pose", "sha256": phase[0]}]
+                        side_effect=lambda *args, _phase=phase: {
+                            "frames": [{"label": "pose", "sha256": _phase[0]}]
                         },
                     ),
                     mock.patch.object(CLIENT, "read_stored_object", side_effect=read),
@@ -2051,13 +2109,22 @@ class McpHostValidationClientTest(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 captured = []
 
-                def capture(client, root, operation, requested, **options):
+                def capture(
+                    client,
+                    root,
+                    operation,
+                    requested,
+                    *,
+                    _captured=captured,
+                    _mode=mode,
+                    **options,
+                ):
                     self.assertEqual(
                         {"width": 1024, "height": 1024, "crop": CLIENT.HEAD_CROP}, options
                     )
                     self.assertEqual(1, len(requested))
-                    captured.append(operation)
-                    if mode == "failure" and len(captured) == 2:
+                    _captured.append(operation)
+                    if _mode == "failure" and len(_captured) == 2:
                         raise CLIENT.ValidationFailure("unknown scan outcome")
                     return {
                         "frames": [
@@ -2156,9 +2223,9 @@ class McpHostValidationClientTest(unittest.TestCase):
                 )
                 position = [0]
 
-                def history(_):
-                    current = position[0]
-                    position[0] = 1
+                def history(_, *, _position=position):
+                    current = _position[0]
+                    _position[0] = 1
                     return {
                         "generation": 1,
                         "revision": 2,
@@ -2168,15 +2235,24 @@ class McpHostValidationClientTest(unittest.TestCase):
 
                 undone = []
 
-                def call(_, tool, args):
+                def call(
+                    _,
+                    tool,
+                    args,
+                    *,
+                    _initial=initial,
+                    _undone=undone,
+                    _position=position,
+                    _mode=mode,
+                ):
                     if tool == "turboism.render.state":
-                        return initial
+                        return _initial
                     if tool == "turboism.history.undo":
-                        undone.append(args)
-                        position[0] = 0
+                        _undone.append(args)
+                        _position[0] = 0
                         return {"ok": True}
                     if tool == "turboism.render.pose_grid.release":
-                        if mode == "release":
+                        if _mode == "release":
                             raise CLIENT.ValidationFailure("release failed")
                         return {"ok": True}
                     self.fail(tool)
