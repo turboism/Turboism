@@ -43,7 +43,6 @@ CUBISM_SIDECAR_FORMAT = "turboism.plugin-cubism-versions/v1"
 MAX_SIDECAR_BYTES = 64 * 1024
 MAX_SIDECAR_VERSION_LENGTH = 32
 MAX_PROPERTIES_BYTES = 256 * 1024
-MAX_PERMISSIONS = 64
 MAX_TAGS = 12
 DETERMINISTIC_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 POSIX_FILE_MODE = 0o100644 << 16
@@ -98,6 +97,7 @@ _REQUIRED_PYTHON_CONTRACT_KEYS = (
     "maxCompressedBytes",
     "maxUncompressedBytes",
     "maxEntries",
+    "maxPermissions",
     "maxCubismVersions",
     "maxCompressionRatio",
     "disallowedArchiveExtensions",
@@ -561,6 +561,7 @@ try:
     ALLOWED_LANGUAGES: frozenset[str] = frozenset(
         str(lang).lower() for lang in _cli_data.ALLOWED_LANGUAGES
     )
+    _MAX_PERMISSIONS: int = int(_cli_data.MAX_PERMISSIONS)
     MAX_SIDECAR_VERSIONS: int = int(_cli_data.MAX_SIDECAR_VERSIONS)
     MAX_COMPRESSION_RATIO: float = float(_cli_data.MAX_COMPRESSION_RATIO)
     DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset(
@@ -587,6 +588,7 @@ except ImportError:
     MAX_ENTRIES = int(_contract["maxEntries"])
     ALLOWED_SCHEMA_VERSIONS = frozenset(int(ver) for ver in _contract["admittedSchemaVersions"])
     ALLOWED_LANGUAGES = frozenset(str(lang).lower() for lang in _contract["allowedLanguages"])
+    _MAX_PERMISSIONS = int(_contract["maxPermissions"])
     MAX_SIDECAR_VERSIONS = int(_contract["maxCubismVersions"])
     MAX_COMPRESSION_RATIO = float(_contract["maxCompressionRatio"])
     DISALLOWED_ARCHIVE_EXTENSIONS = frozenset(
@@ -595,6 +597,8 @@ except ImportError:
     NATIVE_EXTENSION_SUFFIXES = tuple(
         str(ext).lower() for ext in _contract["nativeExtensionSuffixes"]
     )
+
+MAX_PERMISSIONS: int = _MAX_PERMISSIONS
 
 _AST_QUOTAS = _PYTHON_AST_RULES["quotas"]
 _AST_CAPABILITIES = _PYTHON_AST_RULES["capabilities"]
@@ -676,7 +680,6 @@ _SENSITIVE_WILDCARD_EXTRA_MODULES: frozenset[str] = frozenset(
 _MAX_ALIAS_PASSES: int = int(_AST_RULE_SETS["maxAliasPasses"])
 _MAX_ALIAS_HOPS: int = int(_AST_RULE_SETS["maxAliasHops"])
 _PYTHON_KEYWORDS: frozenset[str] = frozenset(keyword.kwlist) | frozenset({"match", "case"})
-
 EXCLUDED_FILE_SUFFIXES = DISALLOWED_ARCHIVE_EXTENSIONS
 
 RE_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
@@ -1237,6 +1240,7 @@ def _validate_manifest_dict(
                 )
             )
         else:
+            seen_permission_ids: set[str] = set()
             for idx, item in enumerate(permissions):
                 item_path = f"permissions[{idx}]"
                 if isinstance(item, str):
@@ -1258,6 +1262,16 @@ def _validate_manifest_dict(
                                     f"Unknown permission id '{perm_id}'",
                                 )
                             )
+                        elif perm_id in seen_permission_ids:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_META_DUPLICATE_PERMISSION",
+                                    item_path,
+                                    f"Duplicate permission id '{perm_id}'",
+                                )
+                            )
+                        else:
+                            seen_permission_ids.add(perm_id)
                 elif isinstance(item, dict):
                     perm_id = item.get("id")
                     if not isinstance(perm_id, str) or perm_id.strip() not in KNOWN_PERMISSION_IDS:
@@ -1268,6 +1282,18 @@ def _validate_manifest_dict(
                                 f"Unknown permission id {perm_id!r}",
                             )
                         )
+                    else:
+                        normalized_perm_id = perm_id.strip()
+                        if normalized_perm_id in seen_permission_ids:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_META_DUPLICATE_PERMISSION",
+                                    f"{item_path}.id",
+                                    f"Duplicate permission id '{normalized_perm_id}'",
+                                )
+                            )
+                        else:
+                            seen_permission_ids.add(normalized_perm_id)
                     scope = item.get("scope")
                     if scope is not None and (
                         not isinstance(scope, str) or scope not in ALLOWED_PERMISSION_SCOPES
