@@ -3497,11 +3497,12 @@ public sealed interface OpenCommand permits OpenCommand.Beta {
                 "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent"
             )
         )
-        self.assertTrue(
+        self.assertFalse(
             repo_policy.is_python_stub_exception(
                 "turboism.cubism.model.CubismModel.bake_motion_sync"
             )
         )
+        self.assertEqual(repo_policy.python_stub_exceptions, ())
         self.assertFalse(
             repo_policy.is_extensible_sealed_type(
                 "dev.turboism.sdk.action.ActionInvocationEvent$Family"

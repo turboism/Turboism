@@ -2075,6 +2075,109 @@ def _invoke_static(
     return conn.invoke_method(method_id=method_id, handle_id=None, args=args)
 
 
+def _bind_overload_args(
+    symbol: str,
+    overloads: tuple[tuple[tuple[str, ...], int], ...],
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> tuple[Any, ...]:
+    """Bind positional and keyword arguments against generated overload metadata.
+
+    Each entry in ``overloads`` is ``(param_names, required_count)`` matching the emitted
+    ``.pyi`` overload signatures. Returns a folded positional argument tuple ready for
+    ``_invoke_overload`` (which lets the Java gateway perform final runtime type-based
+    overload disambiguation when multiple overloads share the same parameter layout).
+    """
+    n_pos = len(args)
+    kw_keys = set(kwargs)
+    matches: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
+
+    for param_names, required_count in overloads:
+        total = len(param_names)
+        if n_pos > total:
+            continue
+        pos_names = param_names[:n_pos]
+        if any(name in kw_keys for name in pos_names):
+            continue
+        trailing_names = param_names[n_pos:]
+        trailing_set = set(trailing_names)
+        if not kw_keys.issubset(trailing_set):
+            continue
+        required_trailing = param_names[n_pos:required_count]
+        if any(name not in kw_keys for name in required_trailing):
+            continue
+        if required_count == total:
+            bound_trailing = trailing_names
+        else:
+            bound_list: list[str] = []
+            seen_optional_gap = False
+            contiguous = True
+            for idx in range(n_pos, total):
+                pname = param_names[idx]
+                if pname in kw_keys:
+                    if seen_optional_gap:
+                        contiguous = False
+                        break
+                    bound_list.append(pname)
+                else:
+                    seen_optional_gap = True
+            if not contiguous:
+                continue
+            bound_trailing = tuple(bound_list)
+        matches.append((param_names, bound_trailing))
+
+    if len(matches) == 1:
+        _, bound_trailing = matches[0]
+        return args + tuple(kwargs[name] for name in bound_trailing)
+
+    if len(matches) > 1:
+        first_trailing = matches[0][1]
+        if all(trailing == first_trailing for _, trailing in matches[1:]):
+            return args + tuple(kwargs[name] for name in first_trailing)
+        ambig_desc = ", ".join(f"({', '.join(pnames)})" for pnames, _ in matches)
+        raise TypeError(
+            f"{symbol}() keyword arguments are ambiguous across overloads: {ambig_desc}"
+        )
+
+    candidates_desc = ", ".join(f"({', '.join(pnames)})" for pnames, _ in overloads)
+    all_known_names = {name for pnames, _ in overloads for name in pnames}
+    unknown = [k for k in kwargs if k not in all_known_names]
+    if unknown:
+        unknown_str = ", ".join(repr(k) for k in unknown)
+        raise TypeError(
+            f"{symbol}() got unexpected keyword argument(s): {unknown_str}. "
+            f"Valid overloads: {candidates_desc}"
+        )
+
+    if n_pos > 0:
+        dup_candidates: list[list[str]] = []
+        for param_names, _ in overloads:
+            if n_pos <= len(param_names) and kw_keys.issubset(param_names):
+                dups = [name for name in param_names[:n_pos] if name in kw_keys]
+                if dups:
+                    dup_candidates.append(dups)
+                else:
+                    dup_candidates.clear()
+                    break
+        if dup_candidates:
+            seen_dups: list[str] = []
+            for dups in dup_candidates:
+                for name in dups:
+                    if name not in seen_dups:
+                        seen_dups.append(name)
+            dup_str = ", ".join(repr(k) for k in seen_dups)
+            raise TypeError(
+                f"{symbol}() got multiple values for argument(s): {dup_str}. "
+                f"Valid overloads: {candidates_desc}"
+            )
+
+    kw_str = ", ".join(repr(k) for k in kwargs)
+    raise TypeError(
+        f"{symbol}() has no matching overload for {n_pos} positional argument(s) "
+        f"and keyword argument(s) ({kw_str}). Valid overloads: {candidates_desc}"
+    )
+
+
 def _invoke_overload(
     owner: str,
     member: str,
