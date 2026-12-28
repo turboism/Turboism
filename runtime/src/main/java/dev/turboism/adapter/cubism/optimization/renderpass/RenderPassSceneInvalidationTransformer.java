@@ -141,7 +141,12 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         this.expectedSites = totalSites;
     }
 
-    /** Returns the ordered list of host class internal names targeted for invalidation on {@code target}. */
+    /**
+     * Returns the ordered list of host class internal names targeted for invalidation on {@code target}.
+     *
+     * @param target reviewed render-pass target metadata
+     * @return immutable list of targeted host class internal names
+     */
     public static List<String> targetOwners(final RenderPassTraversalTarget target) {
         Objects.requireNonNull(target, "target");
         final List<String> owners = new ArrayList<>();
@@ -156,27 +161,47 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         return List.copyOf(owners);
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return fail-closed rejection reason, or {@code null} when none occurred
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten invalidation owner classes. */
+    /**
+     * Returns the number of rewritten invalidation owner classes.
+     *
+     * @return count of matched and rewritten owner classes
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the expected number of rewritten invalidation owner classes. */
+    /**
+     * Returns the expected number of rewritten invalidation owner classes.
+     *
+     * @return expected count of owner classes
+     */
     public int expectedMatches() {
         return expectedMatches;
     }
 
-    /** Returns the total number of rewritten invalidation method sites. */
+    /**
+     * Returns the total number of rewritten invalidation method sites.
+     *
+     * @return count of rewritten invalidation method sites
+     */
     public int sites() {
         return sites;
     }
 
-    /** Returns the expected number of rewritten invalidation method sites. */
+    /**
+     * Returns the expected number of rewritten invalidation method sites.
+     *
+     * @return expected count of invalidation method sites
+     */
     public int expectedSites() {
         return expectedSites;
     }

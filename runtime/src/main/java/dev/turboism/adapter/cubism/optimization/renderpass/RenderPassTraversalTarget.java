@@ -163,7 +163,22 @@ public record RenderPassTraversalTarget(
     private static final String GET_WORLD_TO_CAMERA_MATRIX_METHOD = "getWorldToCameraMatrix";
     private static final String MATRIX_GETTER_DESCRIPTOR = "()Lcom/live2d/graphics3d/type/GMatrix44;";
 
-    /** Validates non-null metadata fields. */
+    /**
+     * Validates non-null metadata fields.
+     *
+     * @param digest reviewed Cubism JAR digest
+     * @param version Cubism Editor version string
+     * @param renderSystemOwner internal name of the render system owner class
+     * @param renderImplDescriptor JVM descriptor of {@code renderImpl}
+     * @param shaderHelperOwner internal name of the shader helper owner class
+     * @param hasRecursiveTraverseMethod whether this version uses recursive traversal
+     * @param hasIgnoreGroupRenderer whether {@code GEntity.setIgnoreGroupRenderer} exists
+     * @param hasPartRelativeDrawOrder whether {@code CPart.setRelativeDrawOrder} exists
+     * @param matrixValuesMethod externalized {@code GMatrix44} float-array getter method name
+     * @param matrixValuesDescriptor JVM descriptor of {@code matrixValuesMethod}
+     * @param sortingLayerType JVM field descriptor of the sorting-layer enum type
+     * @param expectedSites expected total render-pass rewrite site count
+     */
     public RenderPassTraversalTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");

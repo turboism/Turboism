@@ -177,7 +177,11 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         this.cacheStatsSupplier = runtimeCache::statsSnapshot;
     }
 
-    /** Returns the backing event-driven runtime cache for diagnostics and tests. */
+    /**
+     * Returns the backing event-driven runtime cache for diagnostics and tests.
+     *
+     * @return backing {@link RenderPassRuntimeCache} instance
+     */
     public RenderPassRuntimeCache runtimeCache() {
         return runtimeCache;
     }

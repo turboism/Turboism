@@ -104,17 +104,29 @@ public final class RenderPassRuntimeCache {
         this.getMatrixValuesHandle = handles.matrixValues();
     }
 
-    /** Returns the atomic topology/enabled-state epoch counter incremented by scene mutation hooks. */
+    /**
+     * Returns the atomic topology/enabled-state epoch counter incremented by scene mutation hooks.
+     *
+     * @return monotonic scene topology epoch counter
+     */
     public AtomicLong topologyEpoch() {
         return topologyEpoch;
     }
 
-    /** Returns the atomic draw-order/sorting-layer epoch counter incremented by draw-order mutation hooks. */
+    /**
+     * Returns the atomic draw-order/sorting-layer epoch counter incremented by draw-order mutation hooks.
+     *
+     * @return monotonic draw-order epoch counter
+     */
     public AtomicLong drawOrderEpoch() {
         return drawOrderEpoch;
     }
 
-    /** Marks whether all required scene-graph invalidation hooks are mounted and active. */
+    /**
+     * Marks whether all required scene-graph invalidation hooks are mounted and active.
+     *
+     * @param active {@code true} when all invalidation hooks are proven and active
+     */
     public void setInvalidationHooksActive(final boolean active) {
         this.invalidationHooksActive = active;
         if (!active) {
@@ -122,7 +134,11 @@ public final class RenderPassRuntimeCache {
         }
     }
 
-    /** Returns whether scene-graph invalidation hooks are active. */
+    /**
+     * Returns whether scene-graph invalidation hooks are active.
+     *
+     * @return {@code true} when invalidation hooks are active
+     */
     public boolean invalidationHooksActive() {
         return invalidationHooksActive;
     }
@@ -145,9 +161,8 @@ public final class RenderPassRuntimeCache {
      * @return positive {@code snapshotVersion} on cache hit, negative {@code -topologyEpoch} on miss,
      *         or {@code 0L} when flat caching is inactive/unavailable
      */
-    @SuppressWarnings("unchecked")
-    public long tryFillFromCache(final Object rootEntity, final int flags, final Object outList) {
-        if (!isFlatCacheEnabled() || rootEntity == null || !(outList instanceof ArrayList<?> rawOut)) {
+    public long tryFillFromCache(final Object rootEntity, final int flags, final ArrayList<Object> outList) {
+        if (!isFlatCacheEnabled() || rootEntity == null || outList == null) {
             return 0L;
         }
         final long currentEpoch = topologyEpoch.get();
@@ -157,13 +172,12 @@ public final class RenderPassRuntimeCache {
             final Snapshot snap = entry.slots.get(slot);
             if (snap != null) {
                 if (snap.topologyEpoch() == currentEpoch) {
-                    final ArrayList<Object> out = (ArrayList<Object>) rawOut;
                     final Object[] renderers = snap.renderers();
                     final int len = renderers.length;
                     if (len > 0) {
-                        out.ensureCapacity(len);
+                        outList.ensureCapacity(len);
                         for (int i = 0; i < len; i++) {
-                            out.add(renderers[i]);
+                            outList.add(renderers[i]);
                         }
                     }
                     cacheHits.incrementAndGet();
@@ -214,11 +228,12 @@ public final class RenderPassRuntimeCache {
     public ArrayList<Object> acquireTraversalStack() {
         final StackPool pool = stackPools.get();
         if (pool.depth < STACK_POOL_DEPTH) {
-            ArrayList<Object> stack = pool.stacks[pool.depth];
-            if (stack == null) {
+            final ArrayList<Object> stack;
+            if (pool.depth == pool.stacks.size()) {
                 stack = new ArrayList<>(STACK_INITIAL_CAPACITY);
-                pool.stacks[pool.depth] = stack;
+                pool.stacks.add(stack);
             } else {
+                stack = pool.stacks.get(pool.depth);
                 stack.clear();
                 stackPoolReuses.incrementAndGet();
             }
@@ -234,14 +249,13 @@ public final class RenderPassRuntimeCache {
      *
      * @param stack stack acquired from {@link #acquireTraversalStack()}
      */
-    @SuppressWarnings("ReferenceEquality")
     public void releaseTraversalStack(final ArrayList<Object> stack) {
         if (stack == null) {
             return;
         }
         stack.clear();
         final StackPool pool = stackPools.get();
-        if (pool.depth > 0 && pool.stacks[pool.depth - 1] == stack) {
+        if (pool.depth > 0 && ((Object) pool.stacks.get(pool.depth - 1)) == stack) {
             pool.depth--;
         }
     }
@@ -313,7 +327,11 @@ public final class RenderPassRuntimeCache {
         }
     }
 
-    /** Returns a point-in-time snapshot of diagnostic counters. */
+    /**
+     * Returns a point-in-time snapshot of diagnostic counters.
+     *
+     * @return immutable map of cache diagnostic counter names to values
+     */
     public Map<String, Long> statsSnapshot() {
         final Map<String, Long> stats = new LinkedHashMap<>();
         stats.put("cacheHits", cacheHits.get());
@@ -328,7 +346,8 @@ public final class RenderPassRuntimeCache {
 
     /** Binds a zero-boxing {@link MethodHandle} for {@link #tryFillFromCache}. */
     MethodHandle tryFillFromCacheHandle() {
-        return bindOwn("tryFillFromCache", MethodType.methodType(long.class, Object.class, int.class, Object.class));
+        return bindOwn("tryFillFromCache", MethodType.methodType(long.class, Object.class, int.class, ArrayList.class))
+                .asType(MethodType.methodType(long.class, Object.class, int.class, Object.class));
     }
 
     /** Binds a zero-boxing {@link MethodHandle} for {@link #storeSnapshot}. */
@@ -484,8 +503,7 @@ public final class RenderPassRuntimeCache {
     }
 
     private static final class StackPool {
-        @SuppressWarnings("unchecked")
-        final ArrayList<Object>[] stacks = (ArrayList<Object>[]) new ArrayList<?>[STACK_POOL_DEPTH];
+        final List<ArrayList<Object>> stacks = new ArrayList<>(STACK_POOL_DEPTH);
 
         int depth;
     }
