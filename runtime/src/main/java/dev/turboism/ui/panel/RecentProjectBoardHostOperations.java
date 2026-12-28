@@ -1,6 +1,7 @@
 package dev.turboism.ui.panel;
 
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -76,7 +77,7 @@ public final class RecentProjectBoardHostOperations {
         }
         try {
             final java.lang.reflect.Method action =
-                    pack.getClass().getMethod("actionPerformed", String.class, Map.class);
+                    ReflectAccess.publicMethod(pack.getClass(), "actionPerformed", String.class, Map.class);
             final Runnable dispatch = () -> {
                 try {
                     action.invoke(pack, "CMD_NEW_ANIMATION", Map.of());

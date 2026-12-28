@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransforme
 import dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
@@ -144,29 +145,29 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(camera, GET_WORLD_TO_CAMERA, "()L" + MatrixScratchTransformer.MATRIX + ";");
         final List<Requirement> requirements = new ArrayList<>();
         requirements.add(new Requirement(target, MatrixScratchTransformer.METHOD, MatrixScratchTransformer.DESCRIPTOR));
-        addRequirement(requirements, target.getMethod(GET_LOCAL_TO_PARENT));
-        final Method position = target.getMethod(GET_POSITION);
+        addRequirement(requirements, ReflectAccess.publicMethod(target, GET_LOCAL_TO_PARENT));
+        final Method position = ReflectAccess.publicMethod(target, GET_POSITION);
         addRequirement(requirements, position);
-        addRequirement(requirements, target.getMethod(GET_EULER_ANGLES));
-        addRequirement(requirements, target.getMethod(GET_SCALE));
+        addRequirement(requirements, ReflectAccess.publicMethod(target, GET_EULER_ANGLES));
+        addRequirement(requirements, ReflectAccess.publicMethod(target, GET_SCALE));
         final Class<?> vector = position.getReturnType();
-        addRequirement(requirements, vector.getMethod(VECTOR_GET_X));
-        addRequirement(requirements, vector.getMethod(VECTOR_GET_Y));
-        addRequirement(requirements, vector.getMethod(VECTOR_GET_Z));
-        final Method entity = target.getMethod(GET_ENTITY);
+        addRequirement(requirements, ReflectAccess.publicMethod(vector, VECTOR_GET_X));
+        addRequirement(requirements, ReflectAccess.publicMethod(vector, VECTOR_GET_Y));
+        addRequirement(requirements, ReflectAccess.publicMethod(vector, VECTOR_GET_Z));
+        final Method entity = ReflectAccess.publicMethod(target, GET_ENTITY);
         addRequirement(requirements, entity);
-        addRequirement(requirements, entity.getReturnType().getMethod(GET_PARENT_ENTITY));
-        addRequirement(requirements, entity.getReturnType().getMethod(GET_TRANSFORM));
-        addRequirement(requirements, meshContainer.getMethod(GET_MESH));
-        addRequirement(requirements, camera.getMethod(GET_TRANSFORM));
+        addRequirement(requirements, ReflectAccess.publicMethod(entity.getReturnType(), GET_PARENT_ENTITY));
+        addRequirement(requirements, ReflectAccess.publicMethod(entity.getReturnType(), GET_TRANSFORM));
+        addRequirement(requirements, ReflectAccess.publicMethod(meshContainer, GET_MESH));
+        addRequirement(requirements, ReflectAccess.publicMethod(camera, GET_TRANSFORM));
         requirements.add(new Requirement(material, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR));
         // The original product uses scalar accessors; the candidate uses backing arrays.
         // Verify all matrix method bodies, not just the new multiplication descriptor.
         requirements.add(new Requirement(matrix, MATRIX_INIT, MATRIX_INIT_DESC));
-        for (Method method : matrix.getDeclaredMethods()) {
+        for (Method method : ReflectAccess.declaredMethods(matrix)) {
             addRequirement(requirements, method);
         }
-        addRequirement(requirements, product.getMethod(PRODUCT_METHOD, matrix, matrix));
+        addRequirement(requirements, ReflectAccess.publicMethod(product, PRODUCT_METHOD, matrix, matrix));
 
         final Set<Class<?>> requiredTypes = new LinkedHashSet<>();
         for (final Requirement requirement : requirements) {
@@ -295,7 +296,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             addMethodOwner(targets, instrumentation, target, GET_EULER_ANGLES);
             addMethodOwner(targets, instrumentation, target, GET_SCALE);
             try {
-                final Method position = target.getMethod(GET_POSITION);
+                final Method position = ReflectAccess.publicMethod(target, GET_POSITION);
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, position.getDeclaringClass());
                 final Class<?> vector = position.getReturnType();
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, vector);
@@ -306,7 +307,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 // Bind handles missing methods fail-closed.
             }
             try {
-                final Method entity = target.getMethod(GET_ENTITY);
+                final Method entity = ReflectAccess.publicMethod(target, GET_ENTITY);
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entity.getDeclaringClass());
                 final Class<?> entityType = entity.getReturnType();
                 VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entityType);
@@ -327,7 +328,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 VerifiedHookInstallerSupport.addPrecaptureClass(
                         targets,
                         instrumentation,
-                        product.getMethod(PRODUCT_METHOD, matrix, matrix).getDeclaringClass());
+                        ReflectAccess.publicMethod(product, PRODUCT_METHOD, matrix, matrix)
+                                .getDeclaringClass());
             } catch (NoSuchMethodException | LinkageError ignored) {
                 // Bind handles missing methods fail-closed.
             }
@@ -342,7 +344,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             final String methodName) {
         try {
             VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets, instrumentation, type.getMethod(methodName).getDeclaringClass());
+                    targets, instrumentation, ReflectAccess.publicMethod(type, methodName).getDeclaringClass());
         } catch (NoSuchMethodException | LinkageError ignored) {
             // Bind handles missing methods fail-closed.
         }
@@ -494,7 +496,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         synchronized (installed) {
             // Identity comparison checks that this installer still owns every published slot.
             @SuppressWarnings("ReferenceEquality")
-            boolean ownershipChanged = System.getProperties() != installed
+            boolean ownershipChanged = HostSlotRegistry.backingProperties() != installed
                     || installed.get(MatrixScratchTransformer.ADMISSION_PROPERTY) != admission
                     || installed.get(MatrixScratchBridge.CALLBACK_PROPERTY) != bridge.callback()
                     || installed.get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY) != bridge.renderCallback()

@@ -3,6 +3,7 @@ package dev.turboism.ui.filter;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.VerifiedAccessException;
@@ -25,6 +26,7 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.WindowEvent;
 import java.beans.PropertyChangeListener;
 import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1943,16 +1945,20 @@ public class PaletteFilterHostOperations
             final VerifiedMemberResolver appearance, final DeformerNodeSourceProfile profile) {
         try {
             final Class<?> owner = Class.forName(profile.ownerBinaryName(), false, appearance.hostClassLoader());
-            final Method accessor = owner.getDeclaredMethod(profile.accessorName());
+            final Method accessor = ReflectAccess.declaredMethod(owner, profile.accessorName());
             if (accessor.getParameterCount() != 0
                     || accessor.getReturnType() != Object.class
                     || !accessor.getDeclaringClass().equals(owner)) {
                 return false;
             }
-            // No-arg instance accessor: reflective access is granted once trySetAccessible
-            // succeeds (canAccess(null) would throw for instance methods and is not usable here).
-            return accessor.trySetAccessible();
-        } catch (ClassNotFoundException | NoSuchMethodException | LinkageError | SecurityException unavailable) {
+            // ReflectAccess.declaredMethod already opened reflective access; reaching here
+            // confirms the no-arg instance accessor is resolvable and accessible.
+            return true;
+        } catch (ClassNotFoundException
+                | NoSuchMethodException
+                | InaccessibleObjectException
+                | LinkageError
+                | SecurityException unavailable) {
             return false;
         }
     }

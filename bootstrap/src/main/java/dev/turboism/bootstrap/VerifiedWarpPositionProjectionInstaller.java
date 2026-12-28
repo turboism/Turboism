@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionT
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionTransformer;
 import dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -152,7 +153,7 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
             VerifiedHookInstallerSupport.addPrecaptureClass(
                     targets,
                     instrumentation,
-                    type.getMethod(methodName, parameterTypes).getDeclaringClass());
+                    ReflectAccess.publicMethod(type, methodName, parameterTypes).getDeclaringClass());
         } catch (NoSuchMethodException | LinkageError ignored) {
             // Bind handles missing methods fail-closed.
         }
@@ -193,16 +194,24 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
                 false,
                 source.loader());
         final Method[] methods = new Method[] {
-            form.getMethod("getPositions"),
-            form.getMethod("getSource"),
-            form.getMethod("get_source$cubism"),
-            form.getMethod("getAllPointRef"),
-            refs.getMethod("getPos"),
-            vector.getMethod("setX", float.class),
-            vector.getMethod("setY", float.class),
-            helper.getMethod(
-                    HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector, int.class, Object.class),
-            helper.getMethod(HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
+            ReflectAccess.publicMethod(form, "getPositions"),
+            ReflectAccess.publicMethod(form, "getSource"),
+            ReflectAccess.publicMethod(form, "get_source$cubism"),
+            ReflectAccess.publicMethod(form, "getAllPointRef"),
+            ReflectAccess.publicMethod(refs, "getPos"),
+            ReflectAccess.publicMethod(vector, "setX", float.class),
+            ReflectAccess.publicMethod(vector, "setY", float.class),
+            ReflectAccess.publicMethod(
+                    helper,
+                    HOST_HELPER_OVERLOAD_METHOD,
+                    float[].class,
+                    int.class,
+                    int.class,
+                    vector,
+                    int.class,
+                    Object.class),
+            ReflectAccess.publicMethod(
+                    helper, HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
         };
         final Set<Class<?>> dependencyOwners = new LinkedHashSet<>();
         for (final Method method : methods) {
@@ -238,7 +247,7 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
         }
         verifyMethod(source, vector, "<init>", "(FF)V", observed);
         verifyMethod(source, vector, "<init>", "()V", observed);
-        final Class<?> origin = form.getMethod("getSource").getReturnType();
+        final Class<?> origin = ReflectAccess.publicMethod(form, "getSource").getReturnType();
         verifyMethod(
                 source,
                 refs,

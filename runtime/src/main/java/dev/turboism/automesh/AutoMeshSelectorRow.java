@@ -1,6 +1,7 @@
 package dev.turboism.automesh;
 
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
@@ -394,7 +395,7 @@ public final class AutoMeshSelectorRow {
             this.container = container;
             this.mount = mount;
             this.loader = container.getClass().getClassLoader();
-            this.unit = type(UNIT_TYPE).getField(UNIT_INSTANCE_FIELD).get(null);
+            this.unit = ReflectAccess.publicField(type(UNIT_TYPE), UNIT_INSTANCE_FIELD).get(null);
             this.function1 = type(FUNCTION1_TYPE);
             this.widgetType = type(WIDGET_TYPE);
             this.widgetParameter = new Class<?>[] {widgetType};
@@ -808,7 +809,7 @@ public final class AutoMeshSelectorRow {
                     label,
                     SET_HORIZONTAL_ALIGNMENT,
                     new Class<?>[] {type(ALIGNMENT_TYPE)},
-                    type(ALIGNMENT_TYPE).getField(TRAILING_ALIGNMENT_FIELD).get(null));
+                    ReflectAccess.publicField(type(ALIGNMENT_TYPE), TRAILING_ALIGNMENT_FIELD).get(null));
             return label;
         }
 
@@ -1039,7 +1040,7 @@ public final class AutoMeshSelectorRow {
                     SET_HGROW,
                     new Class<?>[] {widgetType, growType},
                     child,
-                    growType.getField(GROW_WEIGHT_FIELD).get(null));
+                    ReflectAccess.publicField(growType, GROW_WEIGHT_FIELD).get(null));
         }
 
         private void appendGroupSpacer(final Object group) throws ReflectiveOperationException {
@@ -1206,8 +1207,7 @@ public final class AutoMeshSelectorRow {
      */
     private Object build(final Object container) throws ReflectiveOperationException {
         final ClassLoader loader = container.getClass().getClassLoader();
-        final Object unit = Class.forName(UNIT_TYPE, false, loader)
-                .getField(UNIT_INSTANCE_FIELD)
+        final Object unit = ReflectAccess.publicField(Class.forName(UNIT_TYPE, false, loader), UNIT_INSTANCE_FIELD)
                 .get(null);
         final Class<?> function1 = Class.forName(FUNCTION1_TYPE, false, loader);
         final Class<?> widgetType = Class.forName(WIDGET_TYPE, false, loader);
@@ -1411,7 +1411,7 @@ public final class AutoMeshSelectorRow {
             throws ReflectiveOperationException {
         final Constructor<?> constructor;
         try {
-            constructor = type.getConstructor(parameterTypes);
+            constructor = ReflectAccess.publicConstructor(type, parameterTypes);
         } catch (NoSuchMethodException missing) {
             throw new NoSuchMethodException(type.getName() + "#" + CONSTRUCTOR_NAME + render(parameterTypes)
                     + DECLARED_SEPARATOR + declaredConstructors(type));
