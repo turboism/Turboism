@@ -96,6 +96,18 @@ public interface PhysicsSimulatorService {
     SimulationResult simulate(SimulationRequest request);
 
     /**
+     * Evaluates physics groups across deterministic 60Hz transient waveforms or hold-and-release
+     * ramps and reports per-channel saturation, decay residual, settling, and symmetry metrics.
+     *
+     * @param request the transient simulation request
+     * @return the transient simulation result
+     */
+    @CubismEditor(from = "5.0.00")
+    default TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
+        return new TransientSimulationResult(false, 0, 0, true, List.of(), List.of(), List.of());
+    }
+
+    /**
      * Adjusts or resets physics output scales and recorded peak output metrics.
      *
      * @param request the request
@@ -693,6 +705,287 @@ public interface PhysicsSimulatorService {
          */
         public SimulationResult {
             outputs = outputs == null ? List.of() : List.copyOf(outputs);
+        }
+    }
+
+    /**
+     * Request to run a deterministic 60Hz transient or hold-and-release physics audit.
+     *
+     * @param groupIds physics group IDs to audit (empty means all enabled groups)
+     * @param mode audit mode: {@code "transient"} or {@code "release_response"}
+     * @param scenarios optional explicit scenario names; defaults to the mode's canonical set when empty
+     * @param warmupFrames neutral pre-roll frames at 60Hz (default 120)
+     * @param excitationFrames active excitation frames at 60Hz (default 240)
+     * @param decayFrames post-excitation hold/decay frames at 60Hz (default 180)
+     * @param excitationAmplitude excitation scale factor (positive finite, default 1.0)
+     * @param applyToLiveOutputs whether peak trackers may remain updated (default false for read-only audit)
+     * @param maxSaturationTimeRatio saturation time ratio gate threshold (default 0.05)
+     * @param maxResidualAfter2sPercent residual percentage after 2.0s stop gate threshold (default 5.0)
+     * @param includeTrace whether to include downsampled time-series traces
+     * @param traceSampleInterval frame stride when {@code includeTrace} is true (default 6)
+     * @param maxTotalFrames hard cap on total 60Hz frames executed in one audit call
+     */
+    @CubismEditor(from = "5.0.00")
+    record TransientSimulationRequest(
+            List<String> groupIds,
+            String mode,
+            List<String> scenarios,
+            int warmupFrames,
+            int excitationFrames,
+            int decayFrames,
+            float excitationAmplitude,
+            boolean applyToLiveOutputs,
+            float maxSaturationTimeRatio,
+            float maxResidualAfter2sPercent,
+            boolean includeTrace,
+            int traceSampleInterval,
+            int maxTotalFrames) {
+
+        /** Mode constant for multi-frequency and expressive transient waveform audits. */
+        public static final String MODE_TRANSIENT = "transient";
+
+        /** Mode constant for 1f/15f/30f cosine-ramp hold-and-release response audits. */
+        public static final String MODE_RELEASE_RESPONSE = "release_response";
+
+        /** Default warmup frame count at 60Hz (2.0 seconds). */
+        public static final int DEFAULT_WARMUP_FRAMES = 120;
+
+        /** Default excitation frame count at 60Hz (4.0 seconds). */
+        public static final int DEFAULT_EXCITATION_FRAMES = 240;
+
+        /** Default decay frame count at 60Hz (3.0 seconds). */
+        public static final int DEFAULT_DECAY_FRAMES = 180;
+
+        /** Default saturation time ratio gate threshold (5%). */
+        public static final float DEFAULT_MAX_SATURATION_TIME_RATIO = 0.05F;
+
+        /** Default residual-after-2s-stop gate threshold (5%). */
+        public static final float DEFAULT_MAX_RESIDUAL_AFTER_2S_PERCENT = 5.0F;
+
+        /** Default frame stride for downsampled trace output. */
+        public static final int DEFAULT_TRACE_SAMPLE_INTERVAL = 6;
+
+        /** Default frame budget for one transient audit call. */
+        public static final int DEFAULT_MAX_TOTAL_FRAMES = 24000;
+
+        /** Maximum permitted frame budget for one transient audit call. */
+        public static final int HARD_MAX_TOTAL_FRAMES = 60000;
+
+        /**
+         * Validates and normalizes transient simulation parameters.
+         *
+         * @param groupIds physics group IDs
+         * @param mode audit mode
+         * @param scenarios scenario list
+         * @param warmupFrames warmup frames
+         * @param excitationFrames excitation frames
+         * @param decayFrames decay frames
+         * @param excitationAmplitude excitation amplitude
+         * @param applyToLiveOutputs apply to live outputs flag
+         * @param maxSaturationTimeRatio saturation gate threshold
+         * @param maxResidualAfter2sPercent residual gate threshold
+         * @param includeTrace include downsampled trace flag
+         * @param traceSampleInterval trace stride
+         * @param maxTotalFrames hard frame budget
+         */
+        public TransientSimulationRequest {
+            groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
+            mode = mode == null || mode.isBlank() ? MODE_TRANSIENT : mode;
+            if (!MODE_TRANSIENT.equals(mode) && !MODE_RELEASE_RESPONSE.equals(mode)) {
+                throw new IllegalArgumentException(
+                        "mode must be '" + MODE_TRANSIENT + "' or '" + MODE_RELEASE_RESPONSE + "'.");
+            }
+            scenarios = scenarios == null ? List.of() : List.copyOf(scenarios);
+            if (warmupFrames < 0 || excitationFrames <= 0 || decayFrames <= 0) {
+                throw new IllegalArgumentException(
+                        "warmupFrames must be >= 0 and excitationFrames/decayFrames must be > 0.");
+            }
+            if (!Float.isFinite(excitationAmplitude) || excitationAmplitude <= 0.0F) {
+                throw new IllegalArgumentException("excitationAmplitude must be a positive finite number.");
+            }
+            if (!Float.isFinite(maxSaturationTimeRatio)
+                    || maxSaturationTimeRatio <= 0.0F
+                    || maxSaturationTimeRatio > 1.0F) {
+                throw new IllegalArgumentException("maxSaturationTimeRatio must be in (0, 1].");
+            }
+            if (!Float.isFinite(maxResidualAfter2sPercent) || maxResidualAfter2sPercent <= 0.0F) {
+                throw new IllegalArgumentException("maxResidualAfter2sPercent must be a positive finite number.");
+            }
+            if (traceSampleInterval <= 0) {
+                throw new IllegalArgumentException("traceSampleInterval must be positive.");
+            }
+            if (maxTotalFrames <= 0 || maxTotalFrames > HARD_MAX_TOTAL_FRAMES) {
+                throw new IllegalArgumentException("maxTotalFrames must be in 1.." + HARD_MAX_TOTAL_FRAMES + ".");
+            }
+        }
+    }
+
+    /**
+     * 60Hz transient audit metrics recorded for one physics output channel in one scenario.
+     *
+     * @param scenario the scenario identifier
+     * @param groupId the physics group ID
+     * @param parameterId the bound output parameter ID
+     * @param vertexIndex the pendulum vertex index
+     * @param type the output type (X, Y, ANGLE)
+     * @param weight the output weight
+     * @param scale the effective output scale
+     * @param peakNegative the minimum observed output value
+     * @param peakPositive the maximum observed output value
+     * @param peakRatio ratio of peak absolute output to parameter max absolute bound
+     * @param saturationTimeRatio fraction of active frames saturated at parameter bounds
+     * @param residualAfter2sStop residual oscillation percentage after 2.0 seconds of stop
+     * @param settleSeconds elapsed seconds after excitation stop until output settles
+     * @param lastSecondSpan peak-to-peak span over the last 60 frames of decay
+     * @param saturationPassed whether {@code saturationTimeRatio} passed the gate threshold
+     * @param residualPassed whether {@code residualAfter2sStop} passed the gate threshold
+     * @param sampledTrace optional downsampled per-frame trace values
+     */
+    @CubismEditor(from = "5.0.00")
+    record TransientChannelMetric(
+            String scenario,
+            String groupId,
+            String parameterId,
+            int vertexIndex,
+            String type,
+            float weight,
+            float scale,
+            float peakNegative,
+            float peakPositive,
+            float peakRatio,
+            float saturationTimeRatio,
+            float residualAfter2sStop,
+            float settleSeconds,
+            float lastSecondSpan,
+            boolean saturationPassed,
+            boolean residualPassed,
+            List<Float> sampledTrace) {
+
+        /**
+         * Validates identifiers and defensively copies the sampled trace list.
+         *
+         * @param scenario scenario identifier
+         * @param groupId group ID
+         * @param parameterId parameter ID
+         * @param vertexIndex vertex index
+         * @param type output type
+         * @param weight output weight
+         * @param scale output scale
+         * @param peakNegative peak negative
+         * @param peakPositive peak positive
+         * @param peakRatio peak ratio
+         * @param saturationTimeRatio saturation time ratio
+         * @param residualAfter2sStop residual after 2s stop percentage
+         * @param settleSeconds settle time in seconds
+         * @param lastSecondSpan last-second peak-to-peak span
+         * @param saturationPassed saturation gate result
+         * @param residualPassed residual gate result
+         * @param sampledTrace downsampled trace
+         */
+        public TransientChannelMetric {
+            Objects.requireNonNull(scenario, "scenario");
+            Objects.requireNonNull(groupId, "groupId");
+            Objects.requireNonNull(parameterId, "parameterId");
+            Objects.requireNonNull(type, "type");
+            sampledTrace = sampledTrace == null ? List.of() : List.copyOf(sampledTrace);
+        }
+    }
+
+    /**
+     * 60Hz hold-and-release pendulum response metrics for one cosine-ramp scenario and group.
+     *
+     * @param scenario the scenario identifier (e.g. {@code "release_1f"}, {@code "release_15f"}, {@code "release_30f"})
+     * @param rampFrames the cosine ramp duration in frames (1, 15, or 30)
+     * @param groupId the physics group ID
+     * @param inputParameterId the driven input parameter ID
+     * @param maxRootStep maximum single-frame Euclidean displacement of the root moving vertex
+     * @param maxTipStep maximum single-frame Euclidean displacement of the tip vertex
+     * @param mirroredTipSpan maximum mirrored tip span across positive and negative directional runs
+     * @param halfMirrorError half-mirror asymmetry error between positive and negative directional runs
+     * @param lastSecondSpan peak-to-peak tip displacement span over the final 60 frames
+     * @param settleSeconds elapsed seconds after release until tip motion settles
+     * @param sampledPositiveTrace optional downsampled positive-direction tip displacement trace
+     * @param sampledNegativeTrace optional downsampled negative-direction tip displacement trace
+     */
+    @CubismEditor(from = "5.0.00")
+    record ReleaseResponseMetric(
+            String scenario,
+            int rampFrames,
+            String groupId,
+            String inputParameterId,
+            float maxRootStep,
+            float maxTipStep,
+            float mirroredTipSpan,
+            float halfMirrorError,
+            float lastSecondSpan,
+            float settleSeconds,
+            List<Float> sampledPositiveTrace,
+            List<Float> sampledNegativeTrace) {
+
+        /**
+         * Validates identifiers and defensively copies sampled traces.
+         *
+         * @param scenario scenario identifier
+         * @param rampFrames ramp frames
+         * @param groupId group ID
+         * @param inputParameterId input parameter ID
+         * @param maxRootStep max root step
+         * @param maxTipStep max tip step
+         * @param mirroredTipSpan mirrored tip span
+         * @param halfMirrorError half mirror error
+         * @param lastSecondSpan last-second span
+         * @param settleSeconds settle seconds
+         * @param sampledPositiveTrace positive trace
+         * @param sampledNegativeTrace negative trace
+         */
+        public ReleaseResponseMetric {
+            Objects.requireNonNull(scenario, "scenario");
+            Objects.requireNonNull(groupId, "groupId");
+            Objects.requireNonNull(inputParameterId, "inputParameterId");
+            if (rampFrames <= 0) {
+                throw new IllegalArgumentException("rampFrames must be positive.");
+            }
+            sampledPositiveTrace = sampledPositiveTrace == null ? List.of() : List.copyOf(sampledPositiveTrace);
+            sampledNegativeTrace = sampledNegativeTrace == null ? List.of() : List.copyOf(sampledNegativeTrace);
+        }
+    }
+
+    /**
+     * Aggregated outcome of a deterministic 60Hz transient or hold-and-release physics audit.
+     *
+     * @param available whether native physics simulation was available
+     * @param effectiveFps simulation frequency in Hz (60)
+     * @param totalSteps total 60Hz ticks executed across all scenarios and groups
+     * @param passed whether all evaluated gates passed
+     * @param violations list of gate violation descriptions
+     * @param channels per-channel transient audit metrics
+     * @param releaseResponses per-group hold-and-release response metrics
+     */
+    @CubismEditor(from = "5.0.00")
+    record TransientSimulationResult(
+            boolean available,
+            int effectiveFps,
+            int totalSteps,
+            boolean passed,
+            List<String> violations,
+            List<TransientChannelMetric> channels,
+            List<ReleaseResponseMetric> releaseResponses) {
+
+        /**
+         * Defensively copies result collections.
+         *
+         * @param available availability flag
+         * @param effectiveFps effective FPS
+         * @param totalSteps total steps
+         * @param passed overall gate pass flag
+         * @param violations violations list
+         * @param channels transient channel metrics
+         * @param releaseResponses release response metrics
+         */
+        public TransientSimulationResult {
+            violations = violations == null ? List.of() : List.copyOf(violations);
+            channels = channels == null ? List.of() : List.copyOf(channels);
+            releaseResponses = releaseResponses == null ? List.of() : List.copyOf(releaseResponses);
         }
     }
 
@@ -1488,6 +1781,11 @@ public interface PhysicsSimulatorService {
         @Override
         public SimulationResult simulate(final SimulationRequest request) {
             return new SimulationResult(false, 0, 0, List.of());
+        }
+
+        @Override
+        public TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
+            return new TransientSimulationResult(false, 0, 0, true, List.of(), List.of(), List.of());
         }
 
         @Override
