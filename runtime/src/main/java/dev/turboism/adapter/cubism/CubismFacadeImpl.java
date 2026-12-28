@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleManaged;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession;
@@ -2655,7 +2656,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     @Override
     public dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
         requireActiveScope();
-        if (partPackageService instanceof dev.turboism.adapter.cubism.command.RuntimePartPackageService) {
+        if (partPackageService instanceof ExportLifecycleManaged) {
             return partPackageService;
         }
         final dev.turboism.sdk.cubism.model.PartPackageService delegate = partPackageService;
