@@ -14,9 +14,8 @@ from pathlib import Path
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_release.artifact_layout import LEGACY_PRODUCT_PRIMARY, PRODUCT_PRIMARY
 from turboism_release.contracts import ReleaseError, read_document
-
-from turboism_release.artifact_layout import PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY
 
 MEDIA_NAMES = {name for item in PRODUCT_PRIMARY for name in (item, item + ".sha256")}
 LEGACY_MEDIA_NAMES = {name for item in LEGACY_PRODUCT_PRIMARY for name in (item, item + ".sha256")}
@@ -198,9 +197,7 @@ def timestamp(value: str) -> None:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", value):
         raise ReleaseError("--published-at must be a canonical UTC timestamp")
     try:
-        parsed = dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
-            tzinfo=dt.timezone.utc
-        )
+        parsed = dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=dt.UTC)
     except ValueError as failure:
         raise ReleaseError("--published-at is not a real timestamp") from failure
     if parsed.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" != value:

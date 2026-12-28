@@ -300,6 +300,34 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> Optional.of(target).equals(core.artPathLineAlignment(value.source())));
     }
 
+    public void setArtPathDivNum(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final int divNum) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathDivNum(identity, modelSource, model, ref, divNum);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        if (divNum < 1 || divNum > 200) {
+            throw new IllegalArgumentException("divNum must be in [1, 200], got: " + divNum);
+        }
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (core.artPathDivNum(value.source()) == divNum) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath DivNum",
+                true,
+                () -> handles().artPathSourceSetDivNum().invoke(value.source(), Integer.valueOf(divNum)),
+                () -> core.artPathDivNum(value.source()) == divNum);
+    }
+
     public void setArtPathClippingMaskIds(
             final String identity,
             final Object modelSource,

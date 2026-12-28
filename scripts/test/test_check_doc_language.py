@@ -9,13 +9,12 @@ Four axes matter here:
 * a string literal is never read, because captions are data rather than prose.
 """
 
+import argparse
 import importlib.util
-from pathlib import Path
 import sys
 import tempfile
 import unittest
-
-import argparse
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))

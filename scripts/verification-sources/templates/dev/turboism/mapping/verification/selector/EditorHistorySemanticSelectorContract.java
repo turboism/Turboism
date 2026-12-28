@@ -1148,6 +1148,28 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.temporary-handler-binder.class",
             "cubism.editor-model.temporary-handler-binder.ref-points");
 
+    /** Required selector aliases for decoding warp deformer Bezier extension ({@code CWarpDeformerBezierExtension}) domain history targets. */
+    public static final Set<String> WARP_BEZIER_EXTENSION_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.warp-bezier-extension.class",
+            "cubism.editor-model.warp-bezier-extension.edit-level",
+            "cubism.editor-model.warp-bezier-extension.bezier-col",
+            "cubism.editor-model.warp-bezier-extension.bezier-row",
+            "cubism.editor-model.editable-mesh-extension.owner",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding auto mesh generation settings ({@code MeshGenerateSetting}) domain history targets. */
+    public static final Set<String> MESH_GENERATE_SETTING_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.mesh-generate-setting.class",
+            "cubism.editor-model.mesh-generate-setting.outer-density",
+            "cubism.editor-model.mesh-generate-setting.inner-density",
+            "cubism.editor-model.mesh-generate-setting.margin",
+            "cubism.editor-model.mesh-generate-setting.inner-margin",
+            "cubism.editor-model.mesh-generate-setting.min-margin",
+            "cubism.editor-model.mesh-generate-setting.density-scale",
+            "cubism.editor-model.mesh-generate-setting.min-bounds-pt",
+            "cubism.editor-model.mesh-generate-setting.threshold-alpha");
+
     /** Required selector aliases for decoding texture atlas, model image, and PSD wrapper domain targets. */
     public static final Set<String> TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.texture-atlas.class",

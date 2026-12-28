@@ -2,6 +2,7 @@
 """Trusted CI entry for three-channel preflight, prerelease evidence and nightly promotion."""
 
 from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -9,6 +10,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+from turboism_release import nightly, prerelease
 from turboism_release.beta_promotion import (
     BUILD_MODE_FAST_STABLE,
     BUILD_MODE_FULL,
@@ -17,10 +20,9 @@ from turboism_release.beta_promotion import (
     verify_source_beta_run,
 )
 from turboism_release.channels import CHANNELS, resolve_version
-from turboism_release.versions import framework_version
-from turboism_release.promotion import GitHub
 from turboism_release.contracts import ReleaseError
-from turboism_release import nightly, prerelease
+from turboism_release.promotion import GitHub
+from turboism_release.versions import framework_version
 
 
 def check_source(source):

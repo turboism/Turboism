@@ -2,10 +2,10 @@
 """Tests for Proton host validation artifact cleanup and safety boundaries."""
 
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 # Add scripts/dev to sys.path
 SCRIPT_DIR = Path(__file__).resolve().parent
