@@ -6,6 +6,7 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
@@ -40,6 +41,7 @@ import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
@@ -110,6 +112,8 @@ public final class RuntimeEventContractCatalog {
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
+            AnimationParameterBookmarkLifecycleEvent.class,
+            ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
@@ -173,6 +177,8 @@ public final class RuntimeEventContractCatalog {
             MeshEditLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
+            AnimationParameterBookmarkLifecycleEvent.class,
+            ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warp;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorBlocker;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorBlockerCode;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorRequest;
@@ -13,7 +14,7 @@ import java.util.Objects;
  * a typed {@link WarpMirrorResult#blocked blocked} result so host exceptions never leak
  * across the SDK surface.
  */
-public final class WarpMirrorRuntimeService implements WarpMirrorService {
+public final class WarpMirrorRuntimeService implements WarpMirrorService, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private static final System.Logger LOGGER = System.getLogger(WarpMirrorRuntimeService.class.getName());
 

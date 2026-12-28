@@ -42,6 +42,7 @@ final class EditorTextureLibraryAccess {
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
     private static final String ATLAS_LOCK_CACHED_IMAGE = "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
     private static final String ATLAS_CACHED_IMAGE = "cubism.editor-model.texture-atlas.cached-atlas-image";
+    private static final String MODEL_IMAGE_MEMO = "cubism.editor-model.model-image.memo";
 
     private static final String OPERATION_ID = "cubism.texture.write";
     private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
@@ -113,6 +114,10 @@ final class EditorTextureLibraryAccess {
 
     List<ModelImageGroup> modelImageGroups(final String identity, final Object source, final Object model) {
         modelGuard.requireCurrent(identity, model);
+        final boolean canReadModelImageMemo = resolver.authorizesFeature(
+                EditorTextureSelectorContract.ADAPTER_SLICE_ID,
+                EditorTextureSelectorContract.READ_CAPABILITY_ID,
+                Set.of(MODEL_IMAGE_MEMO));
         final List<ModelImageGroup> values = new ArrayList<>();
         for (Object group : list(MODEL_IMAGE_GROUPS, textureManager(source), "model image group")) {
             if (!callSites.isInstance("cubism.editor-model.model-image-group.class", group)) {
@@ -130,11 +135,14 @@ final class EditorTextureLibraryAccess {
                 }
                 final String id =
                         guidValue(callSites.invoke("cubism.editor-model.model-image.guid", image), "model image");
+                final Object rawImageMemo = canReadModelImageMemo ? callSites.invoke(MODEL_IMAGE_MEMO, image) : null;
+                final String imageMemo = rawImageMemo instanceof String value ? value : "";
                 images.add(new SimpleModelImageEntry(
                         new ModelImageId(id),
                         name(image, "cubism.editor-model.model-image.name", "model image"),
                         dimension(image, "cubism.editor-model.model-image.width", "model image"),
-                        dimension(image, "cubism.editor-model.model-image.height", "model image")));
+                        dimension(image, "cubism.editor-model.model-image.height", "model image"),
+                        imageMemo));
             }
             values.add(new SimpleModelImageGroup(groupName, memo, List.copyOf(images)));
         }
@@ -611,7 +619,7 @@ final class EditorTextureLibraryAccess {
 
     private record SimpleRawTexture(RawImageId id, String name, int width, int height) implements RawTexture {}
 
-    private record SimpleModelImageEntry(ModelImageId id, String name, int width, int height)
+    private record SimpleModelImageEntry(ModelImageId id, String name, int width, int height, String memo)
             implements ModelImageEntry {}
 
     private record SimpleModelImageGroup(String groupName, String memo, List<ModelImageEntry> modelImages)

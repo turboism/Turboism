@@ -321,6 +321,23 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
         this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
         this.aliasAccess.bindModelObjectLifecycleEvents(checked);
+        final dev.turboism.adapter.cubism.editor.deformer.ModelObjectLifecyclePort port =
+                ModelObjectLifecyclePortAdapter.adapt(checked);
+        this.skinningBridge.bindModelObjectLifecycle(port);
+        this.deformPathBridge.bindModelObjectLifecycle(port);
+    }
+
+    private volatile java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> eventBrokerSupplier =
+            () -> null;
+
+    /**
+     * Binds the session event broker supplier used by warp mirror post-commit domain events.
+     *
+     * @param supplier supplier returning the active session event broker
+     */
+    public void bindEventBrokerSupplier(
+            final java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
+        this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
     }
 
     /**
@@ -428,8 +445,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 authoringCoordinator,
                 () -> authoringHost
                         .binding(owner)
-                        .orElseThrow(
-                                () -> new IllegalStateException("Warp mirror authoring binding is unavailable."))));
+                        .orElseThrow(() -> new IllegalStateException("Warp mirror authoring binding is unavailable.")),
+                () -> eventBrokerSupplier.get()));
     }
 
     @Override
