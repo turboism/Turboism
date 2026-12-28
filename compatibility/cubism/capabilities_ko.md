@@ -10,6 +10,72 @@
 
 | capability 그룹 | 5.0.00 | 5.0.01 | 5.0.02 | 5.0.03 | 5.0.04 | 5.0.05 | 5.0.06 | 5.1.00 | 5.1.01 | 5.1.02 | 5.1.03 | 5.2.00 | 5.2.01 | 5.2.02 | 5.2.03 | 5.3.00 | 5.3.01 | 5.3.02 | 5.3.03 | 5.3.04 | 5.3.05 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 애니메이션과 타임라인 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 아트메시 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 얼굴 모션 자동 생성 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 자동 흔들림 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 자동 백업 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 클리핑 마스크 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Cubism Core | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 디포머 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 디포머 라이프사이클 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 편집 레벨 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 편집 세션 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 에디터 UI 표면 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 지오메트리 읽기 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 편집 기록 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 통합 브리지 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 메시 도구 세션 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 메시 도구 모음 기여 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 기타 모델 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 모델 인스턴스 읽기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 모델링 사용자 도구 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 오브젝트 계층 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파라미터와 바인딩 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파라미터 컨트롤러 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파라미터 키 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파라미터 구조 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파트와 인스펙터 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파트/오브젝트 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 성능 통계 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 물리 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 플러그인 UI 표면 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 프로젝트 읽기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 보호된 내보내기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| PSD 원본 이미지 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 3D 회전 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 선택 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 시작 억제 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 텍스처와 원본 이미지 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 텍스처 아틀라스 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 실행 취소 복귀 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 워프 디포머 미러 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 워크스페이스 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+- `cubism.editor-model.auto-yure.read` (자동 흔들림 읽기): 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.auto-yure.write` (자동 흔들림 쓰기): 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.deformer.lifecycle.auto-create`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.deformer.lifecycle.original-shape`: 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.deformer.lifecycle.smart-expand`: 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.geometry.read` (Core 디포머 및 글루 지오메트리 읽기): 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.integration.edit-api-bridge.dispatch`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.integration.external-app-settings.edit-toggle` (외부 앱 편집 토글): 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.integration.external-app.command`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.alias.write`: 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.template.read`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.template.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.host-conflict-polygons.control`: 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.host-conflict-polygons.read`: 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.parameter-controller.group-blend` (파라미터 컨트롤러 그룹 블렌드 커브): 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.parameter-controller.read` (파라미터 컨트롤러 읽기): 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.editor-model.parameter-controller.select-lock` (파라미터 컨트롤러 선택 잠금): 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.parameter-controller.timeline` (파라미터 컨트롤러 타임라인 투영): 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.editor-model.parameter-controller.write` (파라미터 컨트롤러 쓰기): 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.part-keyform.write`: 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.part-opacity.write` (파트 불투명도 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.rotate-3d.read` (3D 회전 읽기): 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.rotate-3d.write` (3D 회전 쓰기): 검증된 레코드 없음 5.0.00–5.0.06
 
 ## 버전 제약이 있는 SDK 표면
 
@@ -17,6 +83,150 @@
 
 | API | 종류 | 버전 |
 |---|---|---|
+| `dev.turboism.sdk.cubism.CubismFacade#externalAppLink()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorCreateYureRequest` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest` | type | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.After` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Before` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto.Callback` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Descriptor` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.On` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult.Status` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasId` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasKeyform` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasKeyformValues` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Aliases` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerCalculationOrder()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerTracks()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#previewBakeParameterControllers()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#setParameterControllerCalculationOrder()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationTrack#paramCtrlGroupsEffect()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationTrack#parameterControllers()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure#removeBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure.BindingSpec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYureConfig.Spec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#aliases()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#clearHostConflictPolygons()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygonHighlight()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#rotate3d()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#setHostConflictPolygonHighlight()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#updateHostConflictPolygons()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonQuery` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonReport` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerKind` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerMarker` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerMarker#pointColor()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerMarker#selectLock()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerPoint` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerPointKind` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#calculationOrder()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#convertToLineController()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#exportJson()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#importJson()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#movePoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#points()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#previewBake()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#removeController()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#removePoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#reverseLineControllerDirection()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#setCalculationOrder()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#splitLineController()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#upsertController()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#upsertPoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderEntry` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderUpdate` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.ControllerSpec` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.PointPosition` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.PointSpec` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.PreviewBakeResult` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#authoringSnapshot()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#blendMode()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#getParameterBindings()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#maskIds()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#multiplyColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#ordinaryKeyform()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#ordinaryKeyformWriteSupport()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#screenColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setColorComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setInvertClippingMask()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setMaskIds()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setMultiplyColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setOpacity()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setScreenColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setUseOffscreen()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#useOffscreen()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartAuthoringSnapshot` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartKeyform` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartKeyformValues` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3D` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3D#applyBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3D#removeBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3D.BindingSpec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DBinding` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DConfig` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DConfig.Spec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DKeyformScope` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DMethod` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DTargetKind` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.YureDeformConfig.Spec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedFrameSample` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.template.ModelTemplateService` | type | 5.1.00–5.3.05 |
 
 ## 일부 버전에서만 사용 가능한 Editor 명령
 
@@ -24,6 +234,51 @@
 
 | 명령 | 열거형 | 버전 | 성격 | 공식 도입 버전 |
 |---|---|---|---|---|
+| `ADJUST_BOUNDING_BOX_ANGLE` | EditorCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `DELETE_DEFORMER_ORIGINAL_SHAPE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `ENABLE_PLAYBACK_CACHE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `EXPAND_WARPDEFORMER` | EditorCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `HIDE_OR_RESTORE_PALETTE` | EditorCommand | 5.0.03–5.3.05 | 실제 경계 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `MESH_EDIT_RESET` | EditorCommand | 5.3.02–5.3.05 | 실제 경계 | [5.3.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `OPEN_FAQ_PAGE` | EditorCommand | 5.0.00–5.2.03 | 실제 경계 | — |
+| `PARAM_CONTROLLER_CONVERT_TO_LINE_PARAM_CTRL` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PARAM_CONTROLLER_LINE_PARAM_CTRL_REVERSE_DIRECTION` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PARAM_CONTROLLER_PREVIEW_BAKE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PARAM_CONTROLLER_SPLIT_LINE_PARAM_CTRL` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PART_PALETTE_CMD_CHANGE_VISIBLE_GUIDE_IMAGE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SELECT_CHILD_ELEMENTS_OF_DEFORMER` | EditorCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SELECT_OBJECT_BY_CURRENT_KEY_VALUE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SETTING_GUIDES_MODELING_ADD_CENTER` | EditorCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SHOW_ARTMESH_POINT` | EditorCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `SHOW_DEFAULT_ZOOM` | EditorCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SHOW_FULL_SCENE` | EditorCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SHOW_HOME_DIALOG` | EditorCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `SHOW_PARAM_CONTROLLER_TARGET_TRACKING` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SHOW_PARAM_CTRL_MARKER` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SHOW_POPUP_HOVERING_OBJECT` | EditorCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SWITCH_HIGHTLIGHT_CONFLICT_POLYGON` | EditorCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SWITCH_LOOP_EDITING_SUPPORT` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SYNC_PARAMETERS_ACROSS_TABS` | EditorCommand | 5.0.05–5.3.05 | 실제 경계 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `UPDATE_DEFORMER_ORIGINAL_SHAPE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `CHANGE_SYNC_PARAMETER_TO_SAME_MODEL` | EditorCommand | 5.0.00–5.0.04 | 실제 경계 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `CHANGE_VISIBLE_GUIDE_IMAGE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `HIDE_PALETTE` | EditorCommand | 5.0.00–5.0.02 | 실제 경계 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` | EditorCommand | 5.3.04–5.3.05 | 실제 경계 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `AUTO_CREATE_DEFORMERS` | EditorParameterizedCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `CHANGE_ALL_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `CHANGE_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `CREATE_YURE` | EditorParameterizedCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `DISPLAY_MULTI_PASTE_SHAPE_DIALOG` | EditorParameterizedCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `EXTERNAL_APP_SETTING` | EditorParameterizedCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `OPEN_PARAMETER_GROUP_SETTING` | EditorParameterizedCommand | 5.1.02–5.3.05 | 실제 경계 | [5.1.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG` | EditorParameterizedCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PARAM_CTRL_CALC_ORDER_SETTING_DIALOG` | EditorParameterizedCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 실제 경계 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `MODELING_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 미확인 | — |
 
 ## 확인된 버전 경계
 
@@ -246,6 +501,14 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpVisualInspectDomain.java` | `GLUE_WEIGHT_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/externalapp/ExternalAppCallbackHookTarget.java` | `SUPPORTED_VERSIONS` | 5.1.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/extinterpsibling/ExtendedInterpolationSiblingTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/hittest/MeshHitTestTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/renderpass/RenderPassTraversalTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdraw/WarpNormalPointElisionTarget.java` | `SUPPORTED_VERSIONS` | 5.0.06–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpgrid/WarpGridInterpolationTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/exportsettings/ExportSettingsHostProfile.java` | `SUPPORTED_HOST_VERSIONS` | 5.0.00–5.3.05 |
 
 ## 버전 단조성 원칙
 
@@ -261,3 +524,73 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 
 | 태스크 | 5.0.00 | 5.0.01 | 5.0.02 | 5.0.03 | 5.0.04 | 5.0.05 | 5.0.06 | 5.1.00 | 5.1.01 | 5.1.02 | 5.1.03 | 5.2.00 | 5.2.01 | 5.2.02 | 5.2.03 | 5.3.00 | 5.3.01 | 5.3.02 | 5.3.03 | 5.3.04 | 5.3.05 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `about-manual` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |
+| `acp` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `animation` |  |  |  |  |  |  |  |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `artmesh-mirror-manual` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |
+| `atlas-image-observe` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |
+| `atlas-image-shadow` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `atlas-polygon` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `autobackup` |  |  |  |  |  |  |  | ◇ | ◇ | ✓ | ◇ | ✓ | ◇ | ◇ | ✓ | ✓ | ◇ | ✓ | ✓ | ✓ |  |
+| `boundingbox-warp-mirror` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `boundingbox-warp-mirror-manual` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |
+| `clipmask` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◇ | ◇ | ✓ | ✓ | ◇ | ✓ | ✓ | ✓ |  |
+| `core` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `cursor-coalesce` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |
+| `edit-protocol` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ? | ✓ | ✓ |  |
+| `edit-session` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ | ✓ | ◇ | ✓ | ✓ | ✓ |  |
+| `editor-ui` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◇ | ◇ | ✓ | ✓ | ◇ |  |
+| `external-psd-edit-pipeline` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `external-psd-fixture-preparation` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `glcanvas` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |
+| `guard-5302` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `incremental-update` |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ |  |  | ✓ | ✓ | ✓ |  |
+| `integration` | ◇ |  | ◇ |  |  |  | ◇ | ◇ |  |  | ◇ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? | ✓ | ✓ |  |
+| `media-perf` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |
+| `mesh-edit` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  | ? | ? |  |  |
+| `model-import-3d` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `model-import-3d-n2` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `model-import-3d-user-entry` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ? |  |  |
+| `model-update-skip` |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ |  |  | ✓ | ✓ | ✓ |  |
+| `modeling-tool` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `native-resource` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `official-core` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `official-viewer` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `parameter` | ✓ | ✓ | ◇ | ◇ | ◇ | ◇ | ◇ | ✓ | ◇ | ◇ | ◇ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `performance` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |  | ◇ | ◇ | ✓ |  | ◇ | ✓ | ✓ | ✓ |  |
+| `performance-settings` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |
+| `plugin-management-direct-jar-restart` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `plugin-management-direct-jar-stage` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `plugin-ui` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ |  |  |  |
+| `project-workspace` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ |  |  |  |
+| `protected-export` |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |
+| `psd` |  |  |  |  |  |  |  |  |  |  |  | ◇ |  |  | ✓ | ◇ | ✓ | ◇ | ◇ | ✓ |  |
+| `review056` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  | ? | ? |  |  |
+| `selection-brush-coordinate-manual` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |  |  |  |  |
+| `selection-brush-manual` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |  |  |  |  |
+| `selection-brush-round-manual` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |  |  |  |  |
+| `selection-edit` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◇ | ◇ | ✓ | ✓ | ◇ |  |
+| `semantic-history-native-ui` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |  |
+| `semantic-history-primary` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  | ? | ? |  |  |
+| `separate-save-path` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ? | ? | ✓ | ✓ | ◇ | ✓ | ✓ | ✓ |  |
+| `session-standard` | ? |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |  | ◇ |  |
+| `settings-edge-index` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |
+| `settings-page` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `startup` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◇ | ◇ | ✓ | ✓ | ◇ |  |
+| `texture` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `texture-atlas` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ? | ? |  |  |
+| `texture-relations-smoke` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `tlprod-5203-off` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |  |  |  |
+| `tlprod-5203-on` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ? |  |  |  |  |  |  |
+| `tlprod-5302-off` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `tlprod-5302-on` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |  |
+| `tlprod-5303-off` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |
+| `tlprod-5303-on` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |
+| `turbo-mesh` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `update-check` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◇ | ◇ | ✓ | ✓ | ◇ | ✓ | ✓ | ✓ |  |
+| `vertex-upload-skip` |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  |
+| `warp-deformer` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `warp-deformer-alt-symmetry` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `warp-glue` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ? | ✓ |  |  |
+| `warp-point-link` |  |  |  |  |  |  |  |  |  |  |  |  |  |  | ✓ |  |  | ✓ | ✓ |  |  |
+| `workspace` | ◇ | ◇ | ◇ | ◇ | ◇ | ✓ | ◇ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
