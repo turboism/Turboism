@@ -135,9 +135,11 @@ These types are callback/payload carriers rather than `EventBus` events:
    - Slow subscribers exceeding the broker's slow-delivery threshold emit a deduplicated `SUBSCRIBER_SLOW` diagnostic via `EventDeliveryDiagnostics` without interrupting the subscriber.
 2. **Synchronous Lifecycle Barriers (`EditorExitEvent` & `ProjectFileLifecycleEvent`)**:
    - `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}` declare `DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER` and are dispatched synchronously via `publishRuntimeSync` so both Java and Python plugins complete before the JVM exits or the file operation settles.
+   - Before publishing `EditorExitEvent.BeforeVeto`, `EditorLifecycleCoordinator.beginExit` drains earlier asynchronous deliveries via `RuntimeEventBroker.awaitPendingDeliveries`. When invoked on the Swing EDT, `awaitPendingDeliveries` (and owner `awaitQuiescence`) cooperatively claims and executes ready `EventThreadAffinity.UI` hand-offs inline with idempotent single-execution protection, reentrancy guards, and a shared bounded deadline while event-driven waiting for background `EventThreadAffinity.ASYNC` worker drains to settle or hand off further UI deliveries. This prevents EDT self-deadlock while preserving exception isolation, delivery-time authorization, and fair draining across healthy mailboxes even when an unrelated mailbox is blocked.
    - Python synchronous barrier calls enforce bounded timeouts and immediately abort if the gateway session or companion worker closes during shutdown or plugin unload, preventing shutdown deadlocks.
 3. **Thread Affinity (`EventThreadAffinity.UI`)**:
    - `EventThreadAffinity.UI` is strictly rejected at compile time (`SubscribeEventProcessor`) and across all runtime subscription entrypoints for every synchronous event (`isSynchronous() == true`) and for every supertype or sealed family root containing synchronous subtypes (`TurboismEvent`, `EventBus.TurboismEvent`, `CancellableEvent`, and Tier 1 sealed family roots). There is no silent fallback to asynchronous delivery.
+   - Hand-offs from background event workers to `SwingUtilities.invokeLater` are tracked by managed idempotent handles so each UI delivery executes at most once on the EDT whether dispatched by Swing's event queue or claimed inline during an EDT lifecycle barrier or quiescence wait.
 4. **Tiered Python Plugin Delivery (`PythonSdkGatewaySession`)**:
    - **Tier 1 (`SYNCHRONOUS_INTERCEPT`)**: synchronous blocking so vetoes and candidate mutations propagate to `RuntimeEventBroker`.
    - **Tier 2 (`SYNCHRONOUS_LIFECYCLE_BARRIER`)**: synchronous barrier for `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}` with bounded timeouts and shutdown/unload abort protection.
@@ -146,7 +148,7 @@ These types are callback/payload carriers rather than `EventBus` events:
    - `EditorStartupEvent.Before` (via `publishRuntimeSyncRetained`), `EditorStartupEvent.On`, `EditorStartupEvent.After`, `SceneTableSnapshotEvent`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup, scene-table snapshot publication, or surface discovery still observe the current state once upon activation.
 6. **Permission Alignment**:
    - Observational `Before` events (including `CubismOperationLifecycleEvent.Before` and `ModelUpdateEvent.Before`) require only the corresponding read/observe permission (`turboism.cubism.model.observe`), never an intercept permission.
-   - All runtime-owned events (including the 5 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.
+   - All runtime-owned events (including the 6 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.
 
 ## 3. Rules for Adding New SDK Events
 

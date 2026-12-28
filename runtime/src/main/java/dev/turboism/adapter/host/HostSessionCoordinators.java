@@ -312,6 +312,8 @@ final class HostSessionCoordinators {
             staticCacheSubscriptions.add(dev.turboism.ui.panel.PanelCollapsibleContentCoordinator.shared()
                     .attachEventBroker(target));
             staticCacheSubscriptions.add(dev.turboism.ui.panel.ChartDataRegistry.attachEventBroker(target));
+            staticCacheSubscriptions.add(sceneTableHost.attachEventBroker(target));
+            staticCacheSubscriptions.add(paletteSurfaceCoordinator.attachEventBroker(target));
         }
         for (Registration previous : previousRegistrations) {
             previous.close();

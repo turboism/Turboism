@@ -1248,6 +1248,13 @@ public final class RuntimeEventBroker {
      * Waits up to {@code timeout} for any already-queued asynchronous deliveries across active
      * owners to finish before a synchronous lifecycle barrier such as editor exit.
      *
+     * <p>When invoked on the Swing Event Dispatch Thread (EDT), this method cooperatively drains
+     * ready {@link EventThreadAffinity#UI} deliveries inline (with reentrancy protection and
+     * fair round-robin scheduling across owners) while event-driven waiting for background
+     * {@link EventThreadAffinity#ASYNC} drains to finish or hand off additional UI deliveries.
+     * All owners share the same bounded deadline so a single slow mailbox cannot starve or skip
+     * remaining healthy mailboxes.</p>
+     *
      * @param timeout maximum duration to wait
      */
     public void awaitPendingDeliveries(final Duration timeout) {

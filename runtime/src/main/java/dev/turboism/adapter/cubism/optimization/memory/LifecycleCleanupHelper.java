@@ -56,7 +56,6 @@ final class LifecycleCleanupHelper {
     private final HostHandles.HostField inspectorListField;
     private final HostHandles.HostField inspectorMapField;
     private final MethodHandle inspectorSetValues;
-    private final Class<?> editModeInterface;
     private final ReflectCaches.PerClassCache<Optional<MethodHandle>> ciSetEditModeCache =
             ReflectCaches.perClass(type -> {
                 return resolveSetEditMode(type);
@@ -125,7 +124,7 @@ final class LifecycleCleanupHelper {
                 "inspectorSetValues",
                 MethodType.methodType(
                         void.class, Object.class, List.class, Object.class, boolean.class, boolean.class));
-        editModeInterface = binder.loadClass("editMode");
+        binder.loadClass("editMode");
 
         rowWidgetMainWidgetField = binder.field("rowWidgetMainWidget");
         rowWidgetListenerField = binder.field("rowWidgetListener");

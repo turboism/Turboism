@@ -1926,6 +1926,10 @@
     "method": "plan",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeAnimationExportSettings",
+    "method": "fromScene",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter",
     "method": "export",
     "readOnly": false
@@ -2802,6 +2806,22 @@
     "method": "scenes",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationDocument",
+    "method": "setSmoothCurveLegacyMode",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationDocument",
+    "method": "setTargetVersion",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationDocument",
+    "method": "smoothCurveLegacyMode",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationDocument",
+    "method": "targetVersion",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
     "method": "createKeyframe",
     "readOnly": false
@@ -2816,6 +2836,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
     "method": "isSameTopology",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
+    "method": "readObjectSnapshots",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
@@ -2887,6 +2911,14 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "background",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "bezierRestricted",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "captureTemplate",
     "readOnly": true
   }, {
@@ -2907,11 +2939,27 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "durationLock",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "exportMotionFile",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "fadeInMillis",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "fadeOutMillis",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "fixAspect",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "frameIndexType",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
@@ -2971,11 +3019,43 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setBackground",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setBezierRestricted",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setDurationLock",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setFadeInMillis",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setFadeOutMillis",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setFrameIndexType",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "setTargetVersion",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "startFrame",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "tag",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "targetVersion",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",

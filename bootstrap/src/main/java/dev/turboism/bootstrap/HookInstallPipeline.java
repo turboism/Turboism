@@ -14,9 +14,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -41,23 +47,33 @@ final class HookInstallPipeline {
     private static final int PARALLEL_BIND_THREADS = 4;
     /** Bound on how long the weave stage waits for binding passes. */
     private static final long PARALLEL_BIND_TIMEOUT_MINUTES = 5L;
+    /** Bound on how long parallel preparation waits for cancelled workers to quiesce. */
+    private static final long PARALLEL_PREPARE_QUIESCE_SECONDS = 30L;
     /** Thread-name prefix of the deferred binding lane. */
     private static final String BIND_THREAD_PREFIX = "turboism-hook-bind";
+    /** Thread-name prefix of the concurrent read-only target preparation lane. */
+    private static final String PREPARE_THREAD_PREFIX = "turboism-hook-prepare";
 
     private final Supplier<HookRegistry> registry;
     private final Consumer<String> info;
     private final Consumer<String> warn;
     private final WeaveRetransform retransform;
+    private final long prepareTimeoutNanos;
+    private final long prepareQuiesceNanos;
 
     private HookInstallPipeline(
             final Supplier<HookRegistry> registry,
             final Consumer<String> info,
             final Consumer<String> warn,
-            final WeaveRetransform retransform) {
+            final WeaveRetransform retransform,
+            final long prepareTimeoutNanos,
+            final long prepareQuiesceNanos) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.info = Objects.requireNonNull(info, "info");
         this.warn = Objects.requireNonNull(warn, "warn");
         this.retransform = Objects.requireNonNull(retransform, "retransform");
+        this.prepareTimeoutNanos = prepareTimeoutNanos;
+        this.prepareQuiesceNanos = prepareQuiesceNanos;
     }
 
     /**
@@ -75,7 +91,18 @@ final class HookInstallPipeline {
             final Consumer<String> info,
             final Consumer<String> warn,
             final WeaveRetransform retransform) {
-        return new HookInstallPipeline(registry, info, warn, retransform);
+        return new HookInstallPipeline(
+                registry,
+                info,
+                warn,
+                retransform,
+                TimeUnit.MINUTES.toNanos(PARALLEL_BIND_TIMEOUT_MINUTES),
+                TimeUnit.SECONDS.toNanos(PARALLEL_PREPARE_QUIESCE_SECONDS));
+    }
+
+    /** Package-private test hook allowing deterministic short parallel-prepare timeout/quiesce bounds. */
+    HookInstallPipeline withPrepareTimeouts(final long timeoutNanos, final long quiesceNanos) {
+        return new HookInstallPipeline(registry, info, warn, retransform, timeoutNanos, quiesceNanos);
     }
 
     /**
@@ -109,6 +136,9 @@ final class HookInstallPipeline {
         final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - phaseStartedAt);
         final long loadedCaptures = phaseCost.loadedCaptures.get();
         final long loadedCaptureMs = TimeUnit.NANOSECONDS.toMillis(phaseCost.loadedCaptureNanos.get());
+        final long referenceReads = phaseCost.referenceReads.get();
+        final long referenceReadMs = TimeUnit.NANOSECONDS.toMillis(phaseCost.referenceReadNanos.get());
+        final long prepareMs = TimeUnit.NANOSECONDS.toMillis(phaseCost.prepareNanos.get());
         final long batchRetransforms = phaseCost.batchRetransforms.get();
         environment
                 .startupTimeline()
@@ -120,6 +150,9 @@ final class HookInstallPipeline {
                 + contributors.size() + " elapsedMs=" + elapsedMs
                 + " loadedCaptures=" + loadedCaptures
                 + " loadedCaptureMs=" + loadedCaptureMs
+                + " referenceReads=" + referenceReads
+                + " referenceReadMs=" + referenceReadMs
+                + " prepareMs=" + prepareMs
                 + " batchRetransforms=" + batchRetransforms);
         return installed;
     }
@@ -198,6 +231,9 @@ final class HookInstallPipeline {
     private static final class PhaseCostAccumulator {
         private final AtomicLong loadedCaptures = new AtomicLong();
         private final AtomicLong loadedCaptureNanos = new AtomicLong();
+        private final AtomicLong referenceReads = new AtomicLong();
+        private final AtomicLong referenceReadNanos = new AtomicLong();
+        private final AtomicLong prepareNanos = new AtomicLong();
         private final AtomicLong batchRetransforms = new AtomicLong();
 
         private void recordProbeTotals() {
@@ -206,6 +242,16 @@ final class HookInstallPipeline {
             if (captures > 0L) {
                 loadedCaptures.addAndGet(captures);
                 loadedCaptureNanos.addAndGet(captureNanos);
+            }
+            final long refs = HookInstallCostProbe.referenceReads();
+            final long refNanos = HookInstallCostProbe.referenceReadNanos();
+            if (refs > 0L) {
+                referenceReads.addAndGet(refs);
+                referenceReadNanos.addAndGet(refNanos);
+            }
+            final long prepNanos = HookInstallCostProbe.stepNanos("prepareMs");
+            if (prepNanos > 0L) {
+                prepareNanos.addAndGet(prepNanos);
             }
         }
     }
@@ -422,12 +468,38 @@ final class HookInstallPipeline {
             }
             return installed;
         }
+        final List<BoundHook> parallelPrepare = new ArrayList<>();
+        for (BoundHook pending : deferredOrder) {
+            if (isParallelPrepareEligible(pending)) {
+                parallelPrepare.add(pending);
+            }
+        }
+        final Map<BoundHook, Throwable> prepareFailures = new IdentityHashMap<>();
+        if (parallelPrepare.size() > 1) {
+            final PrepareOutcome outcome = prepareConcurrently(parallelPrepare, prepareFailures, phaseCost);
+            if (outcome != PrepareOutcome.COMPLETED) {
+                for (final BoundHook pending : deferredOrder) {
+                    disableHookCapabilities(pending.contributor(), environment);
+                    if (outcome == PrepareOutcome.ABORTED_QUIESCED) {
+                        registry.get().closeHook(pending.contributor().id(), warn, info);
+                    }
+                }
+                final List<HookContributor> installed = new ArrayList<>();
+                for (final HookContributor contributor : ordered) {
+                    final BoundHook pending = bound.get(contributor);
+                    if (pending != null && pending.deferred().isEmpty()) {
+                        installed.add(contributor);
+                    }
+                }
+                return installed;
+            }
+        }
         final List<BoundHook> preparedHooks = new ArrayList<>(deferredOrder.size());
         final Set<Class<?>> batchTargets = new LinkedHashSet<>();
         HookInstallCostProbe.begin();
         try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
             for (BoundHook pending : deferredOrder) {
-                if (prepareBoundHook(pending, environment, batchTargets)) {
+                if (prepareBoundHook(pending, environment, batchTargets, prepareFailures.get(pending))) {
                     preparedHooks.add(pending);
                 }
             }
@@ -499,9 +571,176 @@ final class HookInstallPipeline {
         return weaves;
     }
 
-    private boolean prepareBoundHook(
-            final BoundHook pending, final HookEnvironment environment, final Set<Class<?>> batchTargets) {
+    private static boolean isParallelPrepareEligible(final BoundHook pending) {
+        if (!pending.contributor().defersWeave() || pending.deferred().isEmpty()) {
+            return false;
+        }
+        for (final DeferredWeave weave : pending.deferred()) {
+            if (!weave.supportsParallelPrepare()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private enum PrepareOutcome {
+        COMPLETED,
+        ABORTED_QUIESCED,
+        ABORTED_UNQUIESCED
+    }
+
+    private PrepareOutcome prepareConcurrently(
+            final List<BoundHook> hooks,
+            final Map<BoundHook, Throwable> prepareFailures,
+            final PhaseCostAccumulator phaseCost) {
+        final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
+        final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
+        final List<Future<?>> futures = new CopyOnWriteArrayList<>();
+        final ExecutorService pool = RuntimeThreads.fixedLane(
+                Math.min(PARALLEL_BIND_THREADS, hooks.size()),
+                hooks.size(),
+                RuntimeThreads.daemonThreads(
+                        PREPARE_THREAD_PREFIX, RuntimeThreads.contextClassLoader(HookInstallPipeline.class)));
+        boolean timedOut = false;
+        boolean interrupted = false;
+        boolean terminated = false;
         try {
+            for (final BoundHook pending : hooks) {
+                if (fatalFailure.get() != null) {
+                    break;
+                }
+                futures.add(pool.submit(() -> {
+                    HookInstallCostProbe.begin();
+                    try (ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
+                        for (final DeferredWeave weave : pending.deferred()) {
+                            weave.prepareReadOnly();
+                        }
+                    } catch (Throwable failure) {
+                        // @containment-exempt: records first fatal failure and cancels siblings before rethrowing via
+                        // FatalErrors.rethrowIfFatal
+                        if (FatalErrors.isFatal(failure)) {
+                            fatalFailure.compareAndSet(null, failure);
+                            cancelAll(futures);
+                            pool.shutdownNow();
+                        }
+                        FatalErrors.rethrowIfFatal(failure);
+                        synchronized (prepareFailures) {
+                            prepareFailures.put(pending, failure);
+                        }
+                    } finally {
+                        phaseCost.recordProbeTotals();
+                    }
+                }));
+            }
+            if (fatalFailure.get() != null) {
+                cancelAll(futures);
+            }
+            final long deadlineNanos = System.nanoTime() + prepareTimeoutNanos;
+            for (final Future<?> future : futures) {
+                if (fatalFailure.get() != null) {
+                    break;
+                }
+                final long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    timedOut = true;
+                    break;
+                }
+                try {
+                    future.get(remainingNanos, TimeUnit.NANOSECONDS);
+                } catch (TimeoutException timeout) {
+                    timedOut = true;
+                    break;
+                } catch (InterruptedException ie) {
+                    interrupted = true;
+                    Thread.currentThread().interrupt();
+                    break;
+                } catch (CancellationException | ExecutionException ignored) {
+                    // Worker already recorded fatalFailure or prepareFailures.
+                }
+            }
+        } finally {
+            final boolean abort = fatalFailure.get() != null || timedOut || interrupted;
+            if (abort) {
+                cancelAll(futures);
+                pool.shutdownNow();
+            } else {
+                pool.shutdown();
+            }
+            terminated = awaitPoolQuiesce(pool, prepareQuiesceNanos);
+        }
+        final Throwable fatal = fatalFailure.get();
+        if (fatal != null) {
+            throw FatalErrors.propagate(fatal);
+        }
+        if (timedOut || interrupted) {
+            final String reason = timedOut ? "timed out" : "interrupted";
+            RuntimeDiagnostics.error(
+                    "bootstrap",
+                    "Turboism parallel hook preparation " + reason + " (quiesced=" + terminated
+                            + "); aborting deferred weave phase",
+                    null);
+            warn.accept("Turboism parallel hook preparation " + reason + "; deferred weave phase aborted safely");
+            return terminated ? PrepareOutcome.ABORTED_QUIESCED : PrepareOutcome.ABORTED_UNQUIESCED;
+        }
+        if (!terminated) {
+            RuntimeDiagnostics.error(
+                    "bootstrap",
+                    "Turboism parallel hook preparation workers did not quiesce; aborting deferred weave phase",
+                    null);
+            warn.accept("Turboism parallel hook preparation did not quiesce; deferred weave phase aborted safely");
+            return PrepareOutcome.ABORTED_UNQUIESCED;
+        }
+        return PrepareOutcome.COMPLETED;
+    }
+
+    private static void cancelAll(final List<Future<?>> futures) {
+        for (final Future<?> future : futures) {
+            future.cancel(true);
+        }
+    }
+
+    private static boolean awaitPoolQuiesce(final ExecutorService pool, final long quiesceNanos) {
+        boolean wasInterrupted = Thread.interrupted();
+        final long deadlineNanos = System.nanoTime() + Math.max(0L, quiesceNanos);
+        try {
+            while (true) {
+                if (pool.isTerminated()) {
+                    return true;
+                }
+                final long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    return pool.isTerminated();
+                }
+                try {
+                    if (pool.awaitTermination(remainingNanos, TimeUnit.NANOSECONDS)) {
+                        return true;
+                    }
+                } catch (InterruptedException ie) {
+                    wasInterrupted = true;
+                }
+            }
+        } finally {
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private boolean prepareBoundHook(
+            final BoundHook pending,
+            final HookEnvironment environment,
+            final Set<Class<?>> batchTargets,
+            final Throwable prePrepareFailure) {
+        try {
+            if (prePrepareFailure != null) {
+                if (prePrepareFailure instanceof Exception exception) {
+                    throw exception;
+                }
+                if (prePrepareFailure instanceof Error error) {
+                    throw error;
+                }
+                throw new IllegalStateException("Hook preparation failed", prePrepareFailure);
+            }
             for (DeferredWeave weave : pending.deferred()) {
                 batchTargets.addAll(weave.prepareAndRegister());
             }

@@ -68,6 +68,18 @@ final class McpPluginDevelopmentGuideTest {
         assertFalse(
                 guide.contains("recommended cap of `16 MiB`"),
                 "Guide must not claim PluginCatalogVerifier enforces a 16 MiB cap");
+        assertFalse(
+                guide.contains("| `turboismApi` | 2–5 | No |"),
+                "Guide must not mark turboismApi as optional across all schema versions");
+        assertFalse(
+                guide.contains("Defaults to `[0.70.0,1.0.0)` when omitted."),
+                "Guide must not claim turboismApi unconditionally defaults to [0.70.0,1.0.0) when omitted");
+        assertTrue(
+                guide.contains("| `turboismApi` | 2–5 | Yes (v3+) |"),
+                "Guide must mark turboismApi as Yes (v3+) in the Python manifest field table");
+        assertTrue(
+                guide.contains("Only `schemaVersion == 2` may omit `turboismApi`"),
+                "Guide must document that only schemaVersion == 2 may omit turboismApi with deprecated fallback");
 
         assertTrue(
                 guide.contains("dedicated companion CPython worker"),

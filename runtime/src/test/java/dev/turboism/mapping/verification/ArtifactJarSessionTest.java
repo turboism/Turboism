@@ -226,6 +226,117 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void readClassBytesCachesWithinSessionAcrossWorkersAndClearsOnClose() throws Exception {
+        final Path archive = writeJar("bytecode-cache.jar", "com/example/Host.class", "CAFEBABE-v1");
+        final JarFile borrowed;
+        try (ArtifactJarSession session = ArtifactJarSession.open();
+                ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+            borrowed = handle.jar();
+            final byte[] first = handle.readClassBytes("com/example/Host.class");
+            assertTrue(first != null);
+            assertTrue("CAFEBABE-v1".equals(new String(first, StandardCharsets.UTF_8)));
+            // Mutate returned copy to verify defensive copying.
+            first[0] = 'X';
+
+            final byte[] second = ArtifactJarSession.readClassBytes(borrowed, "com/example/Host.class");
+            assertTrue(second != null);
+            assertTrue("CAFEBABE-v1".equals(new String(second, StandardCharsets.UTF_8)));
+
+            final byte[] third = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue(third != null);
+            assertTrue("CAFEBABE-v1".equals(new String(third, StandardCharsets.UTF_8)));
+
+            assertTrue(
+                    ArtifactJarSession.readClassBytes(borrowed, "com/example/Absent.class") == null,
+                    "missing entry must return null");
+
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final java.util.concurrent.atomic.AtomicReference<byte[]> workerBytes =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<Throwable> workerError =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final Thread worker = new Thread(() -> {
+                try (ArtifactJarSession ignored = ArtifactJarSession.join(scope)) {
+                    workerBytes.set(ArtifactJarSession.readClassBytes(borrowed, "com/example/Host.class"));
+                } catch (Throwable failure) {
+                    workerError.set(failure);
+                }
+            });
+            worker.start();
+            worker.join(5_000L);
+            assertTrue(workerError.get() == null, "worker failed: " + workerError.get());
+            assertTrue("CAFEBABE-v1".equals(new String(workerBytes.get(), StandardCharsets.UTF_8)));
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    1,
+                    ArtifactJarSession.classByteStreamReads(archive),
+                    "multiple reads of the same class entry in one session must decompress from JAR only once");
+        }
+        assertThrows(IllegalStateException.class, () -> borrowed.getJarEntry("com/example/Host.class"));
+    }
+
+    @Test
+    void readClassBytesReloadsWhenArchiveChangesMidSession() throws Exception {
+        final Path archive = writeJar("bytecode-mutated.jar", "com/example/Host.class", "v1");
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            final byte[] before = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue("v1".equals(new String(before, StandardCharsets.UTF_8)));
+            org.junit.jupiter.api.Assertions.assertEquals(1, ArtifactJarSession.classByteStreamReads(archive));
+
+            writeJar("bytecode-mutated.jar", "com/example/Host.class", "v2-updated");
+            final byte[] after = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue("v2-updated".equals(new String(after, StandardCharsets.UTF_8)));
+            org.junit.jupiter.api.Assertions.assertEquals(1, ArtifactJarSession.classByteStreamReads(archive));
+        }
+    }
+
+    @Test
+    void readClassBytesDetectsSymlinkRetargetingMidSession() throws Exception {
+        final Path v1 = writeJar("symlink-v1.jar", "com/example/Host.class", "payload-v1");
+        final Path v2 = writeJar("symlink-v2.jar", "com/example/Host.class", "payload-v2");
+        final Path link = tempDir.resolve("current-host.jar");
+        try {
+            Files.createSymbolicLink(link, v1);
+        } catch (UnsupportedOperationException | java.io.IOException symlinksUnsupported) {
+            return;
+        }
+
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            final byte[] before = ArtifactJarSession.readClassBytes(link, "com/example/Host.class");
+            assertTrue("payload-v1".equals(new String(before, StandardCharsets.UTF_8)));
+
+            Files.delete(link);
+            Files.createSymbolicLink(link, v2);
+
+            final byte[] after = ArtifactJarSession.readClassBytes(link, "com/example/Host.class");
+            assertTrue("payload-v2".equals(new String(after, StandardCharsets.UTF_8)));
+        }
+    }
+
+    @Test
+    void jarHandleReadClassBytesFailsAfterCloseAndAfterMidSessionEviction() throws Exception {
+        final Path archive = writeJar("handle-lifecycle.jar", "com/example/Host.class", "v1");
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            final ArtifactJarSession.JarHandle closedHandle = ArtifactJarSession.openJar(archive);
+            assertTrue("v1"
+                    .equals(new String(closedHandle.readClassBytes("com/example/Host.class"), StandardCharsets.UTF_8)));
+            closedHandle.close();
+            assertThrows(java.io.IOException.class, () -> closedHandle.readClassBytes("com/example/Host.class"));
+
+            final ArtifactJarSession.JarHandle staleHandle = ArtifactJarSession.openJar(archive);
+            assertTrue("v1"
+                    .equals(new String(staleHandle.readClassBytes("com/example/Host.class"), StandardCharsets.UTF_8)));
+            // Mutate archive mid-session and trigger eviction of the prior CachedArchive.
+            writeJar("handle-lifecycle.jar", "com/example/Host.class", "v2-evicted");
+            final byte[] refreshed = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue("v2-evicted".equals(new String(refreshed, StandardCharsets.UTF_8)));
+
+            assertThrows(java.io.IOException.class, () -> staleHandle.readClassBytes("com/example/Host.class"));
+            staleHandle.close();
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.camera;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -13,8 +14,16 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
@@ -299,6 +308,249 @@ final class CameraMatrixCacheBridgeTest {
                     bridge.usesCompiledReader(),
                     "real Cubism GCamera/GTransform/GEntity/GVector3 must use compiled hierarchy reader");
         }
+    }
+
+    @Test
+    void lockFreeLookupSupportsEightCamerasEvictionAndCameraGarbageCollection() throws Exception {
+        final ClassLoader stubLoader = buildHostShapedLoader();
+        final Class<?> cameraCls = stubLoader.loadClass(CameraMatrixCacheTarget.CAMERA_OWNER.replace('/', '.'));
+        final Class<?> transformCls = stubLoader.loadClass(CameraMatrixCacheTarget.TRANSFORM_OWNER.replace('/', '.'));
+        final Class<?> entityCls = stubLoader.loadClass(CameraMatrixCacheTarget.ENTITY_OWNER.replace('/', '.'));
+        final Class<?> vecCls = stubLoader.loadClass(CameraMatrixCacheTarget.VECTOR3_OWNER.replace('/', '.'));
+        final Class<?> matCls = stubLoader.loadClass("com.live2d.graphics3d.type.GMatrix44");
+
+        final Object[] cameras = new Object[8];
+        final Object[] matrices = new Object[8];
+        for (int i = 0; i < 8; i++) {
+            cameras[i] = newRootCamera(cameraCls, transformCls, entityCls, vecCls, i * 10f, i * 20f, i * 30f);
+            matrices[i] = matCls.getConstructor().newInstance();
+        }
+
+        try (CameraMatrixCacheBridge bridge = new CameraMatrixCacheBridge(stubLoader)) {
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            final Function<Object, Object> getter =
+                    (Function<Object, Object>) System.getProperties().get(CameraMatrixCacheBridge.GET_PROPERTY);
+            @SuppressWarnings("unchecked")
+            final BiFunction<Object, Object, Object> setter = (BiFunction<Object, Object, Object>)
+                    System.getProperties().get(CameraMatrixCacheBridge.PUT_PROPERTY);
+
+            for (int i = 0; i < 8; i++) {
+                assertNull(getter.apply(cameras[i]));
+                assertSame(matrices[i], setter.apply(cameras[i], matrices[i]));
+            }
+            for (int i = 0; i < 8; i++) {
+                // First lookup hits table (promoting to MRU); second lookup hits MRU fast path.
+                assertSame(matrices[i], getter.apply(cameras[i]));
+                assertSame(matrices[i], getter.apply(cameras[i]));
+                final WeakReference<?> ref = bridge.cameraRefAt(i);
+                assertNotNull(ref);
+                assertSame(cameras[i], ref.get());
+            }
+
+            // Release strong reference to camera 3 and verify GC reclaims it.
+            final WeakReference<?> releasedRef = bridge.cameraRefAt(3);
+            assertNotNull(releasedRef);
+            cameras[3] = null;
+            matrices[3] = null;
+            boolean collected = false;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                System.gc();
+                if (releasedRef.refersTo(null)) {
+                    collected = true;
+                    break;
+                }
+                final byte[] pressure = new byte[1024 * 256];
+                assertNotNull(pressure);
+            }
+            assertTrue(collected, "cache entry WeakReference must allow old camera instances to be garbage collected");
+
+            // Storing a 9th camera must lazily reuse the cleared slot 3 rather than evicting slot 0.
+            final Object camera9 = newRootCamera(cameraCls, transformCls, entityCls, vecCls, 99f, 99f, 99f);
+            final Object matrix9 = matCls.getConstructor().newInstance();
+            assertNull(getter.apply(camera9));
+            assertSame(matrix9, setter.apply(camera9, matrix9));
+            assertSame(camera9, bridge.cameraRefAt(3).get());
+            assertSame(matrix9, getter.apply(camera9));
+            assertSame(matrices[0], getter.apply(cameras[0]));
+        }
+    }
+
+    @Test
+    void storeReReadsHierarchyStateAfterMidFlightMutationAndMissDoesNotPinCamera() throws Exception {
+        final ClassLoader stubLoader = buildHostShapedLoader();
+        final Class<?> cameraCls = stubLoader.loadClass(CameraMatrixCacheTarget.CAMERA_OWNER.replace('/', '.'));
+        final Class<?> transformCls = stubLoader.loadClass(CameraMatrixCacheTarget.TRANSFORM_OWNER.replace('/', '.'));
+        final Class<?> entityCls = stubLoader.loadClass(CameraMatrixCacheTarget.ENTITY_OWNER.replace('/', '.'));
+        final Class<?> vecCls = stubLoader.loadClass(CameraMatrixCacheTarget.VECTOR3_OWNER.replace('/', '.'));
+        final Class<?> matCls = stubLoader.loadClass("com.live2d.graphics3d.type.GMatrix44");
+
+        final Object pos =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 2f, 3f);
+        final Object rot =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(0f, 0f, 0f);
+        final Object scl =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 1f, 1f);
+        final Object camTx = transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos, rot, scl);
+        final Object camera = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, camTx);
+        transformCls.getMethod("attach", entityCls).invoke(camTx, camera);
+        final var setVec = vecCls.getMethod("set", float.class, float.class, float.class);
+
+        try (CameraMatrixCacheBridge bridge = new CameraMatrixCacheBridge(stubLoader)) {
+            assertTrue(bridge.usesCompiledReader(), "public host stub must use compiled ASM reader");
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            final Function<Object, Object> getter =
+                    (Function<Object, Object>) System.getProperties().get(CameraMatrixCacheBridge.GET_PROPERTY);
+            @SuppressWarnings("unchecked")
+            final BiFunction<Object, Object, Object> setter = (BiFunction<Object, Object, Object>)
+                    System.getProperties().get(CameraMatrixCacheBridge.PUT_PROPERTY);
+
+            // 1. lookup misses at position (1, 2, 3), then position mutates to (7, 8, 9) before store().
+            assertNull(getter.apply(camera));
+            setVec.invoke(pos, 7f, 8f, 9f);
+            final Object matrixForNewState = matCls.getConstructor().newInstance();
+            assertSame(matrixForNewState, setter.apply(camera, matrixForNewState));
+
+            // Cache must hit for the mutated state (7, 8, 9) and miss if reverted to stale lookup-time state (1, 2, 3).
+            assertSame(matrixForNewState, getter.apply(camera));
+            setVec.invoke(pos, 1f, 2f, 3f);
+            assertNull(
+                    getter.apply(camera),
+                    "store() must re-read current state rather than caching under stale lookup-time bits");
+
+            // 2. lookup() miss without a subsequent store() must not strongly retain the camera in ThreadLocal.
+            Object transientCamera = newRootCamera(cameraCls, transformCls, entityCls, vecCls, 42f, 43f, 44f);
+            final WeakReference<Object> transientRef = new WeakReference<>(transientCamera);
+            assertNull(getter.apply(transientCamera));
+            transientCamera = null;
+            boolean collected = false;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                System.gc();
+                if (transientRef.refersTo(null)) {
+                    collected = true;
+                    break;
+                }
+                final byte[] pressure = new byte[1024 * 256];
+                assertNotNull(pressure);
+            }
+            assertTrue(collected, "lookup() miss without store() must not strongly retain camera in ThreadLocal");
+        }
+    }
+
+    @Test
+    void concurrentLookupStoreSnapshotAndClosePreserveCounterInvariant() throws Exception {
+        final ClassLoader stubLoader = buildHostShapedLoader();
+        final Class<?> cameraCls = stubLoader.loadClass(CameraMatrixCacheTarget.CAMERA_OWNER.replace('/', '.'));
+        final Class<?> transformCls = stubLoader.loadClass(CameraMatrixCacheTarget.TRANSFORM_OWNER.replace('/', '.'));
+        final Class<?> entityCls = stubLoader.loadClass(CameraMatrixCacheTarget.ENTITY_OWNER.replace('/', '.'));
+        final Class<?> vecCls = stubLoader.loadClass(CameraMatrixCacheTarget.VECTOR3_OWNER.replace('/', '.'));
+        final Class<?> matCls = stubLoader.loadClass("com.live2d.graphics3d.type.GMatrix44");
+
+        final int cameraCount = 4;
+        final Object[] cameras = new Object[cameraCount];
+        final Object[] positions = new Object[cameraCount];
+        final Object[] matrices = new Object[cameraCount];
+        final Object rot =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(0f, 0f, 0f);
+        final Object scl =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 1f, 1f);
+        for (int i = 0; i < cameraCount; i++) {
+            positions[i] =
+                    vecCls.getConstructor(float.class, float.class, float.class).newInstance(i, i + 1f, i + 2f);
+            final Object tx =
+                    transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(positions[i], rot, scl);
+            cameras[i] = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, tx);
+            transformCls.getMethod("attach", entityCls).invoke(tx, cameras[i]);
+            matrices[i] = matCls.getConstructor().newInstance();
+        }
+        final var setVec = vecCls.getMethod("set", float.class, float.class, float.class);
+
+        try (CameraMatrixCacheBridge bridge = new CameraMatrixCacheBridge(stubLoader)) {
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            final Function<Object, Object> getter =
+                    (Function<Object, Object>) System.getProperties().get(CameraMatrixCacheBridge.GET_PROPERTY);
+            @SuppressWarnings("unchecked")
+            final BiFunction<Object, Object, Object> setter = (BiFunction<Object, Object, Object>)
+                    System.getProperties().get(CameraMatrixCacheBridge.PUT_PROPERTY);
+
+            final int workerThreads = 4;
+            final int iterationsPerWorker = 4_000;
+            final CountDownLatch startGate = new CountDownLatch(1);
+            final AtomicBoolean done = new AtomicBoolean(false);
+            final ExecutorService executor = Executors.newFixedThreadPool(workerThreads + 1);
+            final List<Future<?>> futures = new ArrayList<>();
+            try {
+                for (int w = 0; w < workerThreads; w++) {
+                    final int workerId = w;
+                    futures.add(executor.submit(() -> {
+                        startGate.await();
+                        for (int i = 0; i < iterationsPerWorker; i++) {
+                            final int idx = (workerId + i) % cameraCount;
+                            if (workerId == 0 && (i & 31) == 0) {
+                                setVec.invoke(positions[idx], (float) i, (float) workerId, 1f);
+                            }
+                            final Object cached = getter.apply(cameras[idx]);
+                            if (cached == null) {
+                                setter.apply(cameras[idx], matrices[idx]);
+                            }
+                            if (workerId == 1 && i == iterationsPerWorker - 200) {
+                                bridge.close();
+                            }
+                        }
+                        return null;
+                    }));
+                }
+                futures.add(executor.submit(() -> {
+                    startGate.await();
+                    final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                    while (!done.get() && !Thread.currentThread().isInterrupted() && System.nanoTime() < deadline) {
+                        final Map<String, Long> snap = bridge.snapshot();
+                        assertEquals(snap.get("hits") + snap.get("misses"), snap.get("lookups"));
+                        assertEquals(0L, snap.get("observerFailures"));
+                    }
+                    return null;
+                }));
+                startGate.countDown();
+                try {
+                    for (int i = 0; i < workerThreads; i++) {
+                        futures.get(i).get(30, TimeUnit.SECONDS);
+                    }
+                } finally {
+                    done.set(true);
+                }
+                futures.get(workerThreads).get(30, TimeUnit.SECONDS);
+            } finally {
+                executor.shutdownNow();
+            }
+
+            final Map<String, Long> finalSnapshot = bridge.snapshot();
+            assertEquals((long) workerThreads * iterationsPerWorker, finalSnapshot.get("lookups"));
+            assertEquals(finalSnapshot.get("hits") + finalSnapshot.get("misses"), finalSnapshot.get("lookups"));
+            assertEquals(0L, finalSnapshot.get("observerFailures"));
+        }
+    }
+
+    private static Object newRootCamera(
+            final Class<?> cameraCls,
+            final Class<?> transformCls,
+            final Class<?> entityCls,
+            final Class<?> vecCls,
+            final float x,
+            final float y,
+            final float z)
+            throws Exception {
+        final Object pos =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(x, y, z);
+        final Object rot =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(0f, 0f, 0f);
+        final Object scl =
+                vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 1f, 1f);
+        final Object tx = transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos, rot, scl);
+        final Object camera = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, tx);
+        transformCls.getMethod("attach", entityCls).invoke(tx, camera);
+        return camera;
     }
 
     private static ClassLoader buildHostShapedLoader() throws Exception {
