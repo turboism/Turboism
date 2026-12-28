@@ -116,7 +116,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private final String selectionViewOwner;
     private final String resolvedSelectionDrawMethodName;
     private final SelectionDrawScan selectionDrawScan;
-    private final int warpSourceReinitNextFreeLocal;
     private final int rotTransformNextFreeLocal;
     private final int rotHelperNextFreeLocal;
     private volatile String failure;
@@ -186,7 +185,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                         : WarpDeformEditTarget.OVERLAY_VIEW_OWNER;
         String detectedSelectionMethod = null;
         SelectionDrawScan resolvedSelScan = null;
-        int warpSourceFreeLocal = 4;
         int rotTransformFreeLocal = 16;
         int rotHelperFreeLocal = 14;
 
@@ -275,7 +273,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                         throw new IllegalArgumentException(
                                 "CWarpDeformerSource.reinitInstance Arrays.copyOf count mismatch: " + scan[0]);
                     }
-                    warpSourceFreeLocal = scan[1];
                 } else if (WarpDeformEditTarget.ROT_FORM_OWNER.equals(owner)) {
                     final int[] scan = inspectFloat2AllocsAndMaxLocal(
                             refBytes,
@@ -299,8 +296,9 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 }
             }
             specs.put(owner, ownerMethods);
+            final ReviewedMethodShape.ClassShapes ownerShapes = ReviewedMethodShape.inspectClass(refBytes, owner);
             for (final MethodSpec spec : ownerMethods) {
-                final List<String> shape = ReviewedMethodShape.read(refBytes, owner, spec.name(), spec.descriptor());
+                final List<String> shape = ownerShapes.read(spec.name(), spec.descriptor());
                 if (shape == null) {
                     throw new IllegalArgumentException(
                             "reviewed method absent: " + owner + "." + spec.name() + spec.descriptor());
@@ -316,7 +314,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         this.selectionViewOwner = expectedSelectionOwner;
         this.resolvedSelectionDrawMethodName = Objects.requireNonNull(detectedSelectionMethod, "selectionDrawMethod");
         this.selectionDrawScan = Objects.requireNonNull(resolvedSelScan, "selectionDrawScan");
-        this.warpSourceReinitNextFreeLocal = warpSourceFreeLocal;
         this.rotTransformNextFreeLocal = rotTransformFreeLocal;
         this.rotHelperNextFreeLocal = rotHelperFreeLocal;
     }
@@ -505,11 +502,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 failure = "warp-deform-edit class source mismatch for " + name;
                 return null;
             }
+            final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(bytes, name);
             for (final MethodSpec spec : expectedMethods) {
                 final MethodKey key = new MethodKey(name, spec.name(), spec.descriptor());
                 final List<String> expectedShape = referenceShapes.get(key);
-                final List<String> observedShape =
-                        ReviewedMethodShape.read(bytes, name, spec.name(), spec.descriptor());
+                final List<String> observedShape = observedShapes.read(spec.name(), spec.descriptor());
                 if (expectedShape == null || !expectedShape.equals(observedShape)) {
                     failure = "warp-deform-edit method shape mismatch: " + name + "." + spec.name() + spec.descriptor();
                     return null;

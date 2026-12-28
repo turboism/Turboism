@@ -161,6 +161,32 @@ class TurboMeshAlgorithmTest {
     }
 
     @Test
+    void regionComputeReturnsCancelledWhenTokenCancelsMidPlanning() throws IOException, AutoMeshComputeException {
+        final TexturePixels texture = sampleTexture();
+        final java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
+        final CancellationToken delayedCancel = new CancellationToken() {
+            @Override
+            public boolean isCancellationRequested() {
+                return checks.incrementAndGet() >= 6;
+            }
+
+            @Override
+            public void checkCanceled() throws TaskCanceledException {
+                if (isCancellationRequested()) {
+                    throw new TaskCanceledException("cancelled mid-planning");
+                }
+            }
+        };
+
+        final AutoMeshResult result = RegionAlgorithm.create(LOCALIZATION)
+                .compute()
+                .compute(request(Optional.of(texture), Map.of()), delayedCancel);
+
+        assertEquals(AutoMeshResult.Cancelled.INSTANCE, result);
+        assertTrue(checks.get() >= 6, "expected cancellation token to be polled during planning");
+    }
+
+    @Test
     void regionComputeRejectsARequestWithoutTexture() throws AutoMeshComputeException {
         final AutoMeshResult result = RegionAlgorithm.create(LOCALIZATION)
                 .compute()

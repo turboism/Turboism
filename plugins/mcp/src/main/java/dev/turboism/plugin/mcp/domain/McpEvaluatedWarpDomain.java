@@ -80,10 +80,9 @@ final class McpEvaluatedWarpDomain {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
+                McpRegisteredTool.typedUiSnapshot(
                         McpEvaluatedWarpSchemas.readDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
@@ -97,7 +96,9 @@ final class McpEvaluatedWarpDomain {
                                                 versions,
                                                 "Read-only evaluated Warp canvas and local control points with canvas metrics."))),
                         execution,
-                        this::read),
+                        this::prepareRead,
+                        this::snapshotRead,
+                        this::computeRead),
                 McpRegisteredTool.typed(
                         McpEvaluatedWarpSchemas.writeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
@@ -118,7 +119,7 @@ final class McpEvaluatedWarpDomain {
                         this::write)));
     }
 
-    private Map<String, Object> read(final Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<PreparedRead> prepareRead(final Map<String, Object> args) {
         try {
             if (!READ_FIELDS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument field");
@@ -128,29 +129,86 @@ final class McpEvaluatedWarpDomain {
             final String objectId = text(args.get("objectId"), MAX_ID_LENGTH);
             final int offset = index(args.getOrDefault("offset", 0), 0, Integer.MAX_VALUE);
             final int limit = index(args.getOrDefault("limit", 128), 1, MAX_PAGE_ROWS);
-
-            final McpStoredAuthoringDomain.Context current = contextSupplier.get();
-            if (!documentId.equals(current.binding().get("documentId"))
-                    || !modelId.equals(current.binding().get("modelId"))) {
-                throw new McpDomainSupport.Stale("Requested document/model is not active");
-            }
-
             final String sessionId = McpRequestRegistry.currentSessionId();
-            final McpAuthoringSnapshotStore.Entry entry;
+            McpAuthoringSnapshotStore.Entry cached = null;
             if (args.containsKey("snapshotId")) {
-                entry = snapshots.get(text(args.get("snapshotId"), MAX_ID_LENGTH), sessionId);
-                if (!entry.kind().equals(SNAPSHOT_KIND)
-                        || !entry.objectId().equals(objectId)
-                        || !entry.binding().equals(current.binding())) {
+                cached = snapshots.get(text(args.get("snapshotId"), MAX_ID_LENGTH), sessionId);
+                if (!cached.kind().equals(SNAPSHOT_KIND) || !cached.objectId().equals(objectId)) {
                     throw new McpDomainSupport.Stale("Snapshot target or history changed");
                 }
-            } else {
-                if (offset != 0) {
-                    throw new IllegalArgumentException("First page must start at offset zero");
+            } else if (offset != 0) {
+                throw new IllegalArgumentException("First page must start at offset zero");
+            }
+            return new McpRegisteredTool.PrepareResult.Ready<>(
+                    new PreparedRead(documentId, modelId, objectId, sessionId, offset, limit, cached));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(readFailure(failure));
+        }
+    }
+
+    private SnapshotRead snapshotRead(final PreparedRead request) {
+        try {
+            final McpStoredAuthoringDomain.Context current = contextSupplier.get();
+            if (!request.documentId().equals(current.binding().get("documentId"))
+                    || !request.modelId().equals(current.binding().get("modelId"))) {
+                throw new McpDomainSupport.Stale("Requested document/model is not active");
+            }
+            if (request.cached() != null) {
+                if (!request.cached().binding().equals(current.binding())) {
+                    throw new McpDomainSupport.Stale("Snapshot target or history changed");
                 }
-                entry = capture(objectId, current, sessionId);
+                return SnapshotRead.cached(request, request.cached());
+            }
+            final WarpDeformer warp = findWarp(current, request.objectId());
+            final WarpEvaluationSnapshot snapshot = warp.evaluationSnapshot();
+            if (!snapshot.deformerId().value().equals(request.objectId())) {
+                throw new McpDomainSupport.Stale("Warp identity changed during evaluation read");
+            }
+            final String parentPartId =
+                    warp.parentPartId().map(value -> value.value()).orElse(null);
+            final String parentDeformerId =
+                    warp.parentDeformerId().map(value -> value.value()).orElse(null);
+            final Map<String, Object> canvasMetrics = readCanvasMetrics(current);
+            if (!current.binding().equals(contextSupplier.get().binding())) {
+                throw new McpDomainSupport.Stale("Document history changed during evaluation read");
+            }
+            return SnapshotRead.captured(
+                    request, current.binding(), snapshot, parentPartId, parentDeformerId, canvasMetrics);
+        } catch (RuntimeException failure) {
+            return SnapshotRead.failed(request, failure);
+        }
+    }
+
+    private Map<String, Object> computeRead(final SnapshotRead captured) {
+        if (captured.failure() != null) {
+            return readFailure(captured.failure());
+        }
+        try {
+            final PreparedRead request = captured.request();
+            final McpAuthoringSnapshotStore.Entry entry;
+            if (captured.cached() != null) {
+                entry = captured.cached();
+            } else {
+                final WarpEvaluationSnapshot snapshot = captured.snapshot();
+                final List<Map<String, Object>> rows = projectRows(
+                        snapshot, captured.parentPartId(), captured.parentDeformerId(), captured.canvasMetrics());
+                final int bytes = Json.stringify(rows).getBytes(StandardCharsets.UTF_8).length;
+                if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) {
+                    throw new McpDomainSupport.Budget("Evaluated Warp snapshot exceeds byte budget");
+                }
+                entry = snapshots.put(
+                        request.sessionId(),
+                        captured.binding(),
+                        SNAPSHOT_KIND,
+                        request.objectId(),
+                        snapshot.sourceGuid(),
+                        snapshot,
+                        rows,
+                        bytes);
             }
 
+            final int offset = request.offset();
+            final int limit = request.limit();
             if (offset > entry.rows().size()) {
                 throw new IllegalArgumentException("Offset exceeds snapshot row count");
             }
@@ -160,7 +218,7 @@ final class McpEvaluatedWarpDomain {
             while (true) {
                 final var payload = new LinkedHashMap<String, Object>();
                 payload.put("ok", true);
-                payload.put("objectId", objectId);
+                payload.put("objectId", request.objectId());
                 payload.put("sourceGuid", entry.sourceGuid());
                 payload.put("snapshotId", entry.snapshotId());
                 payload.put("state", entry.binding());
@@ -180,12 +238,16 @@ final class McpEvaluatedWarpDomain {
             }
             return envelope(output);
         } catch (RuntimeException failure) {
-            return envelope(Map.of(
-                    "ok",
-                    false,
-                    "error",
-                    Map.of("code", errorCode(failure, "READ_FAILED"), "message", safeMessage(failure))));
+            return readFailure(failure);
         }
+    }
+
+    private static Map<String, Object> readFailure(final RuntimeException failure) {
+        return envelope(Map.of(
+                "ok",
+                false,
+                "error",
+                Map.of("code", errorCode(failure, "READ_FAILED"), "message", safeMessage(failure))));
     }
 
     private Map<String, Object> write(final Map<String, Object> args) {
@@ -334,29 +396,11 @@ final class McpEvaluatedWarpDomain {
         }
     }
 
-    private McpAuthoringSnapshotStore.Entry capture(
-            final String objectId, final McpStoredAuthoringDomain.Context current, final String sessionId) {
-        final WarpDeformer warp = findWarp(current, objectId);
-        final WarpEvaluationSnapshot snapshot = warp.evaluationSnapshot();
-        if (!snapshot.deformerId().value().equals(objectId)) {
-            throw new McpDomainSupport.Stale("Warp identity changed during evaluation read");
-        }
-        final List<Map<String, Object>> rows = projectRows(current, warp, snapshot);
-        final int bytes = Json.stringify(rows).getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) {
-            throw new McpDomainSupport.Budget("Evaluated Warp snapshot exceeds byte budget");
-        }
-        if (!current.binding().equals(contextSupplier.get().binding())) {
-            throw new McpDomainSupport.Stale("Document history changed during evaluation read");
-        }
-        return snapshots.put(
-                sessionId, current.binding(), SNAPSHOT_KIND, objectId, snapshot.sourceGuid(), snapshot, rows, bytes);
-    }
-
     private static List<Map<String, Object>> projectRows(
-            final McpStoredAuthoringDomain.Context current,
-            final WarpDeformer warp,
-            final WarpEvaluationSnapshot snapshot) {
+            final WarpEvaluationSnapshot snapshot,
+            final String parentPartId,
+            final String parentDeformerId,
+            final Map<String, Object> canvasMetrics) {
         final var rows = new ArrayList<Map<String, Object>>();
         final var meta = new LinkedHashMap<String, Object>();
         meta.put("kind", "warp_evaluated_meta");
@@ -364,16 +408,14 @@ final class McpEvaluatedWarpDomain {
         meta.put("columns", snapshot.columns());
         meta.put("quadTransform", snapshot.quadTransform());
         meta.put("controlPointCount", snapshot.canvasControlPoints().size());
-        meta.put("parentPartId", warp.parentPartId().map(value -> value.value()).orElse(null));
-        meta.put(
-                "parentDeformerId",
-                warp.parentDeformerId().map(value -> value.value()).orElse(null));
+        meta.put("parentPartId", parentPartId);
+        meta.put("parentDeformerId", parentDeformerId);
         meta.put("currentKeyformGuid", snapshot.currentKeyformGuid().orElse(null));
         meta.put("currentKeyformStored", snapshot.currentKeyformStored());
         meta.put("currentKeyformIsDefault", snapshot.currentKeyformIsDefault());
         meta.put("defaultKeyformLocked", snapshot.defaultKeyformLocked());
         meta.put("hasMorphTargets", snapshot.hasMorphTargets());
-        meta.put("canvas", readCanvasMetrics(current));
+        meta.put("canvas", canvasMetrics);
         rows.add(Collections.unmodifiableMap(meta));
 
         final List<Point2> canvasPoints = snapshot.canvasControlPoints();
@@ -514,6 +556,44 @@ final class McpEvaluatedWarpDomain {
     public void dropSession(final String sessionId) {
         synchronized (operations) {
             operations.keySet().removeIf(key -> key.sessionId().equals(sessionId));
+        }
+    }
+
+    private record PreparedRead(
+            String documentId,
+            String modelId,
+            String objectId,
+            String sessionId,
+            int offset,
+            int limit,
+            McpAuthoringSnapshotStore.Entry cached) {}
+
+    private record SnapshotRead(
+            PreparedRead request,
+            McpAuthoringSnapshotStore.Entry cached,
+            Map<String, Object> binding,
+            WarpEvaluationSnapshot snapshot,
+            String parentPartId,
+            String parentDeformerId,
+            Map<String, Object> canvasMetrics,
+            RuntimeException failure) {
+        static SnapshotRead cached(final PreparedRead request, final McpAuthoringSnapshotStore.Entry cached) {
+            return new SnapshotRead(request, cached, null, null, null, null, null, null);
+        }
+
+        static SnapshotRead captured(
+                final PreparedRead request,
+                final Map<String, Object> binding,
+                final WarpEvaluationSnapshot snapshot,
+                final String parentPartId,
+                final String parentDeformerId,
+                final Map<String, Object> canvasMetrics) {
+            return new SnapshotRead(
+                    request, null, binding, snapshot, parentPartId, parentDeformerId, canvasMetrics, null);
+        }
+
+        static SnapshotRead failed(final PreparedRead request, final RuntimeException failure) {
+            return new SnapshotRead(request, null, null, null, null, null, null, failure);
         }
     }
 
