@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -195,19 +196,21 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final FormFamily family) {
         final Map<String, Object> beforeByGuid = formsByGuid(handles, undoForms);
         final Map<String, Object> afterByGuid = formsByGuid(handles, redoForms);
-        if (beforeByGuid.size() != undoForms.size()
-                || afterByGuid.size() != redoForms.size()
-                || !beforeByGuid.keySet().equals(afterByGuid.keySet())) {
+        if (beforeByGuid.size() != undoForms.size() || afterByGuid.size() != redoForms.size()) {
             return NativeHistoryDecodeResult.unsupported("history.form-scope-unresolved");
         }
 
         HistoryTarget target = null;
         final List<HistoryChange> changes = new ArrayList<>();
         String degradation = "";
+        Object referenceBaseForm = null;
         for (Map.Entry<String, Object> item : beforeByGuid.entrySet()) {
             final String formId = item.getKey();
             final Object before = item.getValue();
             final Object after = afterByGuid.get(formId);
+            if (after == null) {
+                continue;
+            }
             final Object beforeSource = handles.invokeFormFamilySource(family, before);
             final Object afterSource = handles.invokeFormFamilySource(family, after);
             if (beforeSource == null || afterSource == null) {
@@ -225,6 +228,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             }
             final ContextProjection beforeContext = editContext(handles, beforeSource, before, formId);
             final ContextProjection afterContext = editContext(handles, afterSource, after, formId);
+            if (referenceBaseForm == null && beforeContext.context().kind() == HistoryEditContext.Kind.DEFAULT_FORM) {
+                referenceBaseForm = before;
+            }
             degradation = first(degradation, beforeContext.degradationCode());
             degradation = first(degradation, afterContext.degradationCode());
             final HistoryEditContext projectedContext;
@@ -237,6 +243,67 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             }
             degradation =
                     first(degradation, compareFormValues(handles, before, after, projectedContext, changes, family));
+        }
+        if (referenceBaseForm == null && !beforeByGuid.isEmpty()) {
+            referenceBaseForm = beforeByGuid.values().iterator().next();
+        }
+        for (Map.Entry<String, Object> item : afterByGuid.entrySet()) {
+            final String formId = item.getKey();
+            if (beforeByGuid.containsKey(formId)) {
+                continue;
+            }
+            final Object after = item.getValue();
+            final Object afterSource = handles.invokeFormFamilySource(family, after);
+            if (afterSource == null) {
+                return NativeHistoryDecodeResult.unsupported("history.form-scope-unresolved");
+            }
+            final HistoryTarget afterTarget = formTarget(handles, afterSource, family);
+            if (target == null) target = afterTarget;
+            else if (!target.equals(afterTarget)) {
+                return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
+            }
+            final ContextProjection addedContext = editContext(handles, afterSource, after, formId);
+            if (addedContext.context().kind() != HistoryEditContext.Kind.MORPH_KEYFORM
+                    || !addedContext.degradationCode().isEmpty()
+                    || changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+                return NativeHistoryDecodeResult.unsupported("history.form-scope-unresolved");
+            }
+            changes.add(new HistoryChange(
+                    HistoryChange.Operation.ADD,
+                    Optional.of(0),
+                    Optional.empty(),
+                    Optional.empty(),
+                    summarizeMorphForm(handles, after, referenceBaseForm, family),
+                    addedContext.context()));
+        }
+        for (Map.Entry<String, Object> item : beforeByGuid.entrySet()) {
+            final String formId = item.getKey();
+            if (afterByGuid.containsKey(formId)) {
+                continue;
+            }
+            final Object before = item.getValue();
+            final Object beforeSource = handles.invokeFormFamilySource(family, before);
+            if (beforeSource == null) {
+                return NativeHistoryDecodeResult.unsupported("history.form-scope-unresolved");
+            }
+            final HistoryTarget beforeTarget = formTarget(handles, beforeSource, family);
+            if (target == null) target = beforeTarget;
+            else if (!target.equals(beforeTarget)) {
+                return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
+            }
+            final ContextProjection removedContext = editContext(handles, beforeSource, before, formId);
+            if (removedContext.context().kind() != HistoryEditContext.Kind.MORPH_KEYFORM
+                    || !removedContext.degradationCode().isEmpty()
+                    || changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+                return NativeHistoryDecodeResult.unsupported("history.form-scope-unresolved");
+            }
+            changes.add(new HistoryChange(
+                    HistoryChange.Operation.REMOVE,
+                    Optional.of(0),
+                    Optional.empty(),
+                    summarizeMorphForm(handles, before, null, family),
+                    Optional.empty(),
+                    removedContext.context()));
         }
         if (target == null) {
             return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
@@ -390,6 +457,10 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
 
     private static ContextProjection editContext(
             final HistoryDecoderCallSites handles, final Object source, final Object form, final String formId) {
+        final ContextProjection morphProjection = tryResolveMorphKeyformContext(handles, source, formId);
+        if (morphProjection != null) {
+            return morphProjection;
+        }
         final Object grid = handles.keyformGrid != null
                 ? handles.keyformGrid.invoke(source)
                 : handles.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
@@ -485,6 +556,222 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         return new ContextProjection(
                 new HistoryEditContext(HistoryEditContext.Kind.KEYFORM, Optional.of(formId), List.copyOf(projected)),
                 "");
+    }
+
+    /**
+     * Checks whether {@code formId} belongs to a {@code KeyFormMorphTarget} on {@code source}.
+     *
+     * <p>Returns {@code null} when {@code formId} is not a morph-target keyform so callers can fall
+     * through to regular {@code KeyformGridSource} resolution. Fails closed to
+     * {@code history.form-scope-unresolved} whenever morph-target selectors are partially authorized
+     * or the matched morph target has incomplete metadata.</p>
+     */
+    private static ContextProjection tryResolveMorphKeyformContext(
+            final HistoryDecoderCallSites handles, final Object source, final String formId) {
+        if (handles.morphTargetSet == null) {
+            final boolean partiallyConfigured = handles.morphTargets != null
+                    || handles.morphTargetKeyformGuid != null
+                    || handles.morphTargetKeyValue != null
+                    || handles.morphTargetParameterSource != null;
+            return partiallyConfigured ? ContextProjection.degraded("history.form-scope-unresolved") : null;
+        }
+        final Object targetSet = handles.morphTargetSet.invoke(source);
+        if (targetSet == null) {
+            return null;
+        }
+        if (handles.morphTargets == null) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        final Object rawTargets = handles.morphTargets.invoke(targetSet);
+        if (!(rawTargets instanceof List<?> targets)) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        if (targets.isEmpty()) {
+            return null;
+        }
+        if (targets.size() > NativeHistoryDecodeContext.MAX_NODES || handles.morphTargetKeyformGuid == null) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        Object matched = null;
+        for (final Object morphTarget : targets) {
+            if (morphTarget == null) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            final Object rawGuid = handles.morphTargetKeyformGuid.invoke(morphTarget);
+            if (rawGuid == null) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            if (handles.formGuidValue == null) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            final Object guidValue = handles.formGuidValue.invoke(rawGuid);
+            final String candidateGuid = semanticString(guidValue);
+            if (candidateGuid.isEmpty()) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            if (formId.equals(candidateGuid)) {
+                if (matched != null) {
+                    return ContextProjection.degraded("history.form-scope-unresolved");
+                }
+                matched = morphTarget;
+            }
+        }
+        if (matched == null) {
+            return null;
+        }
+        if (!handles.isMorphKeyformContextAuthorized()
+                || handles.morphTargetKeyValue == null
+                || handles.morphTargetParameterSource == null) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        final Object rawKeyValue = handles.morphTargetKeyValue.invoke(matched);
+        if (!(rawKeyValue instanceof Number keyNumber) || !Float.isFinite(keyNumber.floatValue())) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        final Object parameter = handles.morphTargetParameterSource.invoke(matched);
+        if (parameter == null) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        if (handles.parameterSourceId == null || handles.idValue == null) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        final Object parameterId = handles.parameterSourceId.invoke(parameter);
+        final Object parameterIdValue = parameterId == null ? null : handles.idValue.invoke(parameterId);
+        final Object parameterName =
+                handles.parameterSourceName != null ? handles.parameterSourceName.invoke(parameter) : null;
+        final String id = semanticString(parameterIdValue);
+        if (id.isEmpty()) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        final String name = semanticString(parameterName);
+        final HistoryParameterCoordinate coordinate = new HistoryParameterCoordinate(
+                new HistoryTarget("PARAMETER", Optional.of(id), name.isEmpty() ? Optional.empty() : Optional.of(name)),
+                Float.toString(keyNumber.floatValue()));
+        return new ContextProjection(
+                new HistoryEditContext(HistoryEditContext.Kind.MORPH_KEYFORM, Optional.of(formId), List.of(coordinate)),
+                "");
+    }
+
+    private static Optional<String> summarizeMorphForm(
+            final HistoryDecoderCallSites handles,
+            final Object form,
+            final Object referenceBaseForm,
+            final FormFamily family) {
+        return switch (family) {
+            case ART_MESH -> {
+                final Object rawPositions =
+                        handles.artMeshFormPositions != null ? handles.artMeshFormPositions.invoke(form) : null;
+                if (rawPositions instanceof float[] positions && positions.length % POINT_DIMENSIONS == 0) {
+                    yield Optional.of(HistoryVocabulary.encodeValueToken(
+                            "POINTS_COUNT", Integer.toString(positions.length / POINT_DIMENSIONS)));
+                }
+                yield summarizeOpacityToken(handles.drawableFormOpacity, form);
+            }
+            case WARP_DEFORMER -> summarizeWarpMorphForm(handles, form, referenceBaseForm);
+            case ROTATION_DEFORMER -> summarizeRotationMorphForm(handles, form, referenceBaseForm);
+            case ART_PATH -> summarizeOpacityToken(handles.drawableFormOpacity, form);
+            case GLUE -> {
+                final Object raw = handles.glueFormIntensity != null ? handles.glueFormIntensity.invoke(form) : null;
+                yield raw instanceof Number number && Float.isFinite(number.floatValue())
+                        ? Optional.of(Float.toString(number.floatValue()))
+                        : Optional.empty();
+            }
+            case PART -> summarizeOpacityToken(handles.partFormOpacity, form);
+            case ALIAS -> summarizeOpacityToken(handles.aliasFormOpacity, form);
+        };
+    }
+
+    private static Optional<String> summarizeWarpMorphForm(
+            final HistoryDecoderCallSites handles, final Object form, final Object referenceBaseForm) {
+        final Object rawOpacity = handles.deformerFormOpacity != null ? handles.deformerFormOpacity.invoke(form) : null;
+        final Object rawPositions = handles.warpFormPositions != null ? handles.warpFormPositions.invoke(form) : null;
+        if (referenceBaseForm != null
+                && rawOpacity instanceof Number afterOpacity
+                && Float.isFinite(afterOpacity.floatValue())
+                && rawPositions instanceof float[] afterPositions
+                && afterPositions.length % POINT_DIMENSIONS == 0) {
+            final Object baseOpacityRaw = handles.deformerFormOpacity.invoke(referenceBaseForm);
+            final Object basePositionsRaw = handles.warpFormPositions.invoke(referenceBaseForm);
+            if (baseOpacityRaw instanceof Number baseOpacity
+                    && Float.isFinite(baseOpacity.floatValue())
+                    && basePositionsRaw instanceof float[] basePositions
+                    && Float.compare(baseOpacity.floatValue(), afterOpacity.floatValue()) != 0
+                    && changedPoints(basePositions, afterPositions) == 0) {
+                return Optional.of(
+                        HistoryVocabulary.encodeValueToken("OPACITY_VALUE", Float.toString(afterOpacity.floatValue())));
+            }
+        }
+        if (rawPositions instanceof float[] positions && positions.length % POINT_DIMENSIONS == 0) {
+            return Optional.of(HistoryVocabulary.encodeValueToken(
+                    "POINTS_COUNT", Integer.toString(positions.length / POINT_DIMENSIONS)));
+        }
+        return summarizeOpacityToken(handles.deformerFormOpacity, form);
+    }
+
+    private static Optional<String> summarizeRotationMorphForm(
+            final HistoryDecoderCallSites handles, final Object form, final Object referenceBaseForm) {
+        final Object rawOpacity = handles.deformerFormOpacity != null ? handles.deformerFormOpacity.invoke(form) : null;
+        if (referenceBaseForm != null
+                && rawOpacity instanceof Number afterOpacity
+                && Float.isFinite(afterOpacity.floatValue())) {
+            final Object baseOpacityRaw = handles.deformerFormOpacity.invoke(referenceBaseForm);
+            if (baseOpacityRaw instanceof Number baseOpacity
+                    && Float.isFinite(baseOpacity.floatValue())
+                    && Float.compare(baseOpacity.floatValue(), afterOpacity.floatValue()) != 0
+                    && sameRotationTransform(handles, referenceBaseForm, form)) {
+                return Optional.of(
+                        HistoryVocabulary.encodeValueToken("OPACITY_VALUE", Float.toString(afterOpacity.floatValue())));
+            }
+        }
+        final Object rawAngle = handles.rotationFormAngle != null ? handles.rotationFormAngle.invoke(form) : null;
+        if (rawAngle instanceof Number angle && Float.isFinite(angle.floatValue())) {
+            return Optional.of(Float.toString(angle.floatValue()));
+        }
+        return summarizeOpacityToken(handles.deformerFormOpacity, form);
+    }
+
+    private static boolean sameRotationTransform(
+            final HistoryDecoderCallSites handles, final Object left, final Object right) {
+        return sameFiniteFloat(handles.rotationFormAngle, left, right)
+                && sameFiniteFloat(handles.rotationFormOriginX, left, right)
+                && sameFiniteFloat(handles.rotationFormOriginY, left, right)
+                && sameFiniteFloat(handles.rotationFormScale, left, right)
+                && sameBoolean(handles.rotationFormReflectX, left, right)
+                && sameBoolean(handles.rotationFormReflectY, left, right);
+    }
+
+    private static boolean sameFiniteFloat(final VerifiedMethodCallSite site, final Object left, final Object right) {
+        if (site == null) {
+            return false;
+        }
+        final Object a = site.invoke(left);
+        final Object b = site.invoke(right);
+        return a instanceof Number na
+                && b instanceof Number nb
+                && Float.isFinite(na.floatValue())
+                && Float.isFinite(nb.floatValue())
+                && Float.compare(na.floatValue(), nb.floatValue()) == 0;
+    }
+
+    private static boolean sameBoolean(final VerifiedMethodCallSite site, final Object left, final Object right) {
+        if (site == null) {
+            return false;
+        }
+        final Object a = site.invoke(left);
+        final Object b = site.invoke(right);
+        return a instanceof Boolean ba && b instanceof Boolean bb && ba.booleanValue() == bb.booleanValue();
+    }
+
+    private static Optional<String> summarizeOpacityToken(final VerifiedMethodCallSite site, final Object form) {
+        if (site == null) {
+            return Optional.empty();
+        }
+        final Object raw = site.invoke(form);
+        if (raw instanceof Number number && Float.isFinite(number.floatValue())) {
+            return Optional.of(
+                    HistoryVocabulary.encodeValueToken("OPACITY_VALUE", Float.toString(number.floatValue())));
+        }
+        return Optional.empty();
     }
 
     static ArtMeshPropertyCapture captureProperty(

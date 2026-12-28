@@ -170,6 +170,7 @@
     ":plugins:texture-atlas-stats": 1000,
     ":plugins:turbo-mesh": 1425,
     ":plugins:ui-theme": 1481,
+    ":plugins:virtual-bone-deformer": 1712,
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
     ":plugins:webdav-backup": 2025

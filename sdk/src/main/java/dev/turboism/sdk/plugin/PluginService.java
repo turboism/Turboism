@@ -198,6 +198,9 @@ public enum PluginService {
     /** Directory-only model selection and viewport focus service; no {@link PluginContext} accessor. */
     MODEL_SELECTION(dev.turboism.sdk.cubism.model.ModelSelectionService.class),
 
+    /** {@link dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry} */
+    DEFORMER_TREE_CUSTOM_OBJECTS(dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry.class),
+
     /** {@link dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService} */
     DOCUMENT_ARCHIVE_EXTENSIONS(dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService.class);
 

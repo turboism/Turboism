@@ -12,6 +12,7 @@ import dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor;
 import dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor;
 import dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerColorHookContributor;
+import dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor;
 import dev.turboism.bootstrap.contributor.DockTabPopupHookContributor;
 import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
 import dev.turboism.bootstrap.contributor.ExportSettingsHookContributor;
@@ -179,6 +180,7 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         PartsTreeCustomObjectHookContributor.class,
+                        DeformerTreeCustomObjectHookContributor.class,
                         MirrorSyncHookContributor.class,
                         DeformerColorHookContributor.class,
                         SlidableIntDragHookContributor.class,

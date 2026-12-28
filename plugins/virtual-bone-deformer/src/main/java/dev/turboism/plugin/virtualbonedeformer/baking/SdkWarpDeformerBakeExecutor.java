@@ -1,0 +1,441 @@
+package dev.turboism.plugin.virtualbonedeformer.baking;
+
+import dev.turboism.plugin.virtualbonedeformer.model.ControlPointWeights;
+import dev.turboism.plugin.virtualbonedeformer.model.ParameterBoneMapping;
+import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
+import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
+import dev.turboism.plugin.virtualbonedeformer.solver.RigEvaluator;
+import dev.turboism.plugin.virtualbonedeformer.solver.RigPoseState;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot;
+import dev.turboism.sdk.cubism.model.WarpKeyformPositions;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Executes real SDK {@link WarpDeformer} control-point reads and keyform writes against an active
+ * {@link CubismModel}.
+ *
+ * <p>Never fabricates synthetic control-point grids: every read comes from the live
+ * {@link WarpDeformer}'s {@link WarpEvaluationSnapshot} or {@link WarpAuthoringSnapshot}, and every
+ * write commits baked positions back through {@link WarpDeformer#setOrdinaryKeyformPositions} or
+ * {@link WarpDeformer#setCurrentKeyformCanvasPositions}.</p>
+ */
+public final class SdkWarpDeformerBakeExecutor {
+
+    private static final String CURRENT_POSE_PARAMETER = "__current_pose__";
+    private static final double KEY_MATCH_EPSILON = 1e-4;
+
+    private SdkWarpDeformerBakeExecutor() {}
+
+    /**
+     * Resolves a bound {@link WarpDeformer} from {@code model} by deformer ID or GUID.
+     *
+     * @param model active Cubism model
+     * @param binding warp binding definition
+     * @return matching WarpDeformer, or empty if absent from {@code model}
+     */
+    public static Optional<WarpDeformer> findWarpDeformer(
+            final CubismModel model, final WarpBindingDefinition binding) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(binding, "binding");
+        return findWarpDeformerById(model, binding.warpDeformerId(), binding.warpDeformerGuid());
+    }
+
+    /**
+     * Resolves a {@link WarpDeformer} from {@code model} by ID or fallback GUID.
+     *
+     * @param model active Cubism model
+     * @param warpDeformerId primary WarpDeformer ID
+     * @param warpDeformerGuid optional fallback GUID
+     * @return matching WarpDeformer, or empty if absent from {@code model}
+     */
+    public static Optional<WarpDeformer> findWarpDeformerById(
+            final CubismModel model, final String warpDeformerId, final String warpDeformerGuid) {
+        Objects.requireNonNull(model, "model");
+        if (warpDeformerId != null && !warpDeformerId.isBlank()) {
+            try {
+                final var warps = model.warpDeformers();
+                if (warps != null) {
+                    final WarpDeformer found = warps.find(new DeformerId(warpDeformerId));
+                    if (found != null) {
+                        return Optional.of(found);
+                    }
+                }
+            } catch (final NoSuchElementException | UnsupportedOperationException ignored) {
+                // Fall through to scanning unified deformers().all().
+            }
+        }
+        try {
+            final var deformers = model.deformers();
+            if (deformers == null) {
+                return Optional.empty();
+            }
+            for (final Deformer deformer : deformers.all()) {
+                if (!(deformer instanceof WarpDeformer warp) || deformer.id() == null) {
+                    continue;
+                }
+                final String candidateId = deformer.id().value();
+                if ((warpDeformerId != null && warpDeformerId.equals(candidateId))
+                        || (warpDeformerGuid != null
+                                && !warpDeformerGuid.isBlank()
+                                && warpDeformerGuid.equals(candidateId))) {
+                    return Optional.of(warp);
+                }
+            }
+        } catch (final RuntimeException ignored) {
+            return Optional.empty();
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Reads real rest-pose control points from {@code warpDeformer} using its evaluated canvas
+     * snapshot or stored authoring snapshot.
+     *
+     * @param warpDeformer live Cubism WarpDeformer
+     * @return immutable list of real control points, or empty when unavailable
+     */
+    public static List<Point2> readRestControlPoints(final WarpDeformer warpDeformer) {
+        Objects.requireNonNull(warpDeformer, "warpDeformer");
+        final Optional<WarpEvaluationSnapshot> eval = tryReadEvaluationSnapshot(warpDeformer);
+        if (eval.isPresent() && !eval.get().canvasControlPoints().isEmpty()) {
+            return eval.get().canvasControlPoints();
+        }
+        final Optional<WarpAuthoringSnapshot> authoring = tryReadAuthoringSnapshot(warpDeformer);
+        if (authoring.isPresent() && !authoring.get().forms().isEmpty()) {
+            return authoring.get().forms().get(0).controlPoints();
+        }
+        return List.of();
+    }
+
+    /**
+     * Reads real control points and parameter keyforms from {@code warpDeformer}, evaluates
+     * {@code rig} across those keyforms, and writes the baked positions back onto
+     * {@code warpDeformer}.
+     *
+     * @param model active Cubism model
+     * @param rig virtual bone rig
+     * @param binding target WarpDeformer binding
+     * @param warpDeformer live Cubism WarpDeformer
+     * @param liveParamValues current live parameter values for single-pose fallback
+     * @return immutable list of executed bake plans for this deformer
+     */
+    public static List<WarpDeformerBaker.WarpBakePlan> bakeBindingOnWarp(
+            final CubismModel model,
+            final VirtualBoneRig rig,
+            final WarpBindingDefinition binding,
+            final WarpDeformer warpDeformer,
+            final Map<String, Double> liveParamValues) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(rig, "rig");
+        Objects.requireNonNull(binding, "binding");
+        Objects.requireNonNull(warpDeformer, "warpDeformer");
+
+        final List<Point2> restPoints = readRestControlPoints(warpDeformer);
+        if (restPoints.isEmpty()) {
+            throw new IllegalStateException(
+                    "Unable to read control points from WarpDeformer " + binding.warpDeformerId());
+        }
+
+        final Optional<WarpAuthoringSnapshot> authoringOpt = tryReadAuthoringSnapshot(warpDeformer);
+        if (authoringOpt.isPresent()
+                && !authoringOpt.get().axes().isEmpty()
+                && !authoringOpt.get().cells().isEmpty()) {
+            return bakeExistingAuthoringGrid(rig, binding, warpDeformer, authoringOpt.get(), restPoints);
+        }
+
+        final Set<String> mappedParamIds = new LinkedHashSet<>();
+        for (final ParameterBoneMapping mapping : rig.parameterMappings()) {
+            mappedParamIds.add(mapping.parameterId());
+        }
+        if (!mappedParamIds.isEmpty()) {
+            final List<WarpDeformerBaker.WarpBakePlan> plans = new ArrayList<>();
+            for (final String paramId : mappedParamIds) {
+                final List<Double> baseKeys = baseKeyValuesForParam(rig, paramId);
+                final WarpDeformerBaker.WarpBakePlan plan =
+                        WarpDeformerBaker.planParameterSweepBake(rig, binding, restPoints, paramId, baseKeys, Map.of());
+                applyWarpBakePlan(model, warpDeformer, plan);
+                plans.add(plan);
+            }
+            return List.copyOf(plans);
+        }
+
+        // Single-pose bake onto the deformer's active/base keyform.
+        final Map<String, Double> params = liveParamValues == null ? Map.of() : liveParamValues;
+        final RigPoseState restPose = RigEvaluator.evaluateKinematic(rig, Map.of());
+        final Map<Integer, ControlPointWeights> weights =
+                WarpGridSkinningSolver.resolveWeights(restPoints, restPose, binding);
+        final RigPoseState posed = RigEvaluator.evaluateKinematic(rig, params);
+        final List<Point2> deformed =
+                WarpGridSkinningSolver.deform(restPoints, posed, weights, binding.skinningMethod());
+        writeSinglePose(warpDeformer, authoringOpt, deformed);
+        final WarpDeformerBaker.BakedKeyformSample sample =
+                new WarpDeformerBaker.BakedKeyformSample(CURRENT_POSE_PARAMETER, 0.0, deformed);
+        return List.of(
+                new WarpDeformerBaker.WarpBakePlan(binding.warpDeformerId(), CURRENT_POSE_PARAMETER, List.of(sample)));
+    }
+
+    /**
+     * Applies a computed {@link WarpDeformerBaker.WarpBakePlan} onto {@code warpDeformer} using
+     * ordinary stored keyforms when available, or live parameter sweep + canvas writes otherwise.
+     *
+     * @param model active Cubism model
+     * @param warpDeformer live Cubism WarpDeformer
+     * @param plan baked keyform plan to apply
+     */
+    public static void applyWarpBakePlan(
+            final CubismModel model, final WarpDeformer warpDeformer, final WarpDeformerBaker.WarpBakePlan plan) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(warpDeformer, "warpDeformer");
+        Objects.requireNonNull(plan, "plan");
+        if (plan.samples().isEmpty()) {
+            return;
+        }
+
+        final String paramId = plan.parameterId();
+        if (CURRENT_POSE_PARAMETER.equals(paramId) || "__rest__".equals(paramId)) {
+            final Optional<WarpAuthoringSnapshot> authoringOpt = tryReadAuthoringSnapshot(warpDeformer);
+            writeSinglePose(warpDeformer, authoringOpt, plan.samples().get(0).controlPoints());
+            return;
+        }
+
+        Optional<WarpAuthoringSnapshot> authoringOpt = tryReadAuthoringSnapshot(warpDeformer);
+        if (authoringOpt.isPresent() && !hasAxisForParameter(authoringOpt.get(), paramId)) {
+            tryBindParameterValues(model, warpDeformer, paramId, plan.samples());
+            authoringOpt = tryReadAuthoringSnapshot(warpDeformer);
+        }
+
+        if (authoringOpt.isPresent()
+                && hasAxisForParameter(authoringOpt.get(), paramId)
+                && !authoringOpt.get().cells().isEmpty()) {
+            final WarpAuthoringSnapshot snapshot = authoringOpt.get();
+            final String axisGuid = axisGuidForParameter(snapshot, paramId).orElseThrow();
+            final List<WarpKeyformPositions> edits = new ArrayList<>();
+            final Set<String> seenFormGuids = new LinkedHashSet<>();
+            for (final WarpAuthoringSnapshot.Cell cell : snapshot.cells()) {
+                if (!seenFormGuids.add(cell.formGuid())) {
+                    continue;
+                }
+                final Optional<Float> coordValue = cell.coordinates().stream()
+                        .filter(c -> c.parameterGuid().equals(axisGuid))
+                        .map(WarpAuthoringSnapshot.Coordinate::value)
+                        .findFirst();
+                if (coordValue.isEmpty()) {
+                    continue;
+                }
+                final Optional<WarpDeformerBaker.BakedKeyformSample> matched =
+                        matchSample(plan.samples(), coordValue.get());
+                if (matched.isPresent()) {
+                    edits.add(new WarpKeyformPositions(
+                            cell.coordinates(), cell.formGuid(), matched.get().controlPoints()));
+                }
+            }
+            if (!edits.isEmpty()) {
+                warpDeformer.setOrdinaryKeyformPositions(snapshot, edits);
+                return;
+            }
+        }
+
+        // Fallback: sweep live parameter value and write canvas control points at each keyform,
+        // restoring the original parameter value in a finally block.
+        final Parameter parameter = findParameter(model, paramId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Parameter '" + paramId + "' not found on model for WarpDeformer " + plan.warpDeformerId()));
+        final float originalValue = parameter.getValue();
+        try {
+            for (final WarpDeformerBaker.BakedKeyformSample sample : plan.samples()) {
+                parameter.setValue((float) sample.parameterValue());
+                final WarpEvaluationSnapshot eval = warpDeformer.evaluationSnapshot();
+                warpDeformer.setCurrentKeyformCanvasPositions(eval, sample.controlPoints());
+            }
+        } finally {
+            parameter.setValue(originalValue);
+        }
+    }
+
+    private static List<WarpDeformerBaker.WarpBakePlan> bakeExistingAuthoringGrid(
+            final VirtualBoneRig rig,
+            final WarpBindingDefinition binding,
+            final WarpDeformer warpDeformer,
+            final WarpAuthoringSnapshot authoring,
+            final List<Point2> restPoints) {
+        final RigPoseState restPose = RigEvaluator.evaluateKinematic(rig, Map.of());
+        final Map<Integer, ControlPointWeights> weights =
+                WarpGridSkinningSolver.resolveWeights(restPoints, restPose, binding);
+
+        final Map<String, String> guidToParamId = new LinkedHashMap<>();
+        for (final WarpAuthoringSnapshot.Axis axis : authoring.axes()) {
+            guidToParamId.put(axis.parameterGuid(), axis.parameterId().value());
+        }
+
+        final List<WarpKeyformPositions> edits = new ArrayList<>();
+        final Set<String> seenFormGuids = new LinkedHashSet<>();
+        for (final WarpAuthoringSnapshot.Cell cell : authoring.cells()) {
+            if (!seenFormGuids.add(cell.formGuid())) {
+                continue;
+            }
+            final Map<String, Double> cellParams = new LinkedHashMap<>();
+            for (final WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
+                final String pId = guidToParamId.get(coord.parameterGuid());
+                if (pId != null) {
+                    cellParams.put(pId, (double) coord.value());
+                }
+            }
+            final RigPoseState pose = RigEvaluator.evaluateKinematic(rig, cellParams);
+            final List<Point2> deformed =
+                    WarpGridSkinningSolver.deform(restPoints, pose, weights, binding.skinningMethod());
+            edits.add(new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), deformed));
+        }
+
+        if (edits.isEmpty()) {
+            throw new IllegalStateException("No writable keyform cells on WarpDeformer " + binding.warpDeformerId());
+        }
+        warpDeformer.setOrdinaryKeyformPositions(authoring, edits);
+
+        final List<WarpDeformerBaker.WarpBakePlan> plans =
+                new ArrayList<>(authoring.axes().size());
+        for (final WarpAuthoringSnapshot.Axis axis : authoring.axes()) {
+            final List<Double> axisKeys =
+                    axis.keys().stream().map(Float::doubleValue).toList();
+            plans.add(WarpDeformerBaker.planParameterSweepBake(
+                    rig, binding, restPoints, axis.parameterId().value(), axisKeys, Map.of()));
+        }
+        return List.copyOf(plans);
+    }
+
+    private static void writeSinglePose(
+            final WarpDeformer warpDeformer,
+            final Optional<WarpAuthoringSnapshot> authoringOpt,
+            final List<Point2> deformed) {
+        final Optional<WarpEvaluationSnapshot> evalOpt = tryReadEvaluationSnapshot(warpDeformer);
+        if (evalOpt.isPresent()) {
+            try {
+                warpDeformer.setCurrentKeyformCanvasPositions(evalOpt.get(), deformed);
+                return;
+            } catch (final UnsupportedOperationException ignored) {
+                // Fall back to stored authoring form write if available.
+            }
+        }
+        if (authoringOpt.isPresent() && !authoringOpt.get().cells().isEmpty()) {
+            final WarpAuthoringSnapshot authoring = authoringOpt.get();
+            final WarpAuthoringSnapshot.Cell baseCell = authoring.cells().get(0);
+            warpDeformer.setOrdinaryKeyformPositions(
+                    authoring,
+                    List.of(new WarpKeyformPositions(baseCell.coordinates(), baseCell.formGuid(), deformed)));
+            return;
+        }
+        throw new UnsupportedOperationException("WarpDeformer keyform write is unavailable for "
+                + warpDeformer.id().value());
+    }
+
+    private static void tryBindParameterValues(
+            final CubismModel model,
+            final WarpDeformer warpDeformer,
+            final String paramId,
+            final List<WarpDeformerBaker.BakedKeyformSample> samples) {
+        try {
+            final var ops = model.parameterBindings(new ParameterId(paramId));
+            if (ops == null) {
+                return;
+            }
+            final List<Float> values = samples.stream()
+                    .map(s -> (float) s.parameterValue())
+                    .distinct()
+                    .toList();
+            if (!values.isEmpty()) {
+                ops.bindValues(ParameterBindingTarget.warpDeformer(warpDeformer.id()), values);
+            }
+        } catch (final RuntimeException ignored) {
+            // Host may not support value-based binding; caller falls back to live parameter sweep.
+        }
+    }
+
+    private static Optional<Parameter> findParameter(final CubismModel model, final String paramId) {
+        try {
+            final var params = model.parameters();
+            if (params == null) {
+                return Optional.empty();
+            }
+            return Optional.ofNullable(params.find(new ParameterId(paramId)));
+        } catch (final RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<WarpEvaluationSnapshot> tryReadEvaluationSnapshot(final WarpDeformer warp) {
+        try {
+            return Optional.ofNullable(warp.evaluationSnapshot());
+        } catch (final RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<WarpAuthoringSnapshot> tryReadAuthoringSnapshot(final WarpDeformer warp) {
+        try {
+            return Optional.ofNullable(warp.authoringSnapshot());
+        } catch (final RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean hasAxisForParameter(final WarpAuthoringSnapshot snapshot, final String paramId) {
+        return axisGuidForParameter(snapshot, paramId).isPresent();
+    }
+
+    private static Optional<String> axisGuidForParameter(final WarpAuthoringSnapshot snapshot, final String paramId) {
+        return snapshot.axes().stream()
+                .filter(axis -> axis.parameterId().value().equals(paramId))
+                .map(WarpAuthoringSnapshot.Axis::parameterGuid)
+                .findFirst();
+    }
+
+    private static Optional<WarpDeformerBaker.BakedKeyformSample> matchSample(
+            final List<WarpDeformerBaker.BakedKeyformSample> samples, final float targetValue) {
+        WarpDeformerBaker.BakedKeyformSample best = null;
+        double bestDist = Double.POSITIVE_INFINITY;
+        for (final WarpDeformerBaker.BakedKeyformSample sample : samples) {
+            final double dist = Math.abs(sample.parameterValue() - targetValue);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = sample;
+            }
+        }
+        return best != null && bestDist <= KEY_MATCH_EPSILON ? Optional.of(best) : Optional.empty();
+    }
+
+    private static List<Double> baseKeyValuesForParam(final VirtualBoneRig rig, final String paramId) {
+        double min = Double.POSITIVE_INFINITY;
+        double def = 0.0;
+        double max = Double.NEGATIVE_INFINITY;
+        for (final ParameterBoneMapping mapping : rig.parameterMappings()) {
+            if (mapping.parameterId().equals(paramId)) {
+                min = Math.min(min, mapping.minParam());
+                def = mapping.defaultParam();
+                max = Math.max(max, mapping.maxParam());
+            }
+        }
+        if (!Double.isFinite(min) || !Double.isFinite(max)) {
+            return List.of(-1.0, 0.0, 1.0);
+        }
+        if (Math.abs(min - def) < 1e-6 || Math.abs(max - def) < 1e-6) {
+            return List.of(min, max);
+        }
+        return List.of(min, def, max);
+    }
+}

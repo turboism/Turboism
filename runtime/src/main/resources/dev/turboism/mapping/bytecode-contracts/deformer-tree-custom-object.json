@@ -1,0 +1,114 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "deformer-tree-custom-object",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "buildTree": {
+      "owner": "@targetTable:deformer-tree-custom-object#deformerPanelOwner",
+      "method": "@targetTable:deformer-tree-custom-object#buildTreeMethod",
+      "descriptor": "@targetTable:deformer-tree-custom-object#buildTreeDesc",
+      "requiredAccess": [ "private", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "expectedShapeSha256": "3f7109d596441dd8bbe10013d701f482f37dee88c8dd548fc6e5c7e225f53135"
+        },
+        "5.0.03..5.0.04": {
+          "expectedShapeSha256": "7bec1349cb87a112233a0583e8680210ba70edfcd25936bb182b2dbd2598c933"
+        },
+        "5.0.05..5.0.06": {
+          "expectedShapeSha256": "b5cd410190573e05c9e3612240bf0f302138fb0479e25d4e44f9f202232289b2"
+        },
+        "5.1.00..5.2.03": {
+          "expectedShapeSha256": "fce0d8d96f59ff5ce8e5be5b6cfc8cf6a68857dd652e54f8c830cd5bb4c4f24e"
+        },
+        "5.3.00..5.3.02": {
+          "expectedShapeSha256": "bc6bfbccd0ed6ec3152d87248d0fa2500160a54b3ab5d62636f2ba75e934d42f"
+        },
+        "5.3.03": {
+          "expectedShapeSha256": "2a23a6511396b6eca06eeacd520f3b23e4c08fa35ad8c62c7f449dab25456d34"
+        }
+      },
+      "expectedShapeSha256": "b2c8619e8cdb468d62da4b8d6a6b2684475dd942aedf4ac796acc02b97dcdc4d"
+    },
+    "attachTable": {
+      "owner": "@targetTable:deformer-tree-custom-object#deformerPanelOwner",
+      "method": "@targetTable:deformer-tree-custom-object#attachTableMethod",
+      "descriptor": "@targetTable:deformer-tree-custom-object#attachTableDesc",
+      "requiredAccess": [ "private", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "expectedShapeSha256": "3a13f5b1b91d923d7b32f76cfc10160382ea2a693ded59f3cabc96ea9a1ecf95"
+        },
+        "5.0.03..5.0.04": {
+          "expectedShapeSha256": "9cbd576a23bf90da40c6b41649d869bb6ef6159a76d8bcd61ad8ee625c60aed5"
+        },
+        "5.0.05..5.0.06": {
+          "expectedShapeSha256": "25438d52b390c36347d40f6037675e37f3768d1a38c1514102a581c376d4b04c"
+        },
+        "5.1.00..5.1.03": {
+          "expectedShapeSha256": "35f570f627e2791b40ea8b639ab1e7586d2cd8135a4b990e8199548544ecdd51"
+        },
+        "5.2.00..5.2.02": {
+          "expectedShapeSha256": "bc865372da7b557bb8abdf177efe8a0603fc46ad533472ccda11ee5b47620d83"
+        },
+        "5.2.03": {
+          "expectedShapeSha256": "6a32bfc412d961cf2a42d1b805e8c71d97fb7d9a49c262e98f408371acbbd81f"
+        },
+        "5.3.00..5.3.02": {
+          "expectedShapeSha256": "58a2ce14c68eefda89e9f69de16452da14482d1aca95a9fc4aa6a2989f9e5944"
+        },
+        "5.3.03": {
+          "expectedShapeSha256": "b59bdd2fc35ab32c770db17e9854f1ca7d8cc3f974c3d2b9f943c1946c99fc4c"
+        }
+      },
+      "expectedShapeSha256": "a9bca151fcd64980fe0f931e3b4645d7df2b35607e834168cb9adf8c7bcd3d57"
+    },
+    "renderCell": {
+      "owner": "@targetTable:deformer-tree-custom-object#treeCellRendererClass",
+      "method": "getTreeCellRendererComponent",
+      "descriptor": "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.05": {
+          "expectedShapeSha256": "99b986b35c2edf15d052b2b5611a69060f705c0996a05d3f175abe9630a4d877"
+        },
+        "5.0.06": {
+          "expectedShapeSha256": "87dc407624a5abf3ca4ebbe5472fd43e3034152b2382af1495a0df3b0b337471"
+        },
+        "5.1.00..5.1.01": {
+          "expectedShapeSha256": "8160da2b383767b7de47efe7ee23884c11e433d371628cb6dd9a846c618bd1f7"
+        },
+        "5.1.02..5.1.03": {
+          "expectedShapeSha256": "00d740851fce6bc41801b1f5fb2c64d92a1682d59fb68c33c64cda63da1b3e2d"
+        },
+        "5.2.00..5.2.03": {
+          "expectedShapeSha256": "fc4f4136dae7ce2286161f44f76efd517121a93d8eca5a12e18f20e5b9a562cc"
+        },
+        "5.3.00..5.3.02": {
+          "expectedShapeSha256": "c1098e4d91addd11f60976a9f8c487f331027f530412d66fbaa0ab3fd3429676"
+        },
+        "5.3.03": {
+          "expectedShapeSha256": "b65a58dd4c0c14b6dadc659de49d4e15d429914aa045c7a10838fe1d8662c359"
+        }
+      },
+      "expectedShapeSha256": "1fc7f3dd573226d2c12424a34e3b54d799e3e89ac5b26bb5940e797596d1e009"
+    }
+  }
+}

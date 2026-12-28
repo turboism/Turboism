@@ -6942,6 +6942,14 @@
         "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
       } ]
     },
+    "cubism.view.palette.deformer.CDeformerTreeTable.b": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getTreeCellRendererComponent",
+        "descriptor": "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;"
+      } ]
+    },
     "cubism.view.palette.deformer.CEPaletteCtrl_Deformer.ViewCtrlDeformer": {
       "expectedSuperName": "com/live2d/ui/cx/CXLoadable",
       "requiredMembers": [ {
@@ -23476,6 +23484,66 @@
         "owner": "@cubism.view.palette.parameter.rowRepaintOwner",
         "memberKind": "method",
         "descriptor": "()Z"
+      }
+    },
+    "deformer-tree-custom-object.json": {
+      "attachTableDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "attachTableMethod": {
+        "owner": "@cubism.view.palette.deformer.deformerHandler",
+        "memberKind": "method",
+        "descriptor": "@value:attachTableDesc"
+      },
+      "buildTreeMethod": {
+        "owner": "@cubism.view.palette.deformer.deformerHandler",
+        "memberKind": "method",
+        "descriptor": "@value:buildTreeDesc"
+      },
+      "nodeGetChildrenMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/List;"
+      },
+      "nodeGetUserObjectMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/Object;"
+      },
+      "nodeSetChildrenMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/util/List;)V"
+      },
+      "nodeSetGuidMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/Object;)V"
+      },
+      "nodeSetIdMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/Object;)V"
+      },
+      "nodeSetLockedMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/Boolean;)V"
+      },
+      "nodeSetNameMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)V"
+      },
+      "nodeSetUserObjectMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/Object;)V"
+      },
+      "nodeSetVisibleMethod": {
+        "owner": "@ui.treeTable.c",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/Boolean;)V"
       }
     },
     "parts-tree-custom-object.json": {

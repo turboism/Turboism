@@ -76,7 +76,8 @@ final class SemanticHistoryDetailFactory {
         if (!descriptor.supports(context.kind())) {
             return Optional.of("history.form-scope-unresolved");
         }
-        if (context.kind() == HistoryEditContext.Kind.KEYFORM
+        if ((context.kind() == HistoryEditContext.Kind.KEYFORM
+                        || context.kind() == HistoryEditContext.Kind.MORPH_KEYFORM)
                 && context.coordinates().isEmpty()) {
             return Optional.of("history.keyform-coordinates-incomplete");
         }

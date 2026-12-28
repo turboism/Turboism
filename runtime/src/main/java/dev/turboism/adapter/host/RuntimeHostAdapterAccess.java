@@ -330,6 +330,11 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects();
 
     /**
+     * @return the session coordinator for synthetic Deformer tree custom objects; never null
+     */
+    dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects();
+
+    /**
      * @return the session coordinator for bidirectional object Mirror Relations; never null
      */
     dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations();
@@ -401,6 +406,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.ui.filter.PaletteFilterVisibilitySink paletteFilterSink;
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator;
     private final dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects;
+    private final dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects;
     private final dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations;
     private final dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator;
     private final dev.turboism.ui.workspace.layout.WorkspaceLayoutCoordinator workspaceLayoutCoordinator;
@@ -464,6 +470,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.ui.filter.PaletteFilterVisibilitySink paletteFilterSink,
             final PaletteAppearanceCoordinator paletteAppearanceCoordinator,
             final dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects,
+            final dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects,
             final dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations,
             final dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator,
             final dev.turboism.ui.workspace.layout.WorkspaceLayoutCoordinator workspaceLayoutCoordinator,
@@ -532,6 +539,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(paletteAppearanceCoordinator, "paletteAppearanceCoordinator");
         this.partsTreeCustomObjects =
                 java.util.Objects.requireNonNull(partsTreeCustomObjects, "partsTreeCustomObjects");
+        this.deformerTreeCustomObjects =
+                java.util.Objects.requireNonNull(deformerTreeCustomObjects, "deformerTreeCustomObjects");
         this.mirrorRelations = java.util.Objects.requireNonNull(mirrorRelations, "mirrorRelations");
         this.workspaceCoordinator = java.util.Objects.requireNonNull(workspaceCoordinator, "workspaceCoordinator");
         // The layout coordinator is per-connection and legitimately absent before the first
@@ -774,6 +783,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects() {
         return partsTreeCustomObjects;
+    }
+
+    @Override
+    public dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects() {
+        return deformerTreeCustomObjects;
     }
 
     @Override

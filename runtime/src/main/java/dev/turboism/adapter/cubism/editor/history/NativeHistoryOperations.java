@@ -4,10 +4,12 @@ import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryOperation
 import dev.turboism.adapter.cubism.editor.history.decoder.SemanticHistoryOperationCatalog;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -139,12 +141,14 @@ public final class NativeHistoryOperations {
         CubismOperation combined = null;
         Optional<String> sharedSubject = null;
         boolean sameSubject = true;
+        final List<CubismOperation> leafOperations = new ArrayList<>(leaves.size());
         for (final HistoryEntryDetail leaf : leaves) {
             final Optional<Resolution> resolution = resolveLeaf(leaf);
             if (resolution.isEmpty()) {
                 return Optional.empty();
             }
             final Resolution value = resolution.orElseThrow();
+            leafOperations.add(value.operation());
             combined = combineOperations(combined, value.operation());
             if (combined == null) {
                 return Optional.empty();
@@ -161,8 +165,16 @@ public final class NativeHistoryOperations {
         if (combined == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT && !isSingleTextureInputRebind(leaves)) {
             return Optional.empty();
         }
-        return Optional.of(
-                new Resolution(combined, sameSubject && sharedSubject != null ? sharedSubject : Optional.empty()));
+        final Optional<String> resolvedSubject =
+                sameSubject && sharedSubject != null ? sharedSubject : Optional.empty();
+        if (combined == CubismOperation.UPDATE_BLEND_SHAPE_BINDING && resolvedSubject.isPresent()) {
+            final Optional<CubismOperation> preservedMorphCreation =
+                    preserveSingleSubjectMorphCreation(leaves, leafOperations);
+            if (preservedMorphCreation.isPresent()) {
+                return Optional.of(new Resolution(preservedMorphCreation.orElseThrow(), resolvedSubject));
+            }
+        }
+        return Optional.of(new Resolution(combined, resolvedSubject));
     }
 
     /**
@@ -264,6 +276,28 @@ public final class NativeHistoryOperations {
                 CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS)) {
             return CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS;
         }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM)) {
+            return CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM;
+        }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM)) {
+            return CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.CREATE_WARP_MORPH_KEYFORM, CubismOperation.SET_DEFORMER_OPACITY)) {
+            return CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.CREATE_ROTATION_MORPH_KEYFORM, CubismOperation.SET_DEFORMER_OPACITY)) {
+            return CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM;
+        }
         if (MORPH_KEYFORM_FAMILY.contains(current) && MORPH_KEYFORM_FAMILY.contains(next)) {
             return CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
         }
@@ -289,11 +323,76 @@ public final class NativeHistoryOperations {
     private static final Set<CubismOperation> DEFORM_PATH_FAMILY = EnumSet.of(
             CubismOperation.CREATE_DEFORM_PATH, CubismOperation.UPDATE_DEFORM_PATH, CubismOperation.DELETE_DEFORM_PATH);
 
+    private static final Set<CubismOperation> MORPH_KEYFORM_CREATION_OPERATIONS = EnumSet.of(
+            CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
+            CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+            CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
+            CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+            CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM);
+
     private static final Set<CubismOperation> MORPH_KEYFORM_FAMILY = EnumSet.of(
             CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
             CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
             CubismOperation.CREATE_WARP_MORPH_KEYFORM,
-            CubismOperation.CREATE_ROTATION_MORPH_KEYFORM);
+            CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
+            CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+            CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
+            CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_POSITIONS,
+            CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_DRAW_ORDER);
+
+    /**
+     * Preserves a single-subject morph-keyform creation operation when a {@code GroupUndo} pairs
+     * the form-list {@code ADD} leaf with companion {@code BLEND_SHAPE_BINDING} {@code ADD} or
+     * {@code MORPH_TARGET} {@code ADD}/{@code SET baseParameterMap} leaves.
+     */
+    private static Optional<CubismOperation> preserveSingleSubjectMorphCreation(
+            final List<HistoryEntryDetail> leaves, final List<CubismOperation> leafOperations) {
+        CubismOperation creation = null;
+        for (int index = 0; index < leaves.size(); index++) {
+            final CubismOperation op = leafOperations.get(index);
+            if (MORPH_KEYFORM_CREATION_OPERATIONS.contains(op)) {
+                if (creation == null || creation == op) {
+                    creation = op;
+                } else if (matchesPair(
+                        creation,
+                        op,
+                        CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                        CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM)) {
+                    creation = CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM;
+                } else if (matchesPair(
+                        creation,
+                        op,
+                        CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                        CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM)) {
+                    creation = CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM;
+                } else {
+                    return Optional.empty();
+                }
+            } else if (!isBlendShapeBindingCompanionLeaf(leaves.get(index))) {
+                return Optional.empty();
+            }
+        }
+        return Optional.ofNullable(creation);
+    }
+
+    private static boolean isBlendShapeBindingCompanionLeaf(final HistoryEntryDetail detail) {
+        if (detail.targets().size() != 1 || detail.changes().isEmpty()) {
+            return false;
+        }
+        final String targetType = detail.targets().get(0).type();
+        if ("BLEND_SHAPE_BINDING".equals(targetType)) {
+            return detail.changes().stream().allMatch(c -> c.operation() == HistoryChange.Operation.ADD);
+        }
+        if ("MORPH_TARGET".equals(targetType)) {
+            return detail.changes().stream()
+                    .allMatch(c -> c.operation() == HistoryChange.Operation.ADD
+                            || (c.operation() == HistoryChange.Operation.SET
+                                    && c.property()
+                                            .filter("baseParameterMap"::equals)
+                                            .isPresent()));
+        }
+        return false;
+    }
 
     private static final Set<CubismOperation> PARAMETER_BOOKMARK_FAMILY = EnumSet.of(
             CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
@@ -369,8 +468,19 @@ public final class NativeHistoryOperations {
             return Optional.empty();
         }
         final HistoryChange.Operation changeOp = change.operation();
+        final HistoryEditContext.Kind contextKind = change.context().kind();
         if (changeOp == HistoryChange.Operation.ADD || changeOp == HistoryChange.Operation.REMOVE) {
-            return NativeHistoryOperationCatalog.instance().operationForTarget(targetType, changeOp);
+            if (changeOp == HistoryChange.Operation.ADD
+                    && contextKind == HistoryEditContext.Kind.MORPH_KEYFORM
+                    && isOpacityMorphKeyformChange(change)) {
+                if ("WARP_DEFORMER".equals(targetType)) {
+                    return Optional.of(CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM);
+                }
+                if ("ROTATION_DEFORMER".equals(targetType)) {
+                    return Optional.of(CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM);
+                }
+            }
+            return NativeHistoryOperationCatalog.instance().operationForTarget(targetType, changeOp, contextKind);
         }
         if (changeOp != HistoryChange.Operation.SET || change.property().isEmpty()) {
             return Optional.empty();
@@ -379,8 +489,8 @@ public final class NativeHistoryOperations {
         if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
             return Optional.empty();
         }
-        final Optional<CubismOperation> mapped =
-                NativeHistoryOperationCatalog.instance().operationForProperty(targetType, changeOp, property);
+        final Optional<CubismOperation> mapped = NativeHistoryOperationCatalog.instance()
+                .operationForProperty(targetType, changeOp, property, contextKind);
         if ("keyforms".equals(property) && mapped.equals(Optional.of(CubismOperation.BIND_PARAMETER))) {
             return Optional.of(classifyKeyformsOperation(change));
         }
@@ -390,6 +500,19 @@ public final class NativeHistoryOperations {
             return Optional.of(classifyCombinedOperation(change));
         }
         return mapped;
+    }
+
+    private static boolean isOpacityMorphKeyformChange(final HistoryChange change) {
+        if (change.property().filter("opacity"::equals).isPresent()) {
+            return true;
+        }
+        if (change.after().isEmpty()) {
+            return false;
+        }
+        return HistoryVocabulary.standard()
+                .parseValueToken(change.after().orElseThrow())
+                .filter(token -> "OPACITY_VALUE".equals(token.entry().name()))
+                .isPresent();
     }
 
     /**

@@ -116,14 +116,12 @@ dev.turboism.sdk.cubism.model.AnimationFrameIndexType
 dev.turboism.sdk.cubism.model.AnimationTargetVersion
 dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
-dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
 dev.turboism.sdk.cubism.model.GlueKeyform
 dev.turboism.sdk.cubism.model.InstanceRenderType
 dev.turboism.sdk.cubism.model.ModelEditLevel
 dev.turboism.sdk.cubism.model.ModelImageGroupRelation
 dev.turboism.sdk.cubism.model.ModelInstance
-dev.turboism.sdk.cubism.model.ModelProfile
 dev.turboism.sdk.cubism.model.MorphTarget
 dev.turboism.sdk.cubism.model.MorphTargets
 dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations

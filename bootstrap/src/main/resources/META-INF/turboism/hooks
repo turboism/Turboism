@@ -173,6 +173,8 @@ dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor
 @verified-clip-mask-picker
 # Synthetic custom objects inside the Cubism Parts tree without mutating native model sources.
 dev.turboism.bootstrap.contributor.PartsTreeCustomObjectHookContributor
+# Synthetic custom objects inside the Cubism Deformer tree with parent/child hierarchy without mutating native model sources.
+dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor
 # Near-real-time bidirectional object Mirror Relations with unified undo and conflict blocking.
 dev.turboism.bootstrap.contributor.MirrorSyncHookContributor
 dev.turboism.bootstrap.contributor.DeformerColorHookContributor
