@@ -17,7 +17,6 @@ import java.awt.LayoutManager;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -210,7 +209,7 @@ public final class TurboismCardWindow {
         showPage(0);
         final Window owner = dialog.getOwner();
         dialog.setLocationRelativeTo(owner != null && owner.isShowing() ? owner : null);
-        fitIntoUsableArea(dialog);
+        TurboismWindowBounds.fitIntoUsableArea(dialog, owner);
         dialog.setVisible(true);
         dialog.toFront();
         dialog.requestFocus();
@@ -320,13 +319,9 @@ public final class TurboismCardWindow {
         final Window resolvedOwner = owner != null ? owner : firstVisibleFrame();
         final JDialog created = TurboismWindowFactory.dialog(resolvedOwner, title, false);
         if (created == null) return null;
-        final Rectangle usable = usableBounds();
-        final int fittedWidth = Math.min(CARD_WIDTH, usable.width);
-        final int fittedHeight = Math.min(CARD_HEIGHT, usable.height);
-        created.setSize(fittedWidth, fittedHeight);
-        created.setLocation(
-                usable.x + Math.max(0, (usable.width - fittedWidth) / 2),
-                usable.y + Math.max(0, (usable.height - fittedHeight) / 2));
+        final Rectangle initial =
+                TurboismWindowBounds.center(CARD_WIDTH, CARD_HEIGHT, TurboismWindowBounds.usableBounds(resolvedOwner));
+        created.setBounds(initial);
         return created;
     }
 
@@ -335,27 +330,6 @@ public final class TurboismCardWindow {
             if (frame.isVisible()) return frame;
         }
         return null;
-    }
-
-    private static void fitIntoUsableArea(final JDialog target) {
-        final Rectangle usable = usableBounds();
-        final Rectangle bounds = target.getBounds();
-        final int width = Math.min(bounds.width, usable.width);
-        final int height = Math.min(bounds.height, usable.height);
-        final int x = Math.min(Math.max(bounds.x, usable.x), usable.x + usable.width - width);
-        final int y = Math.min(Math.max(bounds.y, usable.y), usable.y + usable.height - height);
-        if (!bounds.equals(new Rectangle(x, y, width, height))) {
-            target.setBounds(x, y, width, height);
-        }
-    }
-
-    private static Rectangle usableBounds() {
-        final Rectangle usable =
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        if (usable == null || usable.width <= 0 || usable.height <= 0) {
-            return new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
-        }
-        return usable;
     }
 
     private static void openBrowserLink(final String url) {
