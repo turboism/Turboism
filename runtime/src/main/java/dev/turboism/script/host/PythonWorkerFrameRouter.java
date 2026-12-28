@@ -353,7 +353,10 @@ final class PythonWorkerFrameRouter {
             } else {
                 final String label = String.valueOf(frame.get("label"));
                 final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();
-                wireResult = session.handleTransactionBatch(label, ops);
+                final PythonSdkGatewaySession.InvokeResponse invokeResponse =
+                        session.handleTransactionBatchWithMetadata(label, ops);
+                wireResult = invokeResponse.wireValue();
+                releasedCallbackIds = invokeResponse.releasedCallbackIds();
             }
             if (worker.sharedMemory.writeSequence() != shmSeqBefore) {
                 worker.lastShmWriteReqId.accumulateAndGet(reqId, Math::max);

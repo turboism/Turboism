@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.bootstrap.installer.VerifiedDeferredGlErrorCheckInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.runtime.exec.RuntimeThreads;

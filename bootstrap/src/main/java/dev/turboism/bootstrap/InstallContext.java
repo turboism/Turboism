@@ -26,7 +26,7 @@ import java.util.function.Function;
  * @param declaredGeneration the reviewed generation the launch admission bound to this host, empty
  *     when admission bound none
  */
-record InstallContext(
+public record InstallContext(
         Instrumentation instrumentation,
         Path artifact,
         ClassLoader hostLoader,
@@ -35,7 +35,18 @@ record InstallContext(
         LoadedClassSnapshot loadedClasses,
         Optional<String> declaredGeneration) {
 
-    InstallContext {
+    /**
+     * Creates a new {@code InstallContext} instance.
+     *
+     * @param instrumentation the instrumentation
+     * @param artifact the artifact
+     * @param hostLoader the hostLoader
+     * @param policy the policy
+     * @param jvmFeature the jvmFeature
+     * @param loadedClasses the loadedClasses
+     * @param declaredGeneration the declaredGeneration
+     */
+    public InstallContext {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(hostLoader, "hostLoader");
@@ -54,7 +65,7 @@ record InstallContext(
      * @param jvmFeature {@code Runtime.version().feature()} of the running JVM
      * @param loadedClasses the provider of the loaded-class snapshot shared by this install phase
      */
-    InstallContext(
+    public InstallContext(
             final Instrumentation instrumentation,
             final Path artifact,
             final ClassLoader hostLoader,
@@ -74,7 +85,7 @@ record InstallContext(
      * @param policy the launch startup policy, {@code null} for a hook that never consults it
      * @param jvmFeature {@code Runtime.version().feature()} of the running JVM
      */
-    InstallContext(
+    public InstallContext(
             final Instrumentation instrumentation,
             final Path artifact,
             final ClassLoader hostLoader,
@@ -89,7 +100,7 @@ record InstallContext(
      *     loaded-class snapshot
      * @throws java.util.NoSuchElementException when no host is located yet
      */
-    static InstallContext of(final HookEnvironment environment) {
+    public static InstallContext of(final HookEnvironment environment) {
         final var host = environment.host().orElseThrow();
         return new InstallContext(
                 environment.instrumentation(),
@@ -113,7 +124,7 @@ record InstallContext(
      * @return the bound generation profile, else the exact digest profile, else empty
      * @throws java.io.IOException when the host artifact cannot be measured
      */
-    <P> Optional<P> hostProfile(
+    public <P> Optional<P> hostProfile(
             final Function<HostArtifactDigest, Optional<P>> exact, final Function<String, Optional<P>> generation)
             throws java.io.IOException {
         Objects.requireNonNull(exact, "exact");
@@ -136,13 +147,14 @@ record InstallContext(
      * @param hostLoader the host class loader
      * @return a context without a startup policy
      */
-    static InstallContext of(final Instrumentation instrumentation, final Path artifact, final ClassLoader hostLoader) {
+    public static InstallContext of(
+            final Instrumentation instrumentation, final Path artifact, final ClassLoader hostLoader) {
         return new InstallContext(
                 instrumentation, artifact, hostLoader, null, Runtime.version().feature());
     }
 
     /** @return the loaded-class snapshot of this install phase, sampled on first use */
-    LoadedClassIndex loadedClassIndex() {
+    public LoadedClassIndex loadedClassIndex() {
         return loadedClasses.current();
     }
 
@@ -153,7 +165,7 @@ record InstallContext(
      *
      * @param types the classes the calling hook defined or loaded
      */
-    void invalidateLoadedClassesUnlessContains(final Iterable<Class<?>> types) {
+    public void invalidateLoadedClassesUnlessContains(final Iterable<Class<?>> types) {
         loadedClasses.invalidateUnlessContains(types);
     }
 }

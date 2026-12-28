@@ -19,6 +19,22 @@
         "names": [ "list", "idx", "size", "child" ]
       },
       "referencedCallees": [ {
+        "owner": "@targetTable:animation-acceleration#timelineUtilsOwner",
+        "method": "@targetTable:animation-acceleration#utilsSceneMethod",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
+      }, {
+        "owner": "@targetTable:animation-acceleration#trackContextOwner",
+        "method": "g",
+        "descriptor": "()Z"
+      }, {
+        "owner": "@targetTable:animation-acceleration#utilsLambdaOwner",
+        "method": "<init>",
+        "descriptor": "(Ljava/lang/String;Ljava/lang/String;)V"
+      }, {
+        "owner": "@targetTable:animation-acceleration#utilsLogOwner",
+        "method": "c",
+        "descriptor": "(Lkotlin/jvm/functions/Function0;)V"
+      }, {
         "owner": "com/live2d/cubism/doc/animation/CSceneSource",
         "method": "getMovieInfo",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/core/CMvMovieInfo;"
@@ -47,6 +63,10 @@
         "method": "getFpsInt",
         "descriptor": "()I"
       }, {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/b",
+        "method": "@targetTable:animation-acceleration#timelineFrameMethod",
+        "descriptor": "()I"
+      }, {
         "owner": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt",
         "method": "getAnchor$cubism",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CSeqPt;"
@@ -67,6 +87,14 @@
         "method": "getDoubleValue",
         "descriptor": "()D"
       }, {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
+        "method": "setupTransform__testImpl",
+        "descriptor": "@targetTable:animation-acceleration#setupTransformDescriptor"
+      }, {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
+        "method": "updateTrackInstance_testImpl_forFA",
+        "descriptor": "@targetTable:animation-acceleration#updateTrackInstanceForFaDescriptor"
+      }, {
         "owner": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance",
         "method": "getEnabled",
         "descriptor": "()Z"
@@ -75,9 +103,21 @@
         "method": "setEnabled",
         "descriptor": "(Z)V"
       }, {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance",
+        "method": "updateTrackInstance_testImpl",
+        "descriptor": "@targetTable:animation-acceleration#updateTrackInstanceDescriptor"
+      }, {
         "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
         "method": "calcBezierController",
         "descriptor": "([FLcom/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt;)V"
+      }, {
+        "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+        "method": "drawCurve$getPointColor",
+        "descriptor": "(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/live2d/type/CColor;Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor;Ljava/util/List;III)Lcom/live2d/type/CColor;"
+      }, {
+        "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+        "method": "drawCurve$getPointTextColor",
+        "descriptor": "(Lcom/live2d/type/CColor;Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor;Ljava/util/List;IIIZ)Lcom/live2d/type/CColor;"
       }, {
         "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
         "method": "drawCurve$getValueTextVerticalPosition",
@@ -172,6 +212,10 @@
         "descriptor": "()Lcom/live2d/type/CFont;"
       } ],
       "referencedFields": [ {
+        "owner": "@targetTable:animation-acceleration#utilsLogOwner",
+        "name": "a",
+        "descriptor": "@targetTable:animation-acceleration#utilsLogFieldDesc"
+      }, {
         "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
         "name": "Companion",
         "descriptor": "Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$g;"

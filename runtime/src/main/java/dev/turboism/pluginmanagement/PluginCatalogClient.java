@@ -59,8 +59,14 @@ public final class PluginCatalogClient {
     /** Maximum byte size accepted for a remote plugin README document (256 KiB). */
     public static final int MAX_README_BYTES = 262_144;
 
+    /** Maximum byte size accepted for a remote plugin CHANGELOG document (64 KiB). */
+    public static final int MAX_CHANGELOG_BYTES = 65_536;
+
     /** Short per-request timeout budget for remote plugin README previews. */
     public static final Duration README_DEADLINE = Duration.ofSeconds(8);
+
+    /** Short per-request timeout budget for remote plugin CHANGELOG previews. */
+    public static final Duration CHANGELOG_DEADLINE = Duration.ofSeconds(8);
 
     /** Default per-request deadline. */
     public static final Duration DEFAULT_REQUEST_DEADLINE = Duration.ofMinutes(2);
@@ -378,6 +384,58 @@ public final class PluginCatalogClient {
     public Optional<String> fetchCatalogReadme(
             final long catalogVersion, final String pluginId, final String version, final Locale locale)
             throws IOException {
+        return fetchCatalogDocument(
+                catalogVersion,
+                pluginId,
+                version,
+                locale,
+                "readmes",
+                "README",
+                MAX_README_BYTES,
+                README_DEADLINE,
+                "README");
+    }
+
+    /**
+     * Fetches a versioned remote Markdown CHANGELOG from the Plugin Directory over strict HTTPS.
+     *
+     * <p>Tries the localized CHANGELOG variant ({@code CHANGELOG_zh.md}, {@code CHANGELOG_ja.md},
+     * {@code CHANGELOG_ko.md}) before falling back to {@code CHANGELOG.md}. Enforces strict HTTPS,
+     * approved host allowlist, bounded byte size ({@link #MAX_CHANGELOG_BYTES}), and short timeout.
+     *
+     * @param catalogVersion verified catalog generation number ({@code >= 1})
+     * @param pluginId dotted plugin identifier
+     * @param version release version string
+     * @param locale preferred display locale
+     * @return Markdown text when present on the server, or {@link Optional#empty()} on HTTP 404 or HTML fallback
+     * @throws IOException when the bounded HTTPS fetch fails, exceeds size cap, or host/path validation rejects the URI
+     */
+    public Optional<String> fetchCatalogChangelog(
+            final long catalogVersion, final String pluginId, final String version, final Locale locale)
+            throws IOException {
+        return fetchCatalogDocument(
+                catalogVersion,
+                pluginId,
+                version,
+                locale,
+                "changelogs",
+                "CHANGELOG",
+                MAX_CHANGELOG_BYTES,
+                CHANGELOG_DEADLINE,
+                "CHANGELOG");
+    }
+
+    private Optional<String> fetchCatalogDocument(
+            final long catalogVersion,
+            final String pluginId,
+            final String version,
+            final Locale locale,
+            final String subdir,
+            final String fileBaseName,
+            final int maxBytes,
+            final Duration docDeadline,
+            final String docLabel)
+            throws IOException {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(version, "version");
         Objects.requireNonNull(locale, "locale");
@@ -385,28 +443,27 @@ public final class PluginCatalogClient {
             return Optional.empty();
         }
         if (!isSafeReadmeSegment(pluginId) || !isSafeReadmeSegment(version)) {
-            throw new IOException("Invalid plugin README path segment");
+            throw new IOException("Invalid plugin " + docLabel + " path segment");
         }
         final String generationId = String.format(Locale.ROOT, "%08d", catalogVersion);
         final String language = locale.getLanguage();
         final String suffix = Set.of("zh", "ja", "ko").contains(language) ? "_" + language : "";
-        final Duration effectiveBudget =
-                requestDeadline.compareTo(README_DEADLINE) < 0 ? requestDeadline : README_DEADLINE;
+        final Duration effectiveBudget = requestDeadline.compareTo(docDeadline) < 0 ? requestDeadline : docDeadline;
         final long deadline = deadlineNanos(effectiveBudget);
         final java.util.List<String> variants =
                 suffix.isEmpty() ? java.util.List.of("") : java.util.List.of(suffix, "");
         for (String variant : variants) {
-            final String relativePath = "generations/" + generationId + "/readmes/" + pluginId + "/" + version
-                    + "/README" + variant + ".md";
-            final URI readmeUri = catalogUri.resolve(relativePath);
-            validateReadmeUri(readmeUri);
-            final RawResponse response = fetchBytes(
-                    readmeUri, "text/markdown, text/plain;q=0.9", Optional.empty(), MAX_README_BYTES, deadline);
+            final String relativePath = "generations/" + generationId + "/" + subdir + "/" + pluginId + "/" + version
+                    + "/" + fileBaseName + variant + ".md";
+            final URI docUri = catalogUri.resolve(relativePath);
+            validateReadmeUri(docUri);
+            final RawResponse response =
+                    fetchBytes(docUri, "text/markdown, text/plain;q=0.9", Optional.empty(), maxBytes, deadline);
             if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
                 continue;
             }
             if (response.statusCode() != HttpURLConnection.HTTP_OK) {
-                throw new IOException("Plugin README request failed: HTTP " + response.statusCode());
+                throw new IOException("Plugin " + docLabel + " request failed: HTTP " + response.statusCode());
             }
             final String markdown = new String(response.body(), java.nio.charset.StandardCharsets.UTF_8);
             if (isHtmlDocumentResponse(response.contentType(), markdown)) {

@@ -38,7 +38,7 @@ import java.util.jar.JarFile;
  *   <li>phase-scoped loaded-class snapshot and captured-bytes cache sharing.</li>
  * </ul>
  */
-final class HookInstrumentation {
+public final class HookInstrumentation {
 
     private static final Map<String, Set<String>> REPORTED = new ConcurrentHashMap<>();
     private static final Object MULTIPLEXER_LOCK = new Object();
@@ -113,8 +113,13 @@ final class HookInstrumentation {
      * {@code instrumentation} is multiplexed, preserving the original transformer identity for
      * {@link Instrumentation#removeTransformer(ClassFileTransformer)} and for raw non-multiplexed
      * test stubs.
+     *
+     * @param instrumentation the JVM instrumentation handle
+     * @param transformer the class-file transformer to register
+     * @param canRetransform whether the transformer participates in retransformation
+     * @param targetInternalNames exact JVM internal class names routed to {@code transformer}
      */
-    static void addTargetedTransformer(
+    public static void addTargetedTransformer(
             final Instrumentation instrumentation,
             final ClassFileTransformer transformer,
             final boolean canRetransform,

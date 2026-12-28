@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -58,119 +57,91 @@ final class TriangulationMembershipPatcher implements Opcodes {
 
     // Record only the selected method. Labels retain identity when events are replayed;
     // no host class hierarchy resolution or additional ASM module is needed.
-    private record Event(
-            int opcode, int variable, String member, Label label, Object[] locals, Consumer<MethodVisitor> replay) {}
-
     private static final class RecordingMethod extends MethodVisitor {
-        private final List<Event> events = new ArrayList<>();
+        private final InstructionReplayBuffer buffer = new InstructionReplayBuffer();
 
         RecordingMethod(final MethodVisitor output) {
             super(ASM9, output);
         }
 
-        private void event(
-                final int opcode,
-                final int variable,
-                final String member,
-                final Label label,
-                final Object[] locals,
-                final Consumer<MethodVisitor> replay) {
-            events.add(new Event(opcode, variable, member, label, locals, replay));
-        }
-
-        private void plain(final int opcode, final Consumer<MethodVisitor> replay) {
-            event(opcode, -1, null, null, null, replay);
-        }
-
         @Override
         public void visitInsn(final int opcode) {
-            plain(opcode, v -> v.visitInsn(opcode));
+            buffer.recordInsn(opcode);
         }
 
         @Override
         public void visitIntInsn(final int opcode, final int operand) {
-            plain(opcode, v -> v.visitIntInsn(opcode, operand));
+            buffer.recordIntInsn(opcode, operand);
         }
 
         @Override
         public void visitVarInsn(final int opcode, final int variable) {
-            event(opcode, variable, null, null, null, v -> v.visitVarInsn(opcode, variable));
+            buffer.recordVarInsn(opcode, variable);
         }
 
         @Override
         public void visitTypeInsn(final int opcode, final String type) {
-            plain(opcode, v -> v.visitTypeInsn(opcode, type));
+            buffer.recordTypeInsn(opcode, type);
         }
 
         @Override
         public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
-            plain(opcode, v -> v.visitFieldInsn(opcode, owner, name, descriptor));
+            buffer.recordFieldInsn(opcode, owner, name, descriptor);
         }
 
         @Override
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            event(
-                    opcode,
-                    -1,
-                    itf ? null : owner + "." + name + descriptor,
-                    null,
-                    null,
-                    v -> v.visitMethodInsn(opcode, owner, name, descriptor, itf));
+            buffer.recordMethodInsn(opcode, owner, name, descriptor, itf);
         }
 
         @Override
         public void visitInvokeDynamicInsn(
                 final String name, final String descriptor, final Handle handle, final Object... arguments) {
-            final Object[] copied = arguments.clone();
-            plain(INVOKEDYNAMIC, v -> v.visitInvokeDynamicInsn(name, descriptor, handle, copied));
+            buffer.recordInvokeDynamicInsn(name, descriptor, handle, arguments);
         }
 
         @Override
         public void visitJumpInsn(final int opcode, final Label target) {
-            event(opcode, -1, null, target, null, v -> v.visitJumpInsn(opcode, target));
+            buffer.recordJumpInsn(opcode, target);
         }
 
         @Override
         public void visitLabel(final Label label) {
-            event(-1, -1, null, label, null, v -> v.visitLabel(label));
+            buffer.recordLabel(label);
         }
 
         @Override
         public void visitFrame(
                 final int type, final int nLocal, final Object[] local, final int nStack, final Object[] stack) {
             require(type == F_NEW, "expanded frame required");
-            final Object[] locals = java.util.Arrays.copyOf(local, nLocal);
             final Object[] operands = nStack == 0 ? new Object[0] : java.util.Arrays.copyOf(stack, nStack);
-            event(-2, nStack, null, null, locals, v -> v.visitFrame(type, nLocal, locals, nStack, operands));
+            buffer.recordFrame(type, nLocal, local, nStack, operands);
         }
 
         @Override
         public void visitLdcInsn(final Object value) {
-            plain(LDC, v -> v.visitLdcInsn(value));
+            buffer.recordLdcInsn(value);
         }
 
         @Override
         public void visitIincInsn(final int variable, final int increment) {
-            plain(IINC, v -> v.visitIincInsn(variable, increment));
+            buffer.recordIincInsn(variable, increment);
         }
 
         @Override
         public void visitTableSwitchInsn(final int min, final int max, final Label dflt, final Label... labels) {
-            final Label[] copied = labels.clone();
-            plain(TABLESWITCH, v -> v.visitTableSwitchInsn(min, max, dflt, copied));
+            buffer.recordTableSwitchInsn(min, max, dflt, labels);
         }
 
         @Override
         public void visitLookupSwitchInsn(final Label dflt, final int[] keys, final Label[] labels) {
-            final int[] copiedKeys = keys.clone();
-            final Label[] copiedLabels = labels.clone();
-            plain(LOOKUPSWITCH, v -> v.visitLookupSwitchInsn(dflt, copiedKeys, copiedLabels));
+            buffer.recordLookupSwitchInsn(dflt, keys, labels);
         }
 
         @Override
         public void visitMultiANewArrayInsn(final String descriptor, final int dimensions) {
-            plain(MULTIANEWARRAY, v -> v.visitMultiANewArrayInsn(descriptor, dimensions));
+            buffer.recordMultiANewArrayInsn(descriptor, dimensions);
         }
 
         @Override
@@ -186,12 +157,12 @@ final class TriangulationMembershipPatcher implements Opcodes {
                 final Label start,
                 final Label end,
                 final int index) {
-            plain(-3, v -> v.visitLocalVariable(name, descriptor, signature, start, end, index));
+            buffer.recordLocalVariable(name, descriptor, signature, start, end, index);
         }
 
         @Override
         public void visitLineNumber(final int line, final Label start) {
-            plain(-3, v -> v.visitLineNumber(line, start));
+            buffer.recordLineNumber(line, start);
         }
 
         @Override
@@ -214,7 +185,7 @@ final class TriangulationMembershipPatcher implements Opcodes {
 
         @Override
         public void visitMaxs(final int stack, final int locals) {
-            plain(-3, v -> v.visitMaxs(stack, locals));
+            buffer.recordMaxs(stack, locals);
         }
 
         @Override
@@ -223,30 +194,36 @@ final class TriangulationMembershipPatcher implements Opcodes {
             final int receiverSlot = BytecodeContractTable.load("triangulation-membership")
                     .method("triangulate")
                     .hostSlot("receiverList");
-            final List<Event> ops = events.stream().filter(e -> e.opcode >= 0).toList();
-            final Map<Event, Event[]> sites = new IdentityHashMap<>();
+            final List<InstructionReplayBuffer.Entry> events = buffer.entries();
+            final List<InstructionReplayBuffer.Entry> ops = events.stream()
+                    .filter(InstructionReplayBuffer.Entry::isInstruction)
+                    .toList();
+            final Map<InstructionReplayBuffer.Entry, InstructionReplayBuffer.Entry[]> sites = new IdentityHashMap<>();
             for (int i = 2; i + 6 < ops.size(); i++) {
                 if (!call(ops.get(i), OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD_C)
-                        || ops.get(i + 1).opcode != IFNE) continue;
-                final Event[] block = ops.subList(i - 2, i + 6).toArray(Event[]::new);
+                        || ops.get(i + 1).opcode() != IFNE) continue;
+                final InstructionReplayBuffer.Entry[] block =
+                        ops.subList(i - 2, i + 6).toArray(InstructionReplayBuffer.Entry[]::new);
                 require(load(block[0], receiverSlot) && load(block[4], receiverSlot), "receiver local");
                 final int argument = sites.isEmpty() ? 7 : 8;
                 require(load(block[1], argument) && load(block[5], argument), "argument local");
                 require(
                         call(block[6], OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD_A2)
-                                && block[7].opcode == POP,
+                                && block[7].opcode() == POP,
                         "conditional add");
-                require(nextAt(block[3].label) == ops.get(i + 6), "branch skips more than add");
-                final Event frame = frameBefore(block[0]);
-                require(frame.variable == 0, "nonempty join stack");
-                for (final Object local : frame.locals) require(!(local instanceof Label), "uninitialized local");
+                require(nextAt(events, block[3].label()) == ops.get(i + 6), "branch skips more than add");
+                final InstructionReplayBuffer.Entry frame = frameBefore(events, block[0]);
+                require(frame.frameStackCount() == 0, "nonempty join stack");
+                for (final Object local : frame.frameLocals())
+                    require(!(local instanceof Label), "uninitialized local");
                 sites.put(block[0], block);
             }
             require(sites.size() == 2, "exactly two sites required");
-            for (final Event event : events) {
-                final Event[] block = sites.get(event);
+            for (final InstructionReplayBuffer.Entry event : events) {
+                final InstructionReplayBuffer.Entry[] block = sites.get(event);
                 if (block != null) {
-                    final Event frame = frameBefore(event);
+                    final InstructionReplayBuffer.Entry frame = frameBefore(events, event);
+                    final Object[] frameLocals = frame.frameLocals();
                     final Label original = new Label();
                     mv.visitFieldInsn(
                             GETSTATIC,
@@ -261,43 +238,50 @@ final class TriangulationMembershipPatcher implements Opcodes {
                             false);
                     mv.visitJumpInsn(IFNE, original);
                     mv.visitVarInsn(ALOAD, receiverSlot);
-                    mv.visitVarInsn(ALOAD, block[1].variable);
+                    mv.visitVarInsn(ALOAD, block[1].operand());
                     mv.visitMethodInsn(INVOKEVIRTUAL, LIST, OptimizationMeshHostNames.LIST_ARG_METHOD_A, ARG, false);
                     mv.visitInsn(POP);
-                    mv.visitJumpInsn(GOTO, block[3].label);
+                    mv.visitJumpInsn(GOTO, block[3].label());
                     mv.visitLabel(original);
-                    mv.visitFrame(F_NEW, frame.locals.length, frame.locals, 0, new Object[0]);
+                    mv.visitFrame(F_NEW, frameLocals.length, frameLocals, 0, new Object[0]);
                 }
-                event.replay.accept(mv);
+                event.replay(mv);
             }
             super.visitEnd();
         }
 
-        private Event frameBefore(final Event at) {
+        private static InstructionReplayBuffer.Entry frameBefore(
+                final List<InstructionReplayBuffer.Entry> events, final InstructionReplayBuffer.Entry at) {
             for (int i = events.indexOf(at) - 1; i >= 0; i--) {
-                final Event event = events.get(i);
-                if (event.opcode == -2) return event;
-                require(event.opcode < 0, "no frame at site boundary");
+                final InstructionReplayBuffer.Entry event = events.get(i);
+                if (event.isFrame()) return event;
+                require(!event.isInstruction(), "no frame at site boundary");
             }
             throw new IllegalArgumentException("missing join frame");
         }
 
-        private Event nextAt(final Label label) {
+        private static InstructionReplayBuffer.Entry nextAt(
+                final List<InstructionReplayBuffer.Entry> events, final Label label) {
             boolean seen = false;
-            for (final Event event : events) {
-                if (event.opcode == -1 && event.label == label) seen = true;
-                if (seen && event.opcode >= 0) return event;
+            for (final InstructionReplayBuffer.Entry event : events) {
+                if (event.isLabel() && event.label() == label) seen = true;
+                if (seen && event.isInstruction()) return event;
             }
             throw new IllegalArgumentException("missing target");
         }
     }
 
-    private static boolean load(final Event event, final int variable) {
-        return event.opcode == ALOAD && event.variable == variable;
+    private static boolean load(final InstructionReplayBuffer.Entry event, final int variable) {
+        return event.isVarInsn() && event.opcode() == ALOAD && event.operand() == variable;
     }
 
-    private static boolean call(final Event event, final String name) {
-        return event.opcode == INVOKEVIRTUAL && (LIST + "." + name + ARG).equals(event.member);
+    private static boolean call(final InstructionReplayBuffer.Entry event, final String name) {
+        return event.isMethodInsn()
+                && event.opcode() == INVOKEVIRTUAL
+                && !event.isInterface()
+                && LIST.equals(event.owner())
+                && name.equals(event.name())
+                && ARG.equals(event.descriptor());
     }
 
     private static void require(final boolean condition, final String message) {
