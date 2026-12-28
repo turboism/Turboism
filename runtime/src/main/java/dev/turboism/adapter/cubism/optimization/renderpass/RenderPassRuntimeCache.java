@@ -379,7 +379,7 @@ public final class RenderPassRuntimeCache {
 
     private MethodHandle bindOwn(final String name, final MethodType type) {
         try {
-            return MethodHandles.lookup().bind(this, name, type);
+            return MethodHandles.publicLookup().bind(this, name, type);
         } catch (final ReflectiveOperationException impossible) {
             throw new IllegalStateException("failed to bind RenderPassRuntimeCache." + name, impossible);
         }
