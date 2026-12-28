@@ -40,7 +40,6 @@ final class EventOwnerGenerations {
     private final RuntimeScheduler scheduler;
     private final int mailboxCapacity;
     private final EventDeliveryDiagnostics diagnostics;
-    private final AtomicLong generationCounter = new AtomicLong();
     private final ConcurrentMap<String, AtomicLong> generations = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, OwnerMailbox> owners = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, PluginExecutorSet> executorClaims = new ConcurrentHashMap<>();

@@ -116,7 +116,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private final String selectionViewOwner;
     private final String resolvedSelectionDrawMethodName;
     private final SelectionDrawScan selectionDrawScan;
-    private final int warpSourceReinitNextFreeLocal;
     private final int rotTransformNextFreeLocal;
     private final int rotHelperNextFreeLocal;
     private volatile String failure;
@@ -186,7 +185,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                         : WarpDeformEditTarget.OVERLAY_VIEW_OWNER;
         String detectedSelectionMethod = null;
         SelectionDrawScan resolvedSelScan = null;
-        int warpSourceFreeLocal = 4;
         int rotTransformFreeLocal = 16;
         int rotHelperFreeLocal = 14;
 
@@ -275,7 +273,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                         throw new IllegalArgumentException(
                                 "CWarpDeformerSource.reinitInstance Arrays.copyOf count mismatch: " + scan[0]);
                     }
-                    warpSourceFreeLocal = scan[1];
                 } else if (WarpDeformEditTarget.ROT_FORM_OWNER.equals(owner)) {
                     final int[] scan = inspectFloat2AllocsAndMaxLocal(
                             refBytes,
@@ -316,7 +313,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         this.selectionViewOwner = expectedSelectionOwner;
         this.resolvedSelectionDrawMethodName = Objects.requireNonNull(detectedSelectionMethod, "selectionDrawMethod");
         this.selectionDrawScan = Objects.requireNonNull(resolvedSelScan, "selectionDrawScan");
-        this.warpSourceReinitNextFreeLocal = warpSourceFreeLocal;
         this.rotTransformNextFreeLocal = rotTransformFreeLocal;
         this.rotHelperNextFreeLocal = rotHelperFreeLocal;
     }
