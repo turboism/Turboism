@@ -7,6 +7,7 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
@@ -41,6 +42,7 @@ import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
@@ -227,6 +229,12 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == ParameterStructureLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT);
         }
+        if (subscriptionType == ShapeCopyPasteLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_SHAPE_COPY_PASTE_INTERCEPT);
+        }
+        if (subscriptionType == AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -281,6 +289,8 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, MeshEditLifecycleEvent.class)
                 || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
+                || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)
+                || covers(subscriptionType, ShapeCopyPasteLifecycleEvent.class)
                 || covers(subscriptionType, ParameterStructureLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }

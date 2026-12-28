@@ -2009,6 +2009,15 @@ def case_python_runtime_docstrings(root: Path) -> None:
     good = run(root, "python-runtime-docstrings")
     assert good.returncode == 0, f"fully documented _runtime.py must pass, got:\n{good.stdout}"
 
+    write(
+        root,
+        "scripts/python_sdk_template/_runtime.py",
+        '"""Runtime facade."""\n_SUBMODULES = ("_runtime_wire", "_runtime_sandbox")\n',
+    )
+    missing_sub = run(root, "python-runtime-docstrings")
+    assert missing_sub.returncode != 0, "split _runtime.py facade with missing submodules must fail"
+    assert "_runtime_sandbox.py" in (missing_sub.stdout + missing_sub.stderr)
+
 
 def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) -> None:
     write(

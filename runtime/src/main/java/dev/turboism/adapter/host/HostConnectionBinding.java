@@ -229,8 +229,55 @@ final class HostConnectionBinding {
                 shapeResolver.cubismVersion());
         final var bridge = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge(
                 shapeResolver, modelingSession);
-        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(bridge);
+        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(
+                bridge,
+                coordinators.shapeCopyPasteLifecycleEvents(),
+                transactionLifecyclePort(coordinators.authoringTransactionLifecycleEvents()));
         coordinators.dynamicShapeCopyPaste().connect(service);
+    }
+
+    private static dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort
+            transactionLifecyclePort(
+                    final dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents events) {
+        return new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort() {
+            @Override
+            public Optional<String> veto(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label) {
+                return events.veto(kind, pluginId, label);
+            }
+
+            @Override
+            public void before(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId) {
+                events.before(kind, pluginId, label, transactionId);
+            }
+
+            @Override
+            public void on(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId,
+                    final dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome outcome) {
+                events.on(kind, pluginId, label, transactionId, outcome);
+            }
+
+            @Override
+            public void after(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId,
+                    final dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome outcome,
+                    final boolean succeeded) {
+                events.after(kind, pluginId, label, transactionId, outcome, succeeded);
+            }
+        };
     }
 
     private void bindPhysicsAuthoring(final HostAdapterConnection candidate) {
@@ -239,22 +286,30 @@ final class HostConnectionBinding {
             editorAccess.bindPhysicsCommitPublisher((subjectId, label) -> {
                 final Optional<String> subject = Optional.ofNullable(subjectId);
                 final Optional<String> presentation = Optional.ofNullable(label);
-                coordinators
-                        .editorObjectLifecycle()
-                        .semantic()
-                        .publishObserved(
-                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS,
-                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                subject,
-                                presentation);
-                coordinators
-                        .editorObjectLifecycle()
-                        .semantic()
-                        .publishObserved(
-                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
-                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                subject,
-                                presentation);
+                final var semantic = coordinators.editorObjectLifecycle().semantic();
+                if (!dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS)
+                        && !dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS)
+                        && !dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.RESET_PARAMETER_TO_DEFAULT)) {
+                    semantic.publishObserved(
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            subject,
+                            presentation);
+                }
+                if (!dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                        .isActiveOnCurrentThread(dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL)) {
+                    semantic.publishObserved(
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            subject,
+                            presentation);
+                }
                 coordinators.physicsEditorCoordinator().notifyPhysicsStateChanged();
             });
             editorAccess.bindEditSessionCommitPublisher((operation, subjectId, label) -> coordinators
@@ -277,14 +332,18 @@ final class HostConnectionBinding {
                     coordinators.textureAtlasLayouts().lifecycleEvents());
             editorAccess.bindAnimationResourceLifecycleEvents(coordinators.animationResourceLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
+            editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectLifecycleEvents(
+                    coordinators.physicsSettingsLifecycleEvents(), editorAccess::currentModelIdentity);
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
             coordinators.mirrorRelations().disconnectAuthoringWriter();
         }
     }

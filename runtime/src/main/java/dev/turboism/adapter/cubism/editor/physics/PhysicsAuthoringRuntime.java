@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -33,6 +34,7 @@ public final class PhysicsAuthoringRuntime {
     private final EditorAuthoringWriter authoringWriter;
     private final VerifiedMemberResolver resolver;
     private final BiConsumer<String, String> committedPublisher;
+    private final EditorModelGuard modelGuard;
 
     /**
      * Creates a physics authoring transaction runtime.
@@ -45,9 +47,39 @@ public final class PhysicsAuthoringRuntime {
             final EditorAuthoringWriter authoringWriter,
             final VerifiedMemberResolver resolver,
             final BiConsumer<String, String> committedPublisher) {
+        this(authoringWriter, resolver, committedPublisher, null);
+    }
+
+    /**
+     * Creates a physics authoring transaction runtime with an optional active-model guard.
+     *
+     * @param authoringWriter verified authoring transaction writer
+     * @param resolver verified member resolver for the editor model slice
+     * @param committedPublisher optional post-commit semantic event publisher
+     * @param modelGuard optional guard verifying the target model is still active
+     */
+    public PhysicsAuthoringRuntime(
+            final EditorAuthoringWriter authoringWriter,
+            final VerifiedMemberResolver resolver,
+            final BiConsumer<String, String> committedPublisher,
+            final EditorModelGuard modelGuard) {
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.committedPublisher = committedPublisher == null ? (subject, label) -> {} : committedPublisher;
+        this.modelGuard = modelGuard;
+    }
+
+    /**
+     * Asserts that {@code expectedModel} is still the active model for {@code expectedIdentity}
+     * when a model guard is attached.
+     *
+     * @param expectedIdentity expected logical model identity
+     * @param expectedModel expected native model instance
+     */
+    public void requireCurrentModel(final String expectedIdentity, final Object expectedModel) {
+        if (modelGuard != null) {
+            modelGuard.requireCurrent(expectedIdentity, expectedModel);
+        }
     }
 
     /**

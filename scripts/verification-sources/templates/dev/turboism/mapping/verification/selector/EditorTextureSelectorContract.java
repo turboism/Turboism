@@ -134,6 +134,12 @@ public final class EditorTextureSelectorContract {
             generateRawImagesFromAtlasAliases();
 
     /**
+     * Aliases required for switching a model image's active raw image source, editing its
+     * {@code CLayerSelectorMap} layer inputs, and reading/writing {@code CModelImage} memo text.
+     */
+    public static final Set<String> MODEL_IMAGE_INPUT_WRITE_REQUIRED_ALIASES = modelImageInputWriteAliases();
+
+    /**
      * Private static {@code CImageResource} decode counters. They are pinned in
      * the verification record for the offline decode oracle but are never
      * resolved through the runtime resolver: the offline fixture substitutes
@@ -344,6 +350,52 @@ public final class EditorTextureSelectorContract {
                 "cubism.editor-model.complete-pack.update-part-palette",
                 "cubism.editor-model.complete-pack.update-project",
                 "cubism.editor-model.complete-pack.repaint-canvas"));
+        return Set.copyOf(aliases);
+    }
+
+    private static Set<String> modelImageInputWriteAliases() {
+        final HashSet<String> aliases = new HashSet<>(READ_REQUIRED_ALIASES);
+        aliases.addAll(Set.of(
+                "cubism.editor-model.app-controller.instance",
+                "cubism.editor-model.app-controller.complete-pack",
+                "cubism.editor-model.undo.add",
+                "cubism.editor-model.undo.add-listener",
+                "cubism.editor-model.undo-listener.class",
+                "cubism.editor-model.texture-undo.undo",
+                "cubism.editor-model.texture-undo.force-redo",
+                "cubism.editor-model.texture-undo.layer-input.create",
+                "cubism.editor-model.uu-undo.instance",
+                "cubism.editor-model.uu-undo.local-simple-create",
+                "cubism.editor-model.model-source.update-instances",
+                "cubism.editor-model.complete-pack.update-part-palette",
+                "cubism.editor-model.complete-pack.update-project",
+                "cubism.editor-model.complete-pack.repaint-canvas",
+                "cubism.editor-model.layered-image.children",
+                "cubism.editor-model.layer-entry.class",
+                "cubism.editor-model.layer-entry.guid",
+                "cubism.editor-model.layer-group.class",
+                "cubism.editor-model.layer-group.children",
+                "cubism.editor-model.layer.class",
+                "cubism.editor-model.model-image.memo",
+                "cubism.editor-model.model-image.set-memo",
+                "cubism.editor-model.model-image.reset",
+                "cubism.editor-model.model-image.linked-raw-image-guids",
+                "cubism.editor-model.model-image.input-filter-env",
+                "cubism.editor-model.model-image-filter-env.class",
+                "cubism.editor-model.model-image-filter-env.has-current-image-guid",
+                "cubism.editor-model.model-image-filter-env.current-image-guid",
+                "cubism.editor-model.model-image-filter-env.set-current-image-guid",
+                "cubism.editor-model.model-image-filter-env.has-layer-input-data",
+                "cubism.editor-model.model-image-filter-env.layer-input-data",
+                "cubism.editor-model.layer-selector-map.class",
+                "cubism.editor-model.layer-selector-map.get",
+                "cubism.editor-model.layer-selector-map.image-to-layer-input",
+                "cubism.editor-model.layer-input-data.class",
+                "cubism.editor-model.layer-input-data.create",
+                "cubism.editor-model.layer-input-data.layer",
+                "cubism.editor-model.layer-input-data.affine",
+                "cubism.editor-model.layer-input-data.clipping-on-texture-px",
+                "cubism.editor-model.caffine.create"));
         return Set.copyOf(aliases);
     }
 

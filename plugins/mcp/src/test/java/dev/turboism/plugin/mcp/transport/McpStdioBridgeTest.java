@@ -2,6 +2,8 @@ package dev.turboism.plugin.mcp.transport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.TurboismMcpBridge;
@@ -222,5 +224,88 @@ final class McpStdioBridgeTest {
         final Map<String, ?> parsed = Json.parseObject(json.getBytes(StandardCharsets.UTF_8));
         assertEquals(config, parsed);
         assertTrue(json.startsWith("{") && json.endsWith("}"));
+    }
+
+    @Test
+    void bridgeParsesNewShapeScopeFlagsWhileKeepingPositionalCompatibility() {
+        final Path access = stateDir.resolve("project-access");
+        final TurboismMcpBridge.Options legacy = TurboismMcpBridge.parseArguments(
+                new String[] {stateDir.toString(), access.toString(), "--portable-tool-names"});
+        assertEquals(stateDir, legacy.stateDir());
+        assertEquals(access, legacy.accessFile());
+        assertTrue(legacy.portableNames());
+        assertNull(legacy.toolShape());
+        assertNull(legacy.toolScope());
+        assertFalse(legacy.strictScope());
+
+        final TurboismMcpBridge.Options configured = TurboismMcpBridge.parseArguments(new String[] {
+            stateDir.toString(),
+            "--tool-shape=grouped",
+            "--tool-scope=modeling",
+            "--strict-scope",
+            "--portable-tool-names"
+        });
+        assertEquals(stateDir, configured.stateDir());
+        assertNull(configured.accessFile());
+        assertTrue(configured.portableNames());
+        assertEquals("grouped", configured.toolShape());
+        assertEquals("modeling", configured.toolScope());
+        assertTrue(configured.strictScope());
+
+        final TurboismMcpBridge.Options flagsOnly = TurboismMcpBridge.parseArguments(
+                new String[] {"--tool-shape=MINIMAL", "--tool-scope=READ_ONLY", "--strict-scope=false"});
+        assertEquals("minimal", flagsOnly.toolShape());
+        assertEquals("read_only", flagsOnly.toolScope());
+        assertFalse(flagsOnly.strictScope());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TurboismMcpBridge.parseArguments(new String[] {"--tool-shape=unknown"}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TurboismMcpBridge.parseArguments(new String[] {"--tool-scope=invalid"}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TurboismMcpBridge.parseArguments(new String[] {"--strict-scope=maybe"}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TurboismMcpBridge.parseArguments(new String[] {"--unknown-flag"}));
+    }
+
+    @Test
+    void bridgePreservesLegacyBlankFirstPositionalStateDirAndMatchesProtocolConstants() {
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.PORTABLE_HEADER,
+                TurboismMcpBridge.PORTABLE_HEADER);
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.TOOL_SHAPE_HEADER,
+                TurboismMcpBridge.TOOL_SHAPE_HEADER);
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.TOOL_SCOPE_HEADER,
+                TurboismMcpBridge.TOOL_SCOPE_HEADER);
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.STRICT_SCOPE_HEADER,
+                TurboismMcpBridge.STRICT_SCOPE_HEADER);
+
+        for (final McpToolShape shape : McpToolShape.values()) {
+            final TurboismMcpBridge.Options parsed =
+                    TurboismMcpBridge.parseArguments(new String[] {"--tool-shape=" + shape.wireName()});
+            assertEquals(shape.wireName(), parsed.toolShape());
+        }
+        for (final McpCapabilityScope scope : McpCapabilityScope.values()) {
+            final TurboismMcpBridge.Options parsed =
+                    TurboismMcpBridge.parseArguments(new String[] {"--tool-scope=" + scope.wireName()});
+            assertEquals(scope.wireName(), parsed.toolScope());
+        }
+
+        // Legacy blank first positional argument falls back to embedded default stateDir while
+        // keeping the second positional argument bound to accessFile.
+        final Path access = stateDir.resolve("project-access");
+        final TurboismMcpBridge.Options blankStateDir = TurboismMcpBridge.parseArguments(
+                new String[] {"", access.toString(), "--portable-tool-names", "--tool-shape=grouped"});
+        assertEquals(Path.of("__TURBOISM_STATE_DIR__"), blankStateDir.stateDir());
+        assertEquals(access, blankStateDir.accessFile());
+        assertTrue(blankStateDir.portableNames());
+        assertEquals("grouped", blankStateDir.toolShape());
     }
 }

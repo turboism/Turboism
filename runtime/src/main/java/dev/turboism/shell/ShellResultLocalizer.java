@@ -59,6 +59,18 @@ final class ShellResultLocalizer {
             case "PLUGIN_DISABLE_ALL_NONE" -> i18n.text("plugins.result.disable-all-none");
             case "PLUGIN_DISABLE_ALL_APPLIED" -> i18n.text("plugins.result.disable-all-applied");
             case "PLUGIN_DISABLE_ALL_PENDING" -> i18n.text("plugins.result.disable-all-pending");
+            case "PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED" ->
+                i18n.text("plugins.result.restricted-mode-enabled-applied");
+            case "PLUGIN_RESTRICTED_MODE_ENABLED_PARTIAL" ->
+                i18n.text("plugins.result.restricted-mode-enabled-partial");
+            case "PLUGIN_RESTRICTED_MODE_ENABLED_PENDING" ->
+                i18n.text("plugins.result.restricted-mode-enabled-pending");
+            case "PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED" ->
+                i18n.text("plugins.result.restricted-mode-disabled-applied");
+            case "PLUGIN_RESTRICTED_MODE_DISABLED_PARTIAL" ->
+                i18n.text("plugins.result.restricted-mode-disabled-partial");
+            case "PLUGIN_RESTRICTED_MODE_DISABLED_PENDING" ->
+                i18n.text("plugins.result.restricted-mode-disabled-pending");
             case "PLUGIN_BATCH_ENABLE_APPLIED" -> i18n.text("plugins.result.batch-enable-applied");
             case "PLUGIN_BATCH_ENABLE_PENDING" -> i18n.text("plugins.result.batch-enable-pending");
             case "PLUGIN_BATCH_ENABLE_PARTIAL" -> i18n.text("plugins.result.batch-enable-partial");

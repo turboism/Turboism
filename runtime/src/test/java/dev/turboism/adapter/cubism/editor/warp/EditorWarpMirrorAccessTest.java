@@ -201,6 +201,129 @@ class EditorWarpMirrorAccessTest {
         }
     }
 
+    @Test
+    void executeWithGridLifecycleEmitsBeforeOnAndAfterOnCommit() throws Exception {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.warp.mirror.grid.commit");
+            owner.activate();
+
+            final var phases = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            final var settled = new java.util.concurrent.CountDownLatch(2);
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.Before.class, e -> {
+                phases.add("Before:" + e.deformer().id().value());
+            });
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.On.class, e -> {
+                phases.add("On:" + e.newGrid().controlPoints().get(1).x());
+                settled.countDown();
+            });
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.After.class, e -> {
+                phases.add("After:" + e.finalGrid().controlPoints().get(1).x());
+                settled.countDown();
+            });
+
+            final float[] before = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+            final float[] after = new float[] {0f, 0f, -1f, 0f, 0f, 1f, -1f, 1f};
+            final var result = EditorWarpMirrorAccess.executeWithGridLifecycle(
+                    broker,
+                    "WarpHead",
+                    1,
+                    1,
+                    before,
+                    after,
+                    effective -> dev.turboism.sdk.cubism.mirror.WarpMirrorResult.applied(4, 0));
+
+            assertEquals(dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED, result.outcome());
+            assertTrue(settled.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(List.of("Before:WarpHead", "On:-1.0", "After:-1.0"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void executeWithGridLifecycleCancellationBlocksWithoutHostMutationOrDownstreamEvents() {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.warp.mirror.grid.cancel");
+            owner.activate();
+
+            final var downstream = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.Before.class, e -> {
+                e.cancel("grid locked");
+            });
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.On.class,
+                    e -> downstream.add("On"));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.After.class,
+                    e -> downstream.add("After"));
+
+            final var writeCalled = new java.util.concurrent.atomic.AtomicBoolean(false);
+            final float[] before = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+            final float[] after = new float[] {0f, 0f, -1f, 0f, 0f, 1f, -1f, 1f};
+            final var result = EditorWarpMirrorAccess.executeWithGridLifecycle(
+                    broker, "WarpHead", 1, 1, before, after, effective -> {
+                        writeCalled.set(true);
+                        return dev.turboism.sdk.cubism.mirror.WarpMirrorResult.applied(4, 0);
+                    });
+
+            assertEquals(dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.BLOCKED, result.outcome());
+            org.junit.jupiter.api.Assertions.assertFalse(writeCalled.get());
+            assertTrue(downstream.isEmpty());
+            assertTrue(result.blockers().stream().anyMatch(b -> b.reason().contains("grid locked")));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void executeWithGridLifecycleNoChangeEmitsBeforeAndAfterOldGridWithoutOn() throws Exception {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.warp.mirror.grid.nochange");
+            owner.activate();
+
+            final var phases = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            final var afterLatch = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.Before.class, e -> {
+                phases.add("Before");
+            });
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.On.class, e -> {
+                phases.add("On");
+            });
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.After.class, e -> {
+                phases.add("After:" + e.finalGrid().controlPoints().get(1).x());
+                afterLatch.countDown();
+            });
+
+            final float[] before = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+            final float[] after = new float[] {0f, 0f, -1f, 0f, 0f, 1f, -1f, 1f};
+            final var result = EditorWarpMirrorAccess.executeWithGridLifecycle(
+                    broker,
+                    "WarpHead",
+                    1,
+                    1,
+                    before,
+                    after,
+                    effective -> dev.turboism.sdk.cubism.mirror.WarpMirrorResult.noChange());
+
+            assertEquals(dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.NO_CHANGE, result.outcome());
+            assertTrue(afterLatch.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(List.of("Before", "After:1.0"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static EditorNativeObjectSummary node(final String id, final String kind, final String targetDeformerId) {
         return new EditorNativeObjectSummary(id, new Object(), new Object(), kind, targetDeformerId, false);
     }

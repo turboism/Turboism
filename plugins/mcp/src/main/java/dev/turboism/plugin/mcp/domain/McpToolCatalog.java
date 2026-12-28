@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.plugin.mcp.transport.McpToolDispatcher;
 import dev.turboism.plugin.mcp.transport.McpToolRegistry;
 import dev.turboism.sdk.json.Json;
@@ -239,7 +240,11 @@ public final class McpToolCatalog implements McpToolDispatcher {
 
     private Map<String, Object> invoke(final String name, final Map<String, Object> arguments, final boolean raw) {
         final boolean help = !raw && McpBatchHelp.requested(name, arguments);
-        final var definition = registry.registration(name).publicDefinition();
+        final McpRegisteredTool registration = registry.registration(name);
+        if (raw && !McpRequestRegistry.currentToolPolicyGuard().permits(registration)) {
+            throw new SecurityException("Tool '" + name + "' is denied by active session tool policy");
+        }
+        final var definition = registration.publicDefinition();
         validateArguments(name, arguments, help ? McpBatchHelp.advertise(definition) : definition);
         final Map<String, Object> envelope;
         try {

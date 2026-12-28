@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -755,7 +756,16 @@ final class TextureAtlasPipelineParityTest {
         }
 
         return new UiListFixture(
-                loader, listWidget, modelSource, comboBox, listControl, modeEnumValues, filterByPartsField, partGuids);
+                loader,
+                dataModel,
+                listWidget,
+                modelSource,
+                modelImages,
+                comboBox,
+                listControl,
+                modeEnumValues,
+                filterByPartsField,
+                partGuids);
     }
 
     private static java.lang.instrument.ClassFileTransformer stripArtMeshStaticInit(
@@ -809,13 +819,383 @@ final class TextureAtlasPipelineParityTest {
 
     private record UiListFixture(
             ClassLoader loader,
+            Object dataModel,
             Object listWidget,
             Object modelSource,
+            List<Object> modelImages,
             Object comboBox,
             Object listControl,
             Object[] modeEnumValues,
             Field filterByPartsField,
             Map<UUID, Object> partGuids) {}
+
+    @Test
+    void asyncPreviewBackfillBindsRealHostUiAndRefreshesModelImageList() throws Throwable {
+        final Path jar5000 = hostJar("5.0.00");
+        final Path jar5304 = hostJar("5.3.04");
+        Assumptions.assumeTrue(Files.isRegularFile(jar5000) && Files.isRegularFile(jar5304));
+        for (final Path jarPath : List.of(jar5000, jar5304)) {
+            verifyAsyncPreviewUiRefreshOnJar(jarPath);
+        }
+    }
+
+    private static void verifyAsyncPreviewUiRefreshOnJar(final Path jarPath) throws Throwable {
+        final UUID img0 = UUID.fromString("00000000-0000-0000-0000-000000000101");
+        final UUID img1 = UUID.fromString("00000000-0000-0000-0000-000000000102");
+        final UUID img2 = UUID.fromString("00000000-0000-0000-0000-000000000103");
+        final UUID img3 = UUID.fromString("00000000-0000-0000-0000-000000000104");
+        final UUID partA = UUID.fromString("00000000-0000-0000-0000-000000000201");
+        final UUID partB = UUID.fromString("00000000-0000-0000-0000-000000000202");
+
+        final BufferedImage largeSrc = new BufferedImage(640, 480, BufferedImage.TYPE_INT_ARGB);
+        populatePatternPixels(
+                new Random(SEED + 19), ((DataBufferInt) largeSrc.getRaster().getDataBuffer()).getData());
+
+        try (IsolatedJarLoader nativeLoader = new IsolatedJarLoader(jarPath, null);
+                IsolatedJarLoader patchedLoader = new IsolatedJarLoader(
+                        jarPath, stripArtMeshStaticInit(new TextureAtlasLoadingTransformer(true)))) {
+            final Object nativeLayer = createPreviewLayer(nativeLoader, largeSrc, false);
+            final int[] expectedPixels = extractPreviewPixels(nativeLayer);
+            assertNotNull(expectedPixels);
+
+            final UiListFixture fixture =
+                    buildUiListFixture(patchedLoader, List.of(img0, img1, img2, img3), partA, partB);
+            final Class<?> dataModelClass = fixture.dataModel().getClass();
+            assertTrue(
+                    TextureAtlasPreviewImages.canBindUiAccessorForTest(dataModelClass),
+                    "Declarative atlas-preview-images bindings must bind TAE_DataModel on " + jarPath);
+
+            // Wire TAE_DataModel.d (f) -> f.<dialog> (f$b) -> f$b.<panel> (v) -> v.<list> (TAE_ModelImageList) so real
+            // host TAE_DataModel.d() and TAE_DataModel.e() resolve our panel and list widget across 5.0.00..5.3.05.
+            final Class<?> dialogClass = patchedLoader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.f$b");
+            final Class<?> panelClass = patchedLoader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.v");
+            final Object controller = findDeclaredField(dataModelClass, "d").get(fixture.dataModel());
+            final Object dialog = allocateInstance(dialogClass);
+            final Object panel = allocateInstance(panelClass);
+            findInstanceFieldByType(panelClass, fixture.listWidget().getClass()).set(panel, fixture.listWidget());
+            findInstanceFieldByType(dialogClass, panelClass).set(dialog, panel);
+            findInstanceFieldByType(controller.getClass(), dialogClass).set(controller, dialog);
+
+            // Attach real CImageResource instances so both layer preview scaling and TAE_ModelImageList$d.c()
+            // thumbnails execute against real host images.
+            final Class<?> imgResClass = patchedLoader.loadClass("com.live2d.graphics.CImageResource");
+            final Class<?> affineClass = patchedLoader.loadClass("com.live2d.type.CAffine");
+            final Class<?> groupClass =
+                    patchedLoader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImageGroup");
+            final Class<?> modelImageClass =
+                    patchedLoader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+            final Object texMgr = fixture.modelSource()
+                    .getClass()
+                    .getMethod("getTextureManager")
+                    .invoke(fixture.modelSource());
+            final Object group = groupClass.getConstructor(String.class).newInstance("default");
+            @SuppressWarnings("unchecked")
+            final List<Object> groups = (List<Object>)
+                    findDeclaredField(texMgr.getClass(), "_modelImageGroups").get(texMgr);
+            groups.add(group);
+            final Class<?> itemClass = patchedLoader.loadClass(
+                    "com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList$d");
+            final ArrayList<Object> realItems =
+                    new ArrayList<>(fixture.modelImages().size());
+            for (final Object modelImage : fixture.modelImages()) {
+                final Object imgRes = imgResClass
+                        .getConstructor(BufferedImage.class, boolean.class)
+                        .newInstance(largeSrc, false);
+                findDeclaredField(modelImageClass, "_filteredImage").set(modelImage, imgRes);
+                findDeclaredField(modelImageClass, "_materialLocalToCanvasTransform")
+                        .set(modelImage, affineClass.getConstructor().newInstance());
+                groupClass
+                        .getMethod(
+                                "addModelImage$default",
+                                groupClass,
+                                modelImageClass,
+                                int.class,
+                                int.class,
+                                Object.class)
+                        .invoke(null, group, modelImage, -1, 2, null);
+                realItems.add(itemClass.getConstructor(modelImageClass).newInstance(modelImage));
+            }
+            findDeclaredField(fixture.listWidget().getClass(), "allUsingModelImages")
+                    .set(fixture.listWidget(), realItems);
+
+            setComboMode(fixture, findModeEnum(fixture, 1));
+            assertEquals(
+                    List.of(),
+                    readDisplayedImageNames(fixture),
+                    "Model image list should start empty before async backfill completes");
+
+            final List<Object> createdLayers = new ArrayList<>();
+            final MethodHandle init = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasPipelineParityTest.class,
+                            "buildRealHostPreviewLayer",
+                            MethodType.methodType(void.class, Object.class));
+            final Object modelImage0 = fixture.modelImages().get(0);
+            final RealHostPreviewContext context =
+                    new RealHostPreviewContext(patchedLoader, fixture, modelImage0, createdLayers);
+            // Attach context on the EDT so TextureAtlasLoading.run receives the real TAE_DataModel instance.
+            EventQueue.invokeAndWait(() -> {
+                REAL_HOST_PREVIEW_CONTEXT.set(context);
+                try {
+                    TextureAtlasLoading.run(fixture.dataModel(), init);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                } finally {
+                    REAL_HOST_PREVIEW_CONTEXT.remove();
+                }
+            });
+
+            assertTrue(
+                    TextureAtlasPreviewImages.awaitActiveAsyncSessionForTest(10, TimeUnit.SECONDS),
+                    "Async preview backfill did not complete in time on " + jarPath);
+            EventQueue.invokeAndWait(() -> {});
+
+            assertEquals(1, createdLayers.size());
+            final Object layer = createdLayers.get(0);
+            assertArrayEquals(
+                    expectedPixels,
+                    extractPreviewPixels(layer),
+                    "Async backfilled preview pixels diverged on " + jarPath);
+            assertTrue(
+                    (boolean) layer.getClass().getMethod("getDirty$cubism").invoke(layer),
+                    "Edit layer must be marked dirty after async preview backfill on " + jarPath);
+
+            // Verify TAE_ModelImageList was refreshed automatically on EDT without manual updateList() calls.
+            assertEquals(
+                    List.of("img-0", "img-1", "img-2", "img-3"),
+                    readDisplayedImageNames(fixture),
+                    "TAE_ModelImageList should be refreshed automatically on async preview completion on " + jarPath);
+            final Object jList =
+                    fixture.listControl().getClass().getMethod("getJList").invoke(fixture.listControl());
+            final javax.swing.ListModel<?> listModel = (javax.swing.ListModel<?>)
+                    jList.getClass().getMethod("getModel").invoke(jList);
+            for (int i = 0; i < listModel.getSize(); i++) {
+                final Object item = listModel.getElementAt(i);
+                final Object thumbnail = item.getClass().getMethod("c").invoke(item);
+                assertNotNull(thumbnail, "List item " + i + " should produce a non-null thumbnail on " + jarPath);
+            }
+        }
+    }
+
+    private static final ThreadLocal<RealHostPreviewContext> REAL_HOST_PREVIEW_CONTEXT = new ThreadLocal<>();
+
+    @SuppressWarnings("unused")
+    private static void buildRealHostPreviewLayer(final Object dataModel) throws Exception {
+        final RealHostPreviewContext ctx = REAL_HOST_PREVIEW_CONTEXT.get();
+        final ClassLoader loader = ctx.loader();
+        final Class<?> atlasClass = loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+        final Class<?> entryClass =
+                loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry");
+        final Class<?> guidClass = loader.loadClass("com.live2d.type.CModelImageGuid");
+        final Class<?> affineClass = loader.loadClass("com.live2d.type.CAffine");
+        final Class<?> layerClass =
+                loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage");
+
+        final Object atlas = atlasClass.getConstructor().newInstance();
+        findDeclaredField(atlasClass, "_modelSource").set(atlas, ctx.fixture().modelSource());
+        final Object guid =
+                findDeclaredField(ctx.modelImage().getClass(), "guid").get(ctx.modelImage());
+        final Object entry = entryClass
+                .getConstructor(atlasClass, guidClass, affineClass)
+                .newInstance(atlas, guid, affineClass.getConstructor().newInstance());
+        final Object layer = layerClass
+                .getConstructor(dataModel.getClass(), atlasClass, entryClass, affineClass, List.class)
+                .newInstance(
+                        dataModel, atlas, entry, affineClass.getConstructor().newInstance(), List.of());
+        assertNull(
+                layerClass.getMethod("getPreviewImg$cubism").invoke(layer),
+                "Large preview must stay deferred during synchronous initialize");
+        layerClass.getMethod("setDirty$cubism", boolean.class).invoke(layer, false);
+        ctx.outLayers().add(layer);
+    }
+
+    @Test
+    void smallMeshBatchedTriangulationMatchesNativeWithMasksBlendModesAndDrawOrder() throws Exception {
+        final Path jar5000 = hostJar("5.0.00");
+        final Path jar5304 = hostJar("5.3.04");
+        Assumptions.assumeTrue(Files.isRegularFile(jar5000) && Files.isRegularFile(jar5304));
+        for (final Path jarPath : List.of(jar5000, jar5304)) {
+            verifySmallMeshBatchedParityOnJar(jarPath);
+        }
+    }
+
+    private static void verifySmallMeshBatchedParityOnJar(final Path jarPath) throws Exception {
+        final int[] sides = {3, 4, 5, 6, 3, 4, 5, 6}; // 9, 16, 25, 36 pts (all < 48)
+        final String[] blendModes = {"NORMAL", "ADD", "MULTIPLY", "NORMAL", "ADD", "MULTIPLY", "NORMAL", "ADD"};
+        try (IsolatedJarLoader nativeLoader = new IsolatedJarLoader(jarPath, stripArtMeshStaticInit(null));
+                IsolatedJarLoader fastLoader = new IsolatedJarLoader(
+                        jarPath, stripArtMeshStaticInit(new TextureAtlasLoadingTransformer(true)))) {
+            final List<Object> nativeMeshes = new ArrayList<>(sides.length);
+            final List<Object> fastMeshes = new ArrayList<>(sides.length);
+            final List<Object> nativeSources = new ArrayList<>(sides.length);
+            final List<Object> fastSources = new ArrayList<>(sides.length);
+            final List<UUID> meshUuids = new ArrayList<>(sides.length);
+            for (int i = 0; i < sides.length; i++) {
+                meshUuids.add(new UUID(0x5A11_0000L, i + 1L));
+            }
+
+            for (int i = 0; i < sides.length; i++) {
+                final Object nativeMesh = createGridMesh(nativeLoader, sides[i], true, true);
+                final Object fastMesh = createGridMesh(fastLoader, sides[i], true, true);
+                final List<UUID> clipIds =
+                        switch (i % 3) {
+                            case 1 -> List.of(meshUuids.get(0));
+                            case 2 -> List.of(meshUuids.get(0), meshUuids.get(1));
+                            default -> List.of();
+                        };
+                final boolean invertMask = (i % 2) == 1;
+                final int drawOrder = 500 + i * 17;
+
+                nativeMeshes.add(nativeMesh);
+                fastMeshes.add(fastMesh);
+                nativeSources.add(buildConfiguredArtMeshSource(
+                        nativeLoader, nativeMesh, meshUuids.get(i), clipIds, invertMask, blendModes[i], drawOrder));
+                fastSources.add(buildConfiguredArtMeshSource(
+                        fastLoader, fastMesh, meshUuids.get(i), clipIds, invertMask, blendModes[i], drawOrder));
+            }
+
+            for (final Object nativeMesh : nativeMeshes) {
+                solveNativeMesh(nativeMesh);
+            }
+
+            final Object fastOps = fastLoader
+                    .loadClass("com.live2d.graphics3d.editableMesh.b")
+                    .getField("a")
+                    .get(null);
+            final Map<Object, List<Object>> drawables = Map.of("small-batch-img", fastSources);
+            final MethodHandle computeGroups = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasPipelineParityTest.class,
+                            "returnDrawables",
+                            MethodType.methodType(HashMap.class, Object.class, Object.class));
+            final MethodHandle runSmallInit = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasPipelineParityTest.class,
+                            "runSmallBatchInit",
+                            MethodType.methodType(void.class, Object.class));
+            final InitState initState = new InitState(drawables, fastOps.getClass(), computeGroups, fastMeshes);
+
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(initState, runSmallInit);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            for (int i = 0; i < sides.length; i++) {
+                assertMeshStateEqual(nativeMeshes.get(i), fastMeshes.get(i));
+                assertDrawableMetadataEqual(nativeSources.get(i), fastSources.get(i), i);
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void runSmallBatchInit(final Object rawState) throws Throwable {
+        final InitState state = (InitState) rawState;
+        TextureAtlasLoading.resolveDrawableGroups(
+                state.drawables(), new Object(), state.meshOpsClass(), state.compute());
+        for (int i = 0; i < state.meshes().size(); i++) {
+            assertTrue(
+                    TextureAtlasLoading.meshBatch().isPrepared(state.meshes().get(i)),
+                    "Small mesh " + i + " (<48 points) must be scheduled in a small batch");
+        }
+        for (final Object mesh : state.meshes()) {
+            solveNativeMesh(mesh);
+        }
+    }
+
+    private static Object buildConfiguredArtMeshSource(
+            final ClassLoader loader,
+            final Object editableMesh,
+            final UUID guidUuid,
+            final List<UUID> clipUuids,
+            final boolean invertMask,
+            final String blendModeName,
+            final int drawOrder)
+            throws Exception {
+        final Class<?> artMeshClass = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+        final Class<?> extClass =
+                loader.loadClass("com.live2d.cubism.doc.model.extension.editableMesh.CEditableMeshExtension");
+        final Class<?> guidClass = loader.loadClass("com.live2d.type.CDrawableGuid");
+        final Class<?> arrayListClass = loader.loadClass("com.live2d.type.CArrayList");
+        final Class<?> colorCompClass = loader.loadClass("com.live2d.cubism.doc.model.drawable.ColorComposition");
+        final Class<?> formClass = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm");
+
+        final Object artMesh = allocateInstance(artMeshClass);
+        findDeclaredField(artMeshClass, "guid")
+                .set(artMesh, guidClass.getConstructor(UUID.class).newInstance(guidUuid));
+
+        @SuppressWarnings("unchecked")
+        final List<Object> extensions =
+                (List<Object>) arrayListClass.getConstructor().newInstance();
+        final Object ext = extClass.getConstructor().newInstance();
+        findDeclaredField(extClass, "editableMesh").set(ext, editableMesh);
+        extensions.add(ext);
+        findDeclaredField(artMeshClass, "_extensions").set(artMesh, extensions);
+
+        @SuppressWarnings("unchecked")
+        final List<Object> clipList =
+                (List<Object>) arrayListClass.getConstructor().newInstance();
+        for (final UUID clipUuid : clipUuids) {
+            clipList.add(guidClass.getConstructor(UUID.class).newInstance(clipUuid));
+        }
+        findDeclaredField(artMeshClass, "clipGuidList").set(artMesh, clipList);
+        findDeclaredField(artMeshClass, "invertClippingMask").setBoolean(artMesh, invertMask);
+        findDeclaredField(artMeshClass, "colorComposition")
+                .set(artMesh, colorCompClass.getField(blendModeName).get(null));
+
+        @SuppressWarnings("unchecked")
+        final List<Object> keyforms =
+                (List<Object>) arrayListClass.getConstructor().newInstance();
+        final Object form = allocateInstance(formClass);
+        findDeclaredField(formClass, "drawOrder").setInt(form, drawOrder);
+        keyforms.add(form);
+        findDeclaredField(artMeshClass, "keyforms").set(artMesh, keyforms);
+        return artMesh;
+    }
+
+    private static void assertDrawableMetadataEqual(
+            final Object expectedSource, final Object actualSource, final int index) throws Exception {
+        final List<?> expectedClips = (List<?>)
+                findDeclaredField(expectedSource.getClass(), "clipGuidList").get(expectedSource);
+        final List<?> actualClips = (List<?>)
+                findDeclaredField(actualSource.getClass(), "clipGuidList").get(actualSource);
+        assertEquals(expectedClips.size(), actualClips.size(), "clipGuidList size mismatch at mesh " + index);
+        for (int i = 0; i < expectedClips.size(); i++) {
+            assertEquals(
+                    expectedClips.get(i).toString(),
+                    actualClips.get(i).toString(),
+                    "clipGuid[" + i + "] mismatch at mesh " + index);
+        }
+        assertEquals(
+                findDeclaredField(expectedSource.getClass(), "invertClippingMask")
+                        .getBoolean(expectedSource),
+                findDeclaredField(actualSource.getClass(), "invertClippingMask").getBoolean(actualSource),
+                "invertClippingMask mismatch at mesh " + index);
+        assertEquals(
+                findDeclaredField(expectedSource.getClass(), "colorComposition")
+                        .get(expectedSource)
+                        .toString(),
+                findDeclaredField(actualSource.getClass(), "colorComposition")
+                        .get(actualSource)
+                        .toString(),
+                "colorComposition mismatch at mesh " + index);
+
+        final List<?> expectedForms = (List<?>)
+                findDeclaredField(expectedSource.getClass(), "keyforms").get(expectedSource);
+        final List<?> actualForms =
+                (List<?>) findDeclaredField(actualSource.getClass(), "keyforms").get(actualSource);
+        assertEquals(expectedForms.size(), actualForms.size(), "keyforms size mismatch at mesh " + index);
+        for (int i = 0; i < expectedForms.size(); i++) {
+            assertEquals(
+                    findDeclaredField(expectedForms.get(i).getClass(), "drawOrder")
+                            .getInt(expectedForms.get(i)),
+                    findDeclaredField(actualForms.get(i).getClass(), "drawOrder")
+                            .getInt(actualForms.get(i)),
+                    "drawOrder mismatch at mesh " + index);
+        }
+    }
 
     private static void verifyPreviewParityOnJar(final Path jarPath) throws Throwable {
         final TextureAtlasLoadingTransformer transformer = new TextureAtlasLoadingTransformer(true);
@@ -844,6 +1224,10 @@ final class TextureAtlasPipelineParityTest {
                     throw new RuntimeException(failure);
                 }
             });
+            assertTrue(
+                    TextureAtlasPreviewImages.awaitActiveAsyncSessionForTest(10, TimeUnit.SECONDS),
+                    "Async preview backfill did not complete in time");
+            EventQueue.invokeAndWait(() -> {});
 
             final int[] nativeLargePixels = extractPreviewPixels(nativeLargeLayer);
             final int[] patchedFirstPixels = extractPreviewPixels(patchedLayers.get(0));
@@ -861,7 +1245,7 @@ final class TextureAtlasPipelineParityTest {
         final Object sharedLayer2 = createPreviewLayer(state.loader(), state.largeSrc(), true, sharedLayer1);
         final Object smallLayer = createPreviewLayer(state.loader(), state.smallSrc(), false);
         final Method getPreview = sharedLayer1.getClass().getMethod("getPreviewImg$cubism");
-        // Verify previews > 250_000 pixels remain deferred until TextureAtlasLoading.run calls awaitAll().
+        // Verify previews > 250_000 pixels remain deferred until async EDT backfill completes.
         assertNull(getPreview.invoke(sharedLayer1));
         assertNull(getPreview.invoke(sharedLayer2));
         state.out().add(sharedLayer1);
@@ -1306,6 +1690,20 @@ final class TextureAtlasPipelineParityTest {
         throw new IllegalStateException("Field not found: " + name + " on " + type);
     }
 
+    private static Field findInstanceFieldByType(final Class<?> owner, final Class<?> fieldType) {
+        Class<?> cur = owner;
+        while (cur != null) {
+            for (final Field f : cur.getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.getType() == fieldType) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            }
+            cur = cur.getSuperclass();
+        }
+        throw new IllegalStateException("Instance field of type " + fieldType + " not found on " + owner);
+    }
+
     private static void assertContourListsEqual(final List<?> expected, final List<?> actual) {
         assertEquals(expected.size(), actual.size(), "Contour count mismatch");
         for (int i = 0; i < expected.size(); i++) {
@@ -1451,6 +1849,9 @@ final class TextureAtlasPipelineParityTest {
 
     private record PreviewInitState(
             ClassLoader loader, BufferedImage largeSrc, BufferedImage smallSrc, List<Object> out) {}
+
+    private record RealHostPreviewContext(
+            ClassLoader loader, UiListFixture fixture, Object modelImage, List<Object> outLayers) {}
 
     private record MultiPageState(AtomicInteger calls, Map<Object, List<Object>> map, MethodHandle compute) {}
 

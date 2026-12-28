@@ -646,6 +646,37 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 21. ShapeCopyPasteLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("shape-copy-paste-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE,
+                    Optional.of("blend"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("shape-copy-paste-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 22. AnimationParameterBookmarkLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(
+                    dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-parameter-bookmark-vetoed");
+            try (var cb =
+                    dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.BeforeVeto.openCallback(
+                            dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation
+                                    .CREATE_LABEL,
+                            Optional.of("bm-1"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("animation-parameter-bookmark-vetoed"),
+                        cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1093,7 +1124,13 @@ final class PythonSdkSyncContractDispatchTest {
                         "model-1",
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
                         Optional.empty(),
-                        Optional.empty()));
+                        Optional.empty()),
+                new dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE,
+                        Optional.of("blend")),
+                new dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation.CREATE_LABEL,
+                        Optional.of("bm-1")));
     }
 
     @SuppressWarnings("unchecked")
@@ -1197,6 +1234,41 @@ final class PythonSdkSyncContractDispatchTest {
                 sender,
                 Duration.ofSeconds(3),
                 Duration.ofMillis(250));
+    }
+
+    @Test
+    void allSixPhysicsSettingsOperationsDispatchSynchronouslyOnBeforeVetoAndAsyncOnBefore() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofMillis(75));
+            final var owner = broker.admit("test.physics.operations.python");
+            owner.activate();
+            final PluginEventBus eventBus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final PythonSdkGatewaySession session = createSession(scope, eventBus, asyncCalls, syncCalls);
+
+            @SuppressWarnings("unchecked")
+            final Consumer<EventBus.TurboismEvent> consumer = session.fromWire(Map.of("$cb", 910), Consumer.class);
+
+            final PhysicsSettingsLifecycleEvent.Operation[] operations =
+                    PhysicsSettingsLifecycleEvent.Operation.values();
+            assertEquals(6, operations.length);
+            for (final PhysicsSettingsLifecycleEvent.Operation op : operations) {
+                try (var cb = PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(op, "model-py", 2, 60)) {
+                    consumer.accept(cb.event());
+                }
+                consumer.accept(new PhysicsSettingsLifecycleEvent.Before(op, "model-py", 2, 60));
+            }
+            assertEquals(6, syncCalls.get(), "All 6 BeforeVeto physics operations must dispatch synchronously");
+            assertEquals(6, asyncCalls.size(), "All 6 Before physics operations must dispatch asynchronously");
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
     }
 
     private record AsyncCall(int callbackId, String methodName, String eventTypeName, long slowThresholdNanos) {}

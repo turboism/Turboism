@@ -1,11 +1,12 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
 import java.util.List;
 import java.util.Objects;
 
 /** Stable fail-closed shape copy/paste service rebound with the active exact host session. */
-final class DynamicShapeCopyPasteService implements ShapeCopyPasteService {
+final class DynamicShapeCopyPasteService implements ShapeCopyPasteService, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private ShapeCopyPasteService current = ShapeCopyPasteService.unavailable();
 
