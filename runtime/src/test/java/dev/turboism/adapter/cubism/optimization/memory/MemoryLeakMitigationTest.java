@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.objectweb.asm.Opcodes.*;
@@ -15,6 +16,7 @@ import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarge
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.image.BufferedImage;
@@ -2287,6 +2289,63 @@ class MemoryLeakMitigationTest {
                     .getMethod("closeFile", boolean.class, boolean.class)
                     .invoke(doc2, true, false));
             assertTrue(activeBridge.snapshot().get("renameListenersCleaned") >= 1L);
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void lifecycleCleanupHelperFailsFastWhenEditModeClassIsMissing() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-missing-edit-mode", ".jar");
+        try {
+            final SyntheticHost host = new SyntheticHost(fakeJar);
+            assertNotNull(host.rawClasses.remove("com/live2d/doc/IEditMode"));
+            // Replace ACEditMode with a stub that does not implement IEditMode so editModeGetUndoManager
+            // binds cleanly and construction specifically exercises binder.loadClass("editMode").
+            final ClassWriter standaloneEditMode =
+                    new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            standaloneEditMode.visit(
+                    V17, ACC_PUBLIC, "com/live2d/cubism/doc/ACEditMode", null, "java/lang/Object", null);
+            emitDefaultCtor(standaloneEditMode, "java/lang/Object");
+            final MethodVisitor getUndo = standaloneEditMode.visitMethod(
+                    ACC_PUBLIC,
+                    "getUndoManager",
+                    "()L" + MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER + ";",
+                    null,
+                    null);
+            getUndo.visitCode();
+            getUndo.visitInsn(ACONST_NULL);
+            getUndo.visitInsn(ARETURN);
+            getUndo.visitMaxs(0, 0);
+            getUndo.visitEnd();
+            standaloneEditMode.visitEnd();
+            host.rawClasses.put("com/live2d/cubism/doc/ACEditMode", standaloneEditMode.toByteArray());
+            host.defineAll(null);
+            final MemoryLeakMitigationTarget target = MemoryLeakMitigationTarget.of(ReviewedHostArtifacts.CUBISM_5_3_04)
+                    .orElseThrow();
+            final LifecycleCleanupHelper.Listener noOpListener = new LifecycleCleanupHelper.Listener() {
+                @Override
+                public void onUndoEvicted(final int count) {}
+
+                @Override
+                public void onUndoManagersCleared(final int count) {}
+
+                @Override
+                public void onInspectorCleared() {}
+
+                @Override
+                public void onStaticHolderCleared() {}
+
+                @Override
+                public void onRenameListenerCleaned() {}
+            };
+
+            final HostHandles.HostMemberRefused refused = assertThrows(
+                    HostHandles.HostMemberRefused.class,
+                    () -> new LifecycleCleanupHelper(host.loader, target, noOpListener));
+            assertTrue(
+                    refused.getMessage().contains("com/live2d/doc/IEditMode"),
+                    () -> "expected missing IEditMode refusal, got: " + refused.getMessage());
         } finally {
             Files.deleteIfExists(fakeJar);
         }

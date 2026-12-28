@@ -47,7 +47,7 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
             ADMISSION,
             "async readback",
             VerifiedAsyncReadbackInstaller::resolve,
-            new WeavePlan<>(VerifiedAsyncReadbackInstaller::targets, WeavePlan.PostCheck.NONE),
+            WeavePlan.parallelPrepare(VerifiedAsyncReadbackInstaller::targets, WeavePlan.PostCheck.NONE),
             (jogl, context) -> BridgeLayer.of(AsyncReadbackBridge::install, AsyncReadbackBridge::uninstall),
             WeaveEffects.none());
 

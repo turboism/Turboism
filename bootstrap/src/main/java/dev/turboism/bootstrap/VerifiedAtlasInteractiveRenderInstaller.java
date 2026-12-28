@@ -65,7 +65,7 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
             ADMISSION,
             FEATURE_NAME,
             VerifiedAtlasInteractiveRenderInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedAtlasInteractiveRenderInstaller::targets,
                     VerifiedAtlasInteractiveRenderInstaller::sitesProven),
             (target, launch) -> {

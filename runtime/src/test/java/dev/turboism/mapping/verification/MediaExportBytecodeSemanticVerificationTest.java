@@ -37,6 +37,28 @@ final class MediaExportBytecodeSemanticVerificationTest {
     private static final String MEDIA_CONTRACTS_RESOURCE = "/dev/turboism/adapter/cubism/media-export-contracts.json";
     private static final String JOPTIONPANE_OWNER = "javax/swing/JOptionPane";
     private static final int TRANSPARENT_GIF_BG_RGB = 0x00FFFFFF;
+    private static final String SCENE_ALL_SOUND_TRACKS_ALIAS = "cubism.editor-command.file.scene.all-sound-tracks";
+    private static final String SOUND_TRACK_ALIAS = "cubism.editor-command.file.media.sound-track";
+    private static final String SOUND_TRACK_ENTRY_TRACK_ALIAS =
+            "cubism.editor-command.file.media.sound-track-entry.track";
+    private static final String SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK_ALIAS =
+            "cubism.editor-command.file.media.sound-track-entry.parent-scene-track";
+    private static final String SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME_ALIAS =
+            "cubism.editor-command.file.media.sound-track-entry.effective-start-frame";
+    private static final String ATTR_VOLUME_KEY_FRAMES_ALIAS =
+            "cubism.editor-command.file.media.attr-volume.key-frames";
+    private static final String PARENT_SCENE_TRACK_OWNER =
+            "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Scene_Source";
+    private static final String VALUE_SEQUENCE_OWNER =
+            "com/live2d/cubism/doc/animation/movie/effect/attr/value/ICValueSequence";
+    private static final String CREATE_ALL_SOUND_TRACKS_METHOD = "createAllSoundTracks";
+    private static final String LIST_RETURN_DESC = "()Ljava/util/List;";
+    private static final String GET_START_FRAME_METHOD = "getStartFrame";
+    private static final String INT_RETURN_DESC = "()I";
+    private static final String GET_VALUE_DATA_METHOD = "getValueData";
+    private static final String VALUE_SEQUENCE_RETURN_DESC = "()L" + VALUE_SEQUENCE_OWNER + ";";
+    private static final String GET_KEY_FRAMES_METHOD = "getKeyFrames";
+    private static final String INT_ARRAY_RETURN_DESC = "()[I";
 
     private static final Set<String> REQUIRED_MEDIA_ALIASES = Set.of(
             "cubism.editor-command.file.media.app-ctrl-instance",
@@ -54,7 +76,13 @@ final class MediaExportBytecodeSemanticVerificationTest {
             "cubism.editor-command.file.media.image-unpremultiply.apply",
             "cubism.editor-command.file.media.writable-image.write-image",
             "cubism.editor-command.file.media.progress-monitor.default",
-            "cubism.editor-command.file.media.export-gif");
+            "cubism.editor-command.file.media.export-gif",
+            "cubism.editor-command.file.scene.all-sound-tracks",
+            "cubism.editor-command.file.media.sound-track-entry.track",
+            "cubism.editor-command.file.media.sound-track-entry.parent-scene-track",
+            "cubism.editor-command.file.media.sound-track-entry.effective-start-frame",
+            "cubism.editor-command.file.media.attr-volume.double-value",
+            "cubism.editor-command.file.media.attr-volume.key-frames");
 
     private record InsnEvent(int opcode, int intArg, String owner, String name, String desc, Object cst) {
         static InsnEvent plain(final int opcode) {
@@ -81,6 +109,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
     private record ParsedClass(
             Map<String, Integer> fieldAccessByKey,
             Map<String, Integer> methodAccessByKey,
+            Map<String, String> methodSignatureByKey,
             Map<String, List<InsnEvent>> methodInsnsByKey) {}
 
     @Test
@@ -197,6 +226,9 @@ final class MediaExportBytecodeSemanticVerificationTest {
                     verifyGifExportBytecodeSemantics(
                             version, jar, classCache, gifSel, progressSel, profile.path("gifExport"), failures);
                 }
+
+                // 5. Verify nested sound track entry & volume key-frame bytecode body semantics.
+                verifyAudioTrackAndVolumeBytecodeSemantics(version, jar, classCache, selectorsByAlias, failures);
             }
         }
 
@@ -451,6 +483,207 @@ final class MediaExportBytecodeSemanticVerificationTest {
         }
     }
 
+    private static void verifyAudioTrackAndVolumeBytecodeSemantics(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final Map<String, JsonNode> selectorsByAlias,
+            final List<String> failures)
+            throws IOException {
+        final JsonNode allSoundTracksSel = selectorsByAlias.get(SCENE_ALL_SOUND_TRACKS_ALIAS);
+        final JsonNode soundTrackSel = selectorsByAlias.get(SOUND_TRACK_ALIAS);
+        final JsonNode entryTrackSel = selectorsByAlias.get(SOUND_TRACK_ENTRY_TRACK_ALIAS);
+        final JsonNode entryParentSel = selectorsByAlias.get(SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK_ALIAS);
+        final JsonNode entryStartFrameSel = selectorsByAlias.get(SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME_ALIAS);
+        final JsonNode attrKeyFramesSel = selectorsByAlias.get(ATTR_VOLUME_KEY_FRAMES_ALIAS);
+        if (allSoundTracksSel == null
+                || soundTrackSel == null
+                || entryTrackSel == null
+                || entryParentSel == null
+                || entryStartFrameSel == null
+                || attrKeyFramesSel == null) {
+            return;
+        }
+
+        final String soundTrackOwner = soundTrackSel.path("ownerInternalName").asText("");
+        final String soundTrackFieldDesc = "L" + soundTrackOwner + ";";
+        final String parentSceneTrackFieldDesc = "L" + PARENT_SCENE_TRACK_OWNER + ";";
+
+        final String entryOwner = entryTrackSel.path("ownerInternalName").asText("");
+        if (!entryOwner.equals(entryParentSel.path("ownerInternalName").asText(""))
+                || !entryOwner.equals(
+                        entryStartFrameSel.path("ownerInternalName").asText(""))) {
+            failures.add(version + ": sound-track-entry aliases must share a single ownerInternalName (track="
+                    + entryOwner + ", parent="
+                    + entryParentSel.path("ownerInternalName").asText("")
+                    + ", startFrame="
+                    + entryStartFrameSel.path("ownerInternalName").asText("") + ")");
+            return;
+        }
+
+        // 5a. Verify CSceneSource.getAllSoundTracks() generic return type and factory instantiation of entryOwner.
+        final String sceneOwner = allSoundTracksSel.path("ownerInternalName").asText("");
+        final String allSoundTracksKey = allSoundTracksSel.path("memberName").asText("") + ":"
+                + allSoundTracksSel.path("descriptor").asText("");
+        final ParsedClass sceneClass = readParsedClass(jar, classCache, sceneOwner);
+        if (sceneClass != null) {
+            final String expectedGenericSig = "()Ljava/util/List<L" + entryOwner + ";>;";
+            final String actualSig = sceneClass.methodSignatureByKey().get(allSoundTracksKey);
+            if (!expectedGenericSig.equals(actualSig)) {
+                failures.add(version + ": " + sceneOwner + "." + allSoundTracksKey + " generic signature mismatch "
+                        + "(expected=" + expectedGenericSig + ", actual=" + actualSig + ")");
+            }
+            final List<InsnEvent> allSoundTracksInsns =
+                    sceneClass.methodInsnsByKey().get(allSoundTracksKey);
+            final boolean delegatesToCreate = allSoundTracksInsns != null
+                    && allSoundTracksInsns.stream()
+                            .anyMatch(e -> sceneOwner.equals(e.owner())
+                                    && CREATE_ALL_SOUND_TRACKS_METHOD.equals(e.name())
+                                    && LIST_RETURN_DESC.equals(e.desc()));
+            if (!delegatesToCreate) {
+                failures.add(version + ": " + sceneOwner + "." + allSoundTracksKey + " did not delegate to "
+                        + CREATE_ALL_SOUND_TRACKS_METHOD + LIST_RETURN_DESC);
+            }
+            final List<InsnEvent> createInsns =
+                    sceneClass.methodInsnsByKey().get(CREATE_ALL_SOUND_TRACKS_METHOD + ":" + LIST_RETURN_DESC);
+            final String expectedEntryInitDesc = "(" + soundTrackFieldDesc + parentSceneTrackFieldDesc + ")V";
+            final boolean instantiatesEntry = createInsns != null
+                    && createInsns.stream().anyMatch(e -> e.opcode() == Opcodes.NEW && entryOwner.equals(e.owner()))
+                    && createInsns.stream()
+                            .anyMatch(e -> e.opcode() == Opcodes.INVOKESPECIAL
+                                    && entryOwner.equals(e.owner())
+                                    && "<init>".equals(e.name())
+                                    && expectedEntryInitDesc.equals(e.desc()));
+            if (!instantiatesEntry) {
+                failures.add(version + ": " + sceneOwner + "." + CREATE_ALL_SOUND_TRACKS_METHOD
+                        + " does not instantiate " + entryOwner + ".<init>" + expectedEntryInitDesc);
+            }
+        }
+
+        // 5b. Verify entry.track() is a direct instance-field getter returning CMvTrack_JavaSoundTrack_Source.
+        final ParsedClass entryClass = readParsedClass(jar, classCache, entryOwner);
+        if (entryClass != null) {
+            final String trackFieldName = verifyDirectInstanceGetter(
+                    version, entryClass, entryOwner, entryTrackSel, soundTrackFieldDesc, Opcodes.ARETURN, failures);
+            // 5c. Verify entry.parent-scene-track() is a direct instance-field getter returning CMvTrack_Scene_Source.
+            final String parentFieldName = verifyDirectInstanceGetter(
+                    version,
+                    entryClass,
+                    entryOwner,
+                    entryParentSel,
+                    parentSceneTrackFieldDesc,
+                    Opcodes.ARETURN,
+                    failures);
+
+            // 5d. Verify entry.effective-start-frame() computes track.getStartFrame() + parent.getStartFrame().
+            final String startMethodName = entryStartFrameSel.path("memberName").asText("");
+            final String startMethodDesc = entryStartFrameSel.path("descriptor").asText("");
+            if (!INT_RETURN_DESC.equals(startMethodDesc)) {
+                failures.add(version + " [" + SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME_ALIAS + "]: expected descriptor "
+                        + INT_RETURN_DESC + ", got " + startMethodDesc);
+            }
+            final List<InsnEvent> startInsns =
+                    entryClass.methodInsnsByKey().get(startMethodName + ":" + startMethodDesc);
+            if (startInsns == null) {
+                failures.add(version + " [" + SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME_ALIAS + "]: missing bytecode");
+            } else {
+                final boolean readsTrackField = trackFieldName != null
+                        && startInsns.stream()
+                                .anyMatch(e -> e.opcode() == Opcodes.GETFIELD
+                                        && entryOwner.equals(e.owner())
+                                        && trackFieldName.equals(e.name())
+                                        && soundTrackFieldDesc.equals(e.desc()));
+                final boolean readsParentField = parentFieldName != null
+                        && startInsns.stream()
+                                .anyMatch(e -> e.opcode() == Opcodes.GETFIELD
+                                        && entryOwner.equals(e.owner())
+                                        && parentFieldName.equals(e.name())
+                                        && parentSceneTrackFieldDesc.equals(e.desc()));
+                final boolean callsSoundTrackStart = startInsns.stream()
+                        .anyMatch(e -> soundTrackOwner.equals(e.owner())
+                                && GET_START_FRAME_METHOD.equals(e.name())
+                                && INT_RETURN_DESC.equals(e.desc()));
+                final boolean callsParentSceneStart = startInsns.stream()
+                        .anyMatch(e -> PARENT_SCENE_TRACK_OWNER.equals(e.owner())
+                                && GET_START_FRAME_METHOD.equals(e.name())
+                                && INT_RETURN_DESC.equals(e.desc()));
+                final boolean addsAndReturnsInt = startInsns.stream().anyMatch(e -> e.opcode() == Opcodes.IADD)
+                        && !startInsns.isEmpty()
+                        && startInsns.get(startInsns.size() - 1).opcode() == Opcodes.IRETURN;
+                if (!readsTrackField
+                        || !readsParentField
+                        || !callsSoundTrackStart
+                        || !callsParentSceneStart
+                        || !addsAndReturnsInt) {
+                    failures.add(version + " [" + SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME_ALIAS + "]: " + entryOwner
+                            + "." + startMethodName + startMethodDesc
+                            + " did not match effective start frame semantics (readsTrack=" + readsTrackField
+                            + ", readsParent=" + readsParentField + ", callsTrackStart=" + callsSoundTrackStart
+                            + ", callsParentStart=" + callsParentSceneStart + ", addsInt=" + addsAndReturnsInt + ")");
+                }
+            }
+        }
+
+        // 5e. Verify CMvAttrF.getKeyFrames()[I delegates via getValueData() to ICValueSequence.getKeyFrames()[I.
+        final String attrOwner = attrKeyFramesSel.path("ownerInternalName").asText("");
+        final String attrMethodName = attrKeyFramesSel.path("memberName").asText("");
+        final String attrMethodDesc = attrKeyFramesSel.path("descriptor").asText("");
+        final ParsedClass attrClass = readParsedClass(jar, classCache, attrOwner);
+        if (attrClass != null) {
+            final List<InsnEvent> keyFrameInsns =
+                    attrClass.methodInsnsByKey().get(attrMethodName + ":" + attrMethodDesc);
+            final boolean callsGetValueData = keyFrameInsns != null
+                    && keyFrameInsns.stream()
+                            .anyMatch(e -> attrOwner.equals(e.owner())
+                                    && GET_VALUE_DATA_METHOD.equals(e.name())
+                                    && VALUE_SEQUENCE_RETURN_DESC.equals(e.desc()));
+            final boolean callsSeqKeyFrames = keyFrameInsns != null
+                    && keyFrameInsns.stream()
+                            .anyMatch(e -> VALUE_SEQUENCE_OWNER.equals(e.owner())
+                                    && GET_KEY_FRAMES_METHOD.equals(e.name())
+                                    && INT_ARRAY_RETURN_DESC.equals(e.desc()));
+            final boolean returnsArray = keyFrameInsns != null
+                    && !keyFrameInsns.isEmpty()
+                    && keyFrameInsns.get(keyFrameInsns.size() - 1).opcode() == Opcodes.ARETURN;
+            if (!callsGetValueData || !callsSeqKeyFrames || !returnsArray) {
+                failures.add(version + " [" + ATTR_VOLUME_KEY_FRAMES_ALIAS + "]: " + attrOwner + "." + attrMethodName
+                        + attrMethodDesc + " did not delegate via getValueData() to ICValueSequence.getKeyFrames()[I");
+            }
+        }
+    }
+
+    private static String verifyDirectInstanceGetter(
+            final String version,
+            final ParsedClass parsedClass,
+            final String owner,
+            final JsonNode sel,
+            final String expectedFieldDesc,
+            final int expectedReturnOpcode,
+            final List<String> failures) {
+        final String alias = sel.path("alias").asText("");
+        final String methodName = sel.path("memberName").asText("");
+        final String methodDesc = sel.path("descriptor").asText("");
+        final String expectedMethodDesc = "()" + expectedFieldDesc;
+        if (!expectedMethodDesc.equals(methodDesc)) {
+            failures.add(
+                    version + " [" + alias + "]: expected descriptor " + expectedMethodDesc + ", got " + methodDesc);
+            return null;
+        }
+        final List<InsnEvent> insns = parsedClass.methodInsnsByKey().get(methodName + ":" + methodDesc);
+        if (insns == null
+                || insns.size() != 3
+                || !isVarOp(insns.get(0), Opcodes.ALOAD, 0)
+                || insns.get(1).opcode() != Opcodes.GETFIELD
+                || !owner.equals(insns.get(1).owner())
+                || !expectedFieldDesc.equals(insns.get(1).desc())
+                || insns.get(2).opcode() != expectedReturnOpcode) {
+            failures.add(version + " [" + alias + "]: " + owner + "." + methodName + methodDesc
+                    + " is not a direct instance-field getter for " + expectedFieldDesc);
+            return null;
+        }
+        return insns.get(1).name();
+    }
+
     private static String parentPackagePrefix(final String internalName) {
         final int lastSlash = internalName.lastIndexOf('/');
         if (lastSlash <= 0) {
@@ -483,6 +716,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
         }
         final Map<String, Integer> fieldAccess = new LinkedHashMap<>();
         final Map<String, Integer> methodAccess = new LinkedHashMap<>();
+        final Map<String, String> methodSignature = new LinkedHashMap<>();
         final Map<String, List<InsnEvent>> methodInsns = new LinkedHashMap<>();
         try (InputStream in = jar.getInputStream(entry)) {
             new ClassReader(in)
@@ -508,6 +742,9 @@ final class MediaExportBytecodeSemanticVerificationTest {
                                         final String[] exceptions) {
                                     final String key = name + ":" + descriptor;
                                     methodAccess.put(key, access);
+                                    if (signature != null) {
+                                        methodSignature.put(key, signature);
+                                    }
                                     final List<InsnEvent> events = new ArrayList<>();
                                     methodInsns.put(key, events);
                                     return new MethodVisitor(Opcodes.ASM9) {
@@ -565,7 +802,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
                             },
                             ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
-        final ParsedClass parsed = new ParsedClass(fieldAccess, methodAccess, methodInsns);
+        final ParsedClass parsed = new ParsedClass(fieldAccess, methodAccess, methodSignature, methodInsns);
         cache.put(internalName, parsed);
         return parsed;
     }

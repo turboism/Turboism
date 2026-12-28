@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -100,9 +102,8 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     private final BiPredicate<Object, int[]> compiledHierarchyReader;
 
     private final AtomicBoolean active = new AtomicBoolean();
-    private final WeakReference<?>[] cameraRefs = new WeakReference<?>[CACHE_CAPACITY];
-    private final int[] stateBits = new int[CACHE_CAPACITY * STATE_LENGTH];
-    private final Object[] cachedMatrices = new Object[CACHE_CAPACITY];
+    private final AtomicReference<CacheEntry> lastHit = new AtomicReference<>();
+    private final AtomicReference<CacheEntry[]> table = new AtomicReference<>(new CacheEntry[CACHE_CAPACITY]);
     private final ThreadLocal<int[]> scratchBits = ThreadLocal.withInitial(() -> new int[STATE_LENGTH]);
 
     private final Function<Object, Object> getCallback = this::lookup;
@@ -110,10 +111,9 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
 
     private Properties installedProperties;
-    private long lookups;
-    private long hits;
-    private long misses;
-    private long observerFailures;
+    private final LongAdder hits = new LongAdder();
+    private final LongAdder misses = new LongAdder();
+    private final LongAdder observerFailures = new LongAdder();
 
     /**
      * Resolves exact-typed method handles on the admitted host class loader.
@@ -190,49 +190,55 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     /** Returns an immutable snapshot of cache counters. */
     public Map<String, Long> snapshot() {
+        final long hitCount = hits.sum();
+        final long missCount = misses.sum();
         return Map.of(
-                "lookups", lookups,
-                "hits", hits,
-                "misses", misses,
-                "observerFailures", observerFailures);
+                "lookups",
+                hitCount + missCount,
+                "hits",
+                hitCount,
+                "misses",
+                missCount,
+                "observerFailures",
+                observerFailures.sum());
     }
 
     private void clearEntries() {
-        Arrays.fill(cameraRefs, null);
-        Arrays.fill(cachedMatrices, null);
-        Arrays.fill(stateBits, 0);
+        table.set(new CacheEntry[CACHE_CAPACITY]);
+        lastHit.set(null);
     }
 
     private Object lookup(final Object camera) {
-        lookups++;
         if (!active.get() || camera == null) {
-            misses++;
+            misses.increment();
             return null;
         }
         try {
             final int[] bits = scratchBits.get();
             if (!readCameraHierarchyState(camera, bits)) {
-                misses++;
+                misses.increment();
                 return null;
             }
-            synchronized (this) {
-                for (int slot = 0; slot < CACHE_CAPACITY; slot++) {
-                    final WeakReference<?> ref = cameraRefs[slot];
-                    if (ref != null && ref.get() == camera && matchesBits(slot * STATE_LENGTH, bits)) {
-                        final Object matrix = cachedMatrices[slot];
-                        if (matrix != null) {
-                            hits++;
-                            return matrix;
-                        }
-                    }
+            final CacheEntry mru = lastHit.getAcquire();
+            if (mru != null && mru.matches(camera, bits)) {
+                hits.increment();
+                return mru.matrix;
+            }
+            final CacheEntry[] entries = table.getAcquire();
+            for (int slot = 0; slot < entries.length; slot++) {
+                final CacheEntry entry = entries[slot];
+                if (entry != null && entry != mru && entry.matches(camera, bits)) {
+                    lastHit.setRelease(entry);
+                    hits.increment();
+                    return entry.matrix;
                 }
             }
-            misses++;
+            misses.increment();
             return null;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            observerFailures++;
-            misses++;
+            observerFailures.increment();
+            misses.increment();
             return null;
         }
     }
@@ -246,50 +252,68 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
             if (!readCameraHierarchyState(camera, bits)) {
                 return matrix;
             }
+            final int[] snapshotBits = Arrays.copyOf(bits, STATE_LENGTH);
             synchronized (this) {
+                if (!active.get()) {
+                    return matrix;
+                }
+                final CacheEntry[] current = table.getPlain();
                 int targetSlot = -1;
                 int firstAvailableSlot = -1;
                 for (int slot = 0; slot < CACHE_CAPACITY; slot++) {
-                    final WeakReference<?> ref = cameraRefs[slot];
-                    if (ref != null && ref.get() == camera) {
-                        targetSlot = slot;
-                        break;
-                    }
-                    if (firstAvailableSlot < 0 && (ref == null || ref.refersTo(null))) {
+                    final CacheEntry existing = current[slot];
+                    if (existing != null) {
+                        final Object refCamera = existing.cameraRef.get();
+                        if (refCamera == camera) {
+                            targetSlot = slot;
+                            break;
+                        }
+                        if (firstAvailableSlot < 0 && refCamera == null) {
+                            firstAvailableSlot = slot;
+                        }
+                    } else if (firstAvailableSlot < 0) {
                         firstAvailableSlot = slot;
                     }
                 }
-                final boolean reuseRef;
+                final WeakReference<Object> cameraRef;
                 if (targetSlot >= 0) {
-                    reuseRef = true;
+                    cameraRef = current[targetSlot].cameraRef;
                 } else {
                     targetSlot = firstAvailableSlot >= 0 ? firstAvailableSlot : 0;
-                    reuseRef = false;
+                    cameraRef = new WeakReference<>(camera);
                 }
-                System.arraycopy(bits, 0, stateBits, targetSlot * STATE_LENGTH, STATE_LENGTH);
-                cachedMatrices[targetSlot] = matrix;
-                if (!reuseRef) {
-                    cameraRefs[targetSlot] = new WeakReference<>(camera);
-                }
+                final CacheEntry entry = new CacheEntry(cameraRef, snapshotBits, matrix);
+                final CacheEntry[] updated = Arrays.copyOf(current, CACHE_CAPACITY);
+                updated[targetSlot] = entry;
+                table.setRelease(updated);
+                lastHit.setRelease(entry);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            observerFailures++;
+            observerFailures.increment();
         }
         return matrix;
     }
 
-    synchronized WeakReference<?> cameraRefAt(final int slot) {
-        return cameraRefs[slot];
+    WeakReference<?> cameraRefAt(final int slot) {
+        final CacheEntry entry = table.getAcquire()[slot];
+        return entry == null ? null : entry.cameraRef;
     }
 
-    private boolean matchesBits(final int offset, final int[] candidate) {
-        for (int i = 0; i < STATE_LENGTH; i++) {
-            if (stateBits[offset + i] != candidate[i]) {
-                return false;
-            }
+    private static final class CacheEntry {
+        private final WeakReference<Object> cameraRef;
+        private final int[] stateBits;
+        private final Object matrix;
+
+        private CacheEntry(final WeakReference<Object> cameraRef, final int[] stateBits, final Object matrix) {
+            this.cameraRef = cameraRef;
+            this.stateBits = stateBits;
+            this.matrix = matrix;
         }
-        return true;
+
+        private boolean matches(final Object camera, final int[] bits) {
+            return cameraRef.get() == camera && Arrays.equals(stateBits, bits);
+        }
     }
 
     private boolean readCameraHierarchyState(final Object camera, final int[] outBits) throws Throwable {

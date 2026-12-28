@@ -123,8 +123,183 @@ final class SceneTableHostOperationsTest {
                     SceneTableHostOperations.State.CONNECTED,
                     operations.state(),
                     "AWT ContainerEvent.COMPONENT_ADDED must attach the scene table without timer polling");
+            assertEquals(
+                    1,
+                    immediateLookups.get(),
+                    "local subtree match must attach without triggering full-window fallback discovery");
         } finally {
             operations.disconnect();
+            flushEdt();
+        }
+    }
+
+    @Test
+    void unrelatedComponentEventsNeverInvokeFullWindowFallbackAndBurstPreservesRealCandidate() throws Exception {
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final AtomicInteger fallbackLookups = new AtomicInteger();
+        final SceneTableHostOperations operations =
+                new SceneTableHostOperations((artifact, loader) -> Optional.of(profile.bind(loader)), ignored -> {
+                    fallbackLookups.incrementAndGet();
+                    return null;
+                });
+        final javax.swing.JFrame hostFrame = new javax.swing.JFrame("SceneHostFrame");
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                hostFrame.setSize(320, 240);
+                hostFrame.setVisible(true);
+            });
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTING,
+                    operations.connect(
+                            temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
+            flushEdt();
+            assertEquals(1, fallbackLookups.get(), "connect must perform a single immediate lookup");
+
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JPanel unrelatedRoot = new javax.swing.JPanel();
+                hostFrame.getContentPane().add(unrelatedRoot);
+                for (int i = 0; i < 20; i++) {
+                    final javax.swing.JPanel child = new javax.swing.JPanel();
+                    child.add(new javax.swing.JLabel("unrelated-" + i));
+                    unrelatedRoot.add(child);
+                    child.setVisible(false);
+                    child.setVisible(true);
+                }
+                final javax.swing.JToolTip tooltip = new javax.swing.JToolTip();
+                hostFrame.getLayeredPane().add(tooltip, javax.swing.JLayeredPane.POPUP_LAYER);
+                hostFrame.getLayeredPane().remove(tooltip);
+            });
+            flushEdt();
+            flushEdt();
+            assertEquals(SceneTableHostOperations.State.CONNECTING, operations.state());
+            assertEquals(
+                    1,
+                    fallbackLookups.get(),
+                    "unrelated COMPONENT_ADDED/COMPONENT_SHOWN events must never invoke full-window fallback");
+
+            // Same EDT burst: add the real Scene table followed by an unrelated component.
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JPanel sceneContainer = new javax.swing.JPanel();
+                sceneContainer.add(fixture.table);
+                hostFrame.getContentPane().add(sceneContainer);
+                hostFrame.getContentPane().add(new javax.swing.JLabel("trailing-unrelated"));
+            });
+            flushEdt();
+            flushEdt();
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTED,
+                    operations.state(),
+                    "real scene candidate in the same burst as unrelated events must still attach");
+            assertEquals(
+                    1, fallbackLookups.get(), "local subtree attach in burst must not invoke full-window fallback");
+        } finally {
+            operations.disconnect();
+            SwingUtilities.invokeAndWait(hostFrame::dispose);
+            flushEdt();
+        }
+    }
+
+    @Test
+    void windowOpenedAndDocumentSwitchTriggerBoundedWindowFallbackDiscovery() throws Exception {
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final AtomicInteger fallbackLookups = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<Object> resolvedPalette =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final SceneTableHostOperations operations =
+                new SceneTableHostOperations((artifact, loader) -> Optional.of(profile.bind(loader)), ignored -> {
+                    fallbackLookups.incrementAndGet();
+                    return resolvedPalette.get();
+                });
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = new dev.turboism.core.runtime.RuntimeScheduler(
+                new dev.turboism.core.runtime.DefaultWorkBudgetPolicy(),
+                new dev.turboism.core.runtime.work.PluginWorkExecutorRegistry(
+                        1,
+                        4,
+                        ignored -> {},
+                        java.time.Clock.fixed(
+                                java.time.Instant.parse("2026-08-23T00:00:00Z"), java.time.ZoneOffset.UTC)),
+                ignored -> {});
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final dev.turboism.sdk.plugin.Registration brokerSub = operations.attachEventBroker(broker);
+        final javax.swing.JFrame popupWindow = new javax.swing.JFrame("DeferredSceneWindow");
+        try {
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTING,
+                    operations.connect(
+                            temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
+            flushEdt();
+            assertEquals(1, fallbackLookups.get());
+
+            // Non-relevant lifecycle events (failed SWITCH_ACTIVE, CLOSE, or non-Animation MODEL) must not scan.
+            broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    false,
+                    Optional.of("doc-fail"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+            broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                    true,
+                    Optional.of("doc-close"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+            broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    Optional.of("doc-model"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            flushEdt();
+            assertEquals(
+                    1,
+                    fallbackLookups.get(),
+                    "failed, CLOSE, or non-Animation document events must not trigger window scan");
+
+            // Successful SWITCH_ACTIVE triggers one fallback lookup and attaches.
+            resolvedPalette.set(fixture.palette);
+            broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    Optional.of("doc-anim"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+            dev.turboism.test.concurrent.Await.condition(
+                    "SWITCH_ACTIVE must trigger fallback discovery and attach",
+                    () -> {
+                        try {
+                            flushEdt();
+                        } catch (Exception ignored) {
+                            // keep waiting
+                        }
+                        return operations.state() == SceneTableHostOperations.State.CONNECTED;
+                    },
+                    java.time.Duration.ofSeconds(5));
+            flushEdt();
+            assertEquals(2, fallbackLookups.get(), "SWITCH_ACTIVE must trigger exactly one fallback discovery");
+
+            // Reconnect and verify WINDOW_OPENED triggers fallback discovery.
+            operations.disconnect();
+            flushEdt();
+            resolvedPalette.set(null);
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTING,
+                    operations.connect(
+                            temporaryDirectory.resolve("host.jar"), getClass().getClassLoader()));
+            flushEdt();
+            assertEquals(3, fallbackLookups.get());
+
+            resolvedPalette.set(fixture.palette);
+            SwingUtilities.invokeAndWait(() -> {
+                popupWindow.setSize(200, 150);
+                popupWindow.setVisible(true);
+            });
+            flushEdt();
+            flushEdt();
+            assertEquals(SceneTableHostOperations.State.CONNECTED, operations.state());
+            assertEquals(4, fallbackLookups.get(), "WINDOW_OPENED must trigger fallback discovery");
+        } finally {
+            brokerSub.close();
+            operations.disconnect();
+            SwingUtilities.invokeAndWait(popupWindow::dispose);
             flushEdt();
         }
     }
