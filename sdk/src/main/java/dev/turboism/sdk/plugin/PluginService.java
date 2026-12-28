@@ -193,7 +193,10 @@ public enum PluginService {
     PLUGIN_CATALOG(dev.turboism.sdk.runtime.PluginCatalogService.class),
 
     /** {@link dev.turboism.sdk.runtime.PluginDevReloadService} */
-    PLUGIN_DEV_RELOAD(dev.turboism.sdk.runtime.PluginDevReloadService.class);
+    PLUGIN_DEV_RELOAD(dev.turboism.sdk.runtime.PluginDevReloadService.class),
+
+    /** Directory-only model selection and viewport focus service; no {@link PluginContext} accessor. */
+    MODEL_SELECTION(dev.turboism.sdk.cubism.model.ModelSelectionService.class);
 
     private final Class<?> type;
 

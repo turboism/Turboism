@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.10` |
+| 版本 | `0.68.11` |
 | 插件 ID | `dev.turboism.plugin.command-palette` |
 | 分类 | `workflow` |
 | 标签 | launcher, commands, shortcut |
@@ -76,8 +76,9 @@ interface: swing
 | `turboism.action.register` | `application` | 注册打开命令面板的操作及其默认 Ctrl+K 快捷键。 |
 | `turboism.action.invoke` | `application` | 将其他插件注册的操作枚举为面板条目并调用用户选择的项。 |
 | `turboism.ui.menu.contribute` | `application` | 在 Turboism 顶级菜单中添加命令面板入口。 |
-| `turboism.cubism.model.read` | `application` | 执行在面板中选择的只读级 Editor 命令。 |
-| `turboism.cubism.model.write` | `application` | 执行在面板中选择的写入级 Editor 命令。 |
+| `turboism.cubism.model.read` | `application` | 执行在面板中选择的只读级 Editor 命令，并索引当前模型的对象与参数。 |
+| `turboism.cubism.model.write` | `application` | 执行在面板中选择的写入级 Editor 命令，并选中用户在面板中选择的模型对象与参数。 |
+| `turboism.cubism.mesh.read` | `application` | 在命令面板中索引图形网格（ArtMesh）并选中用户选择的图形网格。 |
 | `turboism.cubism.recent-file.read` | `application` | 在命令面板中索引最近打开的 Cubism 工程并打开所选工程。 |
 | `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令。 |
 | `turboism.network.fetch` | `application` | 允许从面板启动打开 Live2D 网页的 Editor 命令。 |
@@ -116,6 +117,10 @@ interface: swing
 | 按 Enter 后命令或操作未执行 | 查看宿主日志；当执行被拒绝或失败时会记录结果状态。 |
 
 ## 更新日志
+
+### 0.68.11
+
+- 新增事件驱动的模型实体索引（`ArtMesh`、`WarpDeformer`、`RotationDeformer`、`Part`、`Parameter`），支持 `@`、`@mesh`、`@def`、`@part`、`@param` 前缀过滤以及通过 `ModelSelectionService` 选中并聚焦视口。
 
 ### 0.68.10
 

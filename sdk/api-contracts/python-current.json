@@ -70899,6 +70899,308 @@
             ]
           }
         },
+        "ModelSelectionResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "status": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "degraded_palette_shown": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "denied": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "is_success": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "not_found": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "selected": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "selected_and_focused": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ]
+          }
+        },
+        "ModelSelectionResult.SelectionStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DEGRADED_PALETTE_SHOWN": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$SelectionStatus",
+                "DEGRADED_PALETTE_SHOWN"
+              ]
+            },
+            "DENIED": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$SelectionStatus",
+                "DENIED"
+              ]
+            },
+            "NOT_FOUND": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$SelectionStatus",
+                "NOT_FOUND"
+              ]
+            },
+            "SELECTED": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$SelectionStatus",
+                "SELECTED"
+              ]
+            },
+            "SELECTED_AND_FOCUSED": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$SelectionStatus",
+                "SELECTED_AND_FOCUSED"
+              ]
+            },
+            "UNAVAILABLE": {
+              "annotation": "ModelSelectionResult.SelectionStatus",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$SelectionStatus",
+                "UNAVAILABLE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelSelectionService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "select_object": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_parameter": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_id"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelSelectionService"
+              }
+            ]
+          }
+        },
+        "ModelSelectionService.Unavailable": {
+          "bases": [
+            "SdkEnum",
+            "ModelSelectionService"
+          ],
+          "fields": {
+            "INSTANCE": {
+              "annotation": "ModelSelectionService.Unavailable",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionService$Unavailable",
+                "INSTANCE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "select_object": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_parameter": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_id"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ]
+          }
+        },
         "ModelStatistics": {
           "bases": [
             "SdkRecord"
@@ -82765,6 +83067,9 @@
         "SceneSize": {
           "annotation": null
         },
+        "SelectionStatus": {
+          "annotation": null
+        },
         "SetBezierHandles": {
           "annotation": null
         },
@@ -83044,6 +83349,8 @@
         "ModelObjectReference",
         "ModelObjectService",
         "ModelProfile",
+        "ModelSelectionResult",
+        "ModelSelectionService",
         "ModelStatistics",
         "ModelTargetVersion",
         "ModelTextures",
@@ -83142,6 +83449,7 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SelectionStatus",
         "SetBezierHandles",
         "SetCurveType",
         "SetForceFixSmoothHandle",
@@ -107625,6 +107933,15 @@
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MODEL_OBJECTS"
+              ]
+            },
+            "MODEL_SELECTION": {
+              "annotation": "PluginService",
+              "has_default": false,
+              "order": 57,
+              "value": [
+                "dev.turboism.sdk.plugin.PluginService",
+                "MODEL_SELECTION"
               ]
             },
             "OBJECT_MIRROR_RELATIONS": {

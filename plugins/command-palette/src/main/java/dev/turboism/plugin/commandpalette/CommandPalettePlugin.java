@@ -1,6 +1,10 @@
 package dev.turboism.plugin.commandpalette;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -32,6 +36,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     static final int MENU_ORDER = 30;
 
     private final AtomicReference<CommandPaletteDialog> palette = new AtomicReference<>();
+    private final ModelEntityIndex entityIndex = new ModelEntityIndex();
     private final Object lifecycleLock = new Object();
     private PluginContext context;
     private UiScheduler uiScheduler;
@@ -78,6 +83,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         context.disposableScope().register(action);
         final Registration menu = context.menus().contribute(menuContribution());
         context.disposableScope().register(menu);
+        subscribeEntityInvalidation();
         recentStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         pinnedStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         logger.info("Command Palette enabled");
@@ -135,6 +141,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
                         context,
                         recentStore,
                         pinnedStore,
+                        entityIndex,
                         () -> localization.text("palette.hint", "Search commands, Enter to run"));
                 palette.set(dialog);
             }
@@ -143,6 +150,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     }
 
     private void disposePalette() {
+        entityIndex.clear();
         final CommandPaletteDialog dialog;
         synchronized (lifecycleLock) {
             enabled = false;
@@ -153,6 +161,24 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         if (dialog != null && !uiScheduler.runUiTeardown(dialog::dispose, Duration.ofSeconds(2))) {
             logger.warn("Command Palette window disposal deferred");
         }
+    }
+
+    private void subscribeEntityInvalidation() {
+        context.disposableScope().register(context.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, event -> {
+            if (event.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
+                entityIndex.clear();
+            } else {
+                entityIndex.invalidate();
+            }
+        }));
+        context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(ModelObjectLifecycleEvent.class, event -> entityIndex.invalidate()));
+        context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(ParameterStructureLifecycleEvent.class, event -> entityIndex.invalidate()));
+        context.disposableScope()
+                .register(context.eventBus().subscribe(HistoryLifecycleEvent.class, event -> entityIndex.invalidate()));
     }
 
     private ActionRegistry.Action openAction() {

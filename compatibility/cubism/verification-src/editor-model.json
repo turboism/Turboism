@@ -11,6 +11,8 @@
       "cubism.editor-history.semantic-read",
       "cubism.editor-model.animation-eval",
       "cubism.editor-model.animation-playback",
+      "cubism.editor-model.animation-resource.read",
+      "cubism.editor-model.animation-resource.write",
       "cubism.editor-model.animation-scene-edit",
       "cubism.editor-model.animation-timeline.read",
       "cubism.editor-model.animation-timeline.write",
@@ -25,6 +27,8 @@
       "cubism.editor-model.art-mesh.write",
       "cubism.editor-model.art-path-inspector.write",
       "cubism.editor-model.art-path.authoring.write",
+      "cubism.editor-model.art-path.default-brush.write",
+      "cubism.editor-model.art-path.line-info-pick.read",
       "cubism.editor-model.art-path.parameter-bindings.write",
       "cubism.editor-model.art-path.parameter-interpolation.write",
       "cubism.editor-model.auto-face.write",
@@ -98,6 +102,7 @@
       "cubism.editor-model.parameter-combined.write",
       "cubism.editor-model.parameter-definition.write",
       "cubism.editor-model.parameter-groups.read",
+      "cubism.editor-model.parameter-selection.write",
       "cubism.editor-model.parameter-structure.write",
       "cubism.editor-model.part-basic-settings.read",
       "cubism.editor-model.part-basic-settings.write",
@@ -118,10 +123,13 @@
       "cubism.editor-model.rotation-deformer.parameter-bindings.write",
       "cubism.editor-model.rotation-deformer.write",
       "cubism.editor-model.selection.read",
+      "cubism.editor-model.selection.write",
       "cubism.editor-model.source-triangulation.read",
       "cubism.editor-model.statistics.read",
       "cubism.editor-model.target-version.read",
       "cubism.editor-model.target-version.write",
+      "cubism.editor-model.temp-motion-sync.read",
+      "cubism.editor-model.temp-motion-sync.write",
       "cubism.editor-model.texture-pixels.read",
       "cubism.editor-model.texture.read",
       "cubism.editor-model.texture.register-bind",
@@ -138,13 +146,7 @@
       "cubism.texture-atlas.dialog-injection",
       "cubism.texture-atlas.layout.write",
       "cubism.texture-atlas.native-layout-invocation",
-      "ui.object-context-menu.contribute",
-      "cubism.editor-model.art-path.default-brush.write",
-      "cubism.editor-model.art-path.line-info-pick.read",
-      "cubism.editor-model.animation-resource.read",
-      "cubism.editor-model.animation-resource.write",
-      "cubism.editor-model.temp-motion-sync.read",
-      "cubism.editor-model.temp-motion-sync.write"
+      "ui.object-context-menu.contribute"
     ],
     "evidenceType": "JAR_METADATA",
     "owner": "runtime-editor-model-adapter",
@@ -165,6 +167,12 @@
         "declaredGeneration"
       ],
       "cubism.editor-model.animation-playback": [
+        "declaredGeneration"
+      ],
+      "cubism.editor-model.animation-resource.read": [
+        "declaredGeneration"
+      ],
+      "cubism.editor-model.animation-resource.write": [
         "declaredGeneration"
       ],
       "cubism.editor-model.animation-scene-edit": [
@@ -207,6 +215,12 @@
         "declaredGeneration"
       ],
       "cubism.editor-model.art-path.authoring.write": [
+        "declaredGeneration"
+      ],
+      "cubism.editor-model.art-path.default-brush.write": [
+        "declaredGeneration"
+      ],
+      "cubism.editor-model.art-path.line-info-pick.read": [
         "declaredGeneration"
       ],
       "cubism.editor-model.art-path.parameter-bindings.write": [
@@ -428,6 +442,9 @@
       "cubism.editor-model.parameter-groups.read": [
         "structure"
       ],
+      "cubism.editor-model.parameter-selection.write": [
+        "structure"
+      ],
       "cubism.editor-model.parameter-structure.write": [
         "declaredGeneration"
       ],
@@ -488,6 +505,9 @@
       "cubism.editor-model.selection.read": [
         "structure"
       ],
+      "cubism.editor-model.selection.write": [
+        "structure"
+      ],
       "cubism.editor-model.source-triangulation.read": [
         "structure"
       ],
@@ -499,6 +519,12 @@
       ],
       "cubism.editor-model.target-version.write": [
         "declaredGeneration"
+      ],
+      "cubism.editor-model.temp-motion-sync.read": [
+        "structure"
+      ],
+      "cubism.editor-model.temp-motion-sync.write": [
+        "structure"
       ],
       "cubism.editor-model.texture-pixels.read": [
         "structure"
@@ -551,24 +577,6 @@
       ],
       "ui.object-context-menu.contribute": [
         "hook:object-context-menu"
-      ],
-      "cubism.editor-model.art-path.default-brush.write": [
-        "declaredGeneration"
-      ],
-      "cubism.editor-model.art-path.line-info-pick.read": [
-        "declaredGeneration"
-      ],
-      "cubism.editor-model.animation-resource.read": [
-        "declaredGeneration"
-      ],
-      "cubism.editor-model.animation-resource.write": [
-        "declaredGeneration"
-      ],
-      "cubism.editor-model.temp-motion-sync.read": [
-        "structure"
-      ],
-      "cubism.editor-model.temp-motion-sync.write": [
-        "structure"
       ]
     }
   },
@@ -580,9 +588,11 @@
         "cubism.editor-history.move",
         "cubism.editor-history.read",
         "cubism.editor-history.semantic-read",
-        "cubism.editor-model.animation-playback",
-        "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-eval",
+        "cubism.editor-model.animation-playback",
+        "cubism.editor-model.animation-resource.read",
+        "cubism.editor-model.animation-resource.write",
+        "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
         "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
@@ -596,6 +606,8 @@
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.art-path.authoring.write",
+        "cubism.editor-model.art-path.default-brush.write",
+        "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.art-path.parameter-bindings.write",
         "cubism.editor-model.art-path.parameter-interpolation.write",
         "cubism.editor-model.auto-face.write",
@@ -671,6 +683,7 @@
         "cubism.editor-model.parameter-combined.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
+        "cubism.editor-model.parameter-selection.write",
         "cubism.editor-model.parameter-structure.write",
         "cubism.editor-model.part-basic-settings.read",
         "cubism.editor-model.part-basic-settings.write",
@@ -693,10 +706,13 @@
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
+        "cubism.editor-model.selection.write",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
         "cubism.editor-model.target-version.read",
         "cubism.editor-model.target-version.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write",
         "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
@@ -706,6 +722,7 @@
         "cubism.editor-model.warp-deformer.write",
         "cubism.editor-model.warp-mirror",
         "cubism.editor-model.write",
+        "cubism.integration.edit-api-bridge.dispatch",
         "cubism.integration.external-app-settings.edit-toggle",
         "cubism.mesh-tool.session",
         "cubism.modeling-tool.selection-brush",
@@ -714,14 +731,7 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.integration.edit-api-bridge.dispatch",
-        "cubism.editor-model.art-path.default-brush.write",
-        "cubism.editor-model.art-path.line-info-pick.read",
-        "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write",
-        "cubism.editor-model.temp-motion-sync.read",
-        "cubism.editor-model.temp-motion-sync.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -731,9 +741,11 @@
         "cubism.editor-history.move",
         "cubism.editor-history.read",
         "cubism.editor-history.semantic-read",
-        "cubism.editor-model.animation-playback",
-        "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-eval",
+        "cubism.editor-model.animation-playback",
+        "cubism.editor-model.animation-resource.read",
+        "cubism.editor-model.animation-resource.write",
+        "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
         "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
@@ -747,6 +759,8 @@
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.art-path.authoring.write",
+        "cubism.editor-model.art-path.default-brush.write",
+        "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.art-path.parameter-bindings.write",
         "cubism.editor-model.art-path.parameter-interpolation.write",
         "cubism.editor-model.auto-face.write",
@@ -822,6 +836,7 @@
         "cubism.editor-model.parameter-combined.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
+        "cubism.editor-model.parameter-selection.write",
         "cubism.editor-model.parameter-structure.write",
         "cubism.editor-model.part-basic-settings.read",
         "cubism.editor-model.part-basic-settings.write",
@@ -844,10 +859,13 @@
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
+        "cubism.editor-model.selection.write",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
         "cubism.editor-model.target-version.read",
         "cubism.editor-model.target-version.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write",
         "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
@@ -866,13 +884,7 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.editor-model.art-path.default-brush.write",
-        "cubism.editor-model.art-path.line-info-pick.read",
-        "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write",
-        "cubism.editor-model.temp-motion-sync.read",
-        "cubism.editor-model.temp-motion-sync.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -884,6 +896,8 @@
         "cubism.editor-history.semantic-read",
         "cubism.editor-model.animation-eval",
         "cubism.editor-model.animation-playback",
+        "cubism.editor-model.animation-resource.read",
+        "cubism.editor-model.animation-resource.write",
         "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
         "cubism.editor-model.animation-timeline.write",
@@ -898,6 +912,8 @@
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.art-path.authoring.write",
+        "cubism.editor-model.art-path.default-brush.write",
+        "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.art-path.parameter-bindings.write",
         "cubism.editor-model.art-path.parameter-interpolation.write",
         "cubism.editor-model.auto-face.write",
@@ -972,10 +988,11 @@
         "cubism.editor-model.parameter-bindings.transfer",
         "cubism.editor-model.parameter-combined.write",
         "cubism.editor-model.parameter-controller.read",
-        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-controller.timeline",
+        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
+        "cubism.editor-model.parameter-selection.write",
         "cubism.editor-model.parameter-structure.write",
         "cubism.editor-model.part-basic-settings.read",
         "cubism.editor-model.part-basic-settings.write",
@@ -998,10 +1015,13 @@
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
+        "cubism.editor-model.selection.write",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
         "cubism.editor-model.target-version.read",
         "cubism.editor-model.target-version.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write",
         "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
@@ -1020,13 +1040,7 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.editor-model.art-path.default-brush.write",
-        "cubism.editor-model.art-path.line-info-pick.read",
-        "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write",
-        "cubism.editor-model.temp-motion-sync.read",
-        "cubism.editor-model.temp-motion-sync.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -1039,6 +1053,8 @@
         "cubism.editor-model.alias.write",
         "cubism.editor-model.animation-eval",
         "cubism.editor-model.animation-playback",
+        "cubism.editor-model.animation-resource.read",
+        "cubism.editor-model.animation-resource.write",
         "cubism.editor-model.animation-scene-edit",
         "cubism.editor-model.animation-timeline.read",
         "cubism.editor-model.animation-timeline.write",
@@ -1053,6 +1069,8 @@
         "cubism.editor-model.art-mesh.write",
         "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.art-path.authoring.write",
+        "cubism.editor-model.art-path.default-brush.write",
+        "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.art-path.parameter-bindings.write",
         "cubism.editor-model.art-path.parameter-interpolation.write",
         "cubism.editor-model.auto-face.write",
@@ -1126,13 +1144,14 @@
         "cubism.editor-model.parameter-bindings.read",
         "cubism.editor-model.parameter-bindings.transfer",
         "cubism.editor-model.parameter-combined.write",
-        "cubism.editor-model.parameter-controller.read",
-        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-controller.group-blend",
-        "cubism.editor-model.parameter-controller.timeline",
+        "cubism.editor-model.parameter-controller.read",
         "cubism.editor-model.parameter-controller.select-lock",
+        "cubism.editor-model.parameter-controller.timeline",
+        "cubism.editor-model.parameter-controller.write",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
+        "cubism.editor-model.parameter-selection.write",
         "cubism.editor-model.parameter-structure.write",
         "cubism.editor-model.part-basic-settings.read",
         "cubism.editor-model.part-basic-settings.write",
@@ -1158,10 +1177,13 @@
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
+        "cubism.editor-model.selection.write",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
         "cubism.editor-model.target-version.read",
         "cubism.editor-model.target-version.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write",
         "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
@@ -1180,13 +1202,7 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.editor-model.art-path.default-brush.write",
-        "cubism.editor-model.art-path.line-info-pick.read",
-        "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write",
-        "cubism.editor-model.temp-motion-sync.read",
-        "cubism.editor-model.temp-motion-sync.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -1212,7 +1228,16 @@
         "cubism.editor-history.semantic-read": [
           "hook:native-edit-begin"
         ],
+        "cubism.editor-model.animation-eval": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.animation-playback": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.read": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.animation-scene-edit": [
@@ -1255,6 +1280,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.authoring.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.default-brush.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.line-info-pick.read": [
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.parameter-bindings.write": [
@@ -1482,6 +1513,9 @@
         "cubism.editor-model.parameter-groups.read": [
           "structure"
         ],
+        "cubism.editor-model.parameter-selection.write": [
+          "structure"
+        ],
         "cubism.editor-model.parameter-structure.write": [
           "declaredGeneration"
         ],
@@ -1548,6 +1582,9 @@
         "cubism.editor-model.selection.read": [
           "structure"
         ],
+        "cubism.editor-model.selection.write": [
+          "structure"
+        ],
         "cubism.editor-model.source-triangulation.read": [
           "structure"
         ],
@@ -1559,6 +1596,12 @@
         ],
         "cubism.editor-model.target-version.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ],
         "cubism.editor-model.texture-pixels.read": [
           "structure"
@@ -1587,6 +1630,9 @@
         "cubism.editor-model.write": [
           "declaredGeneration"
         ],
+        "cubism.integration.edit-api-bridge.dispatch": [
+          "hook:edit-api-dispatch"
+        ],
         "cubism.integration.external-app-settings.edit-toggle": [
           "hook:edit-toggle"
         ],
@@ -1614,30 +1660,6 @@
         ],
         "ui.object-context-menu.contribute": [
           "hook:object-context-menu"
-        ],
-        "cubism.integration.edit-api-bridge.dispatch": [
-          "hook:edit-api-dispatch"
-        ],
-        "cubism.editor-model.animation-eval": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.default-brush.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.line-info-pick.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.temp-motion-sync.read": [
-          "structure"
-        ],
-        "cubism.editor-model.temp-motion-sync.write": [
-          "structure"
         ]
       }
     },
@@ -1654,7 +1676,16 @@
         "cubism.editor-history.semantic-read": [
           "hook:native-edit-begin"
         ],
+        "cubism.editor-model.animation-eval": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.animation-playback": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.read": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.animation-scene-edit": [
@@ -1697,6 +1728,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.authoring.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.default-brush.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.line-info-pick.read": [
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.parameter-bindings.write": [
@@ -1924,6 +1961,9 @@
         "cubism.editor-model.parameter-groups.read": [
           "structure"
         ],
+        "cubism.editor-model.parameter-selection.write": [
+          "structure"
+        ],
         "cubism.editor-model.parameter-structure.write": [
           "declaredGeneration"
         ],
@@ -1990,6 +2030,9 @@
         "cubism.editor-model.selection.read": [
           "structure"
         ],
+        "cubism.editor-model.selection.write": [
+          "structure"
+        ],
         "cubism.editor-model.source-triangulation.read": [
           "structure"
         ],
@@ -2001,6 +2044,12 @@
         ],
         "cubism.editor-model.target-version.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ],
         "cubism.editor-model.texture-pixels.read": [
           "structure"
@@ -2059,27 +2108,6 @@
         ],
         "ui.object-context-menu.contribute": [
           "hook:object-context-menu"
-        ],
-        "cubism.editor-model.animation-eval": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.default-brush.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.line-info-pick.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.temp-motion-sync.read": [
-          "structure"
-        ],
-        "cubism.editor-model.temp-motion-sync.write": [
-          "structure"
         ]
       }
     },
@@ -2102,6 +2130,12 @@
         "cubism.editor-model.animation-playback": [
           "declaredGeneration"
         ],
+        "cubism.editor-model.animation-resource.read": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.animation-scene-edit": [
           "declaredGeneration"
         ],
@@ -2142,6 +2176,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.authoring.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.default-brush.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.line-info-pick.read": [
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.parameter-bindings.write": [
@@ -2366,6 +2406,9 @@
         "cubism.editor-model.parameter-controller.read": [
           "declaredGeneration"
         ],
+        "cubism.editor-model.parameter-controller.timeline": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.parameter-controller.write": [
           "declaredGeneration"
         ],
@@ -2373,6 +2416,9 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.parameter-groups.read": [
+          "structure"
+        ],
+        "cubism.editor-model.parameter-selection.write": [
           "structure"
         ],
         "cubism.editor-model.parameter-structure.write": [
@@ -2441,6 +2487,9 @@
         "cubism.editor-model.selection.read": [
           "structure"
         ],
+        "cubism.editor-model.selection.write": [
+          "structure"
+        ],
         "cubism.editor-model.source-triangulation.read": [
           "structure"
         ],
@@ -2452,6 +2501,12 @@
         ],
         "cubism.editor-model.target-version.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ],
         "cubism.editor-model.texture-pixels.read": [
           "structure"
@@ -2510,27 +2565,6 @@
         ],
         "ui.object-context-menu.contribute": [
           "hook:object-context-menu"
-        ],
-        "cubism.editor-model.art-path.default-brush.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.line-info-pick.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.parameter-controller.timeline": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.temp-motion-sync.read": [
-          "structure"
-        ],
-        "cubism.editor-model.temp-motion-sync.write": [
-          "structure"
         ]
       }
     },
@@ -2547,10 +2581,19 @@
         "cubism.editor-history.semantic-read": [
           "hook:native-edit-begin"
         ],
+        "cubism.editor-model.alias.write": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.animation-eval": [
           "declaredGeneration"
         ],
         "cubism.editor-model.animation-playback": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.read": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.animation-resource.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.animation-scene-edit": [
@@ -2593,6 +2636,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.authoring.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.default-brush.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path.line-info-pick.read": [
           "declaredGeneration"
         ],
         "cubism.editor-model.art-path.parameter-bindings.write": [
@@ -2814,19 +2863,28 @@
         "cubism.editor-model.parameter-combined.write": [
           "declaredGeneration"
         ],
+        "cubism.editor-model.parameter-controller.group-blend": [
+          "declaredGeneration"
+        ],
         "cubism.editor-model.parameter-controller.read": [
           "declaredGeneration"
         ],
-        "cubism.editor-model.parameter-controller.write": [
+        "cubism.editor-model.parameter-controller.select-lock": [
           "declaredGeneration"
         ],
-        "cubism.editor-model.parameter-controller.select-lock": [
+        "cubism.editor-model.parameter-controller.timeline": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.parameter-controller.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.parameter-definition.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.parameter-groups.read": [
+          "structure"
+        ],
+        "cubism.editor-model.parameter-selection.write": [
           "structure"
         ],
         "cubism.editor-model.parameter-structure.write": [
@@ -2842,6 +2900,9 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.part-inspector.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.part-keyform.write": [
           "declaredGeneration"
         ],
         "cubism.editor-model.part-name.read": [
@@ -2901,6 +2962,9 @@
         "cubism.editor-model.selection.read": [
           "structure"
         ],
+        "cubism.editor-model.selection.write": [
+          "structure"
+        ],
         "cubism.editor-model.source-triangulation.read": [
           "structure"
         ],
@@ -2912,6 +2976,12 @@
         ],
         "cubism.editor-model.target-version.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ],
         "cubism.editor-model.texture-pixels.read": [
           "structure"
@@ -2970,36 +3040,6 @@
         ],
         "ui.object-context-menu.contribute": [
           "hook:object-context-menu"
-        ],
-        "cubism.editor-model.part-keyform.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.alias.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.default-brush.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.art-path.line-info-pick.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.read": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.animation-resource.write": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.parameter-controller.timeline": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.parameter-controller.group-blend": [
-          "declaredGeneration"
-        ],
-        "cubism.editor-model.temp-motion-sync.read": [
-          "structure"
-        ],
-        "cubism.editor-model.temp-motion-sync.write": [
-          "structure"
         ]
       }
     }
@@ -98697,6 +98737,246 @@
           "id": "cubism.mapping.v5_3_02.editor_history.field.current_pos"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.clear-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/k",
+        "memberName": "z",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_02.editor_model.method.parameter_clear_selection"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.clear-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/m",
+        "memberName": "z",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.0.06",
+          "id": "cubism.mapping.v5_0_06.editor_model.method.parameter_clear_selection"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.clear-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/m",
+        "memberName": "w",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_model.method.parameter_clear_selection"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.clear-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/s",
+        "memberName": "w",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_3_05.editor_model.method.parameter_clear_selection"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.select-row",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/k",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/I;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_02.editor_model.method.parameter_select_row"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.select-row",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/m",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/I;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_model.method.parameter_select_row"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-operation.select-row",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/s",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/I;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_3_05.editor_model.method.parameter_select_row"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-row.main-widget",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/ui/I",
+        "memberName": "getMainWidget",
+        "descriptor": "()Lcom/live2d/ui/CWidget;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_05.editor_model.method.parameter_row_main_widget"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -100823,7 +101103,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2668,
+        2672,
+        2675
       ]
     },
     {
@@ -102951,7 +103234,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2668,
+        2672,
+        2675
       ]
     },
     {
@@ -105080,7 +105366,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2669,
+        2673,
+        2675
       ]
     },
     {
@@ -107210,7 +107499,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2669,
+        2673,
+        2675
       ]
     },
     {
@@ -109436,7 +109728,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2670,
+        2673,
+        2675
       ]
     },
     {
@@ -111667,7 +111962,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2670,
+        2673,
+        2675
       ]
     },
     {
@@ -113898,7 +114196,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2670,
+        2673,
+        2675
       ]
     },
     {
@@ -116269,7 +116570,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     },
     {
@@ -118640,7 +118944,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     },
     {
@@ -121105,7 +121412,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     },
     {
@@ -123578,7 +123888,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     },
     {
@@ -126051,7 +126364,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     },
     {
@@ -128524,7 +128840,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     },
     {
@@ -130997,7 +131316,10 @@
         2664,
         2665,
         2666,
-        2667
+        2667,
+        2671,
+        2674,
+        2675
       ]
     }
   ],

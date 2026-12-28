@@ -1,0 +1,154 @@
+package dev.turboism.adapter.cubism.model;
+
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.CubismServiceException;
+import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Permission-checked, fail-closed runtime implementation of {@link ModelSelectionService}.
+ *
+ * <p>Enforces {@link PermissionIds#TURBOISM_CUBISM_MODEL_READ},
+ * {@link PermissionIds#TURBOISM_CUBISM_MODEL_WRITE}, and (when targeting
+ * {@link ModelObjectKind#ART_MESH}) {@link PermissionIds#TURBOISM_CUBISM_MESH_READ}, dispatches
+ * selection mutations through {@link ModelSelectionWritePort}, optionally invokes
+ * {@link EditorCommand#FOCUS_ON_SELECTED_OBJECTS}, degrades parameter selection to
+ * {@link EditorCommand#SHOW_PARAMETER_PALETTE} when row selection is unavailable, and refreshes
+ * {@link SelectionQueryService} so selection listeners observe the update immediately.
+ */
+public final class RuntimeModelSelectionService implements ModelSelectionService {
+
+    private final ModelSelectionWritePort writeAccess;
+    private final EditorCommandService editorCommands;
+    private final SelectionQueryService selectionQuery;
+    private final PermissionChecker permissions;
+    private final BooleanSupplier activeScope;
+
+    /**
+     * Creates a permission-checked runtime model selection service.
+     *
+     * @param writeAccess host-thread selection write port
+     * @param editorCommands host editor command service for viewport focus and parameter palette fallback
+     * @param selectionQuery selection query service refreshed after mutations
+     * @param permissions plugin permission checker
+     * @param activeScope supplier returning {@code true} while the plugin scope is live
+     */
+    public RuntimeModelSelectionService(
+            final ModelSelectionWritePort writeAccess,
+            final EditorCommandService editorCommands,
+            final SelectionQueryService selectionQuery,
+            final PermissionChecker permissions,
+            final BooleanSupplier activeScope) {
+        this.writeAccess = Objects.requireNonNull(writeAccess, "writeAccess");
+        this.editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
+        this.selectionQuery = Objects.requireNonNull(selectionQuery, "selectionQuery");
+        this.permissions = Objects.requireNonNull(permissions, "permissions");
+        this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
+    }
+
+    @Override
+    public boolean isAvailable() {
+        return activeScope.getAsBoolean() && (writeAccess.isAvailable() || editorCommands.isAvailable());
+    }
+
+    @Override
+    public ModelSelectionResult selectObject(final ModelObjectReference target, final boolean focusViewport) {
+        Objects.requireNonNull(target, "target");
+        if (!activeScope.getAsBoolean()) {
+            return ModelSelectionResult.unavailable("Plugin scope is closed.");
+        }
+        final ModelSelectionResult denied = checkObjectPermissions(target);
+        if (denied != null) {
+            return denied;
+        }
+        final ModelSelectionResult selected = writeAccess.selectObject(target);
+        if (!selected.isSuccess()) {
+            return selected;
+        }
+        refreshSelectionObservation();
+        if (focusViewport && editorCommands.isAvailable()) {
+            try {
+                final EditorCommandResult focusResult = editorCommands.execute(EditorCommand.FOCUS_ON_SELECTED_OBJECTS);
+                if (focusResult != null && focusResult.executed()) {
+                    return ModelSelectionResult.selectedAndFocused();
+                }
+            } catch (RuntimeException ignored) {
+                // Viewport focus is best-effort once the object itself is selected.
+            }
+        }
+        return ModelSelectionResult.selected();
+    }
+
+    @Override
+    public ModelSelectionResult selectParameter(final ParameterId parameterId) {
+        Objects.requireNonNull(parameterId, "parameterId");
+        if (!activeScope.getAsBoolean()) {
+            return ModelSelectionResult.unavailable("Plugin scope is closed.");
+        }
+        final ModelSelectionResult denied = checkParameterPermissions();
+        if (denied != null) {
+            return denied;
+        }
+        final ModelSelectionResult selected = writeAccess.selectParameter(parameterId);
+        if (selected.isSuccess()) {
+            refreshSelectionObservation();
+            return selected;
+        }
+        if (selected.status() == ModelSelectionResult.SelectionStatus.UNAVAILABLE && editorCommands.isAvailable()) {
+            try {
+                final EditorCommandResult paletteResult = editorCommands.execute(EditorCommand.SHOW_PARAMETER_PALETTE);
+                if (paletteResult != null && paletteResult.executed()) {
+                    return ModelSelectionResult.degradedPaletteShown(selected.detail());
+                }
+            } catch (RuntimeException ignored) {
+                // Fall through and return the original UNAVAILABLE result.
+            }
+        }
+        return selected;
+    }
+
+    private ModelSelectionResult checkObjectPermissions(final ModelObjectReference target) {
+        try {
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "modelSelection.selectObject");
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "modelSelection.selectObject");
+            if (target.kind() == ModelObjectKind.ART_MESH) {
+                permissions.check(PermissionIds.TURBOISM_CUBISM_MESH_READ, "modelSelection.selectObject");
+            }
+            return null;
+        } catch (CubismPermissionException error) {
+            return ModelSelectionResult.denied(error.getMessage());
+        }
+    }
+
+    private ModelSelectionResult checkParameterPermissions() {
+        try {
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "modelSelection.selectParameter");
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "modelSelection.selectParameter");
+            return null;
+        } catch (CubismPermissionException error) {
+            return ModelSelectionResult.denied(error.getMessage());
+        }
+    }
+
+    private void refreshSelectionObservation() {
+        if (!selectionQuery.isAvailable()) {
+            return;
+        }
+        try {
+            selectionQuery.currentSelection();
+        } catch (CubismServiceException | RuntimeException ignored) {
+            // Selection write already succeeded; observation refresh is best-effort.
+        }
+    }
+}

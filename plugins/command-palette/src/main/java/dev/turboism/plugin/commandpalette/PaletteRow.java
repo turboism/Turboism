@@ -82,8 +82,7 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
         Objects.requireNonNull(entries, "entries");
         Objects.requireNonNull(pinnedIds, "pinnedIds");
         Objects.requireNonNull(recentIds, "recentIds");
-        final String normalizedQuery = CommandMatcher.normalize(query);
-        if (!normalizedQuery.isEmpty()) {
+        if (CommandMatcher.isSearchQuery(query)) {
             final List<CommandMatcher.Match> matches = CommandMatcher.match(query, entries);
             final List<PaletteRow> rows = new ArrayList<>(matches.size());
             for (final CommandMatcher.Match match : matches) {
@@ -95,8 +94,12 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
             return List.of();
         }
         final Map<String, CommandMatcher.Entry> byId = new HashMap<>(entries.size());
+        final List<CommandMatcher.Entry> commandEntries = new ArrayList<>(entries.size());
         for (final CommandMatcher.Entry entry : entries) {
             byId.putIfAbsent(entry.id(), entry);
+            if (entry.kind() != CommandMatcher.Kind.MODEL_ENTITY) {
+                commandEntries.add(entry);
+            }
         }
         final List<CommandMatcher.Entry> pinnedEntries = new ArrayList<>();
         final Set<String> pinnedSet = new HashSet<>();
@@ -119,7 +122,11 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
                 recentEntries.add(entry);
             }
         }
-        final List<PaletteRow> rows = new ArrayList<>(pinnedEntries.size() + recentEntries.size() + entries.size() + 3);
+        if (pinnedEntries.isEmpty() && recentEntries.isEmpty() && commandEntries.isEmpty()) {
+            return List.of();
+        }
+        final List<PaletteRow> rows =
+                new ArrayList<>(pinnedEntries.size() + recentEntries.size() + commandEntries.size() + 3);
         if (!pinnedEntries.isEmpty()) {
             rows.add(header(pinnedHeader));
             for (final CommandMatcher.Entry entry : pinnedEntries) {
@@ -132,9 +139,11 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
                 rows.add(item(new CommandMatcher.Match(entry, 0, NO_HITS, NO_HITS)));
             }
         }
-        rows.add(header(allCommandsHeader));
-        for (final CommandMatcher.Entry entry : entries) {
-            rows.add(item(new CommandMatcher.Match(entry, 0, NO_HITS, NO_HITS)));
+        if (!commandEntries.isEmpty()) {
+            rows.add(header(allCommandsHeader));
+            for (final CommandMatcher.Entry entry : commandEntries) {
+                rows.add(item(new CommandMatcher.Match(entry, 0, NO_HITS, NO_HITS)));
+            }
         }
         return List.copyOf(rows);
     }
