@@ -1414,6 +1414,20 @@
         "assisted": [ "recent-project-board", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
+    "rotation-chain-ik-fk": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for rotation-chain-ik-fk.",
+      "plugin": "rotation-chain-ik-fk",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "rotation-chain-ik-fk", "{version}", "{runLabel}" ],
+        "assisted": [ "rotation-chain-ik-fk", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
     "texture-atlas-stats": {
       "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for texture-atlas-stats.",
       "plugin": "texture-atlas-stats",
