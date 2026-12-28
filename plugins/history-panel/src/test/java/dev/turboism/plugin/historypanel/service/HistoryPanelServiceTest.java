@@ -2701,6 +2701,132 @@ class HistoryPanelServiceTest {
         }
     }
 
+    @Test
+    void localizesEncodedValueTokensInTargetDisplayNamesAcrossAllFiveLocales() {
+        final String unknown = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("UNKNOWN");
+        final String beforeSummary = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                "PHYSICS_PRESET_SUMMARY", "1", unknown, "2");
+        final String afterSummary = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                "PHYSICS_PRESET_SUMMARY", "2", "3", unknown);
+        final String secondSummary = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                "PHYSICS_PRESET_SUMMARY", unknown, "4", "5");
+
+        final HistoryTarget primaryTarget =
+                new HistoryTarget("PHYSICS_PRESET", Optional.empty(), Optional.of(afterSummary));
+        final HistoryTarget unnamedTarget = new HistoryTarget("PHYSICS_PRESET", Optional.empty(), Optional.empty());
+        final HistoryTarget secondTarget =
+                new HistoryTarget("PHYSICS_PRESET", Optional.empty(), Optional.of(secondSummary));
+
+        // Matches SwingPhysicsUndoDecoder.decodePresetEdit single-target FULL shape (richInlineLabel path).
+        final HistoryEntry singleTargetPreset = new HistoryEntry(
+                0,
+                "Physics Preset Edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("physics-preset-single")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Physics Preset Edit",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(primaryTarget),
+                        List.of(HistoryChange.set(0, "physicsPreset", beforeSummary, afterSummary)),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        // Grouped multi-target edit (groupedMultiTargetLabel -> targetNames path) with an unnamed target edge case.
+        final HistoryEntryDetail groupedChildOne = new HistoryEntryDetail(
+                "Physics Preset Child 1",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(primaryTarget, unnamedTarget),
+                List.of(HistoryChange.set(0, "physicsPreset", beforeSummary, afterSummary)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail groupedChildTwo = new HistoryEntryDetail(
+                "Physics Preset Child 2",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(secondTarget),
+                List.of(HistoryChange.set(0, "physicsPreset", beforeSummary, secondSummary)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry groupedMultiTargetPreset = new HistoryEntry(
+                1,
+                "Grouped Physics Preset Edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("physics-preset-grouped")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Grouped Physics Preset Edit",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(
+                                Optional.empty(), 2, List.of(groupedChildOne, groupedChildTwo), false)),
+                        Optional.empty()));
+
+        // Fallback partial row without direct changes (rowPresentation -> targetNames path).
+        final HistoryEntry fallbackMultiTargetPreset = new HistoryEntry(
+                2,
+                "Partial Physics Preset Edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("physics-preset-fallback")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Partial Physics Preset Edit",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(primaryTarget, unnamedTarget, secondTarget),
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of("history.swing.physics.preset-partial")));
+
+        final List<HistoryEntry> entries =
+                List.of(singleTargetPreset, groupedMultiTargetPreset, fallbackMultiTargetPreset);
+        final HistorySnapshot snapshot = available(2, entries.size(), entries.size(), entries, true, false);
+        final List<String> debugLeaks = List.of("@hv:", "model=", "input=", "output=", "count=", "fps=");
+
+        for (final String bundle : List.of("en", "zh_Hans", "zh_Hant", "ja", "ko")) {
+            final var localization = bundleLocalization(bundle);
+            final List<PanelView.Toggle> rows =
+                    toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), localization)
+                            .render(snapshot));
+            assertEquals(entries.size(), rows.size(), bundle);
+            final String unknownText = localization.text("history.value.unknown");
+            final String expectedAfter =
+                    localization.format("history.value.physics.preset-summary", "2", "3", unknownText);
+            final String expectedSecond =
+                    localization.format("history.value.physics.preset-summary", unknownText, "4", "5");
+            final String expectedJoined = expectedAfter + ", " + expectedSecond;
+
+            for (final PanelView.Toggle row : rows) {
+                final String label = row.label();
+                for (final String leak : debugLeaks) {
+                    assertFalse(label.contains(leak), bundle + " leaked '" + leak + "' in: " + label);
+                }
+                assertFalse(label.contains("?"), bundle + " leaked '?' in: " + label);
+            }
+
+            assertNotNull(rows.get(0).inlineLabel(), bundle + " single-target row should use richInlineLabel");
+            assertTrue(
+                    rows.get(0).label().contains(expectedAfter),
+                    bundle + " single-target row missing localized displayName: "
+                            + rows.get(0).label());
+            assertTrue(
+                    rows.get(1).label().contains(expectedJoined),
+                    bundle + " grouped multi-target row missing localized targetNames: "
+                            + rows.get(1).label());
+            assertTrue(
+                    rows.get(2).label().contains(expectedJoined),
+                    bundle + " fallback multi-target row missing localized targetNames: "
+                            + rows.get(2).label());
+        }
+    }
+
     private static HistoryEntry tokenEntry(
             final int index,
             final String targetType,

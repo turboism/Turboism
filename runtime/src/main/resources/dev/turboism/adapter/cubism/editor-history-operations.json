@@ -150,7 +150,7 @@
     "targetType": "ART_PATH",
     "changeOperation": "SET",
     "property": "divNum",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "SET_ART_PATH_DIV_NUM"
   }, {
     "targetType": "ART_PATH",
     "changeOperation": "SET",

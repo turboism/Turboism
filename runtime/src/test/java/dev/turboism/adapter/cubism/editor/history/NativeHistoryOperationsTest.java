@@ -910,6 +910,11 @@ class NativeHistoryOperationsTest {
     }
 
     @Test
+    void artPathDivNumResolvesToDedicatedOperation() {
+        assertTyped("ART_PATH", "ArtPath1", "divNum", CubismOperation.SET_ART_PATH_DIV_NUM);
+    }
+
+    @Test
     void textureInputGroupRebindPromotesOnlyForSingleRemoveAndAddPair() {
         final HistoryEntryDetail removeInput =
                 addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld", HistoryChange.Operation.REMOVE);

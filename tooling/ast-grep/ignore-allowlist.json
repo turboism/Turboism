@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "entries": [ {
     "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 2,
+    "rationale": "user-enabled performance probe capture start delay and stop deadline"
+  }, {
+    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
     "rationale": "deadline-bounded probe target admission wait"
@@ -26,6 +31,11 @@
     "count": 1,
     "rationale": "coalesced batch-flush delay for log event bursts"
   }, {
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "coalesced batch-flush delay for log event bursts"
+  }, {
     "file": "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/ArtMeshMirrorAxisStore.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
@@ -35,6 +45,11 @@
     "rule": "no-sleep-polling-loop",
     "count": 1,
     "rationale": "deadline-bounded quiescence wait"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "shared runtime timer infrastructure scheduling wrapper"
   }, {
     "file": "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java",
     "rule": "no-fixed-delay-polling",
@@ -56,6 +71,21 @@
     "count": 1,
     "rationale": "user-enabled performance probe frame-rate sampling"
   }, {
+    "file": "runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "periodic background plugin update check schedule"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "runtime implementation of SDK plugin fixed-delay task scheduling"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 4,
+    "rationale": "single-shot request/session deadline timeouts and bounded retry backoff timer for update downloads"
+  }, {
     "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
@@ -65,6 +95,16 @@
     "rule": "no-sleep-polling-loop",
     "count": 1,
     "rationale": "bounded wait for parent process exit during self-update"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "single-shot HTTP request deadline timer for update transport"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "periodic background framework update check schedule"
   }, {
     "file": "sdk/src/main/java/dev/turboism/sdk/cubism/CubismPlugin.java",
     "rule": "core-no-class-suppress-warnings",

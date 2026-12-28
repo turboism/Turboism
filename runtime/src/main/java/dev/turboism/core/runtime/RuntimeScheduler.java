@@ -392,6 +392,7 @@ public final class RuntimeScheduler {
             activeTimers.add(token);
         }
         try {
+            // ast-grep-ignore: no-self-rescheduling-timer (shared runtime timer infrastructure scheduling wrapper)
             token.bind(timer.schedule(
                     () -> {
                         try {
