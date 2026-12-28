@@ -12,6 +12,7 @@ import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
 import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
+import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
@@ -566,6 +567,117 @@ final class VirtualBoneDeformerPluginTest {
                 .accept(null);
         assertEquals(1, harness.createdWarpIds.size());
         assertTrue(BoneDeformerIdentity.isBoneDeformerId(harness.createdWarpIds.get(0)));
+
+        plugin.disable();
+    }
+
+    @Test
+    void inspectorPhysicsActionsPersistClampedValuesAndContextMenusExcludeDeadActions() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-inspector-physics";
+        final TestHarness harness = new TestHarness(storage, modelGuid);
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        // Dead actions edit-bone / bind-target must not be registered in Parts or Deformer tree context menus.
+        assertFalse(harness.registeredType.get().actions().stream()
+                .anyMatch(a -> "edit-bone".equals(a.id()) || "bind-target".equals(a.id())));
+        assertFalse(harness.registeredDeformerType.get().actions().stream()
+                .anyMatch(a -> "edit-bone".equals(a.id()) || "bind-target".equals(a.id())));
+
+        final BoneDefinition root = new BoneDefinition(
+                "b_phys",
+                "Ribbon",
+                Optional.empty(),
+                70.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final VirtualBoneRig rig = new VirtualBoneRig(
+                "rig-phys",
+                modelGuid,
+                "RibbonRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true);
+        plugin.upsertRig(rig);
+
+        final String nodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-phys", "b_phys");
+        final DeformerTreeCustomObject node = harness.upsertedDeformerObjects.get(modelGuid + "|" + nodeId);
+        assertNotNull(node);
+
+        final var handler = harness.registeredDeformerType.get().handler();
+        // Setting inertia on a bone without an existing physics config creates one and persists it.
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_INERTIA,
+                Optional.of(UiActionEvent.text("vbone.inspector.inertia", "0.75")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_STRENGTH,
+                Optional.of(UiActionEvent.text("vbone.inspector.strength", "180.5")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_DAMPING,
+                Optional.of(UiActionEvent.text("vbone.inspector.damping", "1.4")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_GRAVITY,
+                Optional.of(UiActionEvent.text("vbone.inspector.gravity", "-14.2")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_WIND,
+                Optional.of(UiActionEvent.text("vbone.inspector.wind", "3.25")));
+
+        final List<SkeletalPhysicsConfig> configs =
+                plugin.rigsForModel(modelGuid).get(0).physicsConfigs();
+        assertEquals(1, configs.size());
+        final SkeletalPhysicsConfig cfg = configs.get(0);
+        assertEquals("b_phys", cfg.boneId());
+        assertEquals(0.75, cfg.inertia(), 1e-6);
+        assertEquals(180.5, cfg.strength(), 1e-6);
+        assertEquals(1.0, cfg.damping(), 1e-6, "Damping above 1.0 must clamp to 1.0");
+        assertEquals(-14.2, cfg.gravity(), 1e-6);
+        assertEquals(3.25, cfg.wind(), 1e-6);
+
+        // Negative inertia/strength/damping clamp to 0.0; non-finite input is ignored.
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_INERTIA,
+                Optional.of(UiActionEvent.text("vbone.inspector.inertia", "-5.0")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_DAMPING,
+                Optional.of(UiActionEvent.text("vbone.inspector.damping", "-0.2")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_WIND,
+                Optional.of(UiActionEvent.text("vbone.inspector.wind", "NaN")));
+
+        final SkeletalPhysicsConfig clamped =
+                plugin.rigsForModel(modelGuid).get(0).physicsConfigs().get(0);
+        assertEquals(0.0, clamped.inertia(), 1e-6);
+        assertEquals(0.0, clamped.damping(), 1e-6);
+        assertEquals(3.25, clamped.wind(), 1e-6, "Non-finite NaN edit must be ignored");
+
+        // Verify persisted sidecar JSON reflects the Inspector physics edits.
+        final String persistedJson = storage.readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
+                .toCompletableFuture()
+                .join()
+                .value()
+                .orElseThrow();
+        final List<VirtualBoneRig> reloaded = VirtualBoneRigStore.parse(persistedJson);
+        assertEquals(1, reloaded.get(0).physicsConfigs().size());
+        assertEquals(-14.2, reloaded.get(0).physicsConfigs().get(0).gravity(), 1e-6);
 
         plugin.disable();
     }

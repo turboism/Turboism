@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.virtualbonedeformer.baking.NativeRigCompilationPlan;
 import dev.turboism.plugin.virtualbonedeformer.baking.WarpDeformerBaker;
+import dev.turboism.plugin.virtualbonedeformer.export.SdkIsolatedExportHostOperations;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneExportOrchestrator;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
@@ -32,6 +33,7 @@ import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
@@ -208,6 +210,82 @@ final class VirtualBoneDeformerProductionWiringTest {
     }
 
     @Test
+    void compileRigToNativeObjectsPreservesExistingUserPhysicsGroupsAndGlobalSettings() {
+        final String modelGuid = "model-compile-merge-physics";
+        final ProductionHostHarness harness = new ProductionHostHarness(modelGuid, List.of());
+        final PhysicsSettingsSource existingUserGroup = fakePhysicsSource(
+                "UserPhysics_Skirt",
+                "Skirt Sway",
+                true,
+                List.of(new PhysicsSettings.InputBinding(
+                        new ParameterId("ParamBodyAngleX"), "X", 100.0f, false, 1.0f, 1.0f, 1.0f)),
+                List.of(new PhysicsSettings.OutputBinding(
+                        new ParameterId("ParamSkirtSway"), 1, "Angle", 100.0f, false, 1.0f, 0.0f, 0.0f)),
+                List.of(
+                        new PhysicsSettings.PendulumVertex(0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f),
+                        new PhysicsSettings.PendulumVertex(0.0f, 10.0f, 0.8f, 0.9f, 1.5f, 10.0f)));
+        final PhysicsSettingsSource staleGeneratedGroup =
+                fakePhysicsSource("VBonePhysics_phys_1", "Stale HairPhys", false, List.of(), List.of(), List.of());
+        harness.existingPhysicsSettings = new PhysicsSettings() {
+            @Override
+            public float gravityX() {
+                return 0.1f;
+            }
+
+            @Override
+            public float gravityY() {
+                return -1.0f;
+            }
+
+            @Override
+            public float windX() {
+                return 0.35f;
+            }
+
+            @Override
+            public float windY() {
+                return 0.05f;
+            }
+
+            @Override
+            public Integer settingFps() {
+                return 120;
+            }
+
+            @Override
+            public List<PhysicsSettingsSource> sources() {
+                return List.of(existingUserGroup, staleGeneratedGroup);
+            }
+        };
+
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final VirtualBoneRig rig = sampleTwoBoneRigWithPhysics(modelGuid);
+        plugin.compileRigToNativeObjects(rig, List.of());
+
+        assertTrue(plugin.lastCompilationSucceeded());
+        assertEquals(1, harness.replacedPhysicsDocuments.size());
+        final PhysicsSettings.DocumentSpec merged = harness.replacedPhysicsDocuments.get(0);
+        assertEquals(0.1f, merged.gravityX(), 1e-5f);
+        assertEquals(-1.0f, merged.gravityY(), 1e-5f);
+        assertEquals(0.35f, merged.windX(), 1e-5f);
+        assertEquals(0.05f, merged.windY(), 1e-5f);
+        assertEquals(120, merged.settingFps());
+        assertEquals(2, merged.groups().size(), "Existing user group must be preserved and VBone group upserted");
+        assertEquals("UserPhysics_Skirt", merged.groups().get(0).id());
+        assertEquals("Skirt Sway", merged.groups().get(0).name());
+        assertEquals(1, merged.groups().get(0).inputs().size());
+        assertEquals(1, merged.groups().get(0).outputs().size());
+        assertEquals(2, merged.groups().get(0).vertices().size());
+        assertEquals("VBonePhysics_phys_1", merged.groups().get(1).id());
+        assertTrue(merged.groups().get(1).enabled(), "Generated VBonePhysics group must replace stale copy");
+
+        plugin.disable();
+    }
+
+    @Test
     void compileRigToNativeObjectsFailsClosedWhenRequiredServicesUnavailable() {
         final String modelGuid = "model-compile-fail";
         final VirtualBoneRig rig = sampleTwoBoneRigWithPhysics(modelGuid);
@@ -250,7 +328,7 @@ final class VirtualBoneDeformerProductionWiringTest {
     }
 
     @Test
-    void productionEnableWiresIsolatedExportOrchestratorAndExecutesDryRunMocExportWithoutMutatingSource() {
+    void productionExportDoesNotCancelNativeMocOrMotionExportWhenFileDeliveryUnavailable() {
         final String modelGuid = "model-prod-export";
         final List<Point2> restPoints = List.of(
                 new Point2(5.0f, 5.0f), new Point2(55.0f, 5.0f), new Point2(5.0f, 55.0f), new Point2(55.0f, 55.0f));
@@ -262,74 +340,96 @@ final class VirtualBoneDeformerProductionWiringTest {
 
         plugin.upsertRig(sampleRigWithParameter(modelGuid, "D_WARP_EXP", "ParamAngleZ"));
 
-        final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+        // 1) Native .moc3 export must NOT be vetoed/cancelled when output bytes cannot be written to disk.
+        final ExportLifecycleEvent.Descriptor mocDescriptor = new ExportLifecycleEvent.Descriptor(
                 ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
                 ExportLifecycleEvent.Origin.NATIVE_EMBEDDED_DIALOG,
                 Optional.of("doc-prod-exp"),
                 Optional.of(modelGuid),
                 Optional.of("character.moc3"),
                 Optional.empty());
-        final ExportLifecycleEvent.BeforeVeto veto = new ExportLifecycleEvent.BeforeVeto(descriptor);
-        plugin.onExportLifecycle(veto);
+        final ExportLifecycleEvent.BeforeVeto mocVeto = new ExportLifecycleEvent.BeforeVeto(mocDescriptor);
+        plugin.onExportLifecycle(mocVeto);
 
-        assertTrue(veto.isCancelled());
-        assertEquals(1, harness.dryRunCount.get(), "Production export must use executeDryRun isolation");
-        assertEquals(1, harness.exportMocCount.get(), "Production export must invoke model.exportMoc");
+        assertFalse(mocVeto.isCancelled(), "Must never cancel native .moc3 export when file delivery is unavailable");
+        assertEquals(0, harness.exportMocCount.get(), "Must not invoke in-memory exportMoc only to discard bytes");
         assertTrue(plugin.lastExportReport().isPresent());
-        final VirtualBoneExportOrchestrator.ExportBakeReport report =
-                plugin.lastExportReport().get();
-        assertTrue(report.handled());
-        assertTrue(report.succeeded());
-        assertTrue(report.sourceIntact());
-        assertTrue(report.copyDisposed());
-        assertTrue(report.bakedKeyformCount() >= 3);
-        assertEquals(restPoints, fakeWarp.currentPoints, "Dry-run rollback must leave live control points untouched");
-        assertEquals("INFO", harness.lastNotification().severity());
-        assertTrue(harness.lastNotification().message().contains("status.export_baked"));
+        assertFalse(plugin.lastExportReport().get().handled());
+        assertTrue(plugin.lastExportReport().get().sourceIntact());
+        assertEquals(restPoints, fakeWarp.currentPoints);
+        assertEquals("WARNING", harness.lastNotification().severity());
+        assertTrue(harness.lastNotification().message().contains("status.export_passthrough_bake_required"));
+
+        // 2) Native .motion3 export must also pass through without being blocked.
+        final ExportLifecycleEvent.Descriptor motionDescriptor = new ExportLifecycleEvent.Descriptor(
+                ExportLifecycleEvent.Kind.MOTION,
+                ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                Optional.of("doc-prod-exp"),
+                Optional.of(modelGuid),
+                Optional.of("idle.motion3.json"),
+                Optional.empty());
+        final ExportLifecycleEvent.BeforeVeto motionVeto = new ExportLifecycleEvent.BeforeVeto(motionDescriptor);
+        plugin.onExportLifecycle(motionVeto);
+
+        assertFalse(motionVeto.isCancelled(), "Must never block native .motion3 export");
+        assertEquals("WARNING", harness.lastNotification().severity());
+        assertTrue(harness.lastNotification().message().contains("status.export_passthrough_bake_required"));
 
         plugin.disable();
     }
 
     @Test
-    void productionExportFailsClosedWhenDryRunOrHistoryOrMotionIsolationUnavailable() {
-        final String modelGuid = "model-prod-export-fail";
+    void sdkIsolatedExportHostOperationsExecutesDryRunAndFailsClosedWhenIsolationUnavailable() {
+        final String modelGuid = "model-prod-export-dryrun";
         final List<Point2> restPoints =
-                List.of(new Point2(0f, 0f), new Point2(20f, 0f), new Point2(0f, 20f), new Point2(20f, 20f));
+                List.of(new Point2(5f, 5f), new Point2(55f, 5f), new Point2(5f, 55f), new Point2(55f, 55f));
         final FakeWarpDeformer fakeWarp = new FakeWarpDeformer("D_WARP_EXP", "ParamAngleZ", restPoints);
         final ProductionHostHarness harness = new ProductionHostHarness(modelGuid, List.of(fakeWarp.asProxy()));
-        harness.historyAvailable = false;
-
-        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
-        plugin.init(harness.context);
-        plugin.enable();
-        plugin.upsertRig(sampleRigWithParameter(modelGuid, "D_WARP_EXP", "ParamAngleZ"));
+        final SdkIsolatedExportHostOperations hostOps =
+                new SdkIsolatedExportHostOperations(harness.context, NoopPluginLogger.INSTANCE);
+        final VirtualBoneExportOrchestrator orchestrator = new VirtualBoneExportOrchestrator(hostOps);
+        final VirtualBoneRig rig = sampleRigWithParameter(modelGuid, "D_WARP_EXP", "ParamAngleZ");
 
         final ExportLifecycleEvent.Descriptor mocDesc = new ExportLifecycleEvent.Descriptor(
                 ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
                 ExportLifecycleEvent.Origin.NATIVE_EMBEDDED_DIALOG,
-                Optional.of("doc-fail"),
+                Optional.of("doc-dryrun"),
                 Optional.of(modelGuid),
                 Optional.of("character.moc3"),
                 Optional.empty());
 
-        // 1) History unavailable -> fails closed, does NOT wedge exportWindow.
-        final ExportLifecycleEvent.BeforeVeto veto1 = new ExportLifecycleEvent.BeforeVeto(mocDesc);
-        plugin.onExportLifecycle(veto1);
-        assertTrue(veto1.isCancelled());
-        assertTrue(plugin.lastExportReport().isPresent());
-        assertFalse(plugin.lastExportReport().get().succeeded());
-        assertEquals("WARNING", harness.lastNotification().severity());
+        assertFalse(hostOps.canDeliverNativeExport(mocDesc));
+        assertFalse(orchestrator.canDeliverNativeExport(mocDesc));
 
-        // 2) Re-enable history, disable dry-run -> fails closed cleanly on second export (proves window wasn't wedged).
+        // 1) Programmatic dry-run export executes cleanly, populates lastMocExport, and leaves live points untouched.
+        final VirtualBoneExportOrchestrator.ExportBakeReport okReport =
+                orchestrator.executeIsolatedExport(mocDesc, modelGuid, List.of(rig));
+        assertTrue(okReport.handled());
+        assertTrue(okReport.succeeded());
+        assertTrue(okReport.sourceIntact());
+        assertTrue(okReport.copyDisposed());
+        assertTrue(okReport.bakedKeyformCount() >= 3);
+        assertEquals(1, harness.dryRunCount.get());
+        assertEquals(1, harness.exportMocCount.get());
+        assertTrue(hostOps.lastMocExport().isPresent());
+        assertEquals(restPoints, fakeWarp.currentPoints, "Dry-run rollback must leave live control points untouched");
+
+        // 2) History unavailable -> fails closed without wedging exportWindow.
+        harness.historyAvailable = false;
+        final VirtualBoneExportOrchestrator.ExportBakeReport historyFail =
+                orchestrator.executeIsolatedExport(mocDesc, modelGuid, List.of(rig));
+        assertTrue(historyFail.handled());
+        assertFalse(historyFail.succeeded());
+        assertFalse(orchestrator.isInExportWindow());
+
+        // 3) Dry-run unavailable -> fails closed cleanly on subsequent call.
         harness.historyAvailable = true;
         harness.dryRunAvailable = false;
-        final ExportLifecycleEvent.BeforeVeto veto2 = new ExportLifecycleEvent.BeforeVeto(mocDesc);
-        plugin.onExportLifecycle(veto2);
-        assertTrue(veto2.isCancelled());
-        assertFalse(plugin.lastExportReport().get().succeeded());
-        assertEquals("WARNING", harness.lastNotification().severity());
-
-        plugin.disable();
+        final VirtualBoneExportOrchestrator.ExportBakeReport dryRunFail =
+                orchestrator.executeIsolatedExport(mocDesc, modelGuid, List.of(rig));
+        assertTrue(dryRunFail.handled());
+        assertFalse(dryRunFail.succeeded());
+        assertFalse(orchestrator.isInExportWindow());
     }
 
     private static VirtualBoneRig sampleRigWithParameter(
@@ -504,6 +604,7 @@ final class VirtualBoneDeformerProductionWiringTest {
         boolean skinningAvailable = true;
         boolean physicsWriteSupported = true;
         boolean historyAvailable = true;
+        PhysicsSettings existingPhysicsSettings;
 
         final PluginContext context;
 
@@ -567,6 +668,7 @@ final class VirtualBoneDeformerProductionWiringTest {
                             (proxy, method, args) -> switch (method.getName()) {
                                 case "id" -> new ModelId(activeModelGuid);
                                 case "deformers" -> deformers;
+                                case "physicsSettings" -> existingPhysicsSettings;
                                 case "replacePhysicsSettings" -> {
                                     if (!physicsWriteSupported) {
                                         throw new UnsupportedOperationException("Physics write unavailable");
@@ -752,5 +854,65 @@ final class VirtualBoneDeformerProductionWiringTest {
         StatusNotification lastNotification() {
             return notifications.get(notifications.size() - 1);
         }
+    }
+
+    private static PhysicsSettingsSource fakePhysicsSource(
+            final String id,
+            final String name,
+            final boolean enabled,
+            final List<PhysicsSettings.InputBinding> inputs,
+            final List<PhysicsSettings.OutputBinding> outputs,
+            final List<PhysicsSettings.PendulumVertex> vertices) {
+        return new PhysicsSettingsSource() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public boolean enabled() {
+                return enabled;
+            }
+
+            @Override
+            public float totalAngle() {
+                return 0.0f;
+            }
+
+            @Override
+            public int inputCount() {
+                return inputs.size();
+            }
+
+            @Override
+            public int outputCount() {
+                return outputs.size();
+            }
+
+            @Override
+            public int vertexCount() {
+                return vertices.size();
+            }
+
+            @Override
+            public List<PhysicsSettings.InputBinding> inputs() {
+                return inputs;
+            }
+
+            @Override
+            public List<PhysicsSettings.OutputBinding> outputs() {
+                return outputs;
+            }
+
+            @Override
+            public List<PhysicsSettings.PendulumVertex> vertices() {
+                return vertices;
+            }
+        };
     }
 }

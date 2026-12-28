@@ -13,7 +13,6 @@ import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
 import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
-import dev.turboism.plugin.virtualbonedeformer.model.SkinningMethod;
 import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
@@ -38,6 +37,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
@@ -118,8 +118,6 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     public static final String ACTION_CREATE_RIG = "virtual-bone-deformer.create-rig";
 
     static final String NODE_ACTION_CREATE_CHILD = "create-child-bone";
-    static final String NODE_ACTION_EDIT = "edit-bone";
-    static final String NODE_ACTION_BIND_TARGET = "bind-target";
     static final String NODE_ACTION_ADD_IK = "add-ik-constraint";
     static final String NODE_ACTION_ADD_TRANSFORM = "add-transform-constraint";
     static final String NODE_ACTION_CONFIGURE_PHYSICS = "configure-physics";
@@ -316,7 +314,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (reconciled.rigs().isEmpty()) {
             return;
         }
-        final Map<String, VirtualBoneRig> modelMap = new LinkedHashMap<>();
+        final Map<String, VirtualBoneRig> modelMap = new ConcurrentHashMap<>();
         for (final VirtualBoneRig rig : reconciled.rigs()) {
             modelMap.put(rig.rigId(), rig);
         }
@@ -581,6 +579,17 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (!hasActiveBindings) {
             return;
         }
+        if (!exportOrchestrator.canDeliverNativeExport(descriptor)) {
+            this.lastExportReport = new VirtualBoneExportOrchestrator.ExportBakeReport(
+                    false,
+                    true,
+                    true,
+                    true,
+                    0,
+                    "Direct native export delivery unavailable; passing through without cancelling");
+            notifyStatus("WARNING", i18n.text("status.export_passthrough_bake_required"));
+            return;
+        }
         final VirtualBoneExportOrchestrator.ExportBakeReport report =
                 exportOrchestrator.executeIsolatedExport(descriptor, modelGuid, rigs);
         this.lastExportReport = report;
@@ -751,7 +760,15 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                     skinning.apply(request);
                 }
                 if (plan.physicsDocument().isPresent()) {
-                    model.replacePhysicsSettings(plan.physicsDocument().get());
+                    PhysicsSettings existingPhysics = null;
+                    try {
+                        existingPhysics = model.physicsSettings();
+                    } catch (final RuntimeException ignored) {
+                        // Fall back to generated physics defaults if reading existing settings is unsupported.
+                    }
+                    final PhysicsSettings.DocumentSpec mergedPhysics = NativeRigCompiler.mergePhysicsSettings(
+                            existingPhysics, plan.physicsDocument().get());
+                    model.replacePhysicsSettings(mergedPhysics);
                 }
                 return plan;
             });
@@ -823,8 +840,6 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         final List<PartsTreeCustomObjectAction> actions = List.of(
                 PartsTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
-                PartsTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
-                PartsTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
                 PartsTreeCustomObjectAction.separatedItem(NODE_ACTION_ADD_IK, i18n.text("action.add_ik_constraint")),
                 PartsTreeCustomObjectAction.item(
                         NODE_ACTION_ADD_TRANSFORM, i18n.text("action.add_transform_constraint")),
@@ -849,8 +864,6 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         final List<DeformerTreeCustomObjectAction> actions = List.of(
                 DeformerTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
-                DeformerTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
-                DeformerTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
                 DeformerTreeCustomObjectAction.separatedItem(
                         NODE_ACTION_DETACH_PARENT, i18n.text("action.detach_parent")),
                 DeformerTreeCustomObjectAction.item(
@@ -1190,24 +1203,6 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         return decodeBoneId(nodeId);
     }
 
-    private static Optional<String> extractTextValue(final Optional<UiActionEvent> event) {
-        return event.map(UiActionEvent::value).flatMap(value -> {
-            if (value instanceof UiActionEvent.TextValue tv) {
-                return Optional.of(tv.value());
-            }
-            if (value instanceof UiActionEvent.SelectionValue sv) {
-                return Optional.of(sv.value());
-            }
-            return Optional.empty();
-        });
-    }
-
-    private static Optional<Boolean> extractBooleanValue(final Optional<UiActionEvent> event) {
-        return event.map(UiActionEvent::value)
-                .filter(UiActionEvent.ToggleValue.class::isInstance)
-                .map(v -> ((UiActionEvent.ToggleValue) v).value());
-    }
-
     private final class BonePartsTreeHandler implements PartsTreeCustomObjectHandler {
 
         @Override
@@ -1332,74 +1327,14 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             final String modelGuid, final String objectId, final String actionId, final Optional<UiActionEvent> event) {
         lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
             switch (actionId) {
-                case VirtualBoneInspectorView.ACTION_RENAME ->
-                    extractTextValue(event)
-                            .filter(t -> !t.isBlank())
-                            .ifPresent(name -> mutateBone(modelGuid, objectId, b -> b.withName(name)));
-                case VirtualBoneInspectorView.ACTION_TOGGLE_ENABLED ->
-                    upsertRig(pair.rig.withEnabled(extractBooleanValue(event).orElse(!pair.rig.enabled())));
-                case VirtualBoneInspectorView.ACTION_SET_X ->
-                    parseDouble(event)
-                            .ifPresent(v -> mutateBone(
-                                    modelGuid,
-                                    objectId,
-                                    b -> b.withPoseTransform(b.poseTransform()
-                                            .withTranslation(
-                                                    v, b.poseTransform().y()))));
-                case VirtualBoneInspectorView.ACTION_SET_Y ->
-                    parseDouble(event)
-                            .ifPresent(v -> mutateBone(
-                                    modelGuid,
-                                    objectId,
-                                    b -> b.withPoseTransform(b.poseTransform()
-                                            .withTranslation(b.poseTransform().x(), v))));
-                case VirtualBoneInspectorView.ACTION_SET_ROTATION ->
-                    parseDouble(event)
-                            .ifPresent(v -> mutateBone(
-                                    modelGuid,
-                                    objectId,
-                                    b -> b.withPoseTransform(b.poseTransform().withRotationDeg(v))));
-                case VirtualBoneInspectorView.ACTION_SET_SCALE_X ->
-                    parseDouble(event)
-                            .ifPresent(v -> mutateBone(
-                                    modelGuid,
-                                    objectId,
-                                    b -> b.withPoseTransform(b.poseTransform()
-                                            .withScale(v, b.poseTransform().scaleY()))));
-                case VirtualBoneInspectorView.ACTION_SET_SCALE_Y ->
-                    parseDouble(event)
-                            .ifPresent(v -> mutateBone(
-                                    modelGuid,
-                                    objectId,
-                                    b -> b.withPoseTransform(b.poseTransform()
-                                            .withScale(b.poseTransform().scaleX(), v))));
-                case VirtualBoneInspectorView.ACTION_SET_LENGTH ->
-                    parseDouble(event)
-                            .filter(v -> v >= 0.0)
-                            .ifPresent(v -> mutateBone(modelGuid, objectId, b -> b.withLength(v)));
-                case VirtualBoneInspectorView.ACTION_SET_SKINNING_METHOD ->
-                    extractTextValue(event).ifPresent(text -> {
-                        final SkinningMethod method = SkinningMethod.valueOf(text);
-                        final List<WarpBindingDefinition> updated = pair.rig.warpBindings().stream()
-                                .map(wb -> new WarpBindingDefinition(
-                                        wb.warpDeformerId(),
-                                        wb.warpDeformerGuid(),
-                                        method,
-                                        wb.maxRotationStepDeg(),
-                                        wb.controlPointWeights(),
-                                        wb.autoWeightRadius(),
-                                        wb.autoWeightFalloff()))
-                                .toList();
-                        upsertRig(pair.rig.withWarpBindings(updated));
-                    });
                 case VirtualBoneInspectorView.ACTION_DETACH_PARENT ->
                     reparentBoneInDeformerTree(modelGuid, objectId, DeformerTreeParentTarget.root());
-                case VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN ->
-                    mutateBone(modelGuid, objectId, b -> b.withChildNativeObjectGuids(List.of()));
                 case VirtualBoneInspectorView.ACTION_BAKE -> bakeRigToWarpDeformers(pair.rig);
                 case VirtualBoneInspectorView.ACTION_COMPILE -> compileRigToNativeObjects(pair.rig, List.of());
                 case VirtualBoneInspectorView.ACTION_RESET -> resetRigPose(pair.rig);
-                default -> {}
+                default ->
+                    VirtualBoneInspectorActions.applyMutation(pair.rig, pair.bone, actionId, event)
+                            .ifPresent(this::upsertRig);
             }
         });
     }
@@ -1695,17 +1630,6 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return Optional.empty();
         }
         return rig.findBone(boneId.get()).map(bone -> new RigBonePair(rig, bone));
-    }
-
-    private static Optional<Double> parseDouble(final Optional<UiActionEvent> event) {
-        return extractTextValue(event).flatMap(text -> {
-            try {
-                final double v = Double.parseDouble(text.trim());
-                return Double.isFinite(v) ? Optional.of(v) : Optional.empty();
-            } catch (final NumberFormatException ignored) {
-                return Optional.empty();
-            }
-        });
     }
 
     private record RigBonePair(VirtualBoneRig rig, BoneDefinition bone) {}

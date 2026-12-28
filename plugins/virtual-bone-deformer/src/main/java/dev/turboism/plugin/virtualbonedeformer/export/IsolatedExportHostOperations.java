@@ -75,6 +75,18 @@ public interface IsolatedExportHostOperations {
             IsolatedCopyHandle copy, String warpDeformerId, Map<Double, List<Point2>> framesByTimeSeconds);
 
     /**
+     * Returns whether this host adapter can deliver a baked export artifact to the user's chosen
+     * destination for {@code descriptor}. When {@code false}, callers must not veto or cancel the
+     * native Cubism export.
+     *
+     * @param descriptor export lifecycle descriptor
+     * @return {@code true} when this adapter can deliver the exported artifact to its destination
+     */
+    default boolean canDeliverNativeExport(final ExportLifecycleEvent.Descriptor descriptor) {
+        return true;
+    }
+
+    /**
      * Triggers the native export ({@code .moc3} or {@code .motion3}) against the isolated copy.
      *
      * @param copy isolated copy handle
