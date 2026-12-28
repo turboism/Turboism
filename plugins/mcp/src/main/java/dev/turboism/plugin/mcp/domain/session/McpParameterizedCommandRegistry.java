@@ -414,20 +414,78 @@ final class McpParameterizedCommandRegistry {
                     "auto_blend_4_corner",
                     EditorParameterizedCommand.AUTO_BLEND_4_CORNER,
                     EditorAutoBlend4CornerRequest.class,
-                    List.of("blendMesh", "blendDeformer", "blendOpacity", "blendDrawOrder"),
+                    List.of(
+                            "blendMesh",
+                            "blendDeformer",
+                            "blendOpacity",
+                            "blendDrawOrder",
+                            "parameter1Id",
+                            "parameter2Id",
+                            "applyTopLeft",
+                            "applyTopRight",
+                            "applyBottomLeft",
+                            "applyBottomRight",
+                            "targetScope",
+                            "baseType",
+                            "ignoreLocked",
+                            "ignoreInvisible"),
                     objectSchema(
                             immutableMap(
                                     entry("kind", constantSchema("auto_blend_4_corner")),
                                     entry("blendMesh", booleanSchema()),
                                     entry("blendDeformer", booleanSchema()),
                                     entry("blendOpacity", booleanSchema()),
-                                    entry("blendDrawOrder", booleanSchema())),
+                                    entry("blendDrawOrder", booleanSchema()),
+                                    entry(
+                                            "parameter1Id",
+                                            stringSchema(
+                                                    "Optional first parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "parameter2Id",
+                                            stringSchema(
+                                                    "Optional second parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("applyTopLeft", booleanSchema()),
+                                    entry("applyTopRight", booleanSchema()),
+                                    entry("applyBottomLeft", booleanSchema()),
+                                    entry("applyBottomRight", booleanSchema()),
+                                    entry(
+                                            "targetScope",
+                                            immutableMap(
+                                                    entry("type", "string"),
+                                                    entry(
+                                                            "enum",
+                                                            List.of(
+                                                                    "SELECTED_OBJECT",
+                                                                    "ALL_OBJECT",
+                                                                    "ALL_DRAWABLE",
+                                                                    "ALL_DEFORMER")))),
+                                    entry(
+                                            "baseType",
+                                            immutableMap(
+                                                    entry("type", "string"),
+                                                    entry(
+                                                            "enum",
+                                                            List.of(
+                                                                    "USE_DEFAULT_VALUE_OF_PARAM",
+                                                                    "USE_CENTER_OF_PARAM")))),
+                                    entry("ignoreLocked", booleanSchema()),
+                                    entry("ignoreInvisible", booleanSchema())),
                             List.of("kind", "blendMesh", "blendDeformer", "blendOpacity", "blendDrawOrder")),
                     arguments -> new EditorAutoBlend4CornerRequest(
                             McpHistoryCommandDomain.requiredBoolean(arguments, "blendMesh"),
                             McpHistoryCommandDomain.requiredBoolean(arguments, "blendDeformer"),
                             McpHistoryCommandDomain.requiredBoolean(arguments, "blendOpacity"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendDrawOrder"))),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendDrawOrder"),
+                            optionalString(arguments, "parameter1Id"),
+                            optionalString(arguments, "parameter2Id"),
+                            optionalBoolean(arguments, "applyTopLeft", true),
+                            optionalBoolean(arguments, "applyTopRight", true),
+                            optionalBoolean(arguments, "applyBottomLeft", true),
+                            optionalBoolean(arguments, "applyBottomRight", true),
+                            autoBlendTargetScope(arguments),
+                            autoBlendBaseType(arguments),
+                            optionalBoolean(arguments, "ignoreLocked", false),
+                            optionalBoolean(arguments, "ignoreInvisible", false))),
             new Contract(
                     "edit_extension_interpolation",
                     EditorParameterizedCommand.EDIT_EXTENSION_INTERPOLATION,
@@ -982,6 +1040,47 @@ final class McpParameterizedCommandRegistry {
         } catch (IllegalArgumentException failure) {
             throw new McpHistoryCommandDomain.InputException(failure.getMessage());
         }
+    }
+
+    private static EditorAutoBlend4CornerRequest.TargetType autoBlendTargetScope(final Map<String, Object> arguments) {
+        final String raw = optionalString(arguments, "targetScope");
+        if (raw == null) {
+            return EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT;
+        }
+        try {
+            return EditorAutoBlend4CornerRequest.TargetType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException(
+                    "targetScope must be SELECTED_OBJECT, ALL_OBJECT, ALL_DRAWABLE, or ALL_DEFORMER");
+        }
+    }
+
+    private static EditorAutoBlend4CornerRequest.BaseType autoBlendBaseType(final Map<String, Object> arguments) {
+        final String raw = optionalString(arguments, "baseType");
+        if (raw == null) {
+            return EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM;
+        }
+        try {
+            return EditorAutoBlend4CornerRequest.BaseType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException(
+                    "baseType must be USE_DEFAULT_VALUE_OF_PARAM or USE_CENTER_OF_PARAM");
+        }
+    }
+
+    private static String optionalString(final Map<String, Object> arguments, final String key) {
+        if (!arguments.containsKey(key) || arguments.get(key) == null) {
+            return null;
+        }
+        return McpHistoryCommandDomain.requiredString(arguments, key);
+    }
+
+    private static boolean optionalBoolean(
+            final Map<String, Object> arguments, final String key, final boolean defaultValue) {
+        if (!arguments.containsKey(key) || arguments.get(key) == null) {
+            return defaultValue;
+        }
+        return McpHistoryCommandDomain.requiredBoolean(arguments, key);
     }
 
     private static EditorModelingReflectionRequest.Axis reflectionAxis(final String raw) {

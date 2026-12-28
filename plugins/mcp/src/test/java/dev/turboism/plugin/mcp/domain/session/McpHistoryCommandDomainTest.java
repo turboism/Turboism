@@ -427,6 +427,89 @@ final class McpHistoryCommandDomainTest {
         assertEquals("EXECUTED", statsExecuted.structuredContent().get("status"));
         assertEquals("modeling.statistics", commands.lastParameterized.commandId());
 
+        final McpHistoryCommandDomain.ToolCallResult autoBlendDefault = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind", "auto_blend_4_corner",
+                        "blendMesh", true,
+                        "blendDeformer", false,
+                        "blendOpacity", false,
+                        "blendDrawOrder", false));
+        assertFalse(autoBlendDefault.isError());
+        final var defaultReq =
+                (dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest) commands.lastParameterized;
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                defaultReq.targetScope());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                defaultReq.baseType());
+        assertFalse(defaultReq.ignoreLocked());
+        assertFalse(defaultReq.ignoreInvisible());
+        assertTrue(defaultReq.applyTopLeft());
+        assertTrue(defaultReq.applyTopRight());
+        assertTrue(defaultReq.applyBottomLeft());
+        assertTrue(defaultReq.applyBottomRight());
+
+        final Map<String, Object> fullAutoBlendArgs = new java.util.LinkedHashMap<>();
+        fullAutoBlendArgs.put("kind", "auto_blend_4_corner");
+        fullAutoBlendArgs.put("blendMesh", true);
+        fullAutoBlendArgs.put("blendDeformer", true);
+        fullAutoBlendArgs.put("blendOpacity", true);
+        fullAutoBlendArgs.put("blendDrawOrder", false);
+        fullAutoBlendArgs.put("parameter1Id", "ParamAngleX");
+        fullAutoBlendArgs.put("parameter2Id", "ParamAngleY");
+        fullAutoBlendArgs.put("applyTopLeft", true);
+        fullAutoBlendArgs.put("applyTopRight", false);
+        fullAutoBlendArgs.put("applyBottomLeft", false);
+        fullAutoBlendArgs.put("applyBottomRight", true);
+        fullAutoBlendArgs.put("targetScope", "ALL_OBJECT");
+        fullAutoBlendArgs.put("baseType", "USE_CENTER_OF_PARAM");
+        fullAutoBlendArgs.put("ignoreLocked", true);
+        fullAutoBlendArgs.put("ignoreInvisible", true);
+        final McpHistoryCommandDomain.ToolCallResult autoBlendFull =
+                domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, fullAutoBlendArgs);
+        assertFalse(autoBlendFull.isError());
+        final var fullReq = (dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest) commands.lastParameterized;
+        assertEquals("ParamAngleX", fullReq.parameter1Id());
+        assertEquals("ParamAngleY", fullReq.parameter2Id());
+        assertTrue(fullReq.applyTopLeft());
+        assertFalse(fullReq.applyTopRight());
+        assertFalse(fullReq.applyBottomLeft());
+        assertTrue(fullReq.applyBottomRight());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT,
+                fullReq.targetScope());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
+                fullReq.baseType());
+        assertTrue(fullReq.ignoreLocked());
+        assertTrue(fullReq.ignoreInvisible());
+
+        final McpHistoryCommandDomain.ToolCallResult badScope = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind", "auto_blend_4_corner",
+                        "blendMesh", true,
+                        "blendDeformer", false,
+                        "blendOpacity", false,
+                        "blendDrawOrder", false,
+                        "targetScope", "INVALID_SCOPE"));
+        assertTrue(badScope.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(badScope));
+
+        final McpHistoryCommandDomain.ToolCallResult badBaseType = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind", "auto_blend_4_corner",
+                        "blendMesh", true,
+                        "blendDeformer", false,
+                        "blendOpacity", false,
+                        "blendDrawOrder", false,
+                        "baseType", "INVALID_BASE"));
+        assertTrue(badBaseType.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(badBaseType));
+
         // inversion_of_movement: backward-compatible single parameterId
         final McpHistoryCommandDomain.ToolCallResult legacyInversion = domain.call(
                 McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
