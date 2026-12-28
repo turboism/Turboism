@@ -55,6 +55,17 @@ final class McpPoseGridSchemas {
         fields.put("crop", McpRenderDomain.cropSchema());
         fields.put("autoRelease", Map.of("type", "boolean"));
         fields.put("headReference", McpHead3dLibrary.headReferenceSchema(true));
+        fields.put("roi", McpVisualInspectSchemas.modelRoiSchema());
+        fields.put("paddingModel", Map.of("type", "number", "minimum", 0));
+        fields.put("artMeshIds", boundedArray(id(), McpVisualInspectSchemas.MAX_TARGET_ART_MESHES));
+        fields.put("deformerIds", boundedArray(id(), McpVisualInspectSchemas.MAX_TARGET_DEFORMERS));
+        fields.put("partIds", boundedArray(id(), McpVisualInspectSchemas.MAX_TARGET_PARTS));
+        fields.put("includeHidden", booleanSchema());
+        fields.put("includeChildDeformers", booleanSchema());
+        fields.put("includeChildParts", booleanSchema());
+        fields.put("framingMode", enumSchema(List.of("full_model", "roi", "targets_union", "targets_follow")));
+        fields.put("overlays", McpVisualInspectSchemas.overlaysInputSchema());
+        fields.put("retainCapture", booleanSchema());
         var input = new LinkedHashMap<>(object(fields));
         input.put("required", List.of("width", "height", "poses"));
         return input;
@@ -120,7 +131,9 @@ final class McpPoseGridSchemas {
         fields.put("renderer", text(128));
         fields.put("diagnostics", array(text(512)));
         fields.put("frames", array(frame(), 0, 9));
-        return object(fields);
+        final List<String> requiredFields = List.copyOf(fields.keySet());
+        fields.put("framingMode", enumSchema(List.of("full_model", "roi", "targets_union", "targets_follow")));
+        return object(fields, requiredFields);
     }
 
     static Map<String, Object> frame() {
@@ -143,10 +156,11 @@ final class McpPoseGridSchemas {
         fields.put("renderHeight", integer(1, 1024));
         fields.put("crop", McpRenderDomain.cropSchema());
         fields.put("pixelCoordinates", text(128));
-        fields.put("modelToPixelTransform", Map.of("type", "null"));
+        fields.put("modelToPixelTransform", McpVisualInspectSchemas.inspectModelToPixelTransformSchema());
         fields.put("sha256", text(64));
         fields.put("byteLength", integer(1, 3 * 1024 * 1024));
         final List<String> requiredFields = List.copyOf(fields.keySet());
+        fields.put("captureRetained", booleanSchema());
         fields.put("headReference", Map.of("type", "object", "additionalProperties", true));
         return object(fields, requiredFields);
     }

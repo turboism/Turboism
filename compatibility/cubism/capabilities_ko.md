@@ -116,10 +116,12 @@
 | `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#durationLock()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerCalculationOrder()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerTracks()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#previewBakeParameterControllers()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#setDurationLock()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setParameterControllerCalculationOrder()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationTrack#paramCtrlGroupsEffect()` | method | 5.2.00–5.3.05 |
@@ -409,6 +411,8 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
 | `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.getLoopMotionEditAssist() was introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.setLoopMotionEditAssist(boolean) was introduced in Cubism 5.2.00. |
+| `dev.turboism.sdk.cubism.model.AnimationScene#durationLock` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CMvMovieInfo.getDurationLock() was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.model.AnimationScene#setDurationLock` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CMvMovieInfo.setDurationLock(boolean) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Multi-object mapped shape paste (MultiPasteDialog and ModelingUtil_CopyAndPaste Map-based blend paste) was introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Morph-target blend-weight constraint paste (ConstraintPasteDialog and MorphTargetBlendWeightConstraintSet) was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr(ParamCtrlGroup) was introduced in Cubism Editor 5.3.00; 5.0.x-5.2.x jars do not expose per-group blend-weight curves. |
@@ -500,6 +504,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpDrawableDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpVisualInspectDomain.java` | `GLUE_WEIGHT_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/externalapp/ExternalAppCallbackHookTarget.java` | `SUPPORTED_VERSIONS` | 5.1.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/extinterpsibling/ExtendedInterpolationSiblingTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |

@@ -39,9 +39,13 @@ public abstract class CommandLineValueSource
     public static final class Result implements Serializable {
         private static final long serialVersionUID = 1L;
 
+        /** Process exit status, or {@code -1} on launch failure. */
         private final int exitValue;
+        /** Decoded UTF-8 standard output. */
         private final String standardOutput;
+        /** Decoded UTF-8 standard error. */
         private final String standardError;
+        /** Launch or exit failure message, or empty string when successful. */
         private final String failure;
 
         Result(final int exitValue, final String standardOutput, final String standardError, final String failure) {
@@ -51,32 +55,56 @@ public abstract class CommandLineValueSource
             this.failure = failure;
         }
 
-        /** The process exit status, or {@code -1} when the command could not start at all. */
+        /**
+         * Returns the process exit status, or {@code -1} when the command could not start at all.
+         *
+         * @return the process exit code, or {@code -1} on launch failure
+         */
         public int getExitValue() {
             return exitValue;
         }
 
-        /** Standard output decoded as UTF-8. */
+        /**
+         * Returns standard output decoded as UTF-8.
+         *
+         * @return decoded standard output text
+         */
         public String getStandardOutput() {
             return standardOutput;
         }
 
-        /** Standard error decoded as UTF-8; a caller may surface it as a fail-closed reason. */
+        /**
+         * Returns standard error decoded as UTF-8; a caller may surface it as a fail-closed reason.
+         *
+         * @return decoded standard error text
+         */
         public String getStandardError() {
             return standardError;
         }
 
-        /** The launch failure message, or an empty string when the command started. */
+        /**
+         * Returns the launch failure message, or an empty string when the command started.
+         *
+         * @return launch failure message, or {@code ""} if the process launched
+         */
         public String getFailure() {
             return failure;
         }
 
-        /** True when the command started and exited with status zero. */
+        /**
+         * Returns {@code true} when the command started and exited with status zero.
+         *
+         * @return {@code true} if the process launched cleanly and exited with {@code 0}
+         */
         public boolean succeeded() {
             return failure.isEmpty() && exitValue == 0;
         }
 
-        /** Standard output trimmed, which is what a single-line probe result means. */
+        /**
+         * Returns standard output trimmed, which is what a single-line probe result means.
+         *
+         * @return trimmed standard output string
+         */
         public String trimmedStandardOutput() {
             return standardOutput.trim();
         }
@@ -99,21 +127,46 @@ public abstract class CommandLineValueSource
     /** The declared inputs of the command: what Gradle hashes to decide whether to re-run it. */
     public abstract static class Parameters implements ValueSourceParameters {
 
-        /** The executable and its arguments, in argv order. */
+        /** Creates a Gradle-managed parameters container. */
+        @Inject
+        public Parameters() {}
+
+        /**
+         * Returns the executable and its arguments, in argv order.
+         *
+         * @return command-line arguments property
+         */
         public abstract ListProperty<String> getCommandLine();
 
-        /** The working directory the command runs in; the build directory when unset. */
+        /**
+         * Returns the working directory the command runs in; the build directory when unset.
+         *
+         * @return working directory property
+         */
         public abstract Property<File> getWorkingDirectory();
 
-        /** Extra environment variables layered on top of the build process environment. */
+        /**
+         * Returns extra environment variables layered on top of the build process environment.
+         *
+         * @return additional environment variables property
+         */
         public abstract MapProperty<String, String> getEnvironment();
 
-        /** Whether a non-zero exit status is an error instead of a captured result. */
+        /**
+         * Returns whether a non-zero exit status is an error instead of a captured result.
+         *
+         * @return ignore-exit-value flag property
+         */
         public abstract Property<Boolean> getIgnoreExitValue();
     }
 
     private final transient ExecOperations execOperations;
 
+    /**
+     * Creates a value source backed by the injected Gradle {@link ExecOperations}.
+     *
+     * @param execOperations Gradle process execution service
+     */
     @Inject
     public CommandLineValueSource(final ExecOperations execOperations) {
         this.execOperations = execOperations;

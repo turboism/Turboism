@@ -42,7 +42,8 @@ final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
             ADMISSION,
             "glGetError elision",
             VerifiedGlGetErrorElisionInstaller::resolve,
-            new WeavePlan<>(VerifiedGlGetErrorElisionInstaller::targets, VerifiedGlGetErrorElisionInstaller::unelided),
+            WeavePlan.parallelPrepare(
+                    VerifiedGlGetErrorElisionInstaller::targets, VerifiedGlGetErrorElisionInstaller::unelided),
             BridgeFactory.none(),
             EFFECTS);
 

@@ -18,6 +18,9 @@ import dev.turboism.mapping.verification.selector.EditorParameterControllerWrite
 import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
@@ -318,6 +321,24 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (!loopMotionEditAssistAuthorized()) {
             throw new UnsupportedOperationException(
                     "Animation scene loop motion edit assist is unavailable on this Cubism Editor host.");
+        }
+    }
+
+    boolean durationLockAuthorized() {
+        return resolver.authorizesFeature(
+                        EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
+                        EditorAnimationSceneOperationSelectorContract.DURATION_LOCK_EXTENSION_ALIASES);
+    }
+
+    void requireDurationLockAuthorization() {
+        if (!durationLockAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Animation scene duration lock is unavailable on this Cubism Editor host.");
         }
     }
 
@@ -891,6 +912,84 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             return AnimationCurveType.INVERSE_STEP;
         }
         throw unavailable("Editor animation curve type is invalid.");
+    }
+
+    AnimationTargetVersion animationTargetVersion(final Object rawVersion) {
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.unselected")) {
+            return AnimationTargetVersion.UNSELECTED;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-movie")) {
+            return AnimationTargetVersion.FOR_MOVIE;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-unity-sdk")) {
+            return AnimationTargetVersion.FOR_UNITY_SDK;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-sdk")) {
+            return AnimationTargetVersion.FOR_SDK;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-ae-plugin")) {
+            return AnimationTargetVersion.FOR_AE_PLUGIN;
+        }
+        throw unavailable("Editor animation target version is invalid.");
+    }
+
+    Object hostAnimationTargetVersion(final AnimationTargetVersion version) {
+        Objects.requireNonNull(version, "targetVersion");
+        return handles().animTargetVersionHandle(version).readStatic();
+    }
+
+    AnimationFrameIndexType frameIndexType(final Object rawType) {
+        if (sameInstance(rawType, "cubism.editor-model.frame-index-type.zero-index")) {
+            return AnimationFrameIndexType.ZERO_INDEX;
+        }
+        if (sameInstance(rawType, "cubism.editor-model.frame-index-type.one-index")) {
+            return AnimationFrameIndexType.ONE_INDEX;
+        }
+        throw unavailable("Editor animation frame index type is invalid.");
+    }
+
+    Object hostFrameIndexType(final AnimationFrameIndexType frameIndexType) {
+        Objects.requireNonNull(frameIndexType, "frameIndexType");
+        return handles().frameIndexTypeHandle(frameIndexType).readStatic();
+    }
+
+    Color colorValue(final Object rawColor, final String label) {
+        if (!handles().colorClass().isInstance(rawColor)) {
+            throw unavailable(label + " is invalid.");
+        }
+        final float red = floatValue(handles().colorRed().invoke(rawColor), label + " red");
+        final float green = floatValue(handles().colorGreen().invoke(rawColor), label + " green");
+        final float blue = floatValue(handles().colorBlue().invoke(rawColor), label + " blue");
+        final float alpha = floatValue(handles().colorAlpha().invoke(rawColor), label + " alpha");
+        return new Color(red, green, blue, alpha);
+    }
+
+    Object hostColor(final Color color) {
+        validateUnitColor(color);
+        return resolver.construct(
+                "cubism.editor-model.color.create", color.red(), color.green(), color.blue(), color.alpha());
+    }
+
+    static void validateUnitColor(final Color color) {
+        Objects.requireNonNull(color, "background");
+        if (color.red() < 0.0f
+                || color.red() > 1.0f
+                || color.green() < 0.0f
+                || color.green() > 1.0f
+                || color.blue() < 0.0f
+                || color.blue() > 1.0f
+                || color.alpha() < 0.0f
+                || color.alpha() > 1.0f) {
+            throw new IllegalArgumentException("background color channels must be in [0.0, 1.0]");
+        }
+    }
+
+    static boolean sameColor(final Color actual, final Color expected) {
+        final float tolerance = 1.0f / 255.0f + 1.0e-4f;
+        return Math.abs(actual.red() - expected.red()) <= tolerance
+                && Math.abs(actual.green() - expected.green()) <= tolerance
+                && Math.abs(actual.blue() - expected.blue()) <= tolerance
+                && Math.abs(actual.alpha() - expected.alpha()) <= tolerance;
     }
 
     boolean sameInstance(final Object value, final String fieldAlias) {

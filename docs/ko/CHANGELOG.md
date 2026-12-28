@@ -8,6 +8,10 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 ## [Unreleased]
 
+### 변경
+
+- **호환성 변경 (Python SDK)**: `@dataclass(frozen=True)` `SdkRecord` 필드와 충돌하는 50개 Python SDK 인터페이스 패밀리의 무인자 인스턴스 접근자를 읽기 전용 `@property` 속성으로 통일했습니다(인터페이스 속성 113개, `BeforeVeto`/`Before` 등 비레코드 프록시 클래스 32개, 레코드 비컴포넌트 오버라이드 3개). 이를 통해 인터페이스, 비레코드 프록시 및 레코드 변형 간 동일한 다형성 속성 접근을 제공하며 생성된 `# pyright: ignore[reportIncompatibleMethodOverride]` 억제 주석을 완전히 제거했습니다(예: `event.kind()` -> `event.kind`). 전체 영향 심볼 목록과 마이그레이션 예시는 [Python SDK 인터페이스 속성 마이그레이션 가이드](../python-sdk-property-migration.md)를 참조하세요.
+
 ## [0.70.19] - 2026-12-25
 
 ### 추가

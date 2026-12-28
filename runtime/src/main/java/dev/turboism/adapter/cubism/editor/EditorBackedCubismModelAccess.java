@@ -18,6 +18,7 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAccess;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
 import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess;
@@ -43,7 +44,6 @@ import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
-import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterValueWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorWarpMirrorSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -60,7 +60,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
-import dev.turboism.sdk.cubism.model.ParameterType;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -86,6 +86,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 RuntimeDeformPathProvider,
                 dev.turboism.adapter.cubism.BorrowedModelRelease,
                 AutoCloseable {
+    private final EditorParameterDefinitionWriteAccess parameterDefinitionWriteAccess;
+
     public EditorBackedCubismModelAccess(final VerifiedMemberResolver resolver, final String sessionIdentity) {
         this(resolver, sessionIdentity, null);
     }
@@ -119,6 +121,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.editSessionManager = new RuntimeEditSessionManager(editSessionHost, editScopeGate);
         this.combinedAccess = new EditorParameterCombinedAccess(
                 resolver, this::requireCurrent, this::source, this.authoringWriter, this.parameterCallSites);
+        this.parameterDefinitionWriteAccess = new EditorParameterDefinitionWriteAccess(
+                resolver, this::requireCurrent, this::source, this.authoringCoordinator, this.authoringWriter);
         this.parameterStructureAccess = new EditorParameterStructureAccess(
                 resolver,
                 this::requireCurrent,
@@ -138,8 +142,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this::authoringParticipationBinding);
 
-        this.physicsAuthoringRuntime =
-                new PhysicsAuthoringRuntime(this.authoringWriter, resolver, this::publishPhysicsCommitted);
+        this.physicsAuthoringRuntime = new PhysicsAuthoringRuntime(
+                this.authoringWriter, resolver, this::publishPhysicsCommitted, this::requireCurrent);
         this.documentReadAccess = new EditorDocumentReadAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this.physicsAuthoringRuntime);
         this.modelInstanceAccess = new EditorModelInstanceAccess(resolver, this::requireCurrent);
@@ -807,149 +811,36 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     }
 
     @Override
+    void setParameterDecimalPlaces(
+            final String expectedIdentity, final Object expectedModel, final ParameterId id, final int decimalPlaces) {
+        parameterDefinitionWriteAccess.setDecimalPlaces(expectedIdentity, expectedModel, id, decimalPlaces);
+    }
+
+    @Override
+    void setParameterDescription(
+            final String expectedIdentity, final Object expectedModel, final ParameterId id, final String description) {
+        parameterDefinitionWriteAccess.setDescription(expectedIdentity, expectedModel, id, description);
+    }
+
+    @Override
     void updateParameterDefinition(
             final String expectedIdentity,
             final Object expectedModel,
             final ParameterId currentId,
             final ParameterDefinition definition) {
-        Objects.requireNonNull(definition, "definition");
-        if (!resolver.authorizesFeature(
-                EditorParameterDefinitionWriteSelectorContract.ADAPTER_SLICE_ID,
-                EditorParameterDefinitionWriteSelectorContract.CAPABILITY_ID,
-                EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(
-                    "Parameter definition editing is unavailable without exact verified host evidence.");
-        }
-        requireCurrent(expectedIdentity, expectedModel);
-        final ParameterBinding parameterBinding = parameter(expectedModel, currentId);
-        final Object source = resolver.invoke("cubism.editor-model.parameter.source", parameterBinding.parameter());
-        final ParameterDefinition current = definition(source, currentId);
-        if (current.equals(definition)) {
-            return;
-        }
-        if (!(definition.minimumValue() < definition.maximumValue())) {
-            throw new IllegalArgumentException("Editor parameter definition requires minimum < maximum.");
-        }
+        parameterDefinitionWriteAccess.updateDefinition(
+                expectedIdentity, expectedModel, currentId, definition, ParameterMetadata.empty());
+    }
 
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-        final Object propertyEditor =
-                resolver.invokeStatic("cubism.editor-model.parameter-operation.property-editor", operation);
-        final Object validator = resolver.invokeStatic("cubism.editor-model.parameter-operation.validator", operation);
-        final Object helper = resolver.readStaticField("cubism.editor-model.parameter-helper.instance");
-
-        if (!current.id().equals(definition.id())
-                && !booleanValue(
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-validator.valid-id",
-                                validator,
-                                definition.id().value()),
-                        "Editor parameter ID validation is unavailable.")) {
-            throw new IllegalArgumentException(
-                    "Editor rejected the parameter ID: " + definition.id().value());
-        }
-        final Object parameterGuid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
-        if (booleanValue(
-                resolver.invoke(
-                        "cubism.editor-model.parameter-validator.keys-outside-range",
-                        validator,
-                        parameterGuid,
-                        Float.valueOf(definition.minimumValue()),
-                        Float.valueOf(definition.maximumValue())),
-                "Editor parameter range validation is unavailable.")) {
-            throw new IllegalStateException("The requested range would exclude existing parameter keys.");
-        }
-
-        final boolean desiredMorphTarget = definition.type() == ParameterType.BLEND_SHAPE;
-        final boolean typeChanged = current.type() != definition.type();
-        if (typeChanged) {
-            if (!booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-validator.supports-type",
-                            validator,
-                            Boolean.valueOf(desiredMorphTarget)),
-                    "Editor parameter type capability is unavailable.")) {
-                throw new IllegalStateException(
-                        "The active Editor target does not support the requested parameter type.");
-            }
-            if (hasParameterBindings(source)) {
-                throw new IllegalStateException(
-                        "Cannot change Blend Shape because the parameter is bound to one or more model" + " objects.");
-            }
-            if (desiredMorphTarget
-                    && !booleanValue(
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-helper.morph-target-eligible", helper, source),
-                            "Editor morph-target eligibility is unavailable.")) {
-                throw new IllegalStateException("The parameter's effect-group role blocks Blend Shape conversion.");
-            }
-            if (booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-validator.reject-type-change",
-                            validator,
-                            source,
-                            Boolean.valueOf(desiredMorphTarget),
-                            Boolean.FALSE),
-                    "Editor parameter type validation is unavailable.")) {
-                throw new IllegalStateException("The Editor rejected the requested parameter type change.");
-            }
-        }
-        if (current.repeat() != definition.repeat()) {
-            if (!booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-validator.allow-repeat",
-                            validator,
-                            source,
-                            Boolean.valueOf(definition.repeat())),
-                    "Editor parameter repeat validation is unavailable.")) {
-                throw new IllegalStateException("The Editor rejected the requested repeat setting.");
-            }
-        }
-
-        if (booleanValue(
-                resolver.invoke(
-                        "cubism.editor-model.parameter-validator.default-change-affects-morph-target",
-                        validator,
-                        source,
-                        Float.valueOf(definition.defaultValue())),
-                "Editor morph-target default validation is unavailable.")) {
-            throw new IllegalStateException("Changing this default would affect existing morph-target keyforms.");
-        }
-
-        if (authoringCoordinator.ambientScopeActive()) {
-            final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", expectedModel);
-            final boolean currentMorphTarget = current.type() == ParameterType.BLEND_SHAPE;
-            authoringWriter.apply(EditorAuthoringWrite.of(
-                            "turboism.cubism.parameter.update-definition", "Turboism: Update Parameter Definition")
-                    .subject(expectedIdentity + ":parameter:" + currentId.value())
-                    .refusalLabel("Parameter.updateDefinition")
-                    .admit((edit, transactionLabel) -> {
-                        final Object parameterUndo = resolver.construct(
-                                "cubism.editor-model.simple-undo.create", transactionLabel, parameterSet, null);
-                        EditorAuthoringWrite.requireUndoAccepted(
-                                resolver.invoke("cubism.editor-model.undo.add", edit, parameterUndo, Boolean.TRUE),
-                                "Editor Parameter Definition");
-                    })
-                    .mutate(() -> applyParameterDefinition(
-                            operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget))
-                    .verifyApplied(() -> definition(source, definition.id()).equals(definition))
-                    .compensate(() -> applyParameterDefinition(
-                            operation, propertyEditor, source, current, typeChanged, currentMorphTarget))
-                    .restored(() -> definition(source, current.id()).equals(current))
-                    .refresh(EnumSet.of(
-                            EditorRefreshRequirement.PARAMETER_STRUCTURE,
-                            EditorRefreshRequirement.CANVAS,
-                            EditorRefreshRequirement.MARK_DIRTY))
-                    .afterCommit(() -> refreshDefinitionUi(operation))
-                    .build());
-        } else {
-            applyParameterDefinition(operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
-            refreshDefinitionUi(operation);
-        }
-        requireCurrent(expectedIdentity, expectedModel);
+    @Override
+    void updateParameterDefinition(
+            final String expectedIdentity,
+            final Object expectedModel,
+            final ParameterId currentId,
+            final ParameterDefinition definition,
+            final ParameterMetadata metadata) {
+        parameterDefinitionWriteAccess.updateDefinition(
+                expectedIdentity, expectedModel, currentId, definition, metadata);
     }
 
     @Override

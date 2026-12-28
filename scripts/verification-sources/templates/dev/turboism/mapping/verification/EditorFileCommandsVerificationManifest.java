@@ -137,7 +137,12 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.media.linked-track.resource-ref",
             "cubism.editor-command.file.media.resource-ref.src-file",
             "cubism.editor-command.file.media.sound-effect.attr-volume",
-            "cubism.editor-command.file.media.attr-volume.double-value");
+            "cubism.editor-command.file.media.attr-volume.double-value",
+            "cubism.editor-command.file.media.attr-volume.key-frames",
+            "cubism.editor-command.file.scene.all-sound-tracks",
+            "cubism.editor-command.file.media.sound-track-entry.track",
+            "cubism.editor-command.file.media.sound-track-entry.parent-scene-track",
+            "cubism.editor-command.file.media.sound-track-entry.effective-start-frame");
     /** Verified selector aliases required for non-modal {@code CREATE_SCENE_FROM_SOUNDS} execution. */
     public static final Set<String> CREATE_SCENE_FROM_SOUNDS_ALIASES = Set.of(
             "cubism.editor-command.file.animation.resource-manager",

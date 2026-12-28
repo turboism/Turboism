@@ -10,9 +10,11 @@ import dev.turboism.sdk.cubism.model.ParameterGroups;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -96,27 +98,33 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         return root;
     }
 
-    private void addGroups(
-            final String identity,
-            final Object source,
-            final Object model,
-            final Object group,
-            final List<ParameterGroup> groups,
-            final Set<Object> identities,
-            final Set<ParameterGroupId> ids) {
-        if (!identities.add(group)) {
-            throw unavailable("Editor parameter group hierarchy contains a cycle.");
-        }
-        final ParameterGroupId id = groupId(group);
-        if (!ids.add(id)) {
-            throw unavailable("Editor parameter group identifiers are not unique.");
-        }
-        groups.add(new EditorParameterGroup(identity, source, model, group));
-        for (Object child : children(group)) {
-            if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
-                addGroups(identity, source, model, child, groups, identities, ids);
+    private record GroupTreeIndex(List<Object> orderedGroups, Map<ParameterGroupId, Object> groupsById) {}
+
+    private GroupTreeIndex scanTree(final Object source) {
+        final List<Object> orderedGroups = new ArrayList<>();
+        final Map<ParameterGroupId, Object> groupsById = new HashMap<>();
+        final Set<Object> identities = Collections.newSetFromMap(new IdentityHashMap<>());
+        final ArrayDeque<Object> stack = new ArrayDeque<>();
+        stack.push(rootGroup(source));
+        while (!stack.isEmpty()) {
+            final Object candidate = stack.pop();
+            if (!identities.add(candidate)) {
+                throw unavailable("Editor parameter group hierarchy contains a cycle.");
+            }
+            final ParameterGroupId candidateId = groupId(candidate);
+            if (groupsById.putIfAbsent(candidateId, candidate) != null) {
+                throw unavailable("Editor parameter group identifiers are not unique.");
+            }
+            orderedGroups.add(candidate);
+            final List<Object> kids = children(candidate);
+            for (int i = kids.size() - 1; i >= 0; i--) {
+                final Object child = kids.get(i);
+                if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                    stack.push(child);
+                }
             }
         }
+        return new GroupTreeIndex(List.copyOf(orderedGroups), Collections.unmodifiableMap(groupsById));
     }
 
     private boolean treeContains(final Object source, final Object expected) {
@@ -174,15 +182,11 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         @Override
         public List<ParameterGroup> all() {
             current();
-            final List<ParameterGroup> groups = new ArrayList<>();
-            addGroups(
-                    identity,
-                    source,
-                    model,
-                    rootGroup(source),
-                    groups,
-                    Collections.newSetFromMap(new IdentityHashMap<>()),
-                    new HashSet<>());
+            final List<Object> ordered = scanTree(source).orderedGroups();
+            final List<ParameterGroup> groups = new ArrayList<>(ordered.size());
+            for (final Object rawGroup : ordered) {
+                groups.add(new EditorParameterGroup(identity, source, model, rawGroup));
+            }
             return List.copyOf(groups);
         }
 
@@ -196,29 +200,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         public ParameterGroup find(final ParameterGroupId id) {
             Objects.requireNonNull(id, "id");
             current();
-            final Set<Object> identities = Collections.newSetFromMap(new IdentityHashMap<>());
-            final Set<ParameterGroupId> ids = new HashSet<>();
-            final ArrayDeque<Object> pending = new ArrayDeque<>();
-            Object match = null;
-            pending.add(rootGroup(source));
-            while (!pending.isEmpty()) {
-                final Object candidate = pending.removeFirst();
-                if (!identities.add(candidate)) {
-                    throw unavailable("Editor parameter group hierarchy contains a cycle.");
-                }
-                final ParameterGroupId candidateId = groupId(candidate);
-                if (!ids.add(candidateId)) {
-                    throw unavailable("Editor parameter group identifiers are not unique.");
-                }
-                if (candidateId.equals(id)) {
-                    match = candidate;
-                }
-                for (Object child : children(candidate)) {
-                    if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
-                        pending.addLast(child);
-                    }
-                }
-            }
+            final Object match = scanTree(source).groupsById().get(id);
             if (match == null) {
                 throw new NoSuchElementException("Cubism parameter group is absent: " + id.value());
             }
@@ -322,6 +304,30 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
                 throw unavailable("Editor parameter group name is invalid.");
             }
             return text.isBlank() ? Optional.empty() : Optional.of(text);
+        }
+
+        @Override
+        public Optional<String> description() {
+            current();
+            if (!EditorParameterGroupsReadSelectorContract.OPTIONAL_ALIASES.stream()
+                    .allMatch(resolver::hasAlias)) {
+                return Optional.empty();
+            }
+            final Object value = resolver.invoke("cubism.editor-model.parameter-group.description", group);
+            if (value == null) {
+                return Optional.empty();
+            }
+            if (!(value instanceof String text)) {
+                throw unavailable("Editor parameter group description is invalid.");
+            }
+            return Optional.of(text);
+        }
+
+        @Override
+        public void setDescription(final String description) {
+            Objects.requireNonNull(description, "description");
+            current();
+            structureAccess.setGroupDescription(identity, source, model, id(), description);
         }
 
         @Override

@@ -23,6 +23,7 @@ import javax.swing.JComboBox;
 final class PerformanceToggleCoordinator {
     private static final String GROUP_TOGGLE_SUFFIX = ".toggle";
 
+    private final Runnable onDirtyStateChanged;
     private JComboBox<SettingsControl.Option> presetCombo;
     private String[] presetAccepted;
     private boolean[] presetChanging;
@@ -30,6 +31,14 @@ final class PerformanceToggleCoordinator {
     private final List<ToggleEntry> allToggles = new ArrayList<>();
     private final List<GroupBinding> groups = new ArrayList<>();
     private boolean applyingBatch;
+
+    PerformanceToggleCoordinator() {
+        this(() -> {});
+    }
+
+    PerformanceToggleCoordinator(final Runnable onDirtyStateChanged) {
+        this.onDirtyStateChanged = onDirtyStateChanged != null ? onDirtyStateChanged : () -> {};
+    }
 
     void registerPreset(
             final JComboBox<SettingsControl.Option> combo, final String[] accepted, final boolean[] changing) {
@@ -103,6 +112,7 @@ final class PerformanceToggleCoordinator {
             applyingBatch = false;
         }
         syncGroupStates();
+        onDirtyStateChanged.run();
     }
 
     private Set<Optimization> resolvePresetActiveOptimizations(final OptimizationPreset preset) {
@@ -197,6 +207,7 @@ final class PerformanceToggleCoordinator {
             syncPresetSelection();
         }
         syncGroupStates();
+        onDirtyStateChanged.run();
     }
 
     private List<ToggleEntry> compatibleCandidatesToEnable(final List<ToggleEntry> toggleable) {

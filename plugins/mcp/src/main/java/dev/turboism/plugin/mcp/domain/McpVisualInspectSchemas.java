@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
+import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,10 @@ final class McpVisualInspectSchemas {
             McpPixelDiagnostics.ATTRIBUTION_SOURCE_OVER, McpPixelDiagnostics.ATTRIBUTION_UNSUPPORTED_COMPOSITING);
     private static final List<String> PIXEL_LAYER_KINDS =
             List.of(McpPixelDiagnostics.KIND_ART_MESH, McpPixelDiagnostics.KIND_ART_PATH);
+    private static final List<String> WEIGHT_MODES =
+            List.of(McpWeightOverlayRenderer.MODE_SINGLE_GRADIENT, McpWeightOverlayRenderer.MODE_MULTI_PALETTE);
+    private static final List<String> WEIGHT_SOURCE_KINDS =
+            List.of(McpWeightOverlayRenderer.KIND_GLUE, McpWeightOverlayRenderer.KIND_ROTATION_DEFORMER);
     private static final int MAX_DIMENSION = McpMeshRasterizer.MAX_DIMENSION;
     private static final int MAX_PADDING = McpMeshRasterizer.MAX_PADDING;
     static final int MAX_TARGET_ART_MESHES = 128;
@@ -107,6 +112,7 @@ final class McpVisualInspectSchemas {
                         entry("includeChildParts", booleanSchema()),
                         entry("overlays", overlaysInputSchema()),
                         entry("pixelDiagnostics", pixelDiagnosticsInputSchema()),
+                        entry("retainCapture", booleanSchema()),
                         entry("expectedState", McpRenderDomain.bindingSchema())),
                 List.of());
         return definition(
@@ -116,9 +122,11 @@ final class McpVisualInspectSchemas {
                         + "framed by an explicit model-space roi or auto-framed around artMeshIds, deformerIds, or "
                         + "partIds with optional paddingModel. Returns an exact reversible modelToPixelTransform "
                         + "(including visibleRoi), supports toggleable wireframe, deformation strain heatmap, "
+                        + "skinning/Glue weight heatmap and per-vertex weight pie charts, "
                         + "chain-colored deformer hierarchy, bounding boxes, and target isolation/dimming overlays, "
-                        + "and optional same-frame pixelDiagnostics for rectangular-region source_over layer "
-                        + "attribution and single-mesh exclusion ablation (withoutArtMeshId) computed prior to overlays. "
+                        + "optional same-frame pixelDiagnostics for rectangular-region source_over layer "
+                        + "attribution and single-mesh exclusion ablation (withoutArtMeshId) computed prior to overlays, "
+                        + "and optional retainCapture to store the clean pre-overlay raster for turboism.render.compare. "
                         + "Read-only; never modifies visibility, parameters, selection, or Undo history.",
                 input,
                 inspectOutput());
@@ -142,7 +150,7 @@ final class McpVisualInspectSchemas {
                 McpVisualInspectDomain.PICK,
                 "Pick ArtMeshes and deformer chains from pixel or model coordinates",
                 "Resolves one or more pixel-space points (using modelToPixelTransform from turboism.render.inspect, "
-                        + "deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. "
+                        + "pose_grid, deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. "
                         + "Returns intersecting ArtMeshes in top-to-bottom draw order with triangle index, barycentric "
                         + "coordinates, sampled texture alpha, effective alpha, and parent Deformer and Part chains. "
                         + "Read-only; never modifies model state or Undo history.",
@@ -187,7 +195,7 @@ final class McpVisualInspectSchemas {
         return object(properties(entry("x", numberSchema()), entry("y", numberSchema())), List.of("x", "y"));
     }
 
-    private static Map<String, Object> modelRoiSchema() {
+    static Map<String, Object> modelRoiSchema() {
         return object(
                 properties(
                         entry("minX", numberSchema()),
@@ -197,7 +205,7 @@ final class McpVisualInspectSchemas {
                 List.of("minX", "minY", "maxX", "maxY"));
     }
 
-    private static Map<String, Object> overlaysInputSchema() {
+    static Map<String, Object> overlaysInputSchema() {
         return object(
                 properties(
                         entry("wireframe", booleanSchema()),
@@ -207,8 +215,54 @@ final class McpVisualInspectSchemas {
                         entry("isolate", booleanSchema()),
                         entry("dimBackground", booleanSchema()),
                         entry("backgroundDimOpacity", boundedNumber(0.0, 1.0)),
-                        entry("targetOnly", booleanSchema())),
+                        entry("targetOnly", booleanSchema()),
+                        entry("weightHeatmap", booleanSchema()),
+                        entry("weightPies", booleanSchema()),
+                        entry("weights", weightOverlayConfigInputSchema())),
                 List.of());
+    }
+
+    private static Map<String, Object> weightOverlayConfigInputSchema() {
+        return object(
+                properties(
+                        entry("mode", enumSchema(WEIGHT_MODES)),
+                        entry("glueIds", boundedArray(id(), McpWeightOverlayRenderer.MAX_FILTER_GLUES)),
+                        entry("deformerIds", boundedArray(id(), MAX_TARGET_DEFORMERS)),
+                        entry("opacity", boundedNumber(0.0, 1.0)),
+                        entry(
+                                "pieRadiusPx",
+                                boundedNumber(
+                                        McpWeightOverlayRenderer.MIN_PIE_RADIUS_PX,
+                                        McpWeightOverlayRenderer.MAX_PIE_RADIUS_PX)),
+                        entry("minWeight", boundedNumber(0.0, 1.0)),
+                        entry("pieStride", boundedInt(1, McpWeightOverlayRenderer.MAX_PIE_STRIDE)),
+                        entry("maxPieVertices", boundedInt(1, McpWeightOverlayRenderer.MAX_PIE_VERTICES_LIMIT)),
+                        entry("applyIntensity", booleanSchema())),
+                List.of());
+    }
+
+    private static Map<String, Object> weightOverlayConfigOutputSchema() {
+        return object(
+                properties(
+                        entry("mode", enumSchema(WEIGHT_MODES)),
+                        entry("glueIds", array(stringSchema())),
+                        entry("deformerIds", array(stringSchema())),
+                        entry("opacity", numberSchema()),
+                        entry("pieRadiusPx", numberSchema()),
+                        entry("minWeight", numberSchema()),
+                        entry("pieStride", nonNegativeInteger()),
+                        entry("maxPieVertices", nonNegativeInteger()),
+                        entry("applyIntensity", booleanSchema())),
+                List.of(
+                        "mode",
+                        "glueIds",
+                        "deformerIds",
+                        "opacity",
+                        "pieRadiusPx",
+                        "minWeight",
+                        "pieStride",
+                        "maxPieVertices",
+                        "applyIntensity"));
     }
 
     private static Map<String, Object> pixelDiagnosticsInputSchema() {
@@ -271,7 +325,10 @@ final class McpVisualInspectSchemas {
                         entry("isolate", booleanSchema()),
                         entry("dimBackground", booleanSchema()),
                         entry("backgroundDimOpacity", numberSchema()),
-                        entry("targetOnly", booleanSchema())),
+                        entry("targetOnly", booleanSchema()),
+                        entry("weightHeatmap", booleanSchema()),
+                        entry("weightPies", booleanSchema()),
+                        entry("weights", nullable(weightOverlayConfigOutputSchema()))),
                 List.of(
                         "wireframe",
                         "strain",
@@ -280,7 +337,49 @@ final class McpVisualInspectSchemas {
                         "isolate",
                         "dimBackground",
                         "backgroundDimOpacity",
-                        "targetOnly"));
+                        "targetOnly",
+                        "weightHeatmap",
+                        "weightPies",
+                        "weights"));
+    }
+
+    private static Map<String, Object> weightSummarySchema() {
+        final Map<String, Object> paletteEntrySchema = object(
+                properties(
+                        entry("sourceId", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("kind", enumSchema(WEIGHT_SOURCE_KINDS)),
+                        entry("rgb", array(boundedInt(0, 255), 3, 3)),
+                        entry("hex", stringSchema())),
+                List.of("sourceId", "name", "kind", "rgb", "hex"));
+        final Map<String, Object> props = new LinkedHashMap<>();
+        props.put("mode", enumSchema(WEIGHT_MODES));
+        props.put("palette", array(paletteEntrySchema));
+        props.put("evaluatedVertexCount", nonNegativeInteger());
+        props.put("positiveVertexCount", nonNegativeInteger());
+        props.put("multiSourceVertexCount", nonNegativeInteger());
+        props.put("renderedPieCount", nonNegativeInteger());
+        props.put("sampledPieStride", nonNegativeInteger());
+        props.put("minWeight", numberSchema());
+        props.put("maxWeight", numberSchema());
+        props.put("matchedGlueIds", array(stringSchema()));
+        props.put("seamBindingCount", nonNegativeInteger());
+        props.put("providerVersion", nullableString());
+        return object(
+                Map.copyOf(props),
+                List.of(
+                        "mode",
+                        "palette",
+                        "evaluatedVertexCount",
+                        "positiveVertexCount",
+                        "multiSourceVertexCount",
+                        "renderedPieCount",
+                        "sampledPieStride",
+                        "minWeight",
+                        "maxWeight",
+                        "matchedGlueIds",
+                        "seamBindingCount",
+                        "providerVersion"));
     }
 
     private static Map<String, Object> strainSummarySchema() {
@@ -299,7 +398,7 @@ final class McpVisualInspectSchemas {
                         "invertedTriangleCount"));
     }
 
-    private static Map<String, Object> inspectModelToPixelTransformSchema() {
+    static Map<String, Object> inspectModelToPixelTransformSchema() {
         return object(
                 properties(
                         entry("scale", numberSchema()),
@@ -535,6 +634,7 @@ final class McpVisualInspectSchemas {
         props.put("renderedDeformerCount", nonNegativeInteger());
         props.put("overlays", overlaysOutputSchema());
         props.put("strainSummary", nullable(strainSummarySchema()));
+        props.put("weightSummary", nullable(weightSummarySchema()));
         props.put("meshes", array(meshRow));
         props.put("width", nonNegativeInteger());
         props.put("height", nonNegativeInteger());
@@ -545,6 +645,7 @@ final class McpVisualInspectSchemas {
         props.put("pixelCoordinates", stringSchema());
         props.put("modelToPixelTransform", inspectModelToPixelTransformSchema());
         props.put("pixelDiagnostics", nullable(pixelDiagnosticsOutputSchema()));
+        props.put("captureRetained", booleanSchema());
         return oneOf(
                 object(
                         Map.copyOf(props),

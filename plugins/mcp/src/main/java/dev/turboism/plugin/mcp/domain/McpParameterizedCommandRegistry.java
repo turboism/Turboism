@@ -33,6 +33,7 @@ import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import dev.turboism.sdk.cubism.command.EditorNewAnimationRequest;
 import dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterBookmarkSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterDetailedSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
@@ -775,6 +776,51 @@ final class McpParameterizedCommandRegistry {
                             McpHistoryCommandDomain.requiredFloat(arguments, "defaultValue"),
                             McpHistoryCommandDomain.requiredFloat(arguments, "maxValue"),
                             McpHistoryCommandDomain.requiredBoolean(arguments, "repeat"))),
+            new Contract(
+                    "open_parameter_detailed_setting",
+                    EditorParameterizedCommand.OPEN_PARAMETER_SETTING,
+                    EditorParameterDetailedSettingRequest.class,
+                    List.of(
+                            "parameterId",
+                            "name",
+                            "minValue",
+                            "defaultValue",
+                            "maxValue",
+                            "repeat",
+                            "decimalPlaces",
+                            "description"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("open_parameter_detailed_setting")),
+                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("name", stringSchema("Parameter name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("minValue", numberSchema()),
+                                    entry("defaultValue", numberSchema()),
+                                    entry("maxValue", numberSchema()),
+                                    entry("repeat", booleanSchema()),
+                                    entry("decimalPlaces", integerSchema("Parameter decimal places (0..6).", 0, 6)),
+                                    entry(
+                                            "description",
+                                            stringSchema("Parameter description.", 0, MAX_ARGUMENT_STRING_LENGTH))),
+                            List.of(
+                                    "kind",
+                                    "parameterId",
+                                    "name",
+                                    "minValue",
+                                    "defaultValue",
+                                    "maxValue",
+                                    "repeat",
+                                    "decimalPlaces",
+                                    "description")),
+                    arguments -> new EditorParameterDetailedSettingRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
+                            McpHistoryCommandDomain.requiredString(arguments, "name"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "minValue"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "defaultValue"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "maxValue"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "repeat"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "decimalPlaces"),
+                            optionalEmptyString(arguments, "description"))),
             new Contract(
                     "show_morph_target_constraint_edit_dialog",
                     EditorParameterizedCommand.SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG,

@@ -29,6 +29,7 @@ import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
@@ -737,6 +738,40 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         return;
                     }
                     timelineAccess.removeResourceGroup(content, animation, groupGuid);
+                }
+
+                @Override
+                public AnimationTargetVersion targetVersion() {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.targetVersion();
+                    }
+                    return timelineAccess.targetVersion(animation);
+                }
+
+                @Override
+                public void setTargetVersion(final AnimationTargetVersion targetVersion) {
+                    if (timelineAccess == null) {
+                        AnimationDocument.super.setTargetVersion(targetVersion);
+                        return;
+                    }
+                    timelineAccess.setTargetVersion(content, animation, targetVersion);
+                }
+
+                @Override
+                public boolean smoothCurveLegacyMode() {
+                    if (timelineAccess == null) {
+                        return AnimationDocument.super.smoothCurveLegacyMode();
+                    }
+                    return timelineAccess.smoothCurveLegacyMode(animation);
+                }
+
+                @Override
+                public void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
+                    if (timelineAccess == null) {
+                        AnimationDocument.super.setSmoothCurveLegacyMode(smoothCurveLegacyMode);
+                        return;
+                    }
+                    timelineAccess.setSmoothCurveLegacyMode(content, animation, smoothCurveLegacyMode);
                 }
             });
         }

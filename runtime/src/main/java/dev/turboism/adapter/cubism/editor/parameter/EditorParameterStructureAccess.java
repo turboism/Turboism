@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -124,8 +125,30 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Object model,
             final ParameterDefinition definition,
             final Optional<ParameterGroupId> folderId) {
+        return create(identity, source, model, definition, folderId, ParameterMetadata.empty());
+    }
+
+    /**
+     * Performs create with optional precision and description metadata on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param definition definition
+     * @param folderId folder id
+     * @param metadata metadata
+     * @return create result
+     */
+    public ParameterId create(
+            final String identity,
+            final Object source,
+            final Object model,
+            final ParameterDefinition definition,
+            final Optional<ParameterGroupId> folderId,
+            final ParameterMetadata metadata) {
         return EditorHostThread.dispatch(
-                "Cubism parameter structure", () -> createOnHostThread(identity, source, model, definition, folderId));
+                "Cubism parameter structure",
+                () -> createOnHostThread(identity, source, model, definition, folderId, metadata));
     }
 
     private ParameterId createOnHostThread(
@@ -133,10 +156,19 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Object source,
             final Object model,
             final ParameterDefinition definition,
-            final Optional<ParameterGroupId> folderId) {
+            final Optional<ParameterGroupId> folderId,
+            final ParameterMetadata metadata) {
         requireParameterCreateAuthorization();
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(folderId, "folderId");
+        Objects.requireNonNull(metadata, "metadata");
+        if (metadata.decimalPlaces().isPresent()) {
+            requireAuthorization(
+                    EditorParameterStructureSelectorContract.PARAMETER_DECIMAL_PLACES_CREATE_ALIASES,
+                    "Parameter decimal places editing is unavailable without exact verified host evidence.");
+            ParameterMetadata.validateDecimalPlacesForRange(
+                    metadata.decimalPlaces().getAsInt(), definition.minimumValue(), definition.maximumValue());
+        }
         modelGuard.requireCurrent(identity, model);
         if (findSource(source, model, definition.id()) != null) {
             throw new IllegalArgumentException(
@@ -159,6 +191,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Object type = definition.type() == ParameterType.BLEND_SHAPE
                     ? callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
                     : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
+            final String description = metadata.description().orElse("");
             final Object hostSource = callSites.construct(
                     "cubism.editor-model.parameter-source.create",
                     hostId,
@@ -166,13 +199,19 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     Float.valueOf(definition.minimumValue()),
                     Float.valueOf(definition.maximumValue()),
                     Float.valueOf(definition.defaultValue()),
-                    "",
+                    description,
                     null,
                     type);
             callSites.invoke(
                     "cubism.editor-model.parameter-source.set-repeat",
                     hostSource,
                     Boolean.valueOf(definition.repeat()));
+            if (metadata.decimalPlaces().isPresent()) {
+                resolver.invoke(
+                        "cubism.editor-model.parameter-source.set-decimal-places",
+                        hostSource,
+                        Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+            }
             final int index = groupChildCount(parentGroup);
             final java.util.function.Supplier<Object> add = () -> callSites.invoke(
                     "cubism.editor-model.parameter-group-handler.add-parameter-child",
@@ -753,6 +792,63 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 events.after(operation, identity, List.of(), groupIdOpt, groupNameOpt, succeeded);
             }
         }
+    }
+
+    /**
+     * Updates the description of a parameter group on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id group id
+     * @param description new description (non-null, may be empty)
+     */
+    public void setGroupDescription(
+            final String identity,
+            final Object source,
+            final Object model,
+            final ParameterGroupId id,
+            final String description) {
+        EditorHostThread.dispatch("Cubism parameter structure", () -> {
+            setGroupDescriptionOnHostThread(identity, source, model, id, description);
+            return null;
+        });
+    }
+
+    private void setGroupDescriptionOnHostThread(
+            final String identity,
+            final Object source,
+            final Object model,
+            final ParameterGroupId id,
+            final String description) {
+        requireAuthorization();
+        requireAuthorization(
+                EditorParameterStructureSelectorContract.GROUP_DESCRIPTION_WRITE_ALIASES,
+                "Parameter group description editing is unavailable without exact verified host evidence.");
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(description, "description");
+        modelGuard.requireCurrent(identity, model);
+        final Object group = requireGroup(source, model, id);
+        final Object current = resolver.invoke("cubism.editor-model.parameter-group.description", group);
+        if (current instanceof String existing && existing.equals(description)) {
+            return;
+        }
+        write(
+                identity,
+                source,
+                model,
+                "Turboism: Set Parameter Folder Description",
+                () -> {
+                    final Object undo = resolver.construct(
+                            "cubism.editor-model.simple-undo.create",
+                            "Turboism: Set Parameter Folder Description",
+                            group,
+                            null);
+                    resolver.invoke("cubism.editor-model.parameter-group.set-description", group, description);
+                    return undo;
+                },
+                () -> description.equals(resolver.invoke("cubism.editor-model.parameter-group.description", group)));
+        modelGuard.requireCurrent(identity, model);
     }
 
     /**

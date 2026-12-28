@@ -83,6 +83,36 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite movieInfoSetWorkspaceEnd;
     final VerifiedMethodCallSite movieInfoWorkspaceStart;
     final VerifiedMethodCallSite movieInfoWorkspaceEnd;
+    final VerifiedMethodCallSite movieInfoFadeInMsec;
+    final VerifiedMethodCallSite movieInfoSetFadeInMsec;
+    final VerifiedMethodCallSite movieInfoFadeOutMsec;
+    final VerifiedMethodCallSite movieInfoSetFadeOutMsec;
+    final VerifiedMethodCallSite movieInfoBezierRestricted;
+    final VerifiedMethodCallSite movieInfoSetBezierRestricted;
+    final VerifiedMethodCallSite movieInfoBackground;
+    final VerifiedMethodCallSite movieInfoSetBackground;
+    final VerifiedMethodCallSite movieInfoFrameIndexType;
+    final VerifiedMethodCallSite movieInfoSetFrameIndexType;
+    final VerifiedMethodCallSite movieInfoDurationLock;
+    final VerifiedMethodCallSite movieInfoSetDurationLock;
+    final VerifiedMethodCallSite sceneSourceTargetVersion;
+    final VerifiedMethodCallSite sceneSourceSetTargetVersion;
+    final VerifiedMethodCallSite animationTargetVersion;
+    final VerifiedMethodCallSite animationSetTargetVersion;
+    final VerifiedMethodCallSite animationSmoothCurveLegacyMode;
+    final VerifiedMethodCallSite animationSetSmoothCurveLegacyMode;
+    final VerifiedClassCheck colorClass;
+    final VerifiedMethodCallSite colorRed;
+    final VerifiedMethodCallSite colorGreen;
+    final VerifiedMethodCallSite colorBlue;
+    final VerifiedMethodCallSite colorAlpha;
+    final VerifiedFieldHandle animTargetVersionUnselected;
+    final VerifiedFieldHandle animTargetVersionForMovie;
+    final VerifiedFieldHandle animTargetVersionForUnitySdk;
+    final VerifiedFieldHandle animTargetVersionForSdk;
+    final VerifiedFieldHandle animTargetVersionForAePlugin;
+    final VerifiedFieldHandle frameIndexTypeZeroIndex;
+    final VerifiedFieldHandle frameIndexTypeOneIndex;
     final VerifiedMethodCallSite sceneSourceSetTag;
     final VerifiedMethodCallSite sceneSourceTag;
     final VerifiedMethodCallSite sceneSourceSetMarker;
@@ -449,6 +479,44 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.movieInfoSetWorkspaceEnd = bundle.bindOptional("cubism.editor-model.movie-info.set-workspace-end");
         this.movieInfoWorkspaceStart = bundle.bindOptional("cubism.editor-model.movie-info.workspace-start");
         this.movieInfoWorkspaceEnd = bundle.bindOptional("cubism.editor-model.movie-info.workspace-end");
+        this.movieInfoFadeInMsec = bundle.bindOptional("cubism.editor-model.movie-info.fade-in-msec");
+        this.movieInfoSetFadeInMsec = bundle.bindOptional("cubism.editor-model.movie-info.set-fade-in-msec");
+        this.movieInfoFadeOutMsec = bundle.bindOptional("cubism.editor-model.movie-info.fade-out-msec");
+        this.movieInfoSetFadeOutMsec = bundle.bindOptional("cubism.editor-model.movie-info.set-fade-out-msec");
+        this.movieInfoBezierRestricted = bundle.bindOptional("cubism.editor-model.movie-info.bezier-restricted");
+        this.movieInfoSetBezierRestricted = bundle.bindOptional("cubism.editor-model.movie-info.set-bezier-restricted");
+        this.movieInfoBackground = bundle.bindOptional("cubism.editor-model.movie-info.background");
+        this.movieInfoSetBackground = bundle.bindOptional("cubism.editor-model.movie-info.set-background");
+        this.movieInfoFrameIndexType = bundle.bindOptional("cubism.editor-model.movie-info.frame-index-type");
+        this.movieInfoSetFrameIndexType = bundle.bindOptional("cubism.editor-model.movie-info.set-frame-index-type");
+        this.movieInfoDurationLock = bundle.bindOptional("cubism.editor-model.movie-info.duration-lock");
+        this.movieInfoSetDurationLock = bundle.bindOptional("cubism.editor-model.movie-info.set-duration-lock");
+        this.sceneSourceTargetVersion = bundle.bindOptional("cubism.editor-model.scene-source.target-version");
+        this.sceneSourceSetTargetVersion = bundle.bindOptional("cubism.editor-model.scene-source.set-target-version");
+        this.animationTargetVersion = bundle.bindOptional("cubism.editor-model.animation.target-version");
+        this.animationSetTargetVersion = bundle.bindOptional("cubism.editor-model.animation.set-target-version");
+        this.animationSmoothCurveLegacyMode =
+                bundle.bindOptional("cubism.editor-model.animation.smooth-curve-legacy-mode");
+        this.animationSetSmoothCurveLegacyMode =
+                bundle.bindOptional("cubism.editor-model.animation.set-smooth-curve-legacy-mode");
+        this.colorClass = bundle.bindClassOptional("cubism.editor-model.color.class");
+        this.colorRed = bundle.bindOptional("cubism.editor-model.color.red");
+        this.colorGreen = bundle.bindOptional("cubism.editor-model.color.green");
+        this.colorBlue = bundle.bindOptional("cubism.editor-model.color.blue");
+        this.colorAlpha = bundle.bindOptional("cubism.editor-model.color.alpha");
+        this.animTargetVersionUnselected =
+                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.unselected");
+        this.animTargetVersionForMovie =
+                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-movie");
+        this.animTargetVersionForUnitySdk =
+                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-unity-sdk");
+        this.animTargetVersionForSdk =
+                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-sdk");
+        this.animTargetVersionForAePlugin =
+                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-ae-plugin");
+        this.frameIndexTypeZeroIndex =
+                bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.zero-index");
+        this.frameIndexTypeOneIndex = bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.one-index");
         this.sceneSourceSetTag = bundle.bindOptional("cubism.editor-model.scene-source.set-tag");
         this.sceneSourceTag = bundle.bindOptional("cubism.editor-model.scene-source.tag");
         this.sceneSourceSetMarker = bundle.bindOptional("cubism.editor-model.scene-source.set-marker");
@@ -1914,12 +1982,157 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.curve-type.linear" -> curveTypeLinear();
             case "cubism.editor-model.curve-type.smooth" -> curveTypeSmooth();
             case "cubism.editor-model.curve-type.step" -> curveTypeStep();
+            case "cubism.editor-model.anim-target-version.unselected" -> animTargetVersionUnselected();
+            case "cubism.editor-model.anim-target-version.for-movie" -> animTargetVersionForMovie();
+            case "cubism.editor-model.anim-target-version.for-unity-sdk" -> animTargetVersionForUnitySdk();
+            case "cubism.editor-model.anim-target-version.for-sdk" -> animTargetVersionForSdk();
+            case "cubism.editor-model.anim-target-version.for-ae-plugin" -> animTargetVersionForAePlugin();
+            case "cubism.editor-model.frame-index-type.zero-index" -> frameIndexTypeZeroIndex();
+            case "cubism.editor-model.frame-index-type.one-index" -> frameIndexTypeOneIndex();
             default ->
                 throw new VerifiedAccessException(
                         alias,
                         VerifiedAccessException.FailureKind.RESOLUTION,
                         "Unsupported timeline static field alias: " + alias,
                         null);
+        };
+    }
+
+    VerifiedMethodCallSite movieInfoFadeInMsec() {
+        return require(movieInfoFadeInMsec, "cubism.editor-model.movie-info.fade-in-msec");
+    }
+
+    VerifiedMethodCallSite movieInfoSetFadeInMsec() {
+        return require(movieInfoSetFadeInMsec, "cubism.editor-model.movie-info.set-fade-in-msec");
+    }
+
+    VerifiedMethodCallSite movieInfoFadeOutMsec() {
+        return require(movieInfoFadeOutMsec, "cubism.editor-model.movie-info.fade-out-msec");
+    }
+
+    VerifiedMethodCallSite movieInfoSetFadeOutMsec() {
+        return require(movieInfoSetFadeOutMsec, "cubism.editor-model.movie-info.set-fade-out-msec");
+    }
+
+    VerifiedMethodCallSite movieInfoBezierRestricted() {
+        return require(movieInfoBezierRestricted, "cubism.editor-model.movie-info.bezier-restricted");
+    }
+
+    VerifiedMethodCallSite movieInfoSetBezierRestricted() {
+        return require(movieInfoSetBezierRestricted, "cubism.editor-model.movie-info.set-bezier-restricted");
+    }
+
+    VerifiedMethodCallSite movieInfoBackground() {
+        return require(movieInfoBackground, "cubism.editor-model.movie-info.background");
+    }
+
+    VerifiedMethodCallSite movieInfoSetBackground() {
+        return require(movieInfoSetBackground, "cubism.editor-model.movie-info.set-background");
+    }
+
+    VerifiedMethodCallSite movieInfoFrameIndexType() {
+        return require(movieInfoFrameIndexType, "cubism.editor-model.movie-info.frame-index-type");
+    }
+
+    VerifiedMethodCallSite movieInfoSetFrameIndexType() {
+        return require(movieInfoSetFrameIndexType, "cubism.editor-model.movie-info.set-frame-index-type");
+    }
+
+    VerifiedMethodCallSite movieInfoDurationLock() {
+        return require(movieInfoDurationLock, "cubism.editor-model.movie-info.duration-lock");
+    }
+
+    VerifiedMethodCallSite movieInfoSetDurationLock() {
+        return require(movieInfoSetDurationLock, "cubism.editor-model.movie-info.set-duration-lock");
+    }
+
+    VerifiedMethodCallSite sceneSourceTargetVersion() {
+        return require(sceneSourceTargetVersion, "cubism.editor-model.scene-source.target-version");
+    }
+
+    VerifiedMethodCallSite sceneSourceSetTargetVersion() {
+        return require(sceneSourceSetTargetVersion, "cubism.editor-model.scene-source.set-target-version");
+    }
+
+    VerifiedMethodCallSite animationTargetVersion() {
+        return require(animationTargetVersion, "cubism.editor-model.animation.target-version");
+    }
+
+    VerifiedMethodCallSite animationSetTargetVersion() {
+        return require(animationSetTargetVersion, "cubism.editor-model.animation.set-target-version");
+    }
+
+    VerifiedMethodCallSite animationSmoothCurveLegacyMode() {
+        return require(animationSmoothCurveLegacyMode, "cubism.editor-model.animation.smooth-curve-legacy-mode");
+    }
+
+    VerifiedMethodCallSite animationSetSmoothCurveLegacyMode() {
+        return require(animationSetSmoothCurveLegacyMode, "cubism.editor-model.animation.set-smooth-curve-legacy-mode");
+    }
+
+    VerifiedClassCheck colorClass() {
+        return require(colorClass, "cubism.editor-model.color.class");
+    }
+
+    VerifiedMethodCallSite colorRed() {
+        return require(colorRed, "cubism.editor-model.color.red");
+    }
+
+    VerifiedMethodCallSite colorGreen() {
+        return require(colorGreen, "cubism.editor-model.color.green");
+    }
+
+    VerifiedMethodCallSite colorBlue() {
+        return require(colorBlue, "cubism.editor-model.color.blue");
+    }
+
+    VerifiedMethodCallSite colorAlpha() {
+        return require(colorAlpha, "cubism.editor-model.color.alpha");
+    }
+
+    VerifiedFieldHandle animTargetVersionUnselected() {
+        return require(animTargetVersionUnselected, "cubism.editor-model.anim-target-version.unselected");
+    }
+
+    VerifiedFieldHandle animTargetVersionForMovie() {
+        return require(animTargetVersionForMovie, "cubism.editor-model.anim-target-version.for-movie");
+    }
+
+    VerifiedFieldHandle animTargetVersionForUnitySdk() {
+        return require(animTargetVersionForUnitySdk, "cubism.editor-model.anim-target-version.for-unity-sdk");
+    }
+
+    VerifiedFieldHandle animTargetVersionForSdk() {
+        return require(animTargetVersionForSdk, "cubism.editor-model.anim-target-version.for-sdk");
+    }
+
+    VerifiedFieldHandle animTargetVersionForAePlugin() {
+        return require(animTargetVersionForAePlugin, "cubism.editor-model.anim-target-version.for-ae-plugin");
+    }
+
+    VerifiedFieldHandle frameIndexTypeZeroIndex() {
+        return require(frameIndexTypeZeroIndex, "cubism.editor-model.frame-index-type.zero-index");
+    }
+
+    VerifiedFieldHandle frameIndexTypeOneIndex() {
+        return require(frameIndexTypeOneIndex, "cubism.editor-model.frame-index-type.one-index");
+    }
+
+    VerifiedFieldHandle animTargetVersionHandle(final dev.turboism.sdk.cubism.model.AnimationTargetVersion version) {
+        return switch (version) {
+            case UNSELECTED -> animTargetVersionUnselected();
+            case FOR_MOVIE -> animTargetVersionForMovie();
+            case FOR_UNITY_SDK -> animTargetVersionForUnitySdk();
+            case FOR_SDK -> animTargetVersionForSdk();
+            case FOR_AE_PLUGIN -> animTargetVersionForAePlugin();
+        };
+    }
+
+    VerifiedFieldHandle frameIndexTypeHandle(
+            final dev.turboism.sdk.cubism.model.AnimationFrameIndexType frameIndexType) {
+        return switch (frameIndexType) {
+            case ZERO_INDEX -> frameIndexTypeZeroIndex();
+            case ONE_INDEX -> frameIndexTypeOneIndex();
         };
     }
 

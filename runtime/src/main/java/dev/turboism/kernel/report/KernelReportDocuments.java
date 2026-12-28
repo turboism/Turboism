@@ -15,7 +15,11 @@ public final class KernelReportDocuments {
 
     static final ObjectMapper JSON = RuntimeJson.canonical();
 
-    /** Shared deterministic mapper; the report snapshot factory lives one package up. */
+    /**
+     * Shared deterministic mapper; the report snapshot factory lives one package up.
+     *
+     * @return canonical Jackson {@link ObjectMapper} used for report serialization
+     */
     public static ObjectMapper json() {
         return JSON;
     }

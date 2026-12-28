@@ -14,13 +14,22 @@ import java.util.Objects;
  */
 public final class MeshInspectorService {
 
+    /** Action identifier that triggers a read-only mesh and deformer inspection. */
     public static final String INSPECT_ACTION_ID = "mesh.inspector.inspect";
+    /** Status notification code emitted after mesh and deformer counts are refreshed. */
     public static final String REFRESHED = "mesh.inspector.refreshed";
+    /** Status notification code emitted when neither meshes nor deformers are available. */
     public static final String UNAVAILABLE = "mesh.inspector.unavailable";
 
     private final CubismReadCapabilityService cubismRead;
     private final UiHostCapabilityService uiHost;
 
+    /**
+     * Creates a read-only mesh and deformer inspector service.
+     *
+     * @param cubismRead read-only Cubism model capability service
+     * @param uiHost UI host capability service for status notifications
+     */
     public MeshInspectorService(final CubismReadCapabilityService cubismRead, final UiHostCapabilityService uiHost) {
         this.cubismRead = Objects.requireNonNull(cubismRead, "cubismRead");
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");

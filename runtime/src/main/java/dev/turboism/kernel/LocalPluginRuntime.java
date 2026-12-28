@@ -79,6 +79,11 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * Composition convenience: the framework shell is admitted by default. The lazily
      * resolved default keeps a runtime built without the shell classes linkable only
      * through the explicit headless overload below.
+     *
+     * @param home Turboism home directory containing plugins and state
+     * @param scheduler runtime scheduler used for lifecycle and background work
+     * @param hostAccess host adapter access surface exposed to plugins
+     * @param log kernel log sink
      */
     public LocalPluginRuntime(
             final Path home,
@@ -92,6 +97,12 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * Composition seam for the framework shell: a {@code null} {@code shellAdmission}
      * runs the runtime headless — external plugins still load, no shell is admitted
      * and no shell implementation class is resolved.
+     *
+     * @param home Turboism home directory containing plugins and state
+     * @param scheduler runtime scheduler used for lifecycle and background work
+     * @param hostAccess host adapter access surface exposed to plugins
+     * @param log kernel log sink
+     * @param shellAdmission optional framework shell admission policy, or {@code null} for headless mode
      */
     public LocalPluginRuntime(
             final Path home,

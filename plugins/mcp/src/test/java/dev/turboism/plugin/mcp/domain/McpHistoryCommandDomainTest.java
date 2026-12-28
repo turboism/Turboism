@@ -55,7 +55,7 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(37, contracts.size());
+        assertEquals(38, contracts.size());
         final List<?> nonHeadlessUiCommands = (List<?>) commandResult.content().get("nonHeadlessUiCommands");
         assertEquals(18, nonHeadlessUiCommands.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
@@ -490,6 +490,25 @@ final class McpHistoryCommandDomainTest {
                         30.0,
                         "repeat",
                         false),
+                Map.of(
+                        "kind",
+                        "open_parameter_detailed_setting",
+                        "parameterId",
+                        "ParamAngleX",
+                        "name",
+                        "Angle X",
+                        "minValue",
+                        -30.0,
+                        "defaultValue",
+                        0.0,
+                        "maxValue",
+                        30.0,
+                        "repeat",
+                        false,
+                        "decimalPlaces",
+                        3,
+                        "description",
+                        "Head yaw"),
                 Map.of("kind", "show_morph_target_constraint_edit_dialog", "action", "CLEAR"),
                 Map.of("kind", "show_viewer", "reorganizeTrackCursorSettings", true),
                 Map.of("kind", "validate_deformer_dialog"),

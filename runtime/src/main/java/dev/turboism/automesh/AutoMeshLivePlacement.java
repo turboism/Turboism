@@ -158,16 +158,16 @@ final class AutoMeshLivePlacement {
     }
 
     private static Object eventOf(final ClassLoader loader) throws ReflectiveOperationException {
-        final Field field = Class.forName(CubismAutoMeshUiProfile.EVENT_TYPE, false, loader)
-                .getField(CubismAutoMeshUiProfile.EVENT_DIRECT_UPDATE_FIELD);
+        final Field field = ReflectAccess.publicField(
+                Class.forName(CubismAutoMeshUiProfile.EVENT_TYPE, false, loader),
+                CubismAutoMeshUiProfile.EVENT_DIRECT_UPDATE_FIELD);
         return field.get(null);
     }
 
     private static Object inspectorEventOf(final Class<?> type, final Object container, final Object event)
             throws ReflectiveOperationException {
-        final Constructor<?> constructor =
-                type.getDeclaredConstructor(Object.class, List.class, List.class, Map.class, event.getClass());
-        ReflectAccess.open(constructor);
+        final Constructor<?> constructor = ReflectAccess.declaredConstructor(
+                type, Object.class, List.class, List.class, Map.class, event.getClass());
         return constructor.newInstance(container, List.of(), List.of(), Map.of(), event);
     }
 
