@@ -221,7 +221,12 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             FILE_HANDLE_LOADER,
             FILE_HANDLE_LISTENERS,
             FILE_HANDLE_UNLOAD,
-            FILE_HANDLE_RELEASE);
+            FILE_HANDLE_RELEASE,
+            EXPORTER_ENTRY,
+            EXPORTER_MOC3_CHOOSER,
+            EXPORTER_MOC3_CONTINUATION,
+            EXPORTER_GATED_CHOOSER,
+            EXPORTER_GATED_CONTINUATION);
     private static final Set<String> CLASS_ALIASES_REQUIRED = Set.of(
             APP_CONTROLLER_CLASS,
             PROJECT_CLASS,
@@ -266,7 +271,8 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             DIALOG_CLASS,
             DRIVER_CLASS,
             FILE_CACHE_CLASS,
-            FILE_HANDLE_CLASS);
+            FILE_HANDLE_CLASS,
+            EXPORTER_OWNER_CLASS);
 
     /** Aliases independently required by this implementation, not copied from its trust manifest. */
     public static final Set<String> REQUIRED_ALIASES = requiredAliases();

@@ -44,12 +44,19 @@ final class SceneTableCompatibilityTest {
     }
 
     @Test
-    void realMembersBindAfterRepackingAndDeclarationChangeButRejectOtherSources() throws Exception {
+    void reviewedArtifactBindsFromMaterializedRecordAndRejectsUnreviewedOrWrongSources() throws Exception {
         final String sample = System.getProperty("turboism.test.cubismEditorJar");
         assumeTrue(sample != null, "explicit real Editor sample required");
         final Path original = Path.of(sample);
         final CubismHostIdentity identity =
                 CubismEditorReleaseDetector.probe(original).identity().orElseThrow();
+        try (URLClassLoader loader = loader(original, original)) {
+            assertEquals(
+                    identity.version(),
+                    SceneTableHostProfile.bindArtifact(original, loader)
+                            .orElseThrow()
+                            .cubismVersion());
+        }
         final Path repacked = copy(original, identity, "repacked");
         assertNotEquals(
                 identity.artifact(),
@@ -58,23 +65,15 @@ final class SceneTableCompatibilityTest {
                         .orElseThrow()
                         .artifact());
         try (URLClassLoader loader = loader(repacked, original)) {
-            assertEquals(
-                    identity.version(),
-                    SceneTableHostProfile.bindArtifact(repacked, loader)
-                            .orElseThrow()
-                            .cubismVersion());
+            assertFalse(SceneTableHostProfile.bindArtifact(repacked, loader).isPresent());
         }
         final Path unknown = copy(original, identity, "unknown");
         try (URLClassLoader loader = loader(unknown, original)) {
-            assertEquals(
-                    "5.3.99",
-                    SceneTableHostProfile.bindArtifact(unknown, loader)
-                            .orElseThrow()
-                            .cubismVersion());
+            assertFalse(SceneTableHostProfile.bindArtifact(unknown, loader).isPresent());
         }
-        try (URLClassLoader wrongSource = loader(original, original)) {
+        try (URLClassLoader wrongSource = loader(repacked, original)) {
             assertThrows(
-                    IllegalArgumentException.class, () -> SceneTableHostProfile.bindArtifact(repacked, wrongSource));
+                    IllegalArgumentException.class, () -> SceneTableHostProfile.bindArtifact(original, wrongSource));
             final Path missing = copy(original, identity, "missing-owner");
             assertFalse(SceneTableHostProfile.bindArtifact(missing, wrongSource).isPresent());
         }
