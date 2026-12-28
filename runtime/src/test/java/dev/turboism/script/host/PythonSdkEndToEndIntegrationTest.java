@@ -392,6 +392,83 @@ final class PythonSdkEndToEndIntegrationTest {
     }
 
     @Test
+    void marshalsBigDecimalNumbersAndOutputStreamWritePngEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final FakeCubismModel fakeModel = new FakeCubismModel(List.of(), List.of());
+        final CubismFacade facade = new FakeCubismFacade(fakeModel, AuthoringTransactionService.unavailable());
+        final DisposableScope pluginScope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(pluginScope)
+                .permissions(List.of())
+                .build();
+
+        writeScript("bigdecimal-outputstream-e2e", "bigdecimal.outputstream.e2e", List.of(), """
+                import io
+                from turboism.cubism.model import CubismExportTexture
+                from turboism.json import Json
+
+                # 1. Json.parse_object / parse_array return native Python int/float for BigDecimal numbers
+                parsed = Json.parse_object(
+                    '{"i": 42, "f1": 1.0, "pi": 3.14159, "neg0": -0.0, "sci": 1.5e-4, "huge": 1e25}'
+                )
+                assert type(parsed["i"]) is int and parsed["i"] == 42
+                assert type(parsed["f1"]) is float and parsed["f1"] == 1.0
+                assert type(parsed["pi"]) is float and abs(parsed["pi"] - 3.14159) < 1e-12
+                assert type(parsed["neg0"]) is float and parsed["neg0"] == 0.0
+                assert type(parsed["sci"]) is float and abs(parsed["sci"] - 1.5e-4) < 1e-15
+                assert type(parsed["huge"]) is float and abs(parsed["huge"] - 1e25) < 1e13
+
+                arr = Json.parse_array("[1, 2.5, -0.0, 99999999999999999999999999]")
+                assert type(arr[0]) is int and arr[0] == 1
+                assert type(arr[1]) is float and arr[1] == 2.5
+                assert type(arr[2]) is float and arr[2] == 0.0
+                assert type(arr[3]) is float and abs(arr[3] - 1e26) < 1e14
+
+                # 2. CubismExportTexture.write_png(io.BytesIO()) streams valid PNG and leaves buffer open
+                width, height = 4, 4
+                pixels = [0xFFFF0000 if (i % 2 == 0) else 0xFF00FF00 for i in range(width * height)]
+                tex = CubismExportTexture(width, height, pixels)
+                expected_png = tex.encode_png(False)
+
+                buf1 = io.BytesIO()
+                tex.write_png(buf1)
+                assert not buf1.closed, "write_png(output) must not close caller BytesIO"
+                png1 = buf1.getvalue()
+                assert png1.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+                assert len(png1) > 24
+
+                buf2 = io.BytesIO()
+                tex.write_png(buf2, False)
+                assert not buf2.closed, "write_png(output, allow_parallel_strips) must not close caller BytesIO"
+                assert buf2.getvalue() == expected_png
+
+                print("BIGDECIMAL_OUTPUTSTREAM_E2E_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, context, pluginScope, host, ignored -> {});
+            final ScriptRunHandle handle =
+                    service.run(new ScriptRunRequest(new ScriptId("bigdecimal.outputstream.e2e"), Map.of()));
+            final ScriptRunResult result =
+                    handle.completion().toCompletableFuture().get(20, TimeUnit.SECONDS);
+
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Script failed: " + result.failure() + " / output=" + result.output());
+            assertTrue(result.output().contains("BIGDECIMAL_OUTPUTSTREAM_E2E_OK"), result.output());
+            assertEquals(
+                    0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
+        } finally {
+            pluginScope.close();
+        }
+    }
+
+    @Test
     void enforcesDualPermissionIntersectionAndAsynchronousReverseCallbacks() throws Exception {
         final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
         assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");

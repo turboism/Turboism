@@ -623,24 +623,32 @@ public final class ReviewedHostContract {
      * unreviewed build is admitted only when the exact bodies the hook rewrites are identical.
      * A candidate that declares no shape binds on its target classes alone.
      */
-    private static String firstMethodShapeMismatch(final JarFile jar, final Candidate<?> candidate) {
+    static String firstMethodShapeMismatch(final JarFile jar, final Candidate<?> candidate) {
         final List<MethodShapeSpec> shapes = candidate.methodShapes();
         if (shapes.isEmpty()) {
             return null;
         }
+        final Map<String, List<MethodShapeSpec>> byOwner = new LinkedHashMap<>();
         for (final MethodShapeSpec shape : shapes) {
-            final byte[] bytes = readClassEntry(jar, shape.owner());
+            byOwner.computeIfAbsent(shape.owner(), ignored -> new ArrayList<>()).add(shape);
+        }
+        for (final Map.Entry<String, List<MethodShapeSpec>> entry : byOwner.entrySet()) {
+            final String owner = entry.getKey();
+            final byte[] bytes = readClassEntry(jar, owner);
             if (bytes == null) {
-                return shape.owner() + " method shape unreadable";
+                return owner + " method shape unreadable";
             }
-            final List<String> observed;
+            final ReviewedMethodShape.ClassShapes classShapes;
             try {
-                observed = ReviewedMethodShape.read(bytes, shape.owner(), shape.method(), shape.descriptor());
+                classShapes = ReviewedMethodShape.inspectClass(bytes, owner);
             } catch (RuntimeException failure) {
-                return shape.owner() + " method shape unreadable";
+                return owner + " method shape unreadable";
             }
-            if (!shape.expectedShape().equals(observed)) {
-                return shape.owner() + "#" + shape.method() + shape.descriptor() + " shape mismatch";
+            for (final MethodShapeSpec shape : entry.getValue()) {
+                final List<String> observed = classShapes.read(shape.method(), shape.descriptor());
+                if (!shape.expectedShape().equals(observed)) {
+                    return shape.owner() + "#" + shape.method() + shape.descriptor() + " shape mismatch";
+                }
             }
         }
         return null;

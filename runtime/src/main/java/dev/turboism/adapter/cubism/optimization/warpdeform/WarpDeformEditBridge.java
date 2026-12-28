@@ -11,9 +11,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -41,14 +39,13 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     private static final String STAT_ACTIVE = "active";
     private static final String STAT_FAILURES = "failures";
 
-    private static final AtomicLong PREF_EPOCH = new AtomicLong();
-    private static final CopyOnWriteArraySet<WarpDeformEditBridge> LIVE_BRIDGES = new CopyOnWriteArraySet<>();
-    private static volatile boolean configuredDefault = true;
+    private static final WarpDeformBridgePreference PREFERENCE = new WarpDeformBridgePreference(ENABLE_PROPERTY, null);
 
     private final EditSubtreeBridge subtreeBridge;
     private final EditOverlayBridge overlayBridge;
     private final BezierGridBridge bezierGridBridge;
     private final Consumer<ProjectFileOperationResult> projectFileCloseListener = this::onProjectFileCompleted;
+    private final Runnable preferenceListener = this::isOperational;
     private final Set<String> openContentIds = ConcurrentHashMap.newKeySet();
 
     private ProjectFileLifecycleCoordinator projectFileLifecycle;
@@ -63,20 +60,15 @@ public final class WarpDeformEditBridge implements AutoCloseable {
 
     /** Sets the default enable state across all three concern bridges when explicit properties are unset. */
     public static void setConfiguredDefault(final boolean enabled) {
-        configuredDefault = enabled;
         EditSubtreeBridge.setConfiguredDefault(enabled);
         EditOverlayBridge.setConfiguredDefault(enabled);
         BezierGridBridge.setConfiguredDefault(enabled);
-        PREF_EPOCH.incrementAndGet();
-        for (final WarpDeformEditBridge bridge : LIVE_BRIDGES) {
-            bridge.isOperational();
-        }
+        PREFERENCE.setConfiguredDefault(enabled);
     }
 
     /** Returns whether this optimization is enabled by explicit property or configured default. */
     public static boolean enabledByPreference() {
-        final String property = System.getProperty(ENABLE_PROPERTY);
-        return property == null ? configuredDefault : Boolean.parseBoolean(property);
+        return PREFERENCE.isEnabled();
     }
 
     /**
@@ -228,10 +220,12 @@ public final class WarpDeformEditBridge implements AutoCloseable {
             }
             registerCloseListenerLocked();
             active.set(true);
-            LIVE_BRIDGES.add(this);
+            PREFERENCE.register(preferenceListener);
             activated = true;
         } finally {
             if (!activated) {
+                PREFERENCE.unregister(preferenceListener);
+                active.set(false);
                 unregisterCloseListenerLocked();
                 subtreeBridge.deactivate();
                 overlayBridge.deactivate();
@@ -247,7 +241,7 @@ public final class WarpDeformEditBridge implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        LIVE_BRIDGES.remove(this);
+        PREFERENCE.unregister(preferenceListener);
         activeSlot.set(false);
         unregisterCloseListenerLocked();
         openContentIds.clear();
@@ -361,12 +355,12 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     }
 
     private void refreshPreferenceEnabled() {
-        lastObservedPrefEpoch = PREF_EPOCH.get();
-        preferenceEnabled = enabledByPreference();
+        lastObservedPrefEpoch = PREFERENCE.epoch();
+        preferenceEnabled = PREFERENCE.isEnabled();
     }
 
     private boolean isOperational() {
-        if (lastObservedPrefEpoch != PREF_EPOCH.get()) {
+        if (lastObservedPrefEpoch != PREFERENCE.epoch()) {
             refreshPreferenceEnabled();
         }
         final boolean enabled = active.get() && preferenceEnabled;
