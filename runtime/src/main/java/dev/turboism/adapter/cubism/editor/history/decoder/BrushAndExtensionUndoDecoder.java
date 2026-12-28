@@ -31,7 +31,15 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     static java.util.Set<String> declaredTargetTypes() {
-        return java.util.Set.of("ART_PATH_BRUSH", "EXTENSION", "DEFORM_PATH", "AUTO_YURE", "ROTATE_3D");
+        return java.util.Set.of(
+                "ART_PATH_BRUSH",
+                "EXTENSION",
+                "DEFORM_PATH",
+                "AUTO_YURE",
+                "ROTATE_3D",
+                "EXTENDED_INTERPOLATION",
+                "ART_PATH_BINDING",
+                "WARP_BEZIER_EXTENSION");
     }
 
     static java.util.Set<String> declaredDiagnosticCodes() {
