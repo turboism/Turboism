@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
@@ -97,16 +97,16 @@ final class EditorAnimationResourceAccess {
                         resourceManager,
                         "Turboism: Rename Animation Resource",
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-data.rename", targetData, previousName);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles().invoke("cubism.editor-model.resource-data.rename", targetData, previousName);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-data.rename", targetData, newName);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles().invoke("cubism.editor-model.resource-data.rename", targetData, newName);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-data.rename", targetData, newName);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles().invoke("cubism.editor-model.resource-data.rename", targetData, newName);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> newName.equals(effectiveResourceName(targetData)));
                 final AnimationResourceEntry result = findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
@@ -152,9 +152,9 @@ final class EditorAnimationResourceAccess {
             final Object rootGroup = rootGroup(resourceManager);
             final Object targetData = findResourceDataByGuid(rootGroup, resourceGuid);
             final Object resourceRef =
-                    core.resolver.invoke("cubism.editor-model.resource-data.resource-ref", targetData);
+                    core.handles().invoke("cubism.editor-model.resource-data.resource-ref", targetData);
             if (resourceRef == null
-                    || !core.resolver.isInstance("cubism.editor-model.resource-file.class", resourceRef)) {
+                    || !core.handles().isInstance("cubism.editor-model.resource-file.class", resourceRef)) {
                 throw new IllegalArgumentException(
                         "Animation resource entry is not file-backed and cannot be relinked: " + resourceGuid);
             }
@@ -208,7 +208,7 @@ final class EditorAnimationResourceAccess {
             boolean succeeded = false;
             Optional<String> createdGuidOpt = Optional.empty();
             try {
-                final Object newGroup = core.resolver.construct("cubism.editor-model.resource-group.create", name);
+                final Object newGroup = core.handles().construct("cubism.editor-model.resource-group.create", name);
                 final List<?> existingChildren = groupChildren(parentGroup);
                 final int insertIndex = index < 0 || index > existingChildren.size() ? existingChildren.size() : index;
                 final Object hostSceneDoc = core.anySceneDocument(fileContent);
@@ -217,21 +217,29 @@ final class EditorAnimationResourceAccess {
                         resourceManager,
                         "Turboism: Create Animation Resource Group",
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.remove-entry", parentGroup, newGroup);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke("cubism.editor-model.resource-group.remove-entry", parentGroup, newGroup);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
                             final int safeIdx = Math.min(
                                     insertIndex, groupChildren(parentGroup).size());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.add-entry", parentGroup, newGroup, safeIdx);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke(
+                                            "cubism.editor-model.resource-group.add-entry",
+                                            parentGroup,
+                                            newGroup,
+                                            safeIdx);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.add-entry", parentGroup, newGroup, insertIndex);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke(
+                                            "cubism.editor-model.resource-group.add-entry",
+                                            parentGroup,
+                                            newGroup,
+                                            insertIndex);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> groupChildren(parentGroup).contains(newGroup));
                 final String newGuid = entryGuid(newGroup);
@@ -287,17 +295,17 @@ final class EditorAnimationResourceAccess {
                         resourceManager,
                         "Turboism: Rename Animation Resource Group",
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.set-name", targetGroup, previousName);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke("cubism.editor-model.resource-group.set-name", targetGroup, previousName);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-group.set-name", targetGroup, newName);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles().invoke("cubism.editor-model.resource-group.set-name", targetGroup, newName);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-group.set-name", targetGroup, newName);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles().invoke("cubism.editor-model.resource-group.set-name", targetGroup, newName);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> newName.equals(groupName(targetGroup)));
                 final AnimationResourceGroup result = findProjectedGroup(readTreeOnHostThread(animation), groupGuid);
@@ -335,14 +343,15 @@ final class EditorAnimationResourceAccess {
             if (entry == rootGroup) {
                 throw new IllegalArgumentException("Cannot move the root resource group.");
             }
-            final Object oldParent = core.resolver.invoke("cubism.editor-model.resource-entry.parent", entry);
-            if (oldParent == null || !core.resolver.isInstance("cubism.editor-model.resource-group.class", oldParent)) {
+            final Object oldParent = core.handles().invoke("cubism.editor-model.resource-entry.parent", entry);
+            if (oldParent == null
+                    || !core.handles().isInstance("cubism.editor-model.resource-group.class", oldParent)) {
                 throw new IllegalStateException("Resource entry has no parent resource group: " + entryGuid);
             }
             final Object targetParent = (targetGroupGuid == null || targetGroupGuid.isBlank())
                     ? rootGroup
                     : findResourceGroupByGuid(rootGroup, targetGroupGuid);
-            if (core.resolver.isInstance("cubism.editor-model.resource-group.class", entry)
+            if (core.handles().isInstance("cubism.editor-model.resource-group.class", entry)
                     && isSameOrDescendant(entry, targetParent)) {
                 throw new IllegalArgumentException(
                         "Cannot move a resource group into itself or one of its descendants: " + entryGuid);
@@ -381,29 +390,41 @@ final class EditorAnimationResourceAccess {
                         resourceManager,
                         "Turboism: Move Animation Resource Entry",
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.remove-entry", targetParent, entry);
+                            core.handles()
+                                    .invoke("cubism.editor-model.resource-group.remove-entry", targetParent, entry);
                             final int restoreIdx =
                                     Math.min(oldIndex, groupChildren(oldParent).size());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.add-entry", oldParent, entry, restoreIdx);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke(
+                                            "cubism.editor-model.resource-group.add-entry",
+                                            oldParent,
+                                            entry,
+                                            restoreIdx);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
+                            core.handles().invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
                             final int applyIdx = Math.min(
                                     effectiveIndex, groupChildren(targetParent).size());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.add-entry", targetParent, entry, applyIdx);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke(
+                                            "cubism.editor-model.resource-group.add-entry",
+                                            targetParent,
+                                            entry,
+                                            applyIdx);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
+                            core.handles().invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
                             final int applyIdx = Math.min(
                                     effectiveIndex, groupChildren(targetParent).size());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.add-entry", targetParent, entry, applyIdx);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke(
+                                            "cubism.editor-model.resource-group.add-entry",
+                                            targetParent,
+                                            entry,
+                                            applyIdx);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> groupChildren(targetParent).contains(entry));
                 if (lifecycleEvents != null) {
@@ -435,8 +456,9 @@ final class EditorAnimationResourceAccess {
             if (!groupChildren(targetGroup).isEmpty()) {
                 throw new IllegalStateException("Cannot remove a non-empty animation resource group: " + groupGuid);
             }
-            final Object oldParent = core.resolver.invoke("cubism.editor-model.resource-entry.parent", targetGroup);
-            if (oldParent == null || !core.resolver.isInstance("cubism.editor-model.resource-group.class", oldParent)) {
+            final Object oldParent = core.handles().invoke("cubism.editor-model.resource-entry.parent", targetGroup);
+            if (oldParent == null
+                    || !core.handles().isInstance("cubism.editor-model.resource-group.class", oldParent)) {
                 throw new IllegalStateException("Resource group has no parent group: " + groupGuid);
             }
             final int oldIndex = groupChildren(oldParent).indexOf(targetGroup);
@@ -466,19 +488,23 @@ final class EditorAnimationResourceAccess {
                         () -> {
                             final int restoreIdx =
                                     Math.min(oldIndex, groupChildren(oldParent).size());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.add-entry", oldParent, targetGroup, restoreIdx);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke(
+                                            "cubism.editor-model.resource-group.add-entry",
+                                            oldParent,
+                                            targetGroup,
+                                            restoreIdx);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.remove-entry", oldParent, targetGroup);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke("cubism.editor-model.resource-group.remove-entry", oldParent, targetGroup);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.resource-group.remove-entry", oldParent, targetGroup);
-                            core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            core.handles()
+                                    .invoke("cubism.editor-model.resource-group.remove-entry", oldParent, targetGroup);
+                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> !groupChildren(oldParent).contains(targetGroup));
                 if (lifecycleEvents != null) {
@@ -532,10 +558,10 @@ final class EditorAnimationResourceAccess {
             if (child == null) {
                 continue;
             }
-            if (core.resolver.isInstance("cubism.editor-model.resource-group.class", child)) {
+            if (core.handles().isInstance("cubism.editor-model.resource-group.class", child)) {
                 childGroupGuids.add(entryGuid(child));
                 childGroups.add(child);
-            } else if (core.resolver.isInstance("cubism.editor-model.resource-data.class", child)) {
+            } else if (core.handles().isInstance("cubism.editor-model.resource-data.class", child)) {
                 childEntryGuids.add(entryGuid(child));
                 childEntries.add(child);
             }
@@ -559,22 +585,22 @@ final class EditorAnimationResourceAccess {
             final Optional<String> parentGroupGuid,
             final Map<Object, AnimationResourceTrackRef> trackIndex) {
         final String guid = entryGuid(data);
-        final String name = nonNullString(core.resolver.invoke("cubism.editor-model.resource-data.name", data));
+        final String name = nonNullString(core.handles().invoke("cubism.editor-model.resource-data.name", data));
         final String rawCustom =
-                nullableString(core.resolver.invoke("cubism.editor-model.resource-data.custom-name", data));
+                nullableString(core.handles().invoke("cubism.editor-model.resource-data.custom-name", data));
         final Optional<String> customName =
                 rawCustom == null || rawCustom.isBlank() ? Optional.empty() : Optional.of(rawCustom);
-        final Object ref = core.resolver.invoke("cubism.editor-model.resource-data.resource-ref", data);
+        final Object ref = core.handles().invoke("cubism.editor-model.resource-data.resource-ref", data);
         final AnimationResourceKind kind = classifyResourceKind(ref);
         final Optional<String> sourcePath = resolveSourcePath(data, ref);
         final boolean dataValid =
-                Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.resource-data.is-valid", data));
+                Boolean.TRUE.equals(core.handles().invoke("cubism.editor-model.resource-data.is-valid", data));
         final boolean refValid = ref == null
                 ? dataValid
-                : Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.resource-ref.is-valid", ref));
+                : Boolean.TRUE.equals(core.handles().invoke("cubism.editor-model.resource-ref.is-valid", ref));
         final boolean refAvailable = ref == null
                 ? dataValid
-                : Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.resource-ref.is-available", ref));
+                : Boolean.TRUE.equals(core.handles().invoke("cubism.editor-model.resource-ref.is-available", ref));
         final List<AnimationResourceTrackRef> referencingTracks = resolveReferencingTracks(ref, trackIndex);
         return new AnimationResourceEntry(
                 guid,
@@ -592,22 +618,22 @@ final class EditorAnimationResourceAccess {
         if (ref == null) {
             return AnimationResourceKind.OTHER;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-linked-model.class", ref)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-linked-model.class", ref)) {
             return AnimationResourceKind.MODEL;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-linked-moc3.class", ref)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-linked-moc3.class", ref)) {
             return AnimationResourceKind.MOC3;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-linked-sound.class", ref)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-linked-sound.class", ref)) {
             return AnimationResourceKind.SOUND;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-linked-image.class", ref)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-linked-image.class", ref)) {
             return AnimationResourceKind.IMAGE;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-linked-guide-images.class", ref)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-linked-guide-images.class", ref)) {
             return AnimationResourceKind.GUIDE_IMAGES;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-linked-qt-clone.class", ref)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-linked-qt-clone.class", ref)) {
             return AnimationResourceKind.QT_CLONE;
         }
         return AnimationResourceKind.OTHER;
@@ -615,7 +641,7 @@ final class EditorAnimationResourceAccess {
 
     private Optional<String> resolveSourcePath(final Object data, final Object ref) {
         if (ref != null) {
-            final Object rawFile = core.resolver.invoke("cubism.editor-model.resource-ref.src-file", ref);
+            final Object rawFile = core.handles().invoke("cubism.editor-model.resource-ref.src-file", ref);
             if (rawFile instanceof File file) {
                 final String path = file.getPath();
                 if (path != null && !path.isBlank()) {
@@ -623,7 +649,7 @@ final class EditorAnimationResourceAccess {
                 }
             }
         }
-        final String rawPath = nullableString(core.resolver.invoke("cubism.editor-model.resource-data.path", data));
+        final String rawPath = nullableString(core.handles().invoke("cubism.editor-model.resource-data.path", data));
         return rawPath == null || rawPath.isBlank() ? Optional.empty() : Optional.of(rawPath);
     }
 
@@ -632,7 +658,7 @@ final class EditorAnimationResourceAccess {
         if (ref == null || trackIndex.isEmpty()) {
             return List.of();
         }
-        final Object rawUsers = core.resolver.invoke("cubism.editor-model.resource-ref.users", ref);
+        final Object rawUsers = core.handles().invoke("cubism.editor-model.resource-ref.users", ref);
         if (!(rawUsers instanceof Collection<?> users) || users.isEmpty()) {
             return List.of();
         }
@@ -650,12 +676,12 @@ final class EditorAnimationResourceAccess {
     private Map<Object, AnimationResourceTrackRef> indexSceneTracks(final Object animation) {
         final Map<Object, AnimationResourceTrackRef> index = new IdentityHashMap<>();
         final List<?> scenes = core.list(
-                core.resolver.invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes");
+                core.handles().invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes");
         for (Object scene : scenes) {
-            final String sceneGuid = guidText(core.resolver.invoke("cubism.editor-model.scene-source.guid", scene));
+            final String sceneGuid = guidText(core.handles().invoke("cubism.editor-model.scene-source.guid", scene));
             final String sceneName =
-                    nonNullString(core.resolver.invoke("cubism.editor-model.scene-source.scene-name", scene));
-            final Object rootTrack = core.resolver.invoke("cubism.editor-model.scene-source.root-track", scene);
+                    nonNullString(core.handles().invoke("cubism.editor-model.scene-source.scene-name", scene));
+            final Object rootTrack = core.handles().invoke("cubism.editor-model.scene-source.root-track", scene);
             indexTracks(rootTrack, sceneGuid, sceneName, index, 0);
         }
         return index;
@@ -670,12 +696,12 @@ final class EditorAnimationResourceAccess {
         if (track == null || depth > MAX_TRACK_DEPTH || index.containsKey(track)) {
             return;
         }
-        final String trackGuid = guidText(core.resolver.invoke("cubism.editor-model.track-source.guid", track));
-        final String trackName = nonNullString(core.resolver.invoke("cubism.editor-model.track-source.name", track));
+        final String trackGuid = guidText(core.handles().invoke("cubism.editor-model.track-source.guid", track));
+        final String trackName = nonNullString(core.handles().invoke("cubism.editor-model.track-source.name", track));
         index.put(track, new AnimationResourceTrackRef(sceneGuid, sceneName, trackGuid, trackName));
-        if (core.resolver.isInstance("cubism.editor-model.track-group.class", track)) {
+        if (core.handles().isInstance("cubism.editor-model.track-group.class", track)) {
             final List<?> children = core.list(
-                    core.resolver.invoke("cubism.editor-model.track-group.children", track),
+                    core.handles().invoke("cubism.editor-model.track-group.children", track),
                     "Editor animation track children");
             for (Object child : children) {
                 indexTracks(child, sceneGuid, sceneName, index, depth + 1);
@@ -688,7 +714,7 @@ final class EditorAnimationResourceAccess {
     // ------------------------------------------------------------------
 
     private Object resourceManager(final Object animation) {
-        final Object manager = core.resolver.invoke("cubism.editor-model.animation.resource-manager", animation);
+        final Object manager = core.handles().invoke("cubism.editor-model.animation.resource-manager", animation);
         core.requireInstance(
                 "cubism.editor-model.resource-manager.class",
                 manager,
@@ -697,7 +723,7 @@ final class EditorAnimationResourceAccess {
     }
 
     private Object rootGroup(final Object resourceManager) {
-        final Object root = core.resolver.invoke("cubism.editor-model.resource-manager.root-group", resourceManager);
+        final Object root = core.handles().invoke("cubism.editor-model.resource-manager.root-group", resourceManager);
         core.requireInstance(
                 "cubism.editor-model.resource-group.class",
                 root,
@@ -707,13 +733,13 @@ final class EditorAnimationResourceAccess {
 
     private List<?> groupChildren(final Object group) {
         return core.list(
-                core.resolver.invoke("cubism.editor-model.resource-group.children", group),
+                core.handles().invoke("cubism.editor-model.resource-group.children", group),
                 "Editor animation resource group children");
     }
 
     private Object findResourceDataByGuid(final Object rootGroup, final String guid) {
         final Object entry = findAnyEntryByGuid(rootGroup, guid);
-        if (!core.resolver.isInstance("cubism.editor-model.resource-data.class", entry)) {
+        if (!core.handles().isInstance("cubism.editor-model.resource-data.class", entry)) {
             throw new IllegalArgumentException("GUID does not identify a resource entry: " + guid);
         }
         return entry;
@@ -721,7 +747,7 @@ final class EditorAnimationResourceAccess {
 
     private Object findResourceGroupByGuid(final Object rootGroup, final String guid) {
         final Object entry = findAnyEntryByGuid(rootGroup, guid);
-        if (!core.resolver.isInstance("cubism.editor-model.resource-group.class", entry)) {
+        if (!core.handles().isInstance("cubism.editor-model.resource-group.class", entry)) {
             throw new IllegalArgumentException("GUID does not identify a resource group: " + guid);
         }
         return entry;
@@ -743,7 +769,7 @@ final class EditorAnimationResourceAccess {
         if (guid.equals(entryGuid(candidate))) {
             return candidate;
         }
-        if (core.resolver.isInstance("cubism.editor-model.resource-group.class", candidate)) {
+        if (core.handles().isInstance("cubism.editor-model.resource-group.class", candidate)) {
             for (Object child : groupChildren(candidate)) {
                 final Object match = searchEntryByGuid(child, guid, visited, depth + 1);
                 if (match != null) {
@@ -770,7 +796,7 @@ final class EditorAnimationResourceAccess {
             if (child == target) {
                 return true;
             }
-            if (core.resolver.isInstance("cubism.editor-model.resource-group.class", child)
+            if (core.handles().isInstance("cubism.editor-model.resource-group.class", child)
                     && containsDescendant(child, target, visited, depth + 1)) {
                 return true;
             }
@@ -779,28 +805,28 @@ final class EditorAnimationResourceAccess {
     }
 
     private String entryGuid(final Object entry) {
-        final Object rawGuid = core.resolver.invoke("cubism.editor-model.resource-entry.guid", entry);
+        final Object rawGuid = core.handles().invoke("cubism.editor-model.resource-entry.guid", entry);
         return guidText(rawGuid);
     }
 
     private String groupName(final Object group) {
-        return nonNullString(core.resolver.invoke("cubism.editor-model.resource-group.name", group));
+        return nonNullString(core.handles().invoke("cubism.editor-model.resource-group.name", group));
     }
 
     private String effectiveResourceName(final Object resourceData) {
         final String custom =
-                nullableString(core.resolver.invoke("cubism.editor-model.resource-data.custom-name", resourceData));
+                nullableString(core.handles().invoke("cubism.editor-model.resource-data.custom-name", resourceData));
         if (custom != null && !custom.isBlank()) {
             return custom;
         }
-        return nonNullString(core.resolver.invoke("cubism.editor-model.resource-data.name", resourceData));
+        return nonNullString(core.handles().invoke("cubism.editor-model.resource-data.name", resourceData));
     }
 
     private String guidText(final Object rawGuid) {
         if (rawGuid == null) {
             return "";
         }
-        final Object value = core.resolver.invoke("cubism.editor-model.guid.value", rawGuid);
+        final Object value = core.handles().invoke("cubism.editor-model.guid.value", rawGuid);
         return value == null ? "" : value.toString();
     }
 

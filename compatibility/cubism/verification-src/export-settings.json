@@ -1,0 +1,1063 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "export-settings",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.cubism.export-settings",
+    "capabilityIds": [
+      "cubism.export-settings.host"
+    ],
+    "capabilityConditions": {
+      "cubism.export-settings.host": [
+        "declaredGeneration"
+      ]
+    },
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-export-settings-host-profile",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-export-settings-static-verifier",
+    "safeMode": "Fail closed and leave native export settings dialog behavior untouched whenever the exact artifact or any pinned export settings selector mismatches."
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.owner",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.dialog_owner"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.dialog_owner"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.dialog_constructor"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.dialog_constructor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.show",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/ui/window/Y;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.dialog_show"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.content-builder",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "b",
+        "descriptor": "()V",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.dialog_content_builder"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.dialog_content_builder"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.window-field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/ui/window/z;",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.dialog_window_field"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.window.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/ui/window/z",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.window_class"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.window_class"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.window_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.window.jdialog",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/window/z",
+        "memberName": "e",
+        "descriptor": "()Ljavax/swing/JDialog;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.export_settings.window_jdialog"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.show",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.dialog_show"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.window-field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/ui/window/y;",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-",
+      "mappingId": [
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.dialog_window_field"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.dialog_window_field"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.window.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/ui/window/y",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-",
+      "mappingId": [
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.window_class"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.window_class"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.window_class"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.window_class"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.window_class"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.window_class"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.window_class"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.window_class"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.window_class"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.window_class"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.window_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.window_class"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.window_class"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.window_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.window_class"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.window_class"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.window_class"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.window_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.window.jdialog",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/window/y",
+        "memberName": "e",
+        "descriptor": "()Ljavax/swing/JDialog;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-",
+      "mappingId": [
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.window_jdialog"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.window_jdialog"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.export-settings.dialog.show",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/e",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/ui/window/V;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.export_settings.dialog_show"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.export_settings.dialog_show"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.02",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "versions": "5.0.03-5.2.03",
+      "value": [
+        0,
+        1,
+        7,
+        3,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "versions": "5.3.00-",
+      "value": [
+        0,
+        1,
+        11,
+        3,
+        8,
+        9,
+        10
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "capabilityConditions",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    }
+  }
+}

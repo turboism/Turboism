@@ -315,6 +315,7 @@ tool-name.turboism.authoring.meshes.set_auto_mesh_options
 tool-name.turboism.authoring.meshes.set_mesh_lock
 tool-name.turboism.authoring.meshes.set_smoothing
 tool-name.turboism.authoring.meshes.shift_draw_orders
+tool-name.turboism.authoring.meshes.topology_edit
 tool-name.turboism.authoring.meshes.topology_op
 tool-name.turboism.authoring.mirror.apply
 tool-name.turboism.authoring.mirror.art_mesh.control
@@ -328,7 +329,10 @@ tool-name.turboism.authoring.rotations.read
 tool-name.turboism.authoring.skinning.apply
 tool-name.turboism.authoring.skinning.apply_from_deform_path
 tool-name.turboism.authoring.skinning.apply_multi
+tool-name.turboism.authoring.skinning.cleanup_weights
 tool-name.turboism.authoring.skinning.inspect
+tool-name.turboism.authoring.skinning.transfer_weights.apply
+tool-name.turboism.authoring.skinning.transfer_weights.preview
 tool-name.turboism.authoring.spatial_summary.read
 tool-name.turboism.authoring.warps.read
 tool-name.turboism.auto_face.apply

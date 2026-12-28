@@ -28,6 +28,7 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -236,6 +237,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT);
         }
+        if (subscriptionType == MirrorRelationLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -291,6 +295,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, PhysicsBakeLifecycleEvent.class)
                 || covers(subscriptionType, ModelTemplateLifecycleEvent.class)
                 || covers(subscriptionType, MeshEditLifecycleEvent.class)
+                || covers(subscriptionType, MirrorRelationLifecycleEvent.class)
                 || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)

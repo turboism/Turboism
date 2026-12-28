@@ -14,9 +14,10 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object target = resolver.invoke("cubism.editor-history.semantic.simple.target", entry);
-        final Object undo = resolver.invoke("cubism.editor-history.semantic.simple.undo", entry);
-        final Object redo = resolver.invoke("cubism.editor-history.semantic.simple.redo", entry);
+        final HistoryDecoderCallSites handles = context.handles();
+        final Object target = handles.invoke("cubism.editor-history.semantic.simple.target", entry);
+        final Object undo = handles.invoke("cubism.editor-history.semantic.simple.undo", entry);
+        final Object redo = handles.invoke("cubism.editor-history.semantic.simple.redo", entry);
         final ListUndoDecoder.FormFamily family = ListUndoDecoder.FormFamily.of(resolver, undo);
         if (family == null || !family.isInstance(resolver, target)) {
             return BasicDataUndoDecoder.tryDecode(entry, label, target, undo, redo, context)

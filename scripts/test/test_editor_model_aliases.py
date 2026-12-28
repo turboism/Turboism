@@ -353,7 +353,7 @@ class HostAliasVocabularyTest(unittest.TestCase):
         self.assertIn(CHECKER.ADMISSION_FAMILY, families)
         self.assertNotIn("compatibility-catalog", families)
         self.assertNotIn("validation-lanes", families)
-        self.assertGreater(len(CHECKER.no_record_vocabulary(ROOT).aliases), 0)
+        self.assertEqual(len(CHECKER.no_record_vocabulary(ROOT).aliases), 0)
 
     def test_typo_in_non_editor_model_family_fails_closed(self):
         write(

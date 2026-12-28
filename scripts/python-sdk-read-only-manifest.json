@@ -187,6 +187,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "skinningWeightTransfer",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "templates",
     "readOnly": true
   }, {
@@ -1303,6 +1307,54 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/MeshEditLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "modelGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "relationId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "modelGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "relationId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -6012,6 +6064,30 @@
     "method": "inspect",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "applyWeightTransfer",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "cleanupWeights",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "forFacade",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "forModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "previewWeightTransfer",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService$EmptyVertexWeightsException",
+    "method": "vertexIndex",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/template/ModelTemplateService",
     "method": "apply",
     "readOnly": false
@@ -6170,6 +6246,34 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/temporarydeform/TemporaryDeformToolRegistry",
     "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "analyze",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "analyzeWithScaleMap",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "classify",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "computeHeat",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "heatToRgb",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "measureMesh",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "summarize",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",

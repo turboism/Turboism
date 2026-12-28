@@ -76,14 +76,15 @@ class Cubism5303StaticSliceManifestTest {
     }
 
     @Test
-    void openAliasIsRequiredOnlyByItsReviewedArtifact() {
+    void openAliasIsRequiredFrom5303Onward() {
         for (var artifact : java.util.List.of(
                 ReviewedHostArtifacts.CUBISM_5_3_02,
                 ReviewedHostArtifacts.CUBISM_5_3_03,
-                ReviewedHostArtifacts.CUBISM_5_3_04)) {
+                ReviewedHostArtifacts.CUBISM_5_3_04,
+                ReviewedHostArtifacts.CUBISM_5_3_05)) {
             var manifest = TopMenuVerificationManifest.forArtifact(artifact);
             assertEquals(
-                    artifact.equals(ReviewedHostArtifacts.CUBISM_5_3_03),
+                    !artifact.equals(ReviewedHostArtifacts.CUBISM_5_3_02),
                     manifest.requiredAliases().contains("cubism.editor-command.file.open-model"));
         }
     }

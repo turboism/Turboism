@@ -1,8 +1,8 @@
 package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
-import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.backup.AutoBackupAdapter;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
 import dev.turboism.core.runtime.UncheckedThrowableException;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.diagnostics.AdapterResult;
@@ -231,8 +231,8 @@ final class DynamicRuntimeHostAdapters {
                         return call(adapters -> track(adapters.uiSurface().openCardWindow(request)));
                     }
                 },
-                dev.turboism.adapter.cubism.RecentFileAdapter.connected(
-                        new dev.turboism.adapter.cubism.RecentFileAdapter.HostOperations() {
+                dev.turboism.adapter.cubism.workspace.RecentFileAdapter.connected(
+                        new dev.turboism.adapter.cubism.workspace.RecentFileAdapter.HostOperations() {
                             @Override
                             public java.util.List<dev.turboism.sdk.cubism.recentfile.RecentFileSummary> list() {
                                 return call(adapters -> adapters.recentFiles().list());
@@ -253,7 +253,7 @@ final class DynamicRuntimeHostAdapters {
                                 return call(adapters -> adapters.recentFiles().available());
                             }
                         }),
-                new dev.turboism.adapter.cubism.ScreenshotCaptureAdapter() {
+                new dev.turboism.adapter.cubism.workspace.ScreenshotCaptureAdapter() {
                     @Override
                     public CompletionStage<dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureResult> capture(
                             final dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureRequest request) {
@@ -265,8 +265,8 @@ final class DynamicRuntimeHostAdapters {
                         return call(adapters -> adapters.screenshots().available());
                     }
                 },
-                dev.turboism.adapter.cubism.RecentPreviewContributionAdapter.connected(
-                        new dev.turboism.adapter.cubism.RecentPreviewContributionAdapter.HostOperations() {
+                dev.turboism.adapter.cubism.workspace.RecentPreviewContributionAdapter.connected(
+                        new dev.turboism.adapter.cubism.workspace.RecentPreviewContributionAdapter.HostOperations() {
                             @Override
                             public dev.turboism.sdk.plugin.Registration contribute(
                                     final dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer renderer) {

@@ -76,13 +76,13 @@ class ProtectedExportHostVocabularyTest {
                     required,
                     "version " + version + " roster must match ProtectedExportVerificationManifest");
             if (version.startsWith("5.0.")) {
-                assertEquals(205, required.size(), "5.0.x roster size for " + version);
+                assertEquals(211, required.size(), "5.0.x roster size for " + version);
                 assertEquals(8, gates.size(), "5.0.x feature gate count for " + version);
             } else if (version.startsWith("5.1.") || version.startsWith("5.2.")) {
-                assertEquals(207, required.size(), "5.1.x/5.2.x roster size for " + version);
+                assertEquals(213, required.size(), "5.1.x/5.2.x roster size for " + version);
                 assertEquals(9, gates.size(), "5.1.x/5.2.x feature gate count for " + version);
             } else {
-                assertEquals(223, required.size(), "5.3.x roster size for " + version);
+                assertEquals(229, required.size(), "5.3.x roster size for " + version);
                 assertEquals(12, gates.size(), "5.3.x feature gate count for " + version);
             }
         }

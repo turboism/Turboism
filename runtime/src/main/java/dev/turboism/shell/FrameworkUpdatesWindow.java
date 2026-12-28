@@ -152,6 +152,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private boolean pluginQueued;
     private String shownListCard = LIST_TABLE_CARD;
     private long notesGeneration;
+    private volatile long lastCatalogVersion;
     private PluginCatalogClient.DownloadProgress completedPluginProgress;
 
     record ChannelOption(String id, String label) {
@@ -316,15 +317,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         pluginTable = new JTable(pluginTableModel);
         notesLoader = customNotesLoader != null
                 ? customNotesLoader
-                : row -> {
-                    if (row.plannedUpdate().isEmpty()) return "";
-                    try {
-                        return new PluginCatalogClient()
-                                .fetchReleaseNotes(row.plannedUpdate().get(), i18n.locale());
-                    } catch (java.io.IOException failure) {
-                        throw new java.util.concurrent.CompletionException(failure);
-                    }
-                };
+                : row -> loadPlannedPluginNotes(new PluginCatalogClient(), resolveCatalogVersion(), row, i18n.locale());
         if (coordinator != null) {
             coordinatedService = coordinator;
         } else if (plugins instanceof RuntimePluginManagementService runtime) {
@@ -346,6 +339,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                                 .loadCatalog(true)
                                 .toCompletableFuture()
                                 .join();
+                        lastCatalogVersion = catalog.catalogVersion();
                         return coordinatedService.planCoordinatedUpdates(
                                 catalog, runtime.plugins(), Optional.of(FrameworkBuildInfo.parseApiVersion(target)));
                     }
@@ -830,6 +824,54 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             if (closed || generation != notesGeneration) return;
             showNotes(failure == null ? notes : text("updates.install.notes.failed"));
         }));
+    }
+
+    private long resolveCatalogVersion() {
+        final long recorded = lastCatalogVersion;
+        if (recorded >= 1L) {
+            return recorded;
+        }
+        if (plugins instanceof RuntimePluginManagementService runtime) {
+            return runtime.marketService().currentCatalogVersion();
+        }
+        return 0L;
+    }
+
+    static String loadPlannedPluginNotes(
+            final PluginCatalogClient client,
+            final long catalogVersion,
+            final PluginUpdateRow row,
+            final Locale locale) {
+        if (row.plannedUpdate().isEmpty()) {
+            return "";
+        }
+        final var update = row.plannedUpdate().get();
+        java.io.IOException catalogFailure = null;
+        if (catalogVersion >= 1L) {
+            try {
+                final Optional<String> catalogChangelog = client.fetchCatalogChangelog(
+                        catalogVersion, update.plugin().id(), update.release().version(), locale);
+                if (catalogChangelog.isPresent() && !catalogChangelog.get().isBlank()) {
+                    return catalogChangelog.get();
+                }
+            } catch (java.io.IOException failure) {
+                catalogFailure = failure;
+            }
+        }
+        if (update.plugin().isOfficial()) {
+            try {
+                final String fallback = client.fetchReleaseNotes(update, locale);
+                if (!fallback.isBlank()) {
+                    return fallback;
+                }
+            } catch (java.io.IOException fallbackFailure) {
+                throw new java.util.concurrent.CompletionException(fallbackFailure);
+            }
+        }
+        if (catalogFailure != null) {
+            throw new java.util.concurrent.CompletionException(catalogFailure);
+        }
+        return "";
     }
 
     private void openExternal(final String target) {

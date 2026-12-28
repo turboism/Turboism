@@ -75,8 +75,11 @@ public final class ExtendedInterpolationSync {
                         dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                                 .CAPABILITY_ID,
                         VERIFIED_REBUILD_ALIASES)) {
-            resolver.invoke(SETUP_FORMS_ALIAS, extension, Boolean.FALSE, Boolean.FALSE);
-            resolver.invoke(UPDATE_FORMS_ALIAS, extension, Boolean.TRUE);
+            EditorObjectCallSites.withHandles(resolver, handles -> {
+                handles.invoke(SETUP_FORMS_ALIAS, extension, Boolean.FALSE, Boolean.FALSE);
+                handles.invoke(UPDATE_FORMS_ALIAS, extension, Boolean.TRUE);
+                return null;
+            });
             return;
         }
         rebuildExtension(extension);
@@ -106,8 +109,11 @@ public final class ExtendedInterpolationSync {
                         dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                                 .CAPABILITY_ID,
                         VERIFIED_UNDO_ALIASES)) {
-            final Object extUndo = resolver.construct(SIMPLE_UNDO_CREATE_ALIAS, label, extension, null);
-            resolver.invoke(UNDO_ADD_ALIAS, groupUndo, extUndo, Boolean.TRUE);
+            EditorObjectCallSites.withHandles(resolver, handles -> {
+                final Object extUndo = handles.construct(SIMPLE_UNDO_CREATE_ALIAS, label, extension, null);
+                handles.invoke(UNDO_ADD_ALIAS, groupUndo, extUndo, Boolean.TRUE);
+                return null;
+            });
             return;
         }
         recordExtensionUndo(extension, groupUndo, label);
@@ -201,18 +207,20 @@ public final class ExtendedInterpolationSync {
             return direct;
         }
         try {
-            final Object result = resolver.invoke(EXTENSIONS_ALIAS, controllableSource);
-            if (!(result instanceof List<?> extensions)) {
-                return null;
-            }
-            for (final Object ext : extensions) {
-                if (ext != null
-                        && (EXTENSION_CLASS_NAME.equals(ext.getClass().getName())
-                                || resolver.isInstance(EXTENSION_CLASS_ALIAS, ext))) {
-                    return ext;
+            return EditorObjectCallSites.withHandles(resolver, handles -> {
+                final Object result = handles.invoke(EXTENSIONS_ALIAS, controllableSource);
+                if (!(result instanceof List<?> extensions)) {
+                    return null;
                 }
-            }
-            return null;
+                for (final Object ext : extensions) {
+                    if (ext != null
+                            && (EXTENSION_CLASS_NAME.equals(ext.getClass().getName())
+                                    || handles.isInstance(EXTENSION_CLASS_ALIAS, ext))) {
+                        return ext;
+                    }
+                }
+                return null;
+            });
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;

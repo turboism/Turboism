@@ -490,6 +490,7 @@ public class McpAtlasDomainTest {
                         case "textureAtlasLayouts" -> service;
                         case "textureAtlasAlgorithms" -> algorithmRegistry;
                         case "textureAtlasEditorSession" -> editorSession;
+                        case "model" -> (dev.turboism.sdk.cubism.model.CubismModelAccess) () -> null;
                         default -> throw new AssertionError(m.getName());
                     };
                 });
@@ -1003,5 +1004,61 @@ public class McpAtlasDomainTest {
         assertEquals("APPLIED", result.get("outcome"), result.toString());
         assertEquals(true, result.get("readbackVerified"));
         assertEquals(2, f.layout.placements().size());
+    }
+
+    @Test
+    void readAndWindowSupportOptionalTexelDensityMetricsAndRejectInvalidReference() {
+        var f = new Fixture();
+
+        // Default (includeTexelDensity omitted/false) omits texelDensitySummary or leaves it null
+        var defaultRead = f.read();
+        assertEquals(true, defaultRead.get("ok"), defaultRead.toString());
+        assertNull(defaultRead.get("texelDensitySummary"));
+
+        var defaultWindow = f.call(McpAtlasDomain.WINDOW, Map.of("action", "status"));
+        assertEquals(true, defaultWindow.get("ok"), defaultWindow.toString());
+        assertNull(defaultWindow.get("texelDensitySummary"));
+
+        // With includeTexelDensity=true, degrades gracefully when test model stub has no drawables
+        var densityRead = f.call(
+                McpAtlasDomain.READ,
+                Map.of(
+                        "documentId",
+                        "doc",
+                        "modelId",
+                        "model",
+                        "maxTotalPixels",
+                        4096,
+                        "includeTexelDensity",
+                        true,
+                        "texelDensityReference",
+                        "median"));
+        assertEquals(true, densityRead.get("ok"), densityRead.toString());
+
+        var densityWindow = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "status", "includeTexelDensity", true, "texelDensityReference", 1.5));
+        assertEquals(true, densityWindow.get("ok"), densityWindow.toString());
+
+        // Invalid texelDensityReference fails closed at schema validation
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> f.call(
+                        McpAtlasDomain.READ,
+                        Map.of(
+                                "documentId",
+                                "doc",
+                                "modelId",
+                                "model",
+                                "includeTexelDensity",
+                                true,
+                                "texelDensityReference",
+                                "invalid")));
+
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> f.call(
+                        McpAtlasDomain.WINDOW,
+                        Map.of("action", "status", "includeTexelDensity", true, "texelDensityReference", -2.0)));
     }
 }

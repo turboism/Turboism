@@ -257,6 +257,22 @@ abstract class BlendShapeHostSupport {
     static final int MAX_KEYS = 64, MAX_POINTS = 32768, COMPONENTS = 2;
 
     VerifiedMemberResolver resolver;
+    volatile EditorParameterCallSites paramCallSites;
+
+    EditorParameterCallSites paramHandles() {
+        EditorParameterCallSites current = paramCallSites;
+        if (current != null && !current.isClosed()) {
+            return current;
+        }
+        synchronized (this) {
+            current = paramCallSites;
+            if (current == null || current.isClosed()) {
+                current = EditorParameterCallSites.open(resolver);
+                paramCallSites = current;
+            }
+            return current;
+        }
+    }
 
     ParameterBindingTarget target;
 
@@ -417,7 +433,7 @@ abstract class BlendShapeHostSupport {
                 Object nativePoint = rawPoints.get(index);
                 Point2 pos = geometry.positions().get(index);
                 Object curvePos = call(ART_PATH_POINT_CURVE_POS, nativePoint);
-                Object vec = resolver.construct(VECTOR_CREATE, Float.valueOf(pos.x()), Float.valueOf(pos.y()));
+                Object vec = paramHandles().construct(VECTOR_CREATE, Float.valueOf(pos.x()), Float.valueOf(pos.y()));
                 call(SPLINE_CURVE_POINT_SET_POINT, curvePos, vec);
                 if (writeFullAttributes) {
                     ArtPathPoint point = geometry.artPathPoints().get(index);
@@ -622,14 +638,14 @@ abstract class BlendShapeHostSupport {
     void refresh() {
         current.run();
         call(UPDATE, modelSource);
-        Object pack = call(PACK, resolver.invokeStatic(APP));
+        Object pack = call(PACK, paramHandles().invokeStatic(APP));
         call(PARTS, pack, Boolean.TRUE);
         call(DEFORMERS, pack, Boolean.TRUE);
         call(CANVAS, pack, Boolean.TRUE);
     }
 
     Object call(String alias, Object receiver, Object... args) {
-        return resolver.invoke(alias, receiver, args);
+        return paramHandles().invoke(alias, receiver, args);
     }
 
     static List<?> list(Object raw) {

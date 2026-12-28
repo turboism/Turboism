@@ -35,7 +35,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Exact-version Inspector writes for Deformer and Glue editor objects. */
-public final class EditorObjectInspectorAccess extends EditorObjectInspectorReadSupport {
+public final class EditorObjectInspectorAccess extends EditorObjectInspectorReadSupport implements AutoCloseable {
 
     static final String OPERATION_ID = "cubism.object.inspector-write";
 
@@ -58,6 +58,38 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter) {
+        this(
+                resolver,
+                currentGuard,
+                core,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                authoringWriter,
+                null);
+    }
+
+    /**
+     * Creates a new editor object inspector access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorObjectInspectorAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectReadCore core,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
         this.currentGuard = currentGuard;
         this.core = core;
@@ -65,6 +97,10 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
         this.authoringWriter = authoringWriter;
+        if (sharedCallSites != null) {
+            this.callSites = sharedCallSites;
+            this.ownsCallSites = false;
+        }
     }
 
     // ===== Editor Inspector family writes: Deformer and Glue =====
@@ -100,7 +136,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 modelSource,
                 value.source(),
                 "Turboism: Set Deformer Name",
-                () -> resolver.invoke("cubism.editor-model.deformer-source.set-local-name", value.source(), requested),
+                () -> handles().invoke("cubism.editor-model.deformer-source.set-local-name", value.source(), requested),
                 () -> requested.equals(core.objectName(value.source(), value.id())));
     }
 
@@ -142,8 +178,8 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 value.source(),
                 "Turboism: Set Deformer ID",
                 () -> {
-                    final Object hostId = resolver.construct("cubism.editor-model.deformer-id.create", newId);
-                    resolver.invoke("cubism.editor-model.deformer-source.set-id", value.source(), hostId);
+                    final Object hostId = handles().construct("cubism.editor-model.deformer-id.create", newId);
+                    handles().invoke("cubism.editor-model.deformer-source.set-id", value.source(), hostId);
                     verifyModel(modelSource);
                 },
                 () -> newId.equals(core.objectId(value.source())));
@@ -194,9 +230,9 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
             if (targetIsDescendantOf(value.source(), targetSource)) {
                 throw new IllegalArgumentException("a Deformer cannot target its own descendant: " + targetId);
             }
-            targetGuid = resolver.invoke("cubism.editor-model.deformer-source.guid", targetSource);
+            targetGuid = handles().invoke("cubism.editor-model.deformer-source.guid", targetSource);
         }
-        final Object currentGuid = resolver.invoke("cubism.editor-model.deformer-source.guid", value.source());
+        final Object currentGuid = handles().invoke("cubism.editor-model.deformer-source.guid", value.source());
         if (currentGuid == targetGuid) return;
         if (targetSource != null && hierarchyEditAccess != null && hierarchyEditAccess.relationCaptureAvailable()) {
             hierarchyEditAccess.setParent(
@@ -291,12 +327,12 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 original == null ? "<unset>" : (String) original,
                 requested,
                 () -> {
-                    resolver.invoke("cubism.editor-model.glue-source.set-local-name", value.source(), requested);
+                    handles().invoke("cubism.editor-model.glue-source.set-local-name", value.source(), requested);
                     verifyModel(modelSource);
                 },
                 () -> requested.equals(rawGlueName(value.source())),
                 () -> {
-                    resolver.invoke("cubism.editor-model.glue-source.set-local-name", value.source(), original);
+                    handles().invoke("cubism.editor-model.glue-source.set-local-name", value.source(), original);
                     verifyModel(modelSource);
                 },
                 () -> Objects.equals(original, rawGlueName(value.source())));
@@ -346,13 +382,13 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                     setGlueIdValue(value.source(), newId);
                     // ID-keyed native instance lookup must observe the new identity even inside an
                     // ambient transaction; the root's deferred refresh is too late for child readback.
-                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
                     verifyModel(modelSource);
                 },
                 () -> newId.equals(core.objectId(value.source())),
                 () -> {
                     setGlueIdValue(value.source(), original);
-                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
                     verifyModel(modelSource);
                 },
                 () -> original.equals(core.objectId(value.source())));
@@ -388,7 +424,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         }
         final Object form = glueForm(identity, modelSource, model, value);
         final float original =
-                number(resolver.invoke("cubism.editor-model.glue-form.intensity", form), "Glue intensity");
+                number(handles().invoke("cubism.editor-model.glue-form.intensity", form), "Glue intensity");
         if (Float.compare(original, intensity) == 0) return;
         writeGlueContribution(
                 identity,
@@ -400,17 +436,17 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 "intensity",
                 Float.toString(original),
                 Float.toString(intensity),
-                () -> resolver.invoke("cubism.editor-model.glue-form.set-intensity", form, Float.valueOf(intensity)),
+                () -> handles().invoke("cubism.editor-model.glue-form.set-intensity", form, Float.valueOf(intensity)),
                 () -> Float.compare(
                                 number(
-                                        resolver.invoke("cubism.editor-model.glue-form.intensity", form),
+                                        handles().invoke("cubism.editor-model.glue-form.intensity", form),
                                         "Glue intensity"),
                                 intensity)
                         == 0,
-                () -> resolver.invoke("cubism.editor-model.glue-form.set-intensity", form, Float.valueOf(original)),
+                () -> handles().invoke("cubism.editor-model.glue-form.set-intensity", form, Float.valueOf(original)),
                 () -> Float.compare(
                                 number(
-                                        resolver.invoke("cubism.editor-model.glue-form.intensity", form),
+                                        handles().invoke("cubism.editor-model.glue-form.intensity", form),
                                         "Glue intensity"),
                                 original)
                         == 0);
@@ -478,8 +514,10 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
     public float glueIntensity(final String identity, final Object modelSource, final Object model, final GlueRef ref) {
         final GlueRef value = core.currentGlue(identity, modelSource, model, ref);
         return number(
-                resolver.invoke(
-                        "cubism.editor-model.glue-form.intensity", glueForm(identity, modelSource, model, value)),
+                handles()
+                        .invoke(
+                                "cubism.editor-model.glue-form.intensity",
+                                glueForm(identity, modelSource, model, value)),
                 "Glue intensity");
     }
 
@@ -529,9 +567,9 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         codec.requireWriteAuthorized();
         final GlueRef value = core.currentGlue(identity, modelSource, model, ref);
         final Object drawableASource =
-                resolver.invoke("cubism.editor-model.glue-source.target-art-mesh-a", value.source());
+                handles().invoke("cubism.editor-model.glue-source.target-art-mesh-a", value.source());
         final Object drawableBSource =
-                resolver.invoke("cubism.editor-model.glue-source.target-art-mesh-b", value.source());
+                handles().invoke("cubism.editor-model.glue-source.target-art-mesh-b", value.source());
         final EditorGlueVertexBindingCodec.Encoded desired = codec.encode(drawableASource, drawableBSource, bindings);
         final EditorGlueVertexBindingCodec.Encoded original = codec.snapshotRaw(value.source());
         if (original.sameAs(desired)) return;
@@ -550,12 +588,12 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 Integer.toString(desired.bindVertexUids().length / 2),
                 () -> {
                     codec.writeRaw(value.source(), desired);
-                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
                 },
                 () -> codec.matchesRaw(value.source(), desired),
                 () -> {
                     codec.writeRaw(value.source(), original);
-                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
                 },
                 () -> codec.matchesRaw(value.source(), original)
                         && (beforeSnapshot == null
@@ -577,11 +615,12 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         requireColorChannels(requested);
         requireColorSupportVersion(modelSource);
         final Object form = core.deformerForm(value.instance());
-        final Object hostColor = resolver.invoke(
-                multiply
-                        ? "cubism.editor-model.deformer-form.multiply-color"
-                        : "cubism.editor-model.deformer-form.screen-color",
-                form);
+        final Object hostColor = handles()
+                .invoke(
+                        multiply
+                                ? "cubism.editor-model.deformer-form.multiply-color"
+                                : "cubism.editor-model.deformer-form.screen-color",
+                        form);
         if (hostColor == null) throw unavailable("Editor Deformer color is unavailable.");
         if (sameColor(hostColor, requested)) return;
         writeInspector(
@@ -589,14 +628,26 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 value.source(),
                 multiply ? "Turboism: Set Deformer Multiply Color" : "Turboism: Set Deformer Screen Color",
                 () -> {
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-red", hostColor, Float.valueOf(requested.red()));
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-green", hostColor, Float.valueOf(requested.green()));
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-blue", hostColor, Float.valueOf(requested.blue()));
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-alpha", hostColor, Float.valueOf(requested.alpha()));
+                    handles()
+                            .invoke(
+                                    "cubism.editor-model.float-color.set-red",
+                                    hostColor,
+                                    Float.valueOf(requested.red()));
+                    handles()
+                            .invoke(
+                                    "cubism.editor-model.float-color.set-green",
+                                    hostColor,
+                                    Float.valueOf(requested.green()));
+                    handles()
+                            .invoke(
+                                    "cubism.editor-model.float-color.set-blue",
+                                    hostColor,
+                                    Float.valueOf(requested.blue()));
+                    handles()
+                            .invoke(
+                                    "cubism.editor-model.float-color.set-alpha",
+                                    hostColor,
+                                    Float.valueOf(requested.alpha()));
                 },
                 () -> sameColor(hostColor, requested));
     }
@@ -617,14 +668,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Cubism ArtMesh is absent from the active model: " + requested.value()));
-        final Object current = resolver.invoke(
-                targetA
-                        ? "cubism.editor-model.glue-source.target-art-mesh-a"
-                        : "cubism.editor-model.glue-source.target-art-mesh-b",
-                value.source());
+        final Object current = handles()
+                .invoke(
+                        targetA
+                                ? "cubism.editor-model.glue-source.target-art-mesh-a"
+                                : "cubism.editor-model.glue-source.target-art-mesh-b",
+                        value.source());
         if (current == targetSource) return;
-        final Object targetGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", targetSource);
-        final Object originalGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", current);
+        final Object targetGuid = handles().invoke("cubism.editor-model.art-mesh-source.guid", targetSource);
+        final Object originalGuid = handles().invoke("cubism.editor-model.art-mesh-source.guid", current);
         final String readAlias = targetA
                 ? "cubism.editor-model.glue-source.target-art-mesh-a"
                 : "cubism.editor-model.glue-source.target-art-mesh-b";
@@ -641,10 +693,10 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 targetA ? "drawableA" : "drawableB",
                 core.objectId(current),
                 requested.value(),
-                () -> resolver.invoke(writeAlias, value.source(), targetGuid),
-                () -> resolver.invoke(readAlias, value.source()) == targetSource,
-                () -> resolver.invoke(writeAlias, value.source(), originalGuid),
-                () -> resolver.invoke(readAlias, value.source()) == current);
+                () -> handles().invoke(writeAlias, value.source(), targetGuid),
+                () -> handles().invoke(readAlias, value.source()) == targetSource,
+                () -> handles().invoke(writeAlias, value.source(), originalGuid),
+                () -> handles().invoke(readAlias, value.source()) == current);
     }
 
     void writeGlueContribution(
@@ -705,25 +757,26 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
     void admitGlueUndo(
             final Object edit, final Object modelSource, final Object objectSource, final String transactionLabel) {
         final Object handler =
-                resolver.invoke("cubism.editor-model.parameter-controllable-source.handler", objectSource);
-        if (!resolver.isInstance("cubism.editor-model.parameter-controllable-handler.class", handler)) {
+                handles().invoke("cubism.editor-model.parameter-controllable-source.handler", objectSource);
+        if (!handles().isInstance("cubism.editor-model.parameter-controllable-handler.class", handler)) {
             throw unavailable("Editor object Undo handler is unavailable.");
         }
-        final Object objectUndo = resolver.invoke(
-                "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
-                handler,
-                transactionLabel);
-        final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, objectUndo, Boolean.TRUE);
+        final Object objectUndo = handles()
+                .invoke(
+                        "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
+                        handler,
+                        transactionLabel);
+        final Object accepted = handles().invoke("cubism.editor-model.undo.add", edit, objectUndo, Boolean.TRUE);
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the Editor Glue Undo entry.");
         }
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         final Object listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
             refreshBoth(app);
             return null;
         });
-        resolver.invoke("cubism.editor-model.undo.add-listener", objectUndo, listener);
+        handles().invoke("cubism.editor-model.undo.add-listener", objectUndo, listener);
     }
 
     /**
@@ -758,8 +811,11 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 value.source(),
                 "Turboism: Set ArtPath Name",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.parameter-controllable-source.set-local-name", value.source(), requested),
+                () -> handles()
+                        .invoke(
+                                "cubism.editor-model.parameter-controllable-source.set-local-name",
+                                value.source(),
+                                requested),
                 () -> requested.equals(core.objectName(value.source(), value.id())));
     }
 
@@ -802,9 +858,9 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 "Turboism: Set ArtPath ID",
                 true,
                 () -> {
-                    final Object hostId = resolver.construct("cubism.editor-model.drawable-id.create", newId);
-                    resolver.invoke("cubism.editor-model.drawable-source.set-id", value.source(), hostId);
-                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    final Object hostId = handles().construct("cubism.editor-model.drawable-id.create", newId);
+                    handles().invoke("cubism.editor-model.drawable-source.set-id", value.source(), hostId);
+                    handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
                     verifyModel(modelSource);
                 },
                 () -> newId.equals(core.objectId(value.source())));
@@ -842,10 +898,11 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 value.source(),
                 "Turboism: Set ArtPath Visibility",
                 true,
-                () -> resolver.invoke(
-                        "cubism.editor-model.parameter-controllable-source.set-visible",
-                        value.source(),
-                        Boolean.valueOf(visible)),
+                () -> handles()
+                        .invoke(
+                                "cubism.editor-model.parameter-controllable-source.set-visible",
+                                value.source(),
+                                Boolean.valueOf(visible)),
                 () -> core.sourceFlag(
                                 "cubism.editor-model.parameter-controllable-source.visible",
                                 value.source(),
@@ -861,38 +918,40 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
             final Object targetGuid) {
         EditorHostThread.requireHostThread("Cubism inspector write");
         core.invalidateReadSnapshot();
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of("cubism.deformer.change-target", CHANGE_TARGET_ACTION)
                 .subject("deformer:" + core.objectId(deformerSource) + ":target")
                 .refusalLabel("Deformer.setTarget")
                 .admit((edit, transactionLabel) -> {
-                    final Object handler = resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-source.handler", deformerSource);
-                    if (!resolver.isInstance("cubism.editor-model.parameter-controllable-handler.class", handler)) {
+                    final Object handler = handles()
+                            .invoke("cubism.editor-model.parameter-controllable-source.handler", deformerSource);
+                    if (!handles().isInstance("cubism.editor-model.parameter-controllable-handler.class", handler)) {
                         throw unavailable("Editor Deformer Undo handler is unavailable.");
                     }
                     // Construct-and-redo: the factory applies the retarget and returns the Undo.
-                    final Object changeUndo = resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                            handler,
-                            model,
-                            targetGuid,
-                            Boolean.FALSE);
+                    final Object changeUndo = handles()
+                            .invoke(
+                                    "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
+                                    handler,
+                                    model,
+                                    targetGuid,
+                                    Boolean.FALSE);
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, changeUndo, Boolean.TRUE),
+                            handles().invoke("cubism.editor-model.undo.add", edit, changeUndo, Boolean.TRUE),
                             "Deformer target");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                handles().invoke("cubism.editor-model.model-source.update-instances", modelSource);
                                 refreshBoth(app);
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", changeUndo, listener);
+                    handles().invoke("cubism.editor-model.undo.add-listener", changeUndo, listener);
                 })
                 .mutate(() -> {})
-                .verifyApplied(() -> resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.target-deformer-source",
-                                deformerSource)
+                .verifyApplied(() -> handles()
+                                .invoke(
+                                        "cubism.editor-model.parameter-controllable-source.target-deformer-source",
+                                        deformerSource)
                         == targetSource)
                 .refresh(INSPECTOR_REFRESH)
                 .build());
@@ -908,7 +967,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
             final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism inspector write");
         core.invalidateReadSnapshot();
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
                 .subject("object:" + core.objectId(objectSource) + ":" + action)
                 .refusalLabel(action)
@@ -952,7 +1011,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         if (before.equals(target)) {
             return before;
         }
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         final String action = "Turboism: Set ArtPath Default Brush Setting";
         core.invalidateReadSnapshot();
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
@@ -969,22 +1028,28 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                                 applyDefaultBrushSettingNative(nativeSetting, target);
                                 return null;
                             });
-                    final Object undo = resolver.construct(
-                            "cubism.editor-model.lambda-undo.create", action, nativeSetting, undoFn, redoFn, null);
+                    final Object undo = handles()
+                            .construct(
+                                    "cubism.editor-model.lambda-undo.create",
+                                    action,
+                                    nativeSetting,
+                                    undoFn,
+                                    redoFn,
+                                    null);
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
+                            handles().invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
                             "Editor ArtPath Default Brush");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                 final Object pack =
-                                        resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+                                        handles().invoke("cubism.editor-model.app-controller.complete-pack", app);
                                 if (pack != null) {
-                                    resolver.invoke("cubism.editor-model.complete-pack.update-inspector", pack);
-                                    resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack);
+                                    handles().invoke("cubism.editor-model.complete-pack.update-inspector", pack);
+                                    handles().invoke("cubism.editor-model.complete-pack.repaint-canvas", pack);
                                 }
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                    handles().invoke("cubism.editor-model.undo.add-listener", undo, listener);
                 })
                 .mutate(() -> applyDefaultBrushSettingNative(nativeSetting, target))
                 .verifyApplied(() -> target.equals(core.readDefaultBrushSettingNative(nativeSetting)))
@@ -1022,7 +1087,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                         + ref.id() + " references it.");
             }
         }
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         final String action = "Turboism: Delete ArtPath Brush";
         core.invalidateReadSnapshot();
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
@@ -1030,7 +1095,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .refusalLabel(action)
                 .admit((edit, transactionLabel) -> admitBrushSettingUndo(edit, modelSource, setting, action, app))
                 .mutate(() ->
-                        resolver.invoke("cubism.editor-model.art-path-brush-setting.remove-brush", setting, brush))
+                        handles().invoke("cubism.editor-model.art-path-brush-setting.remove-brush", setting, brush))
                 .verifyApplied(
                         () -> findBrushPresetByGuid(modelSource, targetGuid).isEmpty())
                 .refresh(INSPECTOR_REFRESH)
@@ -1065,7 +1130,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         final Object setting = requireBrushSetting(modelSource);
         final Object brush = findNativeBrushByGuid(setting, targetGuid)
                 .orElseThrow(() -> new NoSuchElementException("Cubism ArtPath brush is absent: " + targetGuid));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         final AtomicReference<ArtPathBrushPreset> updatedRef = new AtomicReference<>();
         final String action = "Turboism: Update ArtPath Brush";
         core.invalidateReadSnapshot();
@@ -1140,12 +1205,12 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                         () -> new IllegalArgumentException("ArtPathBrushSpec.name is required when creating a brush"));
         currentGuard.requireCurrent(identity, model);
         final Object setting = requireBrushSetting(modelSource);
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().invokeStatic("cubism.editor-model.app-controller.instance");
         final Object nativeId = spec.id()
-                .map(text -> resolver.construct("cubism.editor-model.art-path-brush-id.create", text))
+                .map(text -> handles().construct("cubism.editor-model.art-path-brush-id.create", text))
                 .orElse(null);
         final Object brush =
-                resolver.construct("cubism.editor-model.art-path-brush.create", modelSource, name, nativeId);
+                handles().construct("cubism.editor-model.art-path-brush.create", modelSource, name, nativeId);
         applyBrushSpec(modelSource, brush, spec, false);
         final ArtPathBrushPreset expected = core.readArtPathBrushPreset(brush, true);
         final String createdGuid = expected.guid();
@@ -1158,13 +1223,14 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .admit((edit, transactionLabel) -> admitBrushSettingUndo(edit, modelSource, setting, action, app))
                 .mutate(() -> {
                     final List<?> existing = list(
-                            resolver.invoke("cubism.editor-model.art-path-brush-setting.brushes", setting),
+                            handles().invoke("cubism.editor-model.art-path-brush-setting.brushes", setting),
                             "Editor ArtPath brush catalog");
-                    resolver.invoke(
-                            "cubism.editor-model.art-path-brush-setting.add-brush",
-                            setting,
-                            brush,
-                            Integer.valueOf(existing.size()));
+                    handles()
+                            .invoke(
+                                    "cubism.editor-model.art-path-brush-setting.add-brush",
+                                    setting,
+                                    brush,
+                                    Integer.valueOf(existing.size()));
                 })
                 .verifyApplied(() -> {
                     final Optional<ArtPathBrushPreset> found = findBrushPresetByGuid(modelSource, createdGuid);
@@ -1177,5 +1243,13 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .refresh(INSPECTOR_REFRESH)
                 .build());
         return createdRef.get();
+    }
+
+    /**
+     * Releases all prebound inspector call-site handles owned by this access facade.
+     */
+    @Override
+    public void close() {
+        closeCallSites();
     }
 }

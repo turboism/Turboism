@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.workspace.ClipMaskReadAdapter;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
+import dev.turboism.adapter.cubism.workspace.RenderStatusAdapter;
 import dev.turboism.adapter.ui.AdapterHostException;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;

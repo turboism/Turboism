@@ -64,6 +64,7 @@ final class EditorAuthoringGridReader {
     }
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final Messages messages;
 
     public EditorAuthoringGridReader(final VerifiedMemberResolver resolver) {
@@ -72,6 +73,7 @@ final class EditorAuthoringGridReader {
 
     public EditorAuthoringGridReader(final VerifiedMemberResolver resolver, final Messages messages) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.messages = Objects.requireNonNull(messages, "messages");
     }
 
@@ -210,7 +212,7 @@ final class EditorAuthoringGridReader {
         if (!readable) {
             return Optional.empty();
         }
-        final Object nativeColor = resolver.invoke(colorAlias, form);
+        final Object nativeColor = callSites.invoke(colorAlias, form);
         if (nativeColor == null) {
             return Optional.empty();
         }
@@ -239,7 +241,7 @@ final class EditorAuthoringGridReader {
     }
 
     public Object invoke(final String alias, final Object target, final Object... arguments) {
-        return resolver.invoke(alias, Objects.requireNonNull(target, alias), arguments);
+        return callSites.invoke(alias, Objects.requireNonNull(target, alias), arguments);
     }
 
     public String guid(final Object value) {

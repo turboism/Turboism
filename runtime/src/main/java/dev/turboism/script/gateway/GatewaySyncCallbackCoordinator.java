@@ -331,8 +331,11 @@ final class GatewaySyncCallbackCoordinator {
         final Boolean previousUiTurn = activeUiTurn.get();
         final HandleCapabilityScope previousScope =
                 session.invocationPermissions().currentCapabilityScope();
+        final GatewayCallbackLifecycle.CallCallbackContext previousCallbackContext =
+                session.callbackLifecycle().currentContext();
         activeUiTurn.remove();
         session.invocationPermissions().clearCapabilityScope();
+        session.callbackLifecycle().clearContext();
         try {
             rpcTask.run();
         } finally {
@@ -342,6 +345,7 @@ final class GatewaySyncCallbackCoordinator {
                 activeUiTurn.remove();
             }
             session.invocationPermissions().restoreCapabilityScope(previousScope);
+            session.callbackLifecycle().restoreContext(previousCallbackContext);
         }
     }
 

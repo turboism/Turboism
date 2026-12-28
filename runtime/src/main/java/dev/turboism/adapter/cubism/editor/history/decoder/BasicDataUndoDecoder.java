@@ -1119,10 +1119,11 @@ final class BasicDataUndoDecoder {
             return Optional.empty();
         }
         final VerifiedMemberResolver resolver = context.resolver();
+        final HistoryDecoderCallSites handles = context.handles();
         for (final PayloadHandler handler : HANDLERS) {
             if (NativeHistoryDecoderRegistry.authorized(resolver, handler.requiredAliases())
-                    && resolver.isExactInstance(handler.classAlias(), undo)
-                    && resolver.isExactInstance(handler.classAlias(), target)) {
+                    && handles.isExactInstance(handler.classAlias(), undo)
+                    && handles.isExactInstance(handler.classAlias(), target)) {
                 return Optional.of(handler.decoder().decode(entry, label, target, undo, redo, context));
             }
         }
@@ -1160,7 +1161,7 @@ final class BasicDataUndoDecoder {
             final List<BasicDataFieldDescriptor> descriptors,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, BASIC_ORIGINAL, target);
+        final Object source = readMember(resolver, context.handles(), BASIC_ORIGINAL, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
@@ -1182,7 +1183,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, BRUSH_UNDO_ORIGINAL, target);
+        final Object source = readMember(resolver, context.handles(), BRUSH_UNDO_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveArtPathBrush(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -1207,7 +1208,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, SCENE_BASIC_ORIGINAL, target);
+        final Object source = readMember(resolver, context.handles(), SCENE_BASIC_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -1232,13 +1233,14 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, SCENE_SEL_ORIGINAL, target);
+        final HistoryDecoderCallSites handles = context.handles();
+        final Object source = readMember(resolver, handles, SCENE_SEL_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final HistoryTarget historyTarget = resolvedTarget.orElseThrow();
-        final PostState postState = resolvePostState(resolver, entry, SCENE_SEL_CLASS, redo, source, context);
+        final PostState postState = resolvePostState(handles, entry, SCENE_SEL_CLASS, redo, source, context);
         if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
@@ -1246,12 +1248,12 @@ final class BasicDataUndoDecoder {
             return targetOnlyResult(historyTarget, label, context);
         }
         final boolean useLivePost = postState.useLivePost();
-        final Object postHolder = useLivePost ? resolver.invoke(LIVE_SCENE_TIMELINE_INFO, source) : postState.holder();
+        final Object postHolder = useLivePost ? handles.invoke(LIVE_SCENE_TIMELINE_INFO, source) : postState.holder();
         if (postHolder == null) {
             return targetOnlyResult(historyTarget, label, context);
         }
         final List<HistoryChange> changes = new ArrayList<>();
-        diffDescriptors(resolver, undo, postHolder, useLivePost, SCENE_SELECTION_FIELDS, changes);
+        diffDescriptors(resolver, handles, undo, postHolder, useLivePost, SCENE_SELECTION_FIELDS, changes);
         return finalizeDetail(historyTarget, label, changes, context);
     }
 
@@ -1263,7 +1265,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, TRACK_BASIC_ORIGINAL, target);
+        final Object source = readMember(resolver, context.handles(), TRACK_BASIC_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -1291,7 +1293,8 @@ final class BasicDataUndoDecoder {
             final List<BasicDataFieldDescriptor> descriptors,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final PostState postState = resolvePostState(resolver, entry, classAlias, redo, source, context);
+        final HistoryDecoderCallSites handles = context.handles();
+        final PostState postState = resolvePostState(handles, entry, classAlias, redo, source, context);
         if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
@@ -1299,12 +1302,13 @@ final class BasicDataUndoDecoder {
             return targetOnlyResult(historyTarget, label, context);
         }
         final List<HistoryChange> changes = new ArrayList<>();
-        diffDescriptors(resolver, undo, postState.holder(), postState.useLivePost(), descriptors, changes);
+        diffDescriptors(resolver, handles, undo, postState.holder(), postState.useLivePost(), descriptors, changes);
         return finalizeDetail(historyTarget, label, changes, context);
     }
 
     private static void diffDescriptors(
             final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object undo,
             final Object postHolder,
             final boolean useLivePost,
@@ -1314,19 +1318,19 @@ final class BasicDataUndoDecoder {
             if (!isDescriptorAuthorized(resolver, useLivePost, descriptor)) {
                 continue;
             }
-            final Object beforeRaw = readMember(resolver, descriptor.undoAlias(), undo);
+            final Object beforeRaw = readMember(resolver, handles, descriptor.undoAlias(), undo);
             final Object afterRaw;
             if (useLivePost) {
                 if (descriptor.liveInstanceGuardAlias() != null
-                        && !resolver.isInstance(descriptor.liveInstanceGuardAlias(), postHolder)) {
+                        && !handles.isInstance(descriptor.liveInstanceGuardAlias(), postHolder)) {
                     afterRaw = null;
                 } else {
-                    afterRaw = resolver.invoke(descriptor.liveAlias(), postHolder);
+                    afterRaw = handles.invoke(descriptor.liveAlias(), postHolder);
                 }
             } else {
-                afterRaw = readMember(resolver, descriptor.undoAlias(), postHolder);
+                afterRaw = readMember(resolver, handles, descriptor.undoAlias(), postHolder);
             }
-            descriptor.codec().compare(resolver, changes, descriptor.property(), beforeRaw, afterRaw);
+            descriptor.codec().compare(handles, changes, descriptor.property(), beforeRaw, afterRaw);
         }
     }
 
@@ -1358,30 +1362,31 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, TRACK_FORM_ANIM_ORIGINAL, target);
+        final HistoryDecoderCallSites handles = context.handles();
+        final Object source = readMember(resolver, handles, TRACK_FORM_ANIM_ORIGINAL, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final HistoryTarget historyTarget = resolvedTarget.orElseThrow();
-        final PostState postState = resolvePostState(resolver, entry, TRACK_FORM_ANIM_CLASS, redo, source, context);
+        final PostState postState = resolvePostState(handles, entry, TRACK_FORM_ANIM_CLASS, redo, source, context);
         if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
         if (postState.kind() == PostStateKind.UNAVAILABLE) {
             return targetOnlyResult(historyTarget, label, context);
         }
-        final Object beforeSet = readMember(resolver, TRACK_FORM_ANIM_SET, undo);
+        final Object beforeSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, undo);
         final Object afterSet;
         if (postState.useLivePost()) {
-            afterSet = resolver.isInstance(LIVE_TRACK_MODEL_CLASS, source)
-                    ? resolver.invoke(LIVE_TRACK_FORM_ANIM_SET, source)
+            afterSet = handles.isInstance(LIVE_TRACK_MODEL_CLASS, source)
+                    ? handles.invoke(LIVE_TRACK_FORM_ANIM_SET, source)
                     : null;
         } else {
-            afterSet = readMember(resolver, TRACK_FORM_ANIM_SET, postState.holder());
+            afterSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, postState.holder());
         }
-        final String beforeSummary = formAnimationSummary(resolver, beforeSet);
-        final String afterSummary = formAnimationSummary(resolver, afterSet);
+        final String beforeSummary = formAnimationSummary(resolver, handles, beforeSet);
+        final String afterSummary = formAnimationSummary(resolver, handles, afterSet);
         if (beforeSummary.equals(afterSummary)) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
         }
@@ -1403,13 +1408,14 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, TOPOLOGY_ORIGINAL, target);
+        final HistoryDecoderCallSites handles = context.handles();
+        final Object source = readMember(resolver, handles, TOPOLOGY_ORIGINAL, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final HistoryTarget historyTarget =
                 ModelTargetProjection.resolveTyped(resolver, source, ModelTargetProjection.TYPE_ART_MESH);
-        final PostState postState = resolvePostState(resolver, entry, TOPOLOGY_CLASS, redo, source, context);
+        final PostState postState = resolvePostState(handles, entry, TOPOLOGY_CLASS, redo, source, context);
         if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
@@ -1418,10 +1424,12 @@ final class BasicDataUndoDecoder {
         }
         final boolean useLivePost = postState.useLivePost();
         final Object postHolder = postState.holder();
-        final Object beforePos = readMember(resolver, TOPOLOGY_POSITIONS, undo);
-        final Object beforeIdx = readMember(resolver, TOPOLOGY_INDICES, undo);
-        final Object afterPos = readPost(resolver, useLivePost, LIVE_MESH_POSITIONS, TOPOLOGY_POSITIONS, postHolder);
-        final Object afterIdx = readPost(resolver, useLivePost, LIVE_MESH_INDICES, TOPOLOGY_INDICES, postHolder);
+        final Object beforePos = readMember(resolver, handles, TOPOLOGY_POSITIONS, undo);
+        final Object beforeIdx = readMember(resolver, handles, TOPOLOGY_INDICES, undo);
+        final Object afterPos =
+                readPost(resolver, handles, useLivePost, LIVE_MESH_POSITIONS, TOPOLOGY_POSITIONS, postHolder);
+        final Object afterIdx =
+                readPost(resolver, handles, useLivePost, LIVE_MESH_INDICES, TOPOLOGY_INDICES, postHolder);
         if (!(beforePos instanceof float[] bPos)
                 || !(beforeIdx instanceof int[] bIdx)
                 || !(afterPos instanceof float[] aPos)
@@ -1442,14 +1450,14 @@ final class BasicDataUndoDecoder {
     }
 
     private static PostState resolvePostState(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object entry,
             final String classAlias,
             final Object redo,
             final Object source,
             final NativeHistoryDecodeContext context) {
         if (redo != null) {
-            if (!resolver.isExactInstance(classAlias, redo)) {
+            if (!handles.isExactInstance(classAlias, redo)) {
                 return PostState.unsupportedValue();
             }
             return PostState.fromRedo(redo);
@@ -1534,12 +1542,15 @@ final class BasicDataUndoDecoder {
                 Integer.toString(indexCount / INDICES_PER_TRIANGLE));
     }
 
-    private static String formAnimationSummary(final VerifiedMemberResolver resolver, final Object formAnimationSet) {
+    private static String formAnimationSummary(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final Object formAnimationSet) {
         if (formAnimationSet == null) {
             return HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "0", "0");
         }
-        final FormScopeSummary global = summarizeFormScope(resolver, formAnimationSet, Boolean.FALSE);
-        final FormScopeSummary local = summarizeFormScope(resolver, formAnimationSet, Boolean.TRUE);
+        final FormScopeSummary global = summarizeFormScope(resolver, handles, formAnimationSet, Boolean.FALSE);
+        final FormScopeSummary local = summarizeFormScope(resolver, handles, formAnimationSet, Boolean.TRUE);
         return HistoryVocabulary.encodeValueToken(
                 "FORM_ANIMATION_ALL_FRAMES",
                 Integer.toString(global.targets()),
@@ -1549,8 +1560,11 @@ final class BasicDataUndoDecoder {
     }
 
     private static FormScopeSummary summarizeFormScope(
-            final VerifiedMemberResolver resolver, final Object formAnimationSet, final Boolean isLocal) {
-        final Object rawMap = resolver.invoke(FORM_ANIM_SET_MAP, formAnimationSet, isLocal);
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final Object formAnimationSet,
+            final Boolean isLocal) {
+        final Object rawMap = handles.invoke(FORM_ANIM_SET_MAP, formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> formMap)) {
             return new FormScopeSummary(0, 0, false);
         }
@@ -1568,7 +1582,7 @@ final class BasicDataUndoDecoder {
             } else if (value instanceof Collection<?> nestedCollection) {
                 keyframes += nestedCollection.size();
             } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
-                final Object rawList = resolver.invoke(FORM_KEY_FORMS_KEYFRAMES, value);
+                final Object rawList = handles.invoke(FORM_KEY_FORMS_KEYFRAMES, value);
                 if (rawList instanceof Collection<?> keyformList) {
                     keyframes += keyformList.size();
                 }
@@ -1641,28 +1655,28 @@ final class BasicDataUndoDecoder {
         return value.substring(0, MAX_CHANGE_VALUE_LENGTH - 3) + "...";
     }
 
-    private static String guidValue(final VerifiedMemberResolver resolver, final Object guid) {
+    private static String guidValue(final HistoryDecoderCallSites handles, final Object guid) {
         if (guid == null) {
             return "";
         }
-        return ModelTargetProjection.semanticString(resolver.invoke(GUID_VALUE, guid));
+        return ModelTargetProjection.semanticString(handles.invoke(GUID_VALUE, guid));
     }
 
-    private static String idValue(final VerifiedMemberResolver resolver, final String valueAlias, final Object idObj) {
+    private static String idValue(final HistoryDecoderCallSites handles, final String valueAlias, final Object idObj) {
         if (idObj == null) {
             return "";
         }
-        return ModelTargetProjection.semanticString(resolver.invoke(valueAlias, idObj));
+        return ModelTargetProjection.semanticString(handles.invoke(valueAlias, idObj));
     }
 
-    private static String formatColor(final VerifiedMemberResolver resolver, final Object colorObj) {
+    private static String formatColor(final HistoryDecoderCallSites handles, final Object colorObj) {
         if (colorObj == null) {
             return "";
         }
-        final Object rRaw = resolver.invoke(COLOR_RED, colorObj);
-        final Object gRaw = resolver.invoke(COLOR_GREEN, colorObj);
-        final Object bRaw = resolver.invoke(COLOR_BLUE, colorObj);
-        final Object aRaw = resolver.invoke(COLOR_ALPHA, colorObj);
+        final Object rRaw = handles.invoke(COLOR_RED, colorObj);
+        final Object gRaw = handles.invoke(COLOR_GREEN, colorObj);
+        final Object bRaw = handles.invoke(COLOR_BLUE, colorObj);
+        final Object aRaw = handles.invoke(COLOR_ALPHA, colorObj);
         if (!(rRaw instanceof Number r)
                 || !(gRaw instanceof Number g)
                 || !(bRaw instanceof Number b)
@@ -1683,16 +1697,16 @@ final class BasicDataUndoDecoder {
         return Math.max(0, Math.min(255, Math.round(value * 255.0f)));
     }
 
-    private static String formatLabelColor(final VerifiedMemberResolver resolver, final Object labelColorObj) {
+    private static String formatLabelColor(final HistoryDecoderCallSites handles, final Object labelColorObj) {
         if (labelColorObj == null) {
             return "";
         }
-        final Object typeRaw = resolver.invoke(LABEL_COLOR_TYPE, labelColorObj);
+        final Object typeRaw = handles.invoke(LABEL_COLOR_TYPE, labelColorObj);
         final String typeName = typeRaw instanceof Enum<?> e
                 ? HistoryEnumValueEncoder.encode(HistoryEnumValueEncoder.Domain.LABEL_COLOR_TYPE, e)
                 : "";
-        final String color = formatColor(resolver, resolver.invoke(LABEL_COLOR_COLOR, labelColorObj));
-        final String custom = formatColor(resolver, resolver.invoke(LABEL_COLOR_CUSTOMIZED, labelColorObj));
+        final String color = formatColor(handles, handles.invoke(LABEL_COLOR_COLOR, labelColorObj));
+        final String custom = formatColor(handles, handles.invoke(LABEL_COLOR_CUSTOMIZED, labelColorObj));
         if (typeName.isEmpty() && color.isEmpty() && custom.isEmpty()) {
             return "";
         }
@@ -1709,12 +1723,12 @@ final class BasicDataUndoDecoder {
         return encodeSummaryParts(parts);
     }
 
-    private static String formatVector2(final VerifiedMemberResolver resolver, final Object vecObj) {
+    private static String formatVector2(final HistoryDecoderCallSites handles, final Object vecObj) {
         if (vecObj == null) {
             return "";
         }
-        final Object xRaw = resolver.invoke(VECTOR_X, vecObj);
-        final Object yRaw = resolver.invoke(VECTOR_Y, vecObj);
+        final Object xRaw = handles.invoke(VECTOR_X, vecObj);
+        final Object yRaw = handles.invoke(VECTOR_Y, vecObj);
         if (!(xRaw instanceof Number xNum) || !(yRaw instanceof Number yNum)) {
             return "";
         }
@@ -1726,7 +1740,7 @@ final class BasicDataUndoDecoder {
         return x + "," + y;
     }
 
-    private static String formatClipGuidList(final VerifiedMemberResolver resolver, final Object listObj) {
+    private static String formatClipGuidList(final HistoryDecoderCallSites handles, final Object listObj) {
         if (!(listObj instanceof Collection<?> list) || list.isEmpty()) {
             return "";
         }
@@ -1736,7 +1750,7 @@ final class BasicDataUndoDecoder {
             if (included >= NativeHistoryDecodeContext.MAX_NODES) {
                 break;
             }
-            final String guid = guidValue(resolver, item);
+            final String guid = guidValue(handles, item);
             if (!guid.isEmpty()) {
                 if (sb.length() > 0) {
                     sb.append(',');
@@ -1874,13 +1888,13 @@ final class BasicDataUndoDecoder {
         return encodeSummaryParts(List.of(countEncoded, hashEncoded));
     }
 
-    private static String formatImageCanvas(final VerifiedMemberResolver resolver, final Object canvas) {
+    private static String formatImageCanvas(final HistoryDecoderCallSites handles, final Object canvas) {
         if (canvas == null) {
             return "";
         }
-        final Object w = resolver.invoke(IMAGE_CANVAS_WIDTH, canvas);
-        final Object h = resolver.invoke(IMAGE_CANVAS_HEIGHT, canvas);
-        final String bg = formatColor(resolver, resolver.invoke(IMAGE_CANVAS_BACKGROUND, canvas));
+        final Object w = handles.invoke(IMAGE_CANVAS_WIDTH, canvas);
+        final Object h = handles.invoke(IMAGE_CANVAS_HEIGHT, canvas);
+        final String bg = formatColor(handles, handles.invoke(IMAGE_CANVAS_BACKGROUND, canvas));
         if (!(w instanceof Integer wi) || !(h instanceof Integer hi)) {
             return "";
         }
@@ -1892,18 +1906,18 @@ final class BasicDataUndoDecoder {
                 "SUMMARY_LIST", List.of(sizeToken, HistoryVocabulary.encodeValueToken("CANVAS_BACKGROUND", bg)));
     }
 
-    private static String formatMovieInfo(final VerifiedMemberResolver resolver, final Object info) {
+    private static String formatMovieInfo(final HistoryDecoderCallSites handles, final Object info) {
         if (info == null) {
             return "";
         }
-        final Object w = resolver.invoke(MOVIE_INFO_WIDTH, info);
-        final Object h = resolver.invoke(MOVIE_INFO_HEIGHT, info);
-        final Object fps = resolver.invoke(MOVIE_INFO_FPS, info);
-        final Object duration = resolver.invoke(MOVIE_INFO_DURATION, info);
-        final Object start = resolver.invoke(MOVIE_INFO_START_FRAME, info);
-        final Object loop = resolver.invoke(MOVIE_INFO_LOOP_MOTION, info);
-        final Object wsStart = resolver.invoke(MOVIE_INFO_WS_START, info);
-        final Object wsEnd = resolver.invoke(MOVIE_INFO_WS_END, info);
+        final Object w = handles.invoke(MOVIE_INFO_WIDTH, info);
+        final Object h = handles.invoke(MOVIE_INFO_HEIGHT, info);
+        final Object fps = handles.invoke(MOVIE_INFO_FPS, info);
+        final Object duration = handles.invoke(MOVIE_INFO_DURATION, info);
+        final Object start = handles.invoke(MOVIE_INFO_START_FRAME, info);
+        final Object loop = handles.invoke(MOVIE_INFO_LOOP_MOTION, info);
+        final Object wsStart = handles.invoke(MOVIE_INFO_WS_START, info);
+        final Object wsEnd = handles.invoke(MOVIE_INFO_WS_END, info);
         if (!(w instanceof Integer wi) || !(h instanceof Integer hi) || !(fps instanceof Number fpsNum)) {
             return "";
         }
@@ -1939,7 +1953,7 @@ final class BasicDataUndoDecoder {
         return HistoryVocabulary.encodeValueToken("UNKNOWN");
     }
 
-    private static String formatTextureUvData(final VerifiedMemberResolver resolver, final Object uv) {
+    private static String formatTextureUvData(final HistoryDecoderCallSites handles, final Object uv) {
         if (uv == null) {
             return "";
         }
@@ -1948,37 +1962,37 @@ final class BasicDataUndoDecoder {
                 List.of(
                         HistoryVocabulary.encodeValueToken(
                                 "TEXTURE_UV_RANGE",
-                                formatFloatObj(resolver.invoke(TEX_UV_IN_START, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_REPEAT_START, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_REPEAT_END, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_OUT_END, uv))),
+                                formatFloatObj(handles.invoke(TEX_UV_IN_START, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_REPEAT_START, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_REPEAT_END, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_OUT_END, uv))),
                         HistoryVocabulary.encodeValueToken(
                                 "TEXTURE_UV_PROFILE",
-                                formatFloatObj(resolver.invoke(TEX_UV_UP, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_UP_INTER, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_CENTER, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_DOWN_INTER, uv)),
-                                formatFloatObj(resolver.invoke(TEX_UV_DOWN, uv)))));
+                                formatFloatObj(handles.invoke(TEX_UV_UP, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_UP_INTER, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_CENTER, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_DOWN_INTER, uv)),
+                                formatFloatObj(handles.invoke(TEX_UV_DOWN, uv)))));
     }
 
-    private static String formatFixWidthData(final VerifiedMemberResolver resolver, final Object fw) {
+    private static String formatFixWidthData(final HistoryDecoderCallSites handles, final Object fw) {
         if (fw == null) {
             return "";
         }
         return HistoryVocabulary.encodeValueToken(
                 "FIX_WIDTH_RANGE",
-                formatFloatObj(resolver.invoke(FIX_WIDTH_UP, fw)),
-                formatFloatObj(resolver.invoke(FIX_WIDTH_DOWN, fw)));
+                formatFloatObj(handles.invoke(FIX_WIDTH_UP, fw)),
+                formatFloatObj(handles.invoke(FIX_WIDTH_DOWN, fw)));
     }
 
-    private static String formatSpriteData(final VerifiedMemberResolver resolver, final Object sprite) {
+    private static String formatSpriteData(final HistoryDecoderCallSites handles, final Object sprite) {
         if (sprite == null) {
             return "";
         }
-        final String density = formatFloatObj(resolver.invoke(SPRITE_DENSITY, sprite));
-        final String mag = formatFloatObj(resolver.invoke(SPRITE_MAG, sprite));
-        final String atlasSize = formatIntArraySummary(resolver.invoke(SPRITE_ATLAS_SIZE, sprite));
-        final String atlasUv = formatFloatArraySummary(resolver.invoke(SPRITE_ATLAS_UV, sprite));
+        final String density = formatFloatObj(handles.invoke(SPRITE_DENSITY, sprite));
+        final String mag = formatFloatObj(handles.invoke(SPRITE_MAG, sprite));
+        final String atlasSize = formatIntArraySummary(handles.invoke(SPRITE_ATLAS_SIZE, sprite));
+        final String atlasUv = formatFloatArraySummary(handles.invoke(SPRITE_ATLAS_UV, sprite));
         final List<String> parts = new ArrayList<>(4);
         parts.add(HistoryVocabulary.encodeValueToken("SPRITE_DENSITY", density));
         parts.add(HistoryVocabulary.encodeValueToken("SPRITE_MAGNIFICATION", mag));
@@ -1991,13 +2005,13 @@ final class BasicDataUndoDecoder {
         return encodeSummaryParts(parts);
     }
 
-    private static String formatTextureInput(final VerifiedMemberResolver resolver, final Object texInput) {
+    private static String formatTextureInput(final HistoryDecoderCallSites handles, final Object texInput) {
         if (texInput == null) {
             return "";
         }
-        final Object stateRaw = resolver.invoke(TEX_INPUT_STATE, texInput);
-        final Object colorRaw = resolver.invoke(TEX_INPUT_COLOR_COMP, texInput);
-        final Object inputsRaw = resolver.invoke(TEX_INPUT_INPUTS, texInput);
+        final Object stateRaw = handles.invoke(TEX_INPUT_STATE, texInput);
+        final Object colorRaw = handles.invoke(TEX_INPUT_COLOR_COMP, texInput);
+        final Object inputsRaw = handles.invoke(TEX_INPUT_INPUTS, texInput);
         final String state =
                 HistoryEnumValueEncoder.encodeOrUnknown(HistoryEnumValueEncoder.Domain.TEXTURE_STATE, stateRaw);
         final String color =
@@ -2040,19 +2054,24 @@ final class BasicDataUndoDecoder {
 
     private static Object readPost(
             final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final boolean useLivePost,
             final String liveMethodAlias,
             final String payloadFieldAlias,
             final Object postHolder) {
         return useLivePost
-                ? resolver.invoke(liveMethodAlias, postHolder)
-                : readMember(resolver, payloadFieldAlias, postHolder);
+                ? handles.invoke(liveMethodAlias, postHolder)
+                : readMember(resolver, handles, payloadFieldAlias, postHolder);
     }
 
-    private static Object readMember(final VerifiedMemberResolver resolver, final String alias, final Object instance) {
+    private static Object readMember(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final String alias,
+            final Object instance) {
         return resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.FIELD
-                ? resolver.readField(alias, instance)
-                : resolver.invoke(alias, instance);
+                ? handles.readField(alias, instance)
+                : handles.invoke(alias, instance);
     }
 
     private static Map<String, PayloadFieldCoverage> buildFieldCoverageManifest() {
@@ -2209,7 +2228,7 @@ final class BasicDataUndoDecoder {
         STRING {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2220,7 +2239,7 @@ final class BasicDataUndoDecoder {
         NULLABLE_STRING {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2235,7 +2254,7 @@ final class BasicDataUndoDecoder {
         BOOLEAN {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2246,7 +2265,7 @@ final class BasicDataUndoDecoder {
         INTEGER {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2269,7 +2288,7 @@ final class BasicDataUndoDecoder {
         NULLABLE_INTEGER {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2289,7 +2308,7 @@ final class BasicDataUndoDecoder {
         FLOAT {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2314,7 +2333,7 @@ final class BasicDataUndoDecoder {
         ENUM {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2336,24 +2355,24 @@ final class BasicDataUndoDecoder {
         GUID {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                addChangeIfDifferent(changes, property, guidValue(resolver, beforeRaw), guidValue(resolver, afterRaw));
+                addChangeIfDifferent(changes, property, guidValue(handles, beforeRaw), guidValue(handles, afterRaw));
             }
         },
         ID {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final String before = idValue(resolver, ID_VALUE, beforeRaw);
-                final String after = idValue(resolver, ID_VALUE, afterRaw);
+                final String before = idValue(handles, ID_VALUE, beforeRaw);
+                final String after = idValue(handles, ID_VALUE, afterRaw);
                 if (before.isEmpty() || after.isEmpty() || before.equals(after)) {
                     return;
                 }
@@ -2363,13 +2382,13 @@ final class BasicDataUndoDecoder {
         PART_ID {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final String before = idValue(resolver, PART_ID_VALUE, beforeRaw);
-                final String after = idValue(resolver, PART_ID_VALUE, afterRaw);
+                final String before = idValue(handles, PART_ID_VALUE, beforeRaw);
+                final String after = idValue(handles, PART_ID_VALUE, afterRaw);
                 if (before.isEmpty() || after.isEmpty() || before.equals(after)) {
                     return;
                 }
@@ -2379,35 +2398,34 @@ final class BasicDataUndoDecoder {
         TRACK_REF {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Object beforeGuid = beforeRaw == null ? null : resolver.invoke(LIVE_TRACK_GUID, beforeRaw);
-                final Object afterGuid = afterRaw == null ? null : resolver.invoke(LIVE_TRACK_GUID, afterRaw);
-                addChangeIfDifferent(
-                        changes, property, guidValue(resolver, beforeGuid), guidValue(resolver, afterGuid));
+                final Object beforeGuid = beforeRaw == null ? null : handles.invoke(LIVE_TRACK_GUID, beforeRaw);
+                final Object afterGuid = afterRaw == null ? null : handles.invoke(LIVE_TRACK_GUID, afterRaw);
+                addChangeIfDifferent(changes, property, guidValue(handles, beforeGuid), guidValue(handles, afterGuid));
             }
         },
         TARGET_OBJECT_ID {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Object beforeId = beforeRaw == null ? null : resolver.invoke(LIVE_CONTROLLABLE_ID, beforeRaw);
-                final Object afterId = afterRaw == null ? null : resolver.invoke(LIVE_CONTROLLABLE_ID, afterRaw);
+                final Object beforeId = beforeRaw == null ? null : handles.invoke(LIVE_CONTROLLABLE_ID, beforeRaw);
+                final Object afterId = afterRaw == null ? null : handles.invoke(LIVE_CONTROLLABLE_ID, afterRaw);
                 addChangeIfDifferent(
-                        changes, property, idValue(resolver, ID_VALUE, beforeId), idValue(resolver, ID_VALUE, afterId));
+                        changes, property, idValue(handles, ID_VALUE, beforeId), idValue(handles, ID_VALUE, afterId));
             }
         },
         CLIP_GUID_LIST {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2415,50 +2433,50 @@ final class BasicDataUndoDecoder {
                 addChangeIfDifferent(
                         changes,
                         property,
-                        formatClipGuidList(resolver, beforeRaw),
-                        formatClipGuidList(resolver, afterRaw));
+                        formatClipGuidList(handles, beforeRaw),
+                        formatClipGuidList(handles, afterRaw));
             }
         },
         COLOR {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatColor(resolver, beforeRaw), formatColor(resolver, afterRaw));
+                        changes, property, formatColor(handles, beforeRaw), formatColor(handles, afterRaw));
             }
         },
         LABEL_COLOR {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatLabelColor(resolver, beforeRaw), formatLabelColor(resolver, afterRaw));
+                        changes, property, formatLabelColor(handles, beforeRaw), formatLabelColor(handles, afterRaw));
             }
         },
         VECTOR2 {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatVector2(resolver, beforeRaw), formatVector2(resolver, afterRaw));
+                        changes, property, formatVector2(handles, beforeRaw), formatVector2(handles, afterRaw));
             }
         },
         LONG_ARRAY_SUMMARY {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2470,7 +2488,7 @@ final class BasicDataUndoDecoder {
         FLOAT_ARRAY_SUMMARY {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2482,7 +2500,7 @@ final class BasicDataUndoDecoder {
         INT_STRING_MAP_SUMMARY {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2494,7 +2512,7 @@ final class BasicDataUndoDecoder {
         INT_LIST_SUMMARY {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2506,34 +2524,31 @@ final class BasicDataUndoDecoder {
         IMAGE_CANVAS {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes,
-                        property,
-                        formatImageCanvas(resolver, beforeRaw),
-                        formatImageCanvas(resolver, afterRaw));
+                        changes, property, formatImageCanvas(handles, beforeRaw), formatImageCanvas(handles, afterRaw));
             }
         },
         MOVIE_INFO {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatMovieInfo(resolver, beforeRaw), formatMovieInfo(resolver, afterRaw));
+                        changes, property, formatMovieInfo(handles, beforeRaw), formatMovieInfo(handles, afterRaw));
             }
         },
         TEXTURE_UV_DATA {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2541,14 +2556,14 @@ final class BasicDataUndoDecoder {
                 addChangeIfDifferent(
                         changes,
                         property,
-                        formatTextureUvData(resolver, beforeRaw),
-                        formatTextureUvData(resolver, afterRaw));
+                        formatTextureUvData(handles, beforeRaw),
+                        formatTextureUvData(handles, afterRaw));
             }
         },
         FIX_WIDTH_DATA {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2556,26 +2571,26 @@ final class BasicDataUndoDecoder {
                 addChangeIfDifferent(
                         changes,
                         property,
-                        formatFixWidthData(resolver, beforeRaw),
-                        formatFixWidthData(resolver, afterRaw));
+                        formatFixWidthData(handles, beforeRaw),
+                        formatFixWidthData(handles, afterRaw));
             }
         },
         SPRITE_DATA {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatSpriteData(resolver, beforeRaw), formatSpriteData(resolver, afterRaw));
+                        changes, property, formatSpriteData(handles, beforeRaw), formatSpriteData(handles, afterRaw));
             }
         },
         TEXTURE_INPUT {
             @Override
             void compare(
-                    final VerifiedMemberResolver resolver,
+                    final HistoryDecoderCallSites handles,
                     final List<HistoryChange> changes,
                     final String property,
                     final Object beforeRaw,
@@ -2583,13 +2598,25 @@ final class BasicDataUndoDecoder {
                 addChangeIfDifferent(
                         changes,
                         property,
-                        formatTextureInput(resolver, beforeRaw),
-                        formatTextureInput(resolver, afterRaw));
+                        formatTextureInput(handles, beforeRaw),
+                        formatTextureInput(handles, afterRaw));
             }
         };
 
+        void compare(
+                final VerifiedMemberResolver resolver,
+                final List<HistoryChange> changes,
+                final String property,
+                final Object beforeRaw,
+                final Object afterRaw) {
+            HistoryDecoderCallSites.withHandles(resolver, handles -> {
+                compare(handles, changes, property, beforeRaw, afterRaw);
+                return null;
+            });
+        }
+
         abstract void compare(
-                VerifiedMemberResolver resolver,
+                HistoryDecoderCallSites handles,
                 List<HistoryChange> changes,
                 String property,
                 Object beforeRaw,

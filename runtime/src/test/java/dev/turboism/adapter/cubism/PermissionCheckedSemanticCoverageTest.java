@@ -192,7 +192,7 @@ class PermissionCheckedSemanticCoverageTest {
         for (int i = 0; i < originalPrefix.size(); i++) {
             assertEquals(i, originalPrefix.get(i).ordinal(), "Ordinal changed for " + originalPrefix.get(i));
         }
-        assertEquals(150, CubismOperation.values().length);
+        assertEquals(154, CubismOperation.values().length);
 
         final Set<String> ids = new HashSet<>();
         for (final CubismOperation op : CubismOperation.values()) {
@@ -529,10 +529,10 @@ class PermissionCheckedSemanticCoverageTest {
 
     @Test
     void everyPermissionCheckedWriteMethodDispatchesThroughSemanticLifecycle() throws IOException {
-        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism");
+        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
         assertTrue(
                 Files.isDirectory(cubismDir),
-                "Expected adapter/cubism source directory at " + cubismDir.toAbsolutePath());
+                "Expected adapter/cubism/permission source directory at " + cubismDir.toAbsolutePath());
 
         final List<String> violations = new ArrayList<>();
         try (Stream<Path> files = Files.list(cubismDir)) {
