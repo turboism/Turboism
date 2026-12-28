@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.validation;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.session.McpDocumentFileSchemas;
