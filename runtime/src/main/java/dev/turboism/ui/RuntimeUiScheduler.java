@@ -2,11 +2,12 @@ package dev.turboism.ui;
 
 import dev.turboism.core.runtime.CancellationContext;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.RuntimeTimerHandle;
+import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.contract.PluginTask;
 import dev.turboism.core.runtime.contract.RuntimeCancellationToken;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
-import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
@@ -14,12 +15,12 @@ import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.HostReadEpoch;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
@@ -28,36 +29,45 @@ import javax.swing.SwingUtilities;
  *
  * <p>Work is never run inline on the caller's thread: it is dispatched as a plugin task attributed to
  * this scheduler's plugin id, so it is subject to the runtime's ordering and accounting. Delays are
- * timed on a private single-threaded daemon timer, named after the plugin, and a negative delay is
- * treated as zero.
+ * timed on the shared {@link RuntimeScheduler} deadline timer, and a negative delay is treated as
+ * zero.
  *
  * <p>Every schedule returns a {@link Registration} that cancels the pending work; cancelling after the
- * work has started does not interrupt it. {@link #close()} shuts the timer down immediately, so
- * already-delayed work that has not yet been dispatched never runs — it does not cancel work already
- * handed to the runtime scheduler.
+ * work has started does not interrupt it. {@link #close()} cancels all pending delayed handles
+ * immediately, so already-delayed work that has not yet been dispatched never runs — it does not
+ * cancel work already handed to the runtime scheduler.
  */
 public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
 
     private static final String UI_TASK_TYPE = "ui.schedule";
     private static final String DEFAULT_CAPABILITY = "none";
+    static final long SLOW_AWAIT_WARN_MILLIS = 60_000;
 
     private final RuntimeScheduler scheduler;
     private final String pluginId;
-    private final ScheduledExecutorService timer;
+    private final long slowAwaitWarnMillis;
+    private final Set<RuntimeTimerHandle> pendingDelayed = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public RuntimeUiScheduler(RuntimeScheduler scheduler, String pluginId) {
+        this(scheduler, pluginId, SLOW_AWAIT_WARN_MILLIS);
+    }
+
+    RuntimeUiScheduler(RuntimeScheduler scheduler, String pluginId, long slowAwaitWarnMillis) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.pluginId = Requirements.text(pluginId, "pluginId");
-        this.timer = RuntimeThreads.serialTimer(new UiTimerThreadFactory(pluginId));
+        if (slowAwaitWarnMillis <= 0L) {
+            throw new IllegalArgumentException("slowAwaitWarnMillis must be positive");
+        }
+        this.slowAwaitWarnMillis = slowAwaitWarnMillis;
     }
 
     @Override
     public Registration runOnUiThread(Runnable work) {
         Objects.requireNonNull(work, "work");
         AtomicBoolean cancelled = new AtomicBoolean();
-        final boolean accepted =
-                scheduler.dispatchUiBound(task("immediate UI work"), () -> dispatchOnEdt(work, cancelled));
+        final boolean accepted = scheduler.dispatchUiBound(
+                task("immediate UI work"), () -> dispatchOnEdt(work, cancelled, slowAwaitWarnMillis));
         if (!accepted) {
             throw new IllegalStateException("UI_SCHEDULER_REJECTED");
         }
@@ -68,14 +78,44 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
     public Registration runOnUiThreadLater(Runnable work, Duration delay) {
         Objects.requireNonNull(work, "work");
         Objects.requireNonNull(delay, "delay");
-        AtomicBoolean cancelled = new AtomicBoolean();
-        ScheduledFuture<?> scheduled = timer.schedule(
-                () -> scheduler.dispatchUiBound(task("delayed UI work"), () -> dispatchOnEdt(work, cancelled)),
-                Math.max(0L, delay.toMillis()),
-                TimeUnit.MILLISECONDS);
+        if (closed.get()) {
+            throw new IllegalStateException("UI_SCHEDULER_CLOSED");
+        }
+        final Duration effectiveDelay = delay.isNegative() ? Duration.ZERO : delay;
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final AtomicBoolean completed = new AtomicBoolean();
+        final AtomicReference<RuntimeTimerHandle> handleRef = new AtomicReference<>();
+        final RuntimeTimerSubmission submission = scheduler.scheduleDeadline(effectiveDelay, () -> {
+            completed.set(true);
+            final RuntimeTimerHandle handle = handleRef.get();
+            if (handle != null) {
+                pendingDelayed.remove(handle);
+            }
+            if (cancelled.get() || closed.get()) {
+                return;
+            }
+            scheduler.dispatchUiBound(
+                    task("delayed UI work"), () -> dispatchOnEdt(work, cancelled, slowAwaitWarnMillis));
+        });
+        if (!submission.accepted()) {
+            throw new IllegalStateException("UI_SCHEDULER_REJECTED");
+        }
+        final RuntimeTimerHandle handle = submission.handle();
+        handleRef.set(handle);
+        if (!completed.get()) {
+            pendingDelayed.add(handle);
+            if (completed.get()) {
+                pendingDelayed.remove(handle);
+            }
+        }
+        if (closed.get() || cancelled.get()) {
+            pendingDelayed.remove(handle);
+            handle.cancel();
+        }
         return () -> {
             cancelled.set(true);
-            scheduled.cancel(false);
+            pendingDelayed.remove(handle);
+            handle.cancel();
         };
     }
 
@@ -122,7 +162,10 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
     @Override
     public void close() {
         closed.set(true);
-        timer.shutdownNow();
+        for (RuntimeTimerHandle handle : pendingDelayed.toArray(RuntimeTimerHandle[]::new)) {
+            pendingDelayed.remove(handle);
+            handle.cancel();
+        }
     }
 
     /**
@@ -134,14 +177,15 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
      * starts, but a callback already running on the EDT is never interrupted or
      * otherwise preempted.
      */
-    private static void dispatchOnEdt(final Runnable work, final AtomicBoolean cancelled) {
+    private static void dispatchOnEdt(
+            final Runnable work, final AtomicBoolean cancelled, final long slowAwaitWarnMillis) {
         if (SwingUtilities.isEventDispatchThread()) {
             runGuarded(work, cancelled, CancellationContext.get());
             return;
         }
 
         RuntimeCancellationToken token = CancellationContext.get();
-        EdtCallback callback = new EdtCallback(work, cancelled, token);
+        EdtCallback callback = new EdtCallback(work, cancelled, token, slowAwaitWarnMillis);
         SwingUtilities.invokeLater(callback);
         try {
             callback.awaitCompletion();
@@ -178,20 +222,23 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
 
     private static final class EdtCallback implements Runnable {
 
-        private static final long WATCHDOG_TICK_MILLIS = 250;
-        private static final long SLOW_AWAIT_WARN_MILLIS = 60_000;
-
         private final Runnable work;
         private final AtomicBoolean cancelled;
         private final RuntimeCancellationToken token;
+        private final long slowAwaitWarnMillis;
         private final CountDownLatch settled = new CountDownLatch(1);
         private volatile Throwable failure;
         private volatile Thread runningThread;
 
-        private EdtCallback(final Runnable work, final AtomicBoolean cancelled, final RuntimeCancellationToken token) {
+        private EdtCallback(
+                final Runnable work,
+                final AtomicBoolean cancelled,
+                final RuntimeCancellationToken token,
+                final long slowAwaitWarnMillis) {
             this.work = work;
             this.cancelled = cancelled;
             this.token = token;
+            this.slowAwaitWarnMillis = slowAwaitWarnMillis;
         }
 
         @Override
@@ -208,23 +255,18 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
         }
 
         private void awaitCompletion() throws InterruptedException {
-            boolean warned = false;
-            final long waitStart = System.nanoTime();
-            // ast-grep-ignore: no-sleep-polling-loop (slow-EDT watchdog diagnostic wait)
-            while (!settled.await(WATCHDOG_TICK_MILLIS, TimeUnit.MILLISECONDS)) {
-                if (!warned && System.nanoTime() - waitStart >= TimeUnit.MILLISECONDS.toNanos(SLOW_AWAIT_WARN_MILLIS)) {
-                    warned = true;
-                    final Thread edt = EdtDispatch.findEdtThread(runningThread);
-                    final String stack = EdtDispatch.dumpThreadStack(edt);
-                    // Unbounded wait is a deliberate correctness requirement: a callback already
-                    // running on the EDT is never interrupted or preempted to prevent host mutations
-                    // from completing after the caller gave up.
-                    RuntimeDiagnostics.warn(
-                            "ui-scheduler",
-                            "UI callback is still running on the EDT after " + SLOW_AWAIT_WARN_MILLIS
-                                    + "ms; wait continues to preserve host mutation correctness. EDT stack:\n"
-                                    + stack);
-                }
+            if (!settled.await(slowAwaitWarnMillis, TimeUnit.MILLISECONDS)) {
+                final Thread edt = EdtDispatch.findEdtThread(runningThread);
+                final String stack = EdtDispatch.dumpThreadStack(edt);
+                // Unbounded wait is a deliberate correctness requirement: a callback already
+                // running on the EDT is never interrupted or preempted to prevent host mutations
+                // from completing after the caller gave up.
+                RuntimeDiagnostics.warn(
+                        "ui-scheduler",
+                        "UI callback is still running on the EDT after " + slowAwaitWarnMillis
+                                + "ms; wait continues to preserve host mutation correctness. EDT stack:\n"
+                                + stack);
+                settled.await();
             }
             if (failure != null) {
                 throwUnchecked(failure);
@@ -244,14 +286,5 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
 
     private PluginTask task(String payloadDescription) {
         return new PluginTask(UI_TASK_TYPE, pluginId, payloadDescription, DEFAULT_CAPABILITY);
-    }
-
-    private record UiTimerThreadFactory(String pluginId) implements ThreadFactory {
-
-        @Override
-        public Thread newThread(Runnable runnable) {
-            return RuntimeThreads.daemonThreadsWithFixedName("turboism-ui-timer-" + pluginId)
-                    .newThread(runnable);
-        }
     }
 }

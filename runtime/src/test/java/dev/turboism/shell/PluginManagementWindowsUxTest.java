@@ -977,7 +977,29 @@ class PluginManagementWindowsUxTest {
                 "plugins.details.edt-wait",
                 "plugins.details.edt-wait.value",
                 "plugins.details.edt-wait.none",
-                "plugins.details.startup-phases");
+                "plugins.details.startup-phases",
+                "plugins.column.enabled",
+                "plugins.status-filter.all",
+                "plugins.status-filter.enabled",
+                "plugins.status-filter.disabled",
+                "plugins.status-filter.failed",
+                "plugins.status-filter.pending",
+                "plugins.status-filter.tooltip",
+                "plugins.enable.batch.busy",
+                "plugins.disable.batch.busy",
+                "plugins.uninstall.batch.busy",
+                "plugins.uninstall.batch.confirm",
+                "plugins.result.batch-empty",
+                "plugins.result.batch-enable-applied",
+                "plugins.result.batch-enable-pending",
+                "plugins.result.batch-enable-partial",
+                "plugins.result.batch-disable-applied",
+                "plugins.result.batch-disable-pending",
+                "plugins.result.batch-disable-partial",
+                "plugins.result.batch-uninstall-applied",
+                "plugins.result.batch-uninstall-pending",
+                "plugins.result.batch-uninstall-partial",
+                "plugins.result.batch-uninstall-failed");
         for (final String bundle : ALL_BUNDLES) {
             final Properties props = new Properties();
             try (InputStream stream = getClass().getClassLoader().getResourceAsStream(bundle)) {
@@ -990,6 +1012,303 @@ class PluginManagementWindowsUxTest {
                 final String value = props.getProperty(key);
                 assertNotNull(value, bundle + " missing key " + key);
                 assertFalse(value.isBlank(), bundle + " blank value for key " + key);
+            }
+        }
+    }
+
+    @Test
+    void statusFilterCombinesWithRuntimeAndTextAndResetsFromEmptyState() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final List<CorePluginManagement.PluginInfo> catalog = List.of(
+                SAMPLE_PLUGINS.get(0),
+                SAMPLE_PLUGINS.get(1),
+                SAMPLE_PLUGINS.get(2),
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.broken",
+                        "Broken Helper",
+                        "1.0.0",
+                        "Failed plugin",
+                        "LOAD_FAILED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of()));
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, stubManagement(catalog), (owner, panel, row, control) -> () -> true);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createPluginsDialog();
+                try {
+                    final PluginManagementWindows.PluginTableModel model =
+                            (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final JLabel countLabel = (JLabel) get(windows, "pluginCountLabel");
+                    final JComboBox<?> statusFilter = (JComboBox<?>) get(windows, "pluginStatusFilter");
+                    final JComboBox<?> runtimeFilter = (JComboBox<?>) get(windows, "pluginRuntimeFilter");
+                    final TableEmptyState emptyState = (TableEmptyState) get(windows, "pluginTableEmptyState");
+
+                    model.setPlugins(catalog);
+                    assertEquals(5, statusFilter.getItemCount());
+
+                    statusFilter.setSelectedIndex(PluginManagementWindows.STATUS_FILTER_FAILED);
+                    assertEquals(1, table.getRowCount());
+                    assertEquals("Showing 1 of 4 plugins", countLabel.getText());
+
+                    statusFilter.setSelectedIndex(PluginManagementWindows.STATUS_FILTER_PENDING);
+                    assertEquals(1, table.getRowCount());
+
+                    // Combine Python runtime with Failed -> empty state, then clear filters resets both.
+                    statusFilter.setSelectedIndex(PluginManagementWindows.STATUS_FILTER_FAILED);
+                    runtimeFilter.setSelectedIndex(PluginManagementWindows.RUNTIME_FILTER_PYTHON);
+                    assertEquals(0, table.getRowCount());
+                    assertTrue(emptyState.isShowingEmpty());
+
+                    emptyState.actionButton().doClick();
+                    assertEquals(0, statusFilter.getSelectedIndex());
+                    assertEquals(0, runtimeFilter.getSelectedIndex());
+                    assertEquals(4, table.getRowCount());
+                    assertFalse(emptyState.isShowingEmpty());
+                } finally {
+                    dialog.dispose();
+                }
+            });
+        }
+    }
+
+    @Test
+    void multiSelectBatchOperationsAndInlineToggleGuardCoreAndSingleSelectActions() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final List<CorePluginManagement.PluginInfo> catalog = List.of(
+                SAMPLE_PLUGINS.get(0),
+                SAMPLE_PLUGINS.get(1),
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.extra",
+                        "Extra Helper",
+                        "2.0.0",
+                        "Extra",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of()),
+                SAMPLE_PLUGINS.get(2));
+        final List<String> singleToggleCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final List<List<String>> batchDisableCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final List<List<String>> batchUninstallCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch toggleDone = new CountDownLatch(1);
+        final CountDownLatch batchDisableDone = new CountDownLatch(1);
+        final CountDownLatch batchUninstallDone = new CountDownLatch(1);
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return catalog;
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstallBatch(final java.util.Collection<String> pluginIds) {
+                batchUninstallCalls.add(List.copyOf(pluginIds));
+                batchUninstallDone.countDown();
+                return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_PENDING", "Uninstall batch completed.");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                singleToggleCalls.add(id + "=" + enabled);
+                toggleDone.countDown();
+                return OperationResult.accepted("PLUGIN_HOT_APPLIED", "Applied");
+            }
+
+            @Override
+            public OperationResult setEnabledBatch(
+                    final java.util.Collection<String> pluginIds, final boolean enabled) {
+                batchDisableCalls.add(List.copyOf(pluginIds));
+                batchDisableDone.countDown();
+                return OperationResult.accepted("PLUGIN_BATCH_DISABLE_APPLIED", "Disable batch completed.");
+            }
+        };
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final java.util.concurrent.atomic.AtomicReference<List<CorePluginManagement.PluginInfo>> confirmedTargets =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            windows.setBatchUninstallConfirmer(targets -> {
+                confirmedTargets.set(List.copyOf(targets));
+                return true;
+            });
+            final JDialog[] dialogRef = new JDialog[1];
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createPluginsDialog();
+                dialogRef[0] = dialog;
+                final JTable table = (JTable) get(windows, "pluginTable");
+                final PluginManagementWindows.PluginTableModel model =
+                        (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
+                final JButton enable = (JButton) get(windows, "enableButton");
+                final JButton disable = (JButton) get(windows, "disableButton");
+                final JButton uninstall = (JButton) get(windows, "uninstallButton");
+                final JButton details = (JButton) get(windows, "detailsButton");
+                final JButton settings = (JButton) get(windows, "settingsButton");
+
+                model.setPlugins(catalog);
+                assertEquals(
+                        javax.swing.ListSelectionModel.MULTIPLE_INTERVAL_SELECTION,
+                        table.getSelectionModel().getSelectionMode());
+
+                // Multi-select core + 2 enabled + 1 disabled -> Details/Settings disabled; Enable/Disable/Uninstall
+                // enabled.
+                table.setRowSelectionInterval(0, 3);
+                assertFalse(details.isEnabled());
+                assertFalse(settings.isEnabled());
+                assertTrue(enable.isEnabled());
+                assertTrue(disable.isEnabled());
+                assertTrue(uninstall.isEnabled());
+
+                // Trigger batch disable -> should only include the 2 enabled non-core plugins.
+                disable.doClick();
+            });
+
+            try {
+                assertTrue(batchDisableDone.await(5, TimeUnit.SECONDS), "batch disable must complete");
+                assertEquals(List.of(List.of("dev.turboism.automesh", "dev.turboism.extra")), batchDisableCalls);
+                waitForEdt(() -> ((JButton) get(windows, "refreshButton")).isEnabled());
+
+                // Trigger batch uninstall on core + 2 non-core plugins -> core must be filtered out.
+                SwingUtilities.invokeAndWait(() -> {
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final JButton uninstall = (JButton) get(windows, "uninstallButton");
+                    table.setRowSelectionInterval(0, 2);
+                    uninstall.doClick();
+                });
+                assertTrue(batchUninstallDone.await(5, TimeUnit.SECONDS), "batch uninstall must complete");
+                assertEquals(2, confirmedTargets.get().size());
+                assertEquals(List.of(List.of("dev.turboism.automesh", "dev.turboism.extra")), batchUninstallCalls);
+                waitForEdt(() -> ((JButton) get(windows, "refreshButton")).isEnabled());
+
+                // Inline checkbox toggle on non-core row invokes setEnabled asynchronously; core row is protected.
+                SwingUtilities.invokeAndWait(() -> {
+                    final PluginManagementWindows.PluginTableModel model =
+                            (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
+                    assertFalse(model.isCellEditable(0, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED));
+                    assertTrue(model.isCellEditable(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED));
+                    model.setValueAt(Boolean.FALSE, 1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                });
+                assertTrue(toggleDone.await(5, TimeUnit.SECONDS), "inline toggle must invoke setEnabled");
+                assertEquals(List.of("dev.turboism.automesh=false"), singleToggleCalls);
+            } finally {
+                SwingUtilities.invokeAndWait(() -> {
+                    if (dialogRef[0] != null) {
+                        dialogRef[0].dispose();
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void enabledCheckboxRendererReflectsBusyTransitions() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a graphical display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final List<CorePluginManagement.PluginInfo> catalog = List.of(SAMPLE_PLUGINS.get(0), SAMPLE_PLUGINS.get(1));
+        final CountDownLatch toggleEntered = new CountDownLatch(1);
+        final CountDownLatch releaseToggle = new CountDownLatch(1);
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return catalog;
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                toggleEntered.countDown();
+                try {
+                    assertTrue(releaseToggle.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return OperationResult.accepted("PLUGIN_HOT_APPLIED", "Applied");
+            }
+        };
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    final JDialog dialog = windows.createPluginsDialog();
+                    dialogRef[0] = dialog;
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final PluginManagementWindows.PluginTableModel model =
+                            (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
+                    model.setPlugins(catalog);
+
+                    final Component idleCoreCell = table.prepareRenderer(
+                            table.getCellRenderer(0, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            0,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertFalse(idleCoreCell.isEnabled(), "core plugin checkbox must always render disabled");
+                    final Component idlePluginCell = table.prepareRenderer(
+                            table.getCellRenderer(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            1,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertTrue(idlePluginCell.isEnabled(), "non-core plugin checkbox must render enabled when idle");
+
+                    // Trigger an inline toggle so the dialog enters busy state.
+                    model.setValueAt(Boolean.FALSE, 1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                });
+
+                assertTrue(toggleEntered.await(5, TimeUnit.SECONDS), "setEnabled must start on worker");
+                SwingUtilities.invokeAndWait(() -> {
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final Component busyPluginCell = table.prepareRenderer(
+                            table.getCellRenderer(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            1,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertFalse(busyPluginCell.isEnabled(), "checkbox must render disabled while busy");
+                });
+
+                releaseToggle.countDown();
+                waitForEdt(() -> ((JButton) get(windows, "refreshButton")).isEnabled());
+
+                SwingUtilities.invokeAndWait(() -> {
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final Component restoredPluginCell = table.prepareRenderer(
+                            table.getCellRenderer(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            1,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertTrue(restoredPluginCell.isEnabled(), "checkbox must render enabled after busy clears");
+                });
+            } finally {
+                releaseToggle.countDown();
+                SwingUtilities.invokeAndWait(() -> {
+                    if (dialogRef[0] != null) {
+                        dialogRef[0].dispose();
+                    }
+                });
             }
         }
     }

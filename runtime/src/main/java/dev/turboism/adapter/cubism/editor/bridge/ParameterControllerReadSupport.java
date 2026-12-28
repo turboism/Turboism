@@ -153,7 +153,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, st.scene(), model);
+            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, st.scene(), model, null);
         });
     }
 
@@ -165,6 +165,19 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final String identity,
             final Object scene,
             final Object model) {
+        return readPreviewBakeForScene(
+                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
+    }
+
+    ParameterControllers.PreviewBakeResult readPreviewBakeForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final Runnable afterBakeSucceeded) {
         Objects.requireNonNull(scene, "scene");
         requireParameterControllerWriteAuthorization(
                 resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
@@ -173,7 +186,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             if (authoringCoordinator != null) {
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
-            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, scene, model);
+            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, scene, model, afterBakeSucceeded);
         });
     }
 
@@ -183,7 +196,8 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object scene,
-            final Object model) {
+            final Object model,
+            final Runnable afterBakeSucceeded) {
         final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
         if (bakeUtils == null) {
             throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
@@ -218,8 +232,21 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         } finally {
             AnimationBakingBridge.exitBakeSession(sessionToken);
         }
-        if (result.succeeded() && authoringRuntime != null) {
-            authoringRuntime.notifyCommitted(identity + ":parameter-controller:preview-bake", PREVIEW_BAKE_ACTION_NAME);
+        if (result.succeeded()) {
+            if (afterBakeSucceeded != null) {
+                try {
+                    afterBakeSucceeded.run();
+                } catch (RuntimeException failure) {
+                    dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                            "parameter-controller",
+                            "Post-bake scene refresh failed safely after preview bake",
+                            failure);
+                }
+            }
+            if (authoringRuntime != null) {
+                authoringRuntime.notifyCommitted(
+                        identity + ":parameter-controller:preview-bake", PREVIEW_BAKE_ACTION_NAME);
+            }
         }
         return result;
     }

@@ -2389,15 +2389,7 @@ public final class PythonHostManager implements AutoCloseable {
             if (worker.sharedMemory.writeSequence() != shmSeqBefore) {
                 worker.lastShmWriteReqId.accumulateAndGet(reqId, Math::max);
             }
-            final Map<String, Object> response = new LinkedHashMap<>(6);
-            response.put("t", "RES");
-            response.put("id", reqId);
-            response.put("ok", Boolean.TRUE);
-            response.put("v", wireResult);
-            if (!releasedCallbackIds.isEmpty()) {
-                response.put("relCbs", releasedCallbackIds);
-            }
-            worker.sendFrame(response);
+            worker.sendResponseFrame(reqId, wireResult, releasedCallbackIds);
         } catch (CubismPermissionException denied) {
             sendRpcError(worker, reqId, "SCRIPT_PERMISSION_DENIED", safeMessage(denied), denied, session);
         } catch (Throwable failure) {
@@ -3238,6 +3230,13 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
 
+        void sendResponseFrame(final long reqId, final Object wireResult, final List<Integer> releasedCallbackIds)
+                throws IOException {
+            synchronized (writeMonitor) {
+                MessagePackCodec.writeResponseFrame(out, reqId, wireResult, releasedCallbackIds);
+            }
+        }
+
         private java.util.concurrent.Future<?> submitToWriterLane(
                 final Runnable task, final String droppedDiagnostic, final boolean waitOnSaturation) {
             try {
@@ -3583,6 +3582,8 @@ public final class PythonHostManager implements AutoCloseable {
      */
     private static final class FullDuplexChannelInputStream extends InputStream {
         private final SocketChannel channel;
+        private final byte[] singleReadBuf = new byte[1];
+        private final ByteBuffer singleReadByteBuf = ByteBuffer.wrap(singleReadBuf);
 
         private FullDuplexChannelInputStream(final SocketChannel channel) {
             this.channel = channel;
@@ -3590,9 +3591,12 @@ public final class PythonHostManager implements AutoCloseable {
 
         @Override
         public int read() throws IOException {
-            final byte[] single = new byte[1];
-            final int n = read(single, 0, 1);
-            return n == -1 ? -1 : (single[0] & 0xFF);
+            singleReadByteBuf.clear();
+            int n;
+            do {
+                n = channel.read(singleReadByteBuf);
+            } while (n == 0);
+            return n == -1 ? -1 : (singleReadBuf[0] & 0xFF);
         }
 
         @Override
@@ -3617,6 +3621,7 @@ public final class PythonHostManager implements AutoCloseable {
      */
     private static final class FullDuplexChannelOutputStream extends OutputStream {
         private final SocketChannel channel;
+        private final byte[] singleWriteBuf = new byte[1];
 
         private FullDuplexChannelOutputStream(final SocketChannel channel) {
             this.channel = channel;
@@ -3624,7 +3629,8 @@ public final class PythonHostManager implements AutoCloseable {
 
         @Override
         public void write(final int b) throws IOException {
-            write(new byte[] {(byte) b}, 0, 1);
+            singleWriteBuf[0] = (byte) b;
+            write(singleWriteBuf, 0, 1);
         }
 
         @Override

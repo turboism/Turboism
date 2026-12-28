@@ -46,6 +46,8 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -242,6 +244,153 @@ final class PythonSdkEndToEndIntegrationTest {
             assertEquals(1, txCount.get(), "Deferred transaction must execute in one atomic transaction turn");
             assertEquals(List.of("Batch Facial Pose"), txLabels);
 
+            assertEquals(
+                    0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
+        } finally {
+            pluginScope.close();
+        }
+    }
+
+    @Test
+    void bindsKeywordAndMixedArgumentsOnOverloadedSdkMethodsEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final FakeParameter paramAngleX = new FakeParameter("ParamAngleX", "Angle X", 0.0f, -30.0f, 30.0f, 0.0f);
+        final FakeParameter paramEyeL = new FakeParameter("ParamEyeLOpen", "Eye L Open", 1.0f, 0.0f, 1.0f, 1.0f);
+        final FakeCubismModel fakeModel = new FakeCubismModel(List.of(paramAngleX, paramEyeL), List.of());
+        final CubismFacade facade = new FakeCubismFacade(fakeModel, null);
+        final List<String> customSubscriptions = new CopyOnWriteArrayList<>();
+        final EventBus eventBus = new dev.turboism.test.event.RecordingEventBus() {
+            @Override
+            public Registration subscribeCustom(
+                    final String providerId,
+                    final String eventId,
+                    final EventPriority priority,
+                    final Consumer<PluginCustomEvent> listener) {
+                customSubscriptions.add(providerId + ":" + eventId + ":" + priority.name());
+                return () -> {};
+            }
+        };
+        final List<String> registeredActions = new CopyOnWriteArrayList<>();
+        final RecordingActionRegistry actions = new RecordingActionRegistry() {
+            @Override
+            public Registration register(final String id, final Action action) {
+                registeredActions.add(id + ":" + action.label() + ":"
+                        + action.defaultShortcut().orElse(""));
+                return super.register(id, action);
+            }
+        };
+        final List<String> permissions = List.of(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_PARAMETER_READ,
+                PermissionIds.TURBOISM_ACTION_REGISTER,
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
+
+        final DisposableScope pluginScope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facade)
+                .eventBus(eventBus)
+                .actions(actions)
+                .disposableScope(pluginScope)
+                .permissions(permissions.stream()
+                        .map(PythonSdkEndToEndIntegrationTest::perm)
+                        .toList())
+                .build();
+
+        writeScript("overload-kwargs-suite", "overload.kwargs", permissions, """
+                from turboism import active_context
+                from turboism.action import Action
+                from turboism.cubism.id import ParameterId
+                from turboism.event import EventPriority, EventThreadAffinity
+                from turboism.runtime import PluginLifecycleEvent
+
+                ctx = active_context()
+                params = ctx.cubism().model().active().parameters()
+
+                # 1. Same-arity same-name overloads disambiguated by runtime argument type on Java gateway
+                p_str = params.find_by_id(id="ParamAngleX")
+                assert p_str is not None and p_str.name() == "Angle X"
+                p_id = params.find_by_id(id=ParameterId("ParamEyeLOpen"))
+                assert p_id is not None and p_id.name() == "Eye L Open"
+
+                # 2. Overloaded static method (Action.of): pure keyword and mixed positional + keyword
+                a_kw = Action.of(handler=lambda act_ctx: None, label="Kw Action", id="py.kw.action")
+                ctx.actions().register("py.kw.action", a_kw)
+                a_mix = Action.of(
+                    "py.mix.action",
+                    "Mix Action",
+                    handler=lambda act_ctx: None,
+                    default_shortcut="Ctrl+Shift+K",
+                )
+                ctx.actions().register("py.mix.action", a_mix)
+
+                # 3. Overloaded instance methods (EventBus.subscribe & subscribe_custom)
+                bus = ctx.event_bus()
+                r1 = bus.subscribe(listener=lambda ev: None, type=PluginLifecycleEvent.On)
+                r2 = bus.subscribe(
+                    PluginLifecycleEvent.On,
+                    priority=EventPriority.HIGH,
+                    listener=lambda ev: None,
+                )
+                r3 = bus.subscribe(
+                    PluginLifecycleEvent.On,
+                    EventPriority.LOW,
+                    listener=lambda ev: None,
+                )
+                r4 = bus.subscribe(
+                    type=PluginLifecycleEvent.On,
+                    thread_affinity=EventThreadAffinity.ASYNC,
+                    listener=lambda ev: None,
+                )
+                r5 = bus.subscribe_custom(
+                    listener=lambda ev: None,
+                    event_id="ping",
+                    provider_id="py.test",
+                )
+                r6 = bus.subscribe_custom(
+                    "py.test",
+                    "ping",
+                    priority=EventPriority.LOW,
+                    listener=lambda ev: None,
+                )
+                for reg in (r1, r2, r3, r4, r5, r6):
+                    reg.close()
+
+                # 4. Diagnostic TypeError checks on invalid / duplicate / unmatched keyword arguments
+                for bad_call, expected_fragment in [
+                    (lambda: bus.subscribe(type=PluginLifecycleEvent.On, bogus=1), "unexpected keyword argument"),
+                    (
+                        lambda: bus.subscribe(PluginLifecycleEvent.On, type=PluginLifecycleEvent.On, listener=lambda ev: None),
+                        "multiple values for argument",
+                    ),
+                    (lambda: bus.subscribe(type=PluginLifecycleEvent.On), "no matching overload"),
+                ]:
+                    try:
+                        bad_call()
+                        raise AssertionError(f"Expected TypeError containing {expected_fragment!r}")
+                    except TypeError as exc:
+                        assert expected_fragment in str(exc), f"Unexpected TypeError: {exc}"
+
+                print("OVERLOAD_KWARGS_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, context, pluginScope, host, ignored -> {});
+            final ScriptRunHandle handle = service.run(new ScriptRunRequest(new ScriptId("overload.kwargs"), Map.of()));
+            final ScriptRunResult result =
+                    handle.completion().toCompletableFuture().get(20, TimeUnit.SECONDS);
+
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Script failed: " + result.failure() + " / output=" + result.output());
+            assertTrue(result.output().contains("OVERLOAD_KWARGS_OK"), result.output());
+            assertEquals(
+                    List.of("py.kw.action:Kw Action:", "py.mix.action:Mix Action:Ctrl+Shift+K"), registeredActions);
+            assertEquals(List.of("py.test:ping:NORMAL", "py.test:ping:LOW"), customSubscriptions);
             assertEquals(
                     0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
         } finally {

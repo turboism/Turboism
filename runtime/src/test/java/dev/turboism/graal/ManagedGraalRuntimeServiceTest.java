@@ -238,12 +238,74 @@ final class ManagedGraalRuntimeServiceTest {
                 Duration.ofMillis(100))) {
             final ManagedGraalRuntimeService.Operation operation = service.install();
             assertTrue(body.awaitStarted());
+            assertTrue(
+                    Thread.getAllStackTraces().keySet().stream()
+                            .noneMatch(thread -> "turboism-graal-runtime-download-deadline".equals(thread.getName())),
+                    "download must reuse shared deadline scheduling instead of spawning per-download sleep threads");
 
             final ManagedGraalRuntimeService.Status result =
                     operation.completion().toCompletableFuture().get(5, TimeUnit.SECONDS);
 
             assertEquals(ManagedGraalRuntimeService.State.FAILED, result.state());
             assertEquals("GRAAL_RUNTIME_DOWNLOAD_TIMEOUT", result.code());
+        }
+    }
+
+    @Test
+    void repeatedDownloadsAndCancellationsDoNotLeakDeadlineThreads() throws Exception {
+        final byte[] archive = archive(Map.of(
+                "graalvm-test/bin/java.exe",
+                new byte[] {1, 2, 3},
+                "graalvm-test/release",
+                release().getBytes(StandardCharsets.UTF_8)));
+        final ManagedGraalRuntimeService.Platform platform = testPlatform(archive);
+        final BlockingInputStream cancelBody = new BlockingInputStream();
+        try (ManagedGraalRuntimeService service = new ManagedGraalRuntimeService(
+                home,
+                new RecordingClient(
+                        new ResponseSpec(200, Map.of(), archive),
+                        new ResponseSpec(200, Map.of(), cancelBody),
+                        new ResponseSpec(200, Map.of(), archive)),
+                platform,
+                ignored -> {},
+                ignored -> {},
+                Duration.ofSeconds(30))) {
+            assertEquals(
+                    ManagedGraalRuntimeService.State.READY,
+                    service.install()
+                            .completion()
+                            .toCompletableFuture()
+                            .get(5, TimeUnit.SECONDS)
+                            .state());
+
+            final ManagedGraalRuntimeService.Operation cancelled = service.install();
+            assertTrue(cancelBody.awaitStarted());
+            assertTrue(cancelled.cancel());
+            cancelBody.release();
+            assertEquals(
+                    ManagedGraalRuntimeService.State.CANCELLED,
+                    cancelled
+                            .completion()
+                            .toCompletableFuture()
+                            .get(5, TimeUnit.SECONDS)
+                            .state());
+
+            assertEquals(
+                    ManagedGraalRuntimeService.State.READY,
+                    service.install()
+                            .completion()
+                            .toCompletableFuture()
+                            .get(5, TimeUnit.SECONDS)
+                            .state());
+
+            final long sharedDeadlineThreads = Thread.getAllStackTraces().keySet().stream()
+                    .filter(thread -> "turboism-shared-deadline".equals(thread.getName()))
+                    .count();
+            assertEquals(1L, sharedDeadlineThreads, "expected a single shared deadline thread");
+            assertTrue(
+                    Thread.getAllStackTraces().keySet().stream()
+                            .noneMatch(thread -> "turboism-graal-runtime-download-deadline".equals(thread.getName())),
+                    "must never spawn turboism-graal-runtime-download-deadline threads");
         }
     }
 

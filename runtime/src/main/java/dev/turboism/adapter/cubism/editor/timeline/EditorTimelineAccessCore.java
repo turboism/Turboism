@@ -18,6 +18,9 @@ import dev.turboism.mapping.verification.selector.EditorParameterControllerWrite
 import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +49,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
     private static final String UNDO_GROUP_UNDO = "cubism.editor-model.undo.group-undo";
-    private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
+    static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
     private static final String COMPLETE_PACK_UPDATE_PROJECT = "cubism.editor-model.complete-pack.update-project";
     private static final String COMPLETE_PACK_REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
     private static final String SCENE_DOCUMENT_UPDATE_MODIFIED = "cubism.editor-model.scene-document.update-modified";
@@ -164,6 +167,18 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         return modelGuard;
     }
 
+    EditorModelGuard sceneDocumentGuard(final Object fileContent, final Object sceneSource) {
+        Objects.requireNonNull(fileContent, "fileContent");
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        return (expectedIdentity, expectedModel) -> {
+            if (!identity.equals(expectedIdentity) || model != expectedModel) {
+                throw new IllegalStateException(
+                        "Cubism animation scene reference is stale for the bound Editor model.");
+            }
+            sceneDocument(fileContent, sceneSource);
+        };
+    }
+
     String identity() {
         return identity;
     }
@@ -178,6 +193,36 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;
+    }
+
+    PhysicsAuthoringRuntime sceneParameterControllerRuntime(final Object fileContent, final Object sceneSource) {
+        Objects.requireNonNull(fileContent, "fileContent");
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        final SceneDocumentAuthoringWriter writer = new SceneDocumentAuthoringWriter(this, fileContent, sceneSource);
+        return new PhysicsAuthoringRuntime(writer, resolver, (subjectId, label) -> {
+            if (physicsAuthoringRuntime != null) {
+                physicsAuthoringRuntime.notifyCommitted(subjectId, label);
+            }
+        });
+    }
+
+    void refreshCompletePack(final Object completePack) {
+        if (completePack == null) {
+            return;
+        }
+        handles().completePackUpdateProject().invoke(completePack);
+        handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+    }
+
+    void refreshAndMarkSceneDocumentModified(final Object sceneDocument, final Object completePack) {
+        refreshCompletePack(completePack);
+        handles().sceneDocumentUpdateModified().invoke(sceneDocument);
+    }
+
+    void refreshAndMarkSceneDocumentForSource(final Object fileContent, final Object sceneSource) {
+        final Object sceneDocument = sceneDocument(fileContent, sceneSource);
+        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        refreshAndMarkSceneDocumentModified(sceneDocument, completePack);
     }
 
     void requireCurrent() {
@@ -274,6 +319,24 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         }
     }
 
+    boolean durationLockAuthorized() {
+        return resolver.authorizesFeature(
+                        EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID,
+                        EditorAnimationSceneOperationSelectorContract.DURATION_LOCK_EXTENSION_ALIASES);
+    }
+
+    void requireDurationLockAuthorization() {
+        if (!durationLockAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Animation scene duration lock is unavailable on this Cubism Editor host.");
+        }
+    }
+
     void requireEvalAuthorization() {
         if (!resolver.authorizesFeature(
                 EditorAnimationSceneOperationSelectorContract.ADAPTER_SLICE_ID,
@@ -362,9 +425,13 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     boolean parameterControllerWriteAuthorized() {
         return resolver.authorizesFeature(
-                EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
-                EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
-                EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES);
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
+                        EditorAnimationTimelineEditSelectorContract.ENVELOPE_ALIASES);
     }
 
     boolean parameterControllerTimelineAuthorized() {
@@ -695,10 +762,25 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final boolean completed,
             final boolean undoAdmitted,
             final Throwable primaryFailure) {
+        finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure, null, null);
+    }
+
+    void finishEdit(
+            final Object editMode,
+            final Object edit,
+            final String label,
+            final boolean completed,
+            final boolean undoAdmitted,
+            final Throwable primaryFailure,
+            final Runnable onGroupUndoApplied,
+            final Runnable afterRollbackAbort) {
         Throwable cleanupFailure = null;
         if (!completed && undoAdmitted) {
             try {
                 handles().undoGroupUndo().invoke(edit);
+                if (onGroupUndoApplied != null) {
+                    onGroupUndoApplied.run();
+                }
             } catch (Throwable rollbackFailure) {
                 // @containment-exempt: edit-mode end must run before rethrowing with fatal error prioritized
                 cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, rollbackFailure);
@@ -709,6 +791,14 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         } catch (Throwable endFailure) {
             // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
             cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
+        }
+        if (!completed && undoAdmitted && afterRollbackAbort != null) {
+            try {
+                afterRollbackAbort.run();
+            } catch (Throwable compensationFailure) {
+                // @containment-exempt: rollback verification failure merged with fatal error prioritized before rethrow
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, compensationFailure);
+            }
         }
         if (cleanupFailure != null) {
             if (primaryFailure != null) {
@@ -791,6 +881,84 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             return AnimationCurveType.INVERSE_STEP;
         }
         throw unavailable("Editor animation curve type is invalid.");
+    }
+
+    AnimationTargetVersion animationTargetVersion(final Object rawVersion) {
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.unselected")) {
+            return AnimationTargetVersion.UNSELECTED;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-movie")) {
+            return AnimationTargetVersion.FOR_MOVIE;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-unity-sdk")) {
+            return AnimationTargetVersion.FOR_UNITY_SDK;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-sdk")) {
+            return AnimationTargetVersion.FOR_SDK;
+        }
+        if (sameInstance(rawVersion, "cubism.editor-model.anim-target-version.for-ae-plugin")) {
+            return AnimationTargetVersion.FOR_AE_PLUGIN;
+        }
+        throw unavailable("Editor animation target version is invalid.");
+    }
+
+    Object hostAnimationTargetVersion(final AnimationTargetVersion version) {
+        Objects.requireNonNull(version, "targetVersion");
+        return handles().animTargetVersionHandle(version).readStatic();
+    }
+
+    AnimationFrameIndexType frameIndexType(final Object rawType) {
+        if (sameInstance(rawType, "cubism.editor-model.frame-index-type.zero-index")) {
+            return AnimationFrameIndexType.ZERO_INDEX;
+        }
+        if (sameInstance(rawType, "cubism.editor-model.frame-index-type.one-index")) {
+            return AnimationFrameIndexType.ONE_INDEX;
+        }
+        throw unavailable("Editor animation frame index type is invalid.");
+    }
+
+    Object hostFrameIndexType(final AnimationFrameIndexType frameIndexType) {
+        Objects.requireNonNull(frameIndexType, "frameIndexType");
+        return handles().frameIndexTypeHandle(frameIndexType).readStatic();
+    }
+
+    Color colorValue(final Object rawColor, final String label) {
+        if (!handles().colorClass().isInstance(rawColor)) {
+            throw unavailable(label + " is invalid.");
+        }
+        final float red = floatValue(handles().colorRed().invoke(rawColor), label + " red");
+        final float green = floatValue(handles().colorGreen().invoke(rawColor), label + " green");
+        final float blue = floatValue(handles().colorBlue().invoke(rawColor), label + " blue");
+        final float alpha = floatValue(handles().colorAlpha().invoke(rawColor), label + " alpha");
+        return new Color(red, green, blue, alpha);
+    }
+
+    Object hostColor(final Color color) {
+        validateUnitColor(color);
+        return resolver.construct(
+                "cubism.editor-model.color.create", color.red(), color.green(), color.blue(), color.alpha());
+    }
+
+    static void validateUnitColor(final Color color) {
+        Objects.requireNonNull(color, "background");
+        if (color.red() < 0.0f
+                || color.red() > 1.0f
+                || color.green() < 0.0f
+                || color.green() > 1.0f
+                || color.blue() < 0.0f
+                || color.blue() > 1.0f
+                || color.alpha() < 0.0f
+                || color.alpha() > 1.0f) {
+            throw new IllegalArgumentException("background color channels must be in [0.0, 1.0]");
+        }
+    }
+
+    static boolean sameColor(final Color actual, final Color expected) {
+        final float tolerance = 1.0f / 255.0f + 1.0e-4f;
+        return Math.abs(actual.red() - expected.red()) <= tolerance
+                && Math.abs(actual.green() - expected.green()) <= tolerance
+                && Math.abs(actual.blue() - expected.blue()) <= tolerance
+                && Math.abs(actual.alpha() - expected.alpha()) <= tolerance;
     }
 
     boolean sameInstance(final Object value, final String fieldAlias) {

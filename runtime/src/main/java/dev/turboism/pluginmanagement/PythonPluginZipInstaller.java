@@ -51,7 +51,7 @@ final class PythonPluginZipInstaller {
     private static final long MAX_ZIP_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 2048;
-    private static final double MAX_COMPRESSION_RATIO = 200.0;
+    private static final double MAX_COMPRESSION_RATIO = 100.0;
     private static final StrictZipArchive.Limits ARCHIVE_LIMITS = new StrictZipArchive.Limits(
             MAX_ZIP_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_ENTRIES, MAX_COMPRESSION_RATIO);
     private static final ArchivePathPolicy ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {

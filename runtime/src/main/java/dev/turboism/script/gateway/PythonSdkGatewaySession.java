@@ -1262,6 +1262,69 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 methodId, resolvedReceiver.target(), resolvedReceiver.capabilityScope(), args, null);
     }
 
+    private static boolean mayContainWireCallback(final Object[] args) {
+        if (args == null || args.length == 0) {
+            return false;
+        }
+        for (Object arg : args) {
+            if (arg == null
+                    || arg instanceof Number
+                    || arg instanceof Boolean
+                    || arg instanceof String
+                    || arg instanceof byte[]) {
+                continue;
+            }
+            if (arg instanceof LinkedHashMap<?, ?> map) {
+                final int size = map.size();
+                if (size == 0) {
+                    continue;
+                }
+                if (size == 1
+                        && (map.get("$h") instanceof Number
+                                || map.get("$cls") instanceof String
+                                || map.get("$fut") instanceof Number
+                                || map.get("$stream") instanceof Number)) {
+                    continue;
+                }
+                if (size == 2 && map.get("$e") instanceof String && map.get("v") instanceof String) {
+                    continue;
+                }
+                return true;
+            }
+            if (arg instanceof Map<?, ?> map) {
+                if (map.isEmpty()) {
+                    continue;
+                }
+                return true;
+            }
+            if (arg instanceof List<?> list) {
+                final int size = list.size();
+                if (size == 0) {
+                    continue;
+                }
+                if (size <= 16 && isScalarOnlyList(list)) {
+                    continue;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isScalarOnlyList(final List<?> list) {
+        for (int i = 0, size = list.size(); i < size; i++) {
+            final Object item = list.get(i);
+            if (!(item == null
+                    || item instanceof Boolean
+                    || item instanceof Number
+                    || item instanceof String
+                    || item instanceof byte[])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private InvokeResponse invokeWithResolvedReceiver(
             final int methodId,
             final Object receiver,
@@ -1271,14 +1334,24 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             throws Exception {
         final String member = dispatcher.memberName(methodId);
         final String ownerBinaryName = dispatcher.ownerBinaryName(methodId);
-        final LazyCallbackIds lazyCallbackIds =
-                sharedCallbackIds != null ? sharedCallbackIds : (args.length == 0 ? null : new LazyCallbackIds(args));
+        final LazyCallbackIds lazyCallbackIds = sharedCallbackIds != null
+                ? sharedCallbackIds
+                : (mayContainWireCallback(args) ? new LazyCallbackIds(args) : null);
         final boolean callScopedOneShot =
                 lazyCallbackIds != null && isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
         final CallCallbackContext callbackContext =
                 lazyCallbackIds == null ? null : new CallCallbackContext(lazyCallbackIds, callScopedOneShot);
         try {
-            return withCallCallbackContext(callbackContext, () -> {
+            final CallCallbackContext previousCallbackContext = activeCallCallbackContext.get();
+            final boolean callbackContextChanged = previousCallbackContext != callbackContext;
+            if (callbackContextChanged) {
+                if (callbackContext == null) {
+                    activeCallCallbackContext.remove();
+                } else {
+                    activeCallCallbackContext.set(callbackContext);
+                }
+            }
+            try {
                 final HandleCapabilityScope callScope = receiver == null
                         ? checkStaticCallPermissions(ownerBinaryName, member, args, dispatcher.isStaticCall(methodId))
                         : checkReceiverPermissions(
@@ -1294,25 +1367,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                         return new InvokeResponse(null, List.of());
                     }
                 }
-                final CallExecutionContext executionContext = new CallExecutionContext(callScope, callbackContext);
                 final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
                 if (scopedTurn != null) {
+                    final CallExecutionContext executionContext = new CallExecutionContext(callScope, callbackContext);
                     final Object raw = scopedTurn.executeOnOwnerThread(
                             () -> withExecutionContext(
                                     executionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this)),
                             callbackTimeout);
                     untrackIfExplicitClose(receiver, member);
-                    return withExecutionContext(executionContext, () -> finalizeInvokeResponse(raw, callbackContext));
+                    return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
                 }
                 if (dispatcher.forbidsUiThread(methodId)) {
                     rejectIfUiThreadActiveForOffEdtMethod(member);
-                    return withExecutionContext(executionContext, () -> {
-                        final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
-                        untrackIfExplicitClose(receiver, member);
-                        return finalizeInvokeResponse(raw, callbackContext);
-                    });
+                    return invokeDirectInScope(
+                            methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
                 }
                 if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                    final CallExecutionContext executionContext = new CallExecutionContext(callScope, callbackContext);
                     final Callable<Object> call = () -> withExecutionContext(
                             executionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
                     final Object raw;
@@ -1333,16 +1404,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
                     // sessions do not accumulate references to closed handles.
                     untrackIfExplicitClose(receiver, member);
-                    return withExecutionContext(executionContext, () -> finalizeInvokeResponse(raw, callbackContext));
+                    return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
                 }
-                return withExecutionContext(executionContext, () -> {
-                    final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
-                    // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
-                    // sessions do not accumulate references to closed handles.
-                    untrackIfExplicitClose(receiver, member);
-                    return finalizeInvokeResponse(raw, callbackContext);
-                });
-            });
+                return invokeDirectInScope(
+                        methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
+            } finally {
+                if (callbackContextChanged) {
+                    if (previousCallbackContext == null) {
+                        activeCallCallbackContext.remove();
+                    } else {
+                        activeCallCallbackContext.set(previousCallbackContext);
+                    }
+                }
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             if (callbackContext != null) {
@@ -1357,12 +1431,78 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private void invokePublishCustomEvent(
             final EventBus effectiveBus, final HandleCapabilityScope callScope, final Object[] args) throws Exception {
-        withCapabilityScope(callScope, () -> {
+        final HandleCapabilityScope previousScope = activeCapabilityScope.get();
+        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+        final Runnable scopeObserver = scopeChanged ? capabilityScopeMutationObserver : null;
+        if (scopeChanged) {
+            setActiveCapabilityScope(callScope, scopeObserver);
+        }
+        try {
             final String eventId = fromWire(args[0], String.class);
             final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
             effectiveBus.publishCustom(eventId, payload);
-            return null;
-        });
+        } finally {
+            if (scopeChanged) {
+                setActiveCapabilityScope(previousScope, scopeObserver);
+            }
+        }
+    }
+
+    private InvokeResponse invokeDirectInScope(
+            final int methodId,
+            final Object receiver,
+            final Object effectiveReceiver,
+            final String member,
+            final Object[] args,
+            final CallCallbackContext callbackContext,
+            final HandleCapabilityScope callScope)
+            throws Exception {
+        final HandleCapabilityScope previousScope = activeCapabilityScope.get();
+        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+        final Runnable scopeObserver = scopeChanged ? capabilityScopeMutationObserver : null;
+        if (scopeChanged) {
+            setActiveCapabilityScope(callScope, scopeObserver);
+        }
+        try {
+            final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
+            // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
+            // sessions do not accumulate references to closed handles.
+            untrackIfExplicitClose(receiver, member);
+            return finalizeInvokeResponse(raw, callbackContext);
+        } finally {
+            if (scopeChanged) {
+                setActiveCapabilityScope(previousScope, scopeObserver);
+            }
+        }
+    }
+
+    private InvokeResponse finalizeInvokeResponseInScope(
+            final Object raw, final CallCallbackContext callbackContext, final HandleCapabilityScope callScope)
+            throws Exception {
+        final HandleCapabilityScope previousScope = activeCapabilityScope.get();
+        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+        final Runnable scopeObserver = scopeChanged ? capabilityScopeMutationObserver : null;
+        if (scopeChanged) {
+            setActiveCapabilityScope(callScope, scopeObserver);
+        }
+        try {
+            return finalizeInvokeResponse(raw, callbackContext);
+        } finally {
+            if (scopeChanged) {
+                setActiveCapabilityScope(previousScope, scopeObserver);
+            }
+        }
+    }
+
+    private void setActiveCapabilityScope(final HandleCapabilityScope scope, final Runnable observer) {
+        if (scope == null) {
+            activeCapabilityScope.remove();
+        } else {
+            activeCapabilityScope.set(scope);
+        }
+        if (observer != null) {
+            observer.run();
+        }
     }
 
     private InvokeResponse finalizeInvokeResponse(final Object raw, final CallCallbackContext callbackContext)
@@ -1607,7 +1747,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         Objects.requireNonNull(memberName, "memberName");
         final ObjectHandleRegistry.ResolvedHandle resolvedReceiver = resolveWireReceiverWithScope(wireReceiver);
         final Object[] args = toArgArray(wireArgs);
-        final LazyCallbackIds overloadCallbackIds = args.length == 0 ? null : new LazyCallbackIds(args);
+        final LazyCallbackIds overloadCallbackIds = mayContainWireCallback(args) ? new LazyCallbackIds(args) : null;
         try {
             return handleOverloadInternal(
                     ownerBinaryName,

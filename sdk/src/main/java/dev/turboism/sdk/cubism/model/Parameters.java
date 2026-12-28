@@ -131,6 +131,49 @@ public interface Parameters {
     }
 
     /**
+     * Creates a new parameter in the root parameter folder with optional precision and description
+     * metadata and returns it.
+     *
+     * <p>The definition and metadata are applied inside a single Editor Undo unit.</p>
+     *
+     * @throws IllegalArgumentException when the ID is already present or the definition/metadata is invalid
+     * @throws UnsupportedOperationException when the backend does not support parameter authoring with metadata
+     * @param definition the definition
+     * @param metadata optional precision and description metadata
+     * @return the resulting {@code Parameter}
+     */
+    default Parameter create(final ParameterDefinition definition, final ParameterMetadata metadata) {
+        return create(definition, java.util.Optional.empty(), metadata);
+    }
+
+    /**
+     * Creates a new parameter in the requested parameter folder with optional precision and
+     * description metadata and returns it.
+     *
+     * <p>The definition and metadata are applied inside a single Editor Undo unit.</p>
+     *
+     * @throws IllegalArgumentException when the ID is already present or the definition/metadata is invalid
+     * @throws NoSuchElementException when the folder is absent
+     * @throws UnsupportedOperationException when the backend does not support parameter authoring with metadata
+     * @param definition the definition
+     * @param folderId the folder ID
+     * @param metadata optional precision and description metadata
+     * @return the resulting {@code Parameter}
+     */
+    default Parameter create(
+            final ParameterDefinition definition,
+            final java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId,
+            final ParameterMetadata metadata) {
+        Objects.requireNonNull(definition, "definition");
+        Objects.requireNonNull(folderId, "folderId");
+        Objects.requireNonNull(metadata, "metadata");
+        if (metadata.isEmpty()) {
+            return create(definition, folderId);
+        }
+        throw new UnsupportedOperationException("Parameter creation with metadata is unavailable.");
+    }
+
+    /**
      * Duplicates one parameter next to the source parameter and returns the copy.
      *
      * <p>The copy receives a fresh unique ID and copies the definition fields of

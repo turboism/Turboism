@@ -25,7 +25,9 @@ import java.util.Set;
 /** Strict parser-backed validator for the frozen preview report v1 contract. */
 public final class KernelReportValidator {
 
+    /** Maximum permitted serialized size in bytes for a single preview report document. */
     public static final int MAX_REPORT_BYTES = 1024 * 1024;
+
     private static final String FORMAT = "turboism.preview.report";
     private static final Set<String> ENVELOPE_FIELDS =
             Set.of("format", "schemaVersion", "reportType", "runtimeId", "createdAt", "truncation", "payload");
@@ -153,12 +155,24 @@ public final class KernelReportValidator {
      * @param document the validated report tree; copied in and copied out
      */
     public record ValidatedReport(KernelReportType reportType, String runtimeId, ObjectNode document) {
+        /**
+         * Validates non-null components and defensively copies the parsed report tree.
+         *
+         * @param reportType validated report type declared in the envelope
+         * @param runtimeId runtime session identifier
+         * @param document parsed report JSON tree (defensively copied)
+         */
         public ValidatedReport {
             reportType = Objects.requireNonNull(reportType, "reportType");
             runtimeId = Objects.requireNonNull(runtimeId, "runtimeId");
             document = Objects.requireNonNull(document, "document").deepCopy();
         }
 
+        /**
+         * Returns a defensive copy of the validated report tree.
+         *
+         * @return defensive copy of the validated report document
+         */
         @Override
         public ObjectNode document() {
             return document.deepCopy();

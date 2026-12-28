@@ -149,6 +149,9 @@ final class McpSdkCoverageGuardTest {
                                         "create_many",
                                         "remove_many",
                                         "reset_default",
+                                        "set_decimal_places",
+                                        "set_description",
+                                        "set_group_description",
                                         "set_value")),
                         Map.entry(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION, Set.of("update_definition")),
                         Map.entry(

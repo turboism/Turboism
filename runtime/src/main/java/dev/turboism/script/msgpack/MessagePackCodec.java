@@ -1,13 +1,12 @@
 package dev.turboism.script.msgpack;
 
-import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +31,125 @@ public final class MessagePackCodec {
     /** Maximum element count in a single array or map. */
     public static final int MAX_COLLECTION_ELEMENTS = 131_072;
 
-    private static final int INITIAL_ENCODE_BUFFER_BYTES = 256;
+    private static final int INITIAL_ENCODE_BUFFER_BYTES = 512;
+    private static final int MAX_REUSABLE_BUFFER_BYTES = 64 * 1024;
+    private static final int FRAME_HEADER_BYTES = 4;
+
+    private static final byte[] KEY_T = preencodeFixStr("t");
+    private static final byte[] KEY_ID = preencodeFixStr("id");
+    private static final byte[] KEY_OK = preencodeFixStr("ok");
+    private static final byte[] KEY_V = preencodeFixStr("v");
+    private static final byte[] KEY_REL_CBS = preencodeFixStr("relCbs");
+    private static final byte[] KEY_ERR = preencodeFixStr("err");
+    private static final byte[] KEY_M = preencodeFixStr("m");
+    private static final byte[] KEY_H = preencodeFixStr("h");
+    private static final byte[] KEY_A = preencodeFixStr("a");
+    private static final byte[] KEY_O = preencodeFixStr("o");
+    private static final byte[] KEY_N = preencodeFixStr("n");
+    private static final byte[] KEY_REL = preencodeFixStr("rel");
+    private static final byte[] KEY_OWNER = preencodeFixStr("owner");
+    private static final byte[] KEY_CTX = preencodeFixStr("ctx");
+    private static final byte[] KEY_CB_REQ = preencodeFixStr("cbReq");
+    private static final byte[] KEY_SHM_ACK = preencodeFixStr("shmAck");
+    private static final byte[] KEY_CODE = preencodeFixStr("code");
+    private static final byte[] KEY_MSG = preencodeFixStr("msg");
+    private static final byte[] KEY_TYPE = preencodeFixStr("type");
+    private static final byte[] KEY_FIELDS = preencodeFixStr("fields");
+    private static final byte[] VAL_RES = preencodeFixStr("RES");
+    private static final byte[] VAL_INV = preencodeFixStr("INV");
+    private static final byte[] VAL_OVL = preencodeFixStr("OVL");
+    private static final byte[] VAL_TXB = preencodeFixStr("TXB");
+    private static final byte[] VAL_CB = preencodeFixStr("CB");
+    private static final byte[] VAL_CBR = preencodeFixStr("CBR");
+    private static final byte[] VAL_CB_RELEASE = preencodeFixStr("CB_RELEASE");
+    private static final byte[] VAL_FUT_DONE = preencodeFixStr("FUT_DONE");
+    private static final byte[] VAL_PING = preencodeFixStr("PING");
+    private static final byte[] VAL_PONG = preencodeFixStr("PONG");
+    private static final byte[] TAG_H = preencodeFixStr("$h");
+    private static final byte[] TAG_R = preencodeFixStr("$r");
+    private static final byte[] TAG_E = preencodeFixStr("$e");
+    private static final byte[] TAG_CB = preencodeFixStr("$cb");
+    private static final byte[] TAG_CBM = preencodeFixStr("$cbm");
+    private static final byte[] TAG_CLS = preencodeFixStr("$cls");
+    private static final byte[] TAG_SHM = preencodeFixStr("$shm");
+    private static final byte[] TAG_FUT = preencodeFixStr("$fut");
+    private static final byte[] TAG_STREAM = preencodeFixStr("$stream");
+    private static final byte[] TAG_ARR = preencodeFixStr("$arr");
+    private static final byte[] TAG_MAP = preencodeFixStr("$map");
+    private static final byte[] TAG_P = preencodeFixStr("$p");
+    private static final byte[] TAG_T = preencodeFixStr("$t");
+    private static final byte[] TAG_ERR = preencodeFixStr("$err");
+    private static final byte[] TAG_TX_REF = preencodeFixStr("$tx_ref");
+
+    private static final ThreadLocal<CodecScratch> SCRATCH = ThreadLocal.withInitial(CodecScratch::new);
 
     private MessagePackCodec() {}
+
+    private static byte[] preencodeFixStr(final String ascii) {
+        final byte[] utf8 = ascii.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > 31) {
+            throw new IllegalArgumentException("Pre-encoded fixstr exceeds 31 bytes: " + ascii);
+        }
+        final byte[] encoded = new byte[1 + utf8.length];
+        encoded[0] = (byte) (0xA0 | utf8.length);
+        System.arraycopy(utf8, 0, encoded, 1, utf8.length);
+        return encoded;
+    }
+
+    private static byte[] lookupPreencodedString(final String text) {
+        final int len = text.length();
+        if (len == 0 || len > 10) {
+            return null;
+        }
+        return switch (text) {
+            case "t" -> KEY_T;
+            case "id" -> KEY_ID;
+            case "ok" -> KEY_OK;
+            case "v" -> KEY_V;
+            case "RES" -> VAL_RES;
+            case "INV" -> VAL_INV;
+            case "OVL" -> VAL_OVL;
+            case "TXB" -> VAL_TXB;
+            case "relCbs" -> KEY_REL_CBS;
+            case "err" -> KEY_ERR;
+            case "m" -> KEY_M;
+            case "h" -> KEY_H;
+            case "a" -> KEY_A;
+            case "o" -> KEY_O;
+            case "n" -> KEY_N;
+            case "rel" -> KEY_REL;
+            case "owner" -> KEY_OWNER;
+            case "ctx" -> KEY_CTX;
+            case "cbReq" -> KEY_CB_REQ;
+            case "shmAck" -> KEY_SHM_ACK;
+            case "code" -> KEY_CODE;
+            case "msg" -> KEY_MSG;
+            case "type" -> KEY_TYPE;
+            case "fields" -> KEY_FIELDS;
+            case "CB" -> VAL_CB;
+            case "CBR" -> VAL_CBR;
+            case "CB_RELEASE" -> VAL_CB_RELEASE;
+            case "FUT_DONE" -> VAL_FUT_DONE;
+            case "PING" -> VAL_PING;
+            case "PONG" -> VAL_PONG;
+            case "$h" -> TAG_H;
+            case "$r" -> TAG_R;
+            case "$e" -> TAG_E;
+            case "$cb" -> TAG_CB;
+            case "$cbm" -> TAG_CBM;
+            case "$cls" -> TAG_CLS;
+            case "$shm" -> TAG_SHM;
+            case "$fut" -> TAG_FUT;
+            case "$stream" -> TAG_STREAM;
+            case "$arr" -> TAG_ARR;
+            case "$map" -> TAG_MAP;
+            case "$p" -> TAG_P;
+            case "$t" -> TAG_T;
+            case "$err" -> TAG_ERR;
+            case "$tx_ref" -> TAG_TX_REF;
+            default -> null;
+        };
+    }
 
     /**
      * Encodes {@code value} into a raw MessagePack byte array.
@@ -45,9 +160,19 @@ public final class MessagePackCodec {
      * @throws IOException when {@code value} contains an unsupported type or exceeds frame bounds
      */
     public static byte[] encode(final Object value) throws IOException {
-        final BoundedByteOutput out = new BoundedByteOutput(INITIAL_ENCODE_BUFFER_BYTES, MAX_FRAME_BYTES);
-        packValue(out, value, 0);
-        return out.toByteArray();
+        final CodecScratch scratch = SCRATCH.get();
+        final boolean borrowed = !scratch.encodeInUse;
+        final BoundedByteOutput out = borrowed
+                ? scratch.acquireEncodeBuffer(0)
+                : new BoundedByteOutput(INITIAL_ENCODE_BUFFER_BYTES, MAX_FRAME_BYTES, 0);
+        try {
+            packValue(out, value, 0);
+            return out.toPayloadByteArray();
+        } finally {
+            if (borrowed) {
+                scratch.releaseEncodeBuffer();
+            }
+        }
     }
 
     /**
@@ -60,13 +185,17 @@ public final class MessagePackCodec {
      */
     public static Object decode(final byte[] bytes) throws IOException {
         Objects.requireNonNull(bytes, "bytes");
-        if (bytes.length == 0) {
+        return decodeSlice(bytes, bytes.length);
+    }
+
+    private static Object decodeSlice(final byte[] bytes, final int length) throws IOException {
+        if (length == 0) {
             throw new EOFException("Empty MessagePack payload");
         }
-        if (bytes.length > MAX_FRAME_BYTES) {
-            throw new IOException("MessagePack frame exceeds " + MAX_FRAME_BYTES + " bytes: " + bytes.length);
+        if (length > MAX_FRAME_BYTES) {
+            throw new IOException("MessagePack frame exceeds " + MAX_FRAME_BYTES + " bytes: " + length);
         }
-        final BufferCursor cursor = new BufferCursor(bytes);
+        final BufferCursor cursor = new BufferCursor(bytes, length);
         final Object value = unpackValue(cursor, 0);
         if (cursor.remaining() != 0) {
             throw new IOException("Trailing bytes after MessagePack root value: " + cursor.remaining());
@@ -75,7 +204,8 @@ public final class MessagePackCodec {
     }
 
     /**
-     * Writes one 4-byte length-prefixed MessagePack frame to {@code output} and flushes it.
+     * Writes one 4-byte length-prefixed MessagePack frame to {@code output} and flushes it in a
+     * single underlying write call.
      *
      * @param output destination stream
      * @param value root MessagePack value
@@ -83,11 +213,68 @@ public final class MessagePackCodec {
      */
     public static void writeFrame(final OutputStream output, final Object value) throws IOException {
         Objects.requireNonNull(output, "output");
-        final byte[] payload = encode(value);
-        final byte[] header = ByteBuffer.allocate(4).putInt(payload.length).array();
-        output.write(header);
-        output.write(payload);
-        output.flush();
+        final CodecScratch scratch = SCRATCH.get();
+        final boolean borrowed = !scratch.encodeInUse;
+        final BoundedByteOutput out = borrowed
+                ? scratch.acquireEncodeBuffer(FRAME_HEADER_BYTES)
+                : new BoundedByteOutput(INITIAL_ENCODE_BUFFER_BYTES, MAX_FRAME_BYTES, FRAME_HEADER_BYTES);
+        try {
+            packValue(out, value, 0);
+            out.writeFrameLengthPrefix();
+            output.write(out.buffer(), 0, out.totalLength());
+            output.flush();
+        } finally {
+            if (borrowed) {
+                scratch.releaseEncodeBuffer();
+            }
+        }
+    }
+
+    /**
+     * Writes a successful {@code RES} RPC response frame directly to {@code output} without
+     * allocating an intermediate {@link Map} envelope, in a single underlying write call.
+     *
+     * @param output destination stream
+     * @param reqId correlated request identifier
+     * @param wireResult serialized wire return value
+     * @param releasedCallbackIds optional callback IDs to release inline (may be {@code null} or empty)
+     * @throws IOException on encoding or I/O failure
+     */
+    public static void writeResponseFrame(
+            final OutputStream output,
+            final long reqId,
+            final Object wireResult,
+            final List<Integer> releasedCallbackIds)
+            throws IOException {
+        Objects.requireNonNull(output, "output");
+        final boolean hasRelCbs = releasedCallbackIds != null && !releasedCallbackIds.isEmpty();
+        final CodecScratch scratch = SCRATCH.get();
+        final boolean borrowed = !scratch.encodeInUse;
+        final BoundedByteOutput out = borrowed
+                ? scratch.acquireEncodeBuffer(FRAME_HEADER_BYTES)
+                : new BoundedByteOutput(INITIAL_ENCODE_BUFFER_BYTES, MAX_FRAME_BYTES, FRAME_HEADER_BYTES);
+        try {
+            out.writeByte(hasRelCbs ? 0x85 : 0x84);
+            out.writeBytes(KEY_T);
+            out.writeBytes(VAL_RES);
+            out.writeBytes(KEY_ID);
+            packLong(out, reqId);
+            out.writeBytes(KEY_OK);
+            out.writeByte(0xC3);
+            out.writeBytes(KEY_V);
+            packValue(out, wireResult, 1);
+            if (hasRelCbs) {
+                out.writeBytes(KEY_REL_CBS);
+                packArray(out, releasedCallbackIds, 2);
+            }
+            out.writeFrameLengthPrefix();
+            output.write(out.buffer(), 0, out.totalLength());
+            output.flush();
+        } finally {
+            if (borrowed) {
+                scratch.releaseEncodeBuffer();
+            }
+        }
     }
 
     /**
@@ -99,20 +286,43 @@ public final class MessagePackCodec {
      */
     public static Object readFrame(final InputStream input) throws IOException {
         Objects.requireNonNull(input, "input");
-        final int first = input.read();
-        if (first < 0) {
-            return null;
+        final CodecScratch scratch = SCRATCH.get();
+        final boolean borrowed = !scratch.readInUse;
+        final byte[] header;
+        if (borrowed) {
+            scratch.readInUse = true;
+            header = scratch.readHeader;
+        } else {
+            header = new byte[FRAME_HEADER_BYTES];
         }
-        final byte[] header = new byte[4];
-        header[0] = (byte) first;
-        readFully(input, header, 1, 3);
-        final int length = ByteBuffer.wrap(header).getInt();
-        if (length <= 0 || length > MAX_FRAME_BYTES) {
-            throw new IOException("Invalid MessagePack frame length: " + length);
+        try {
+            int firstRead;
+            do {
+                firstRead = input.read(header, 0, FRAME_HEADER_BYTES);
+            } while (firstRead == 0);
+            if (firstRead < 0) {
+                return null;
+            }
+            if (firstRead < FRAME_HEADER_BYTES) {
+                readFully(input, header, firstRead, FRAME_HEADER_BYTES - firstRead);
+            }
+            final int length = ((header[0] & 0xFF) << 24)
+                    | ((header[1] & 0xFF) << 16)
+                    | ((header[2] & 0xFF) << 8)
+                    | (header[3] & 0xFF);
+            if (length <= 0 || length > MAX_FRAME_BYTES) {
+                throw new IOException("Invalid MessagePack frame length: " + length);
+            }
+            final byte[] payload = borrowed && length <= MAX_REUSABLE_BUFFER_BYTES
+                    ? scratch.acquireReadPayload(length)
+                    : new byte[length];
+            readFully(input, payload, 0, length);
+            return decodeSlice(payload, length);
+        } finally {
+            if (borrowed) {
+                scratch.readInUse = false;
+            }
         }
-        final byte[] payload = new byte[length];
-        readFully(input, payload, 0, length);
-        return decode(payload);
     }
 
     private static void readFully(final InputStream input, final byte[] target, final int offset, final int length)
@@ -194,11 +404,38 @@ public final class MessagePackCodec {
     }
 
     private static void packString(final BoundedByteOutput out, final String text) throws IOException {
+        final byte[] preencoded = lookupPreencodedString(text);
+        if (preencoded != null) {
+            out.writeBytes(preencoded);
+            return;
+        }
+        final int charLen = text.length();
+        if (isPureAscii(text, charLen)) {
+            if (charLen > MAX_FRAME_BYTES) {
+                throw new IOException("MessagePack string exceeds maximum length: " + charLen);
+            }
+            writeStringHeader(out, charLen);
+            out.writeAscii(text, charLen);
+            return;
+        }
         final byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
         if (utf8.length > MAX_FRAME_BYTES) {
             throw new IOException("MessagePack string exceeds maximum length: " + utf8.length);
         }
-        final int len = utf8.length;
+        writeStringHeader(out, utf8.length);
+        out.writeBytes(utf8);
+    }
+
+    private static boolean isPureAscii(final String text, final int len) {
+        for (int i = 0; i < len; i++) {
+            if (text.charAt(i) >= 0x80) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void writeStringHeader(final BoundedByteOutput out, final int len) throws IOException {
         if (len <= 31) {
             out.writeByte(0xA0 | len);
         } else if (len <= 0xFF) {
@@ -211,7 +448,6 @@ public final class MessagePackCodec {
             out.writeByte(0xDB);
             writeInt(out, len);
         }
-        out.writeBytes(utf8);
     }
 
     private static void packBinary(final BoundedByteOutput out, final byte[] bytes) throws IOException {
@@ -294,33 +530,125 @@ public final class MessagePackCodec {
         out.writeByte((int) (v & 0xFFL));
     }
 
+    private static final class CodecScratch {
+        private final BoundedByteOutput encodeBuffer =
+                new BoundedByteOutput(INITIAL_ENCODE_BUFFER_BYTES, MAX_FRAME_BYTES, 0);
+        private boolean encodeInUse;
+        private final byte[] readHeader = new byte[FRAME_HEADER_BYTES];
+        private byte[] readPayload = new byte[INITIAL_ENCODE_BUFFER_BYTES];
+        private boolean readInUse;
+
+        private BoundedByteOutput acquireEncodeBuffer(final int payloadStart) {
+            encodeInUse = true;
+            encodeBuffer.reset(payloadStart);
+            return encodeBuffer;
+        }
+
+        private void releaseEncodeBuffer() {
+            encodeBuffer.shrinkIfExceeds(MAX_REUSABLE_BUFFER_BYTES, INITIAL_ENCODE_BUFFER_BYTES);
+            encodeInUse = false;
+        }
+
+        private byte[] acquireReadPayload(final int requiredLength) {
+            if (readPayload.length < requiredLength) {
+                int nextCap = readPayload.length;
+                while (nextCap < requiredLength) {
+                    nextCap = Math.min(MAX_REUSABLE_BUFFER_BYTES, nextCap << 1);
+                    if (nextCap == MAX_REUSABLE_BUFFER_BYTES) {
+                        break;
+                    }
+                }
+                readPayload = new byte[Math.max(nextCap, requiredLength)];
+            }
+            return readPayload;
+        }
+    }
+
     private static final class BoundedByteOutput {
-        private final ByteArrayOutputStream delegate;
+        private byte[] buf;
+        private int count;
+        private int payloadStart;
         private final int maxBytes;
 
-        private BoundedByteOutput(final int initialCapacity, final int maxBytes) {
-            this.delegate = new ByteArrayOutputStream(initialCapacity);
+        private BoundedByteOutput(final int initialCapacity, final int maxBytes, final int payloadStart) {
+            this.buf = new byte[Math.max(initialCapacity, payloadStart + 16)];
             this.maxBytes = maxBytes;
+            this.payloadStart = payloadStart;
+            this.count = payloadStart;
+        }
+
+        private void reset(final int payloadStart) {
+            this.payloadStart = payloadStart;
+            this.count = payloadStart;
+        }
+
+        private void shrinkIfExceeds(final int maxRetainedBytes, final int resetCapacity) {
+            if (buf.length > maxRetainedBytes) {
+                buf = new byte[resetCapacity];
+            }
+            this.payloadStart = 0;
+            this.count = 0;
         }
 
         private void writeByte(final int b) throws IOException {
             ensureRemaining(1);
-            delegate.write(b);
+            buf[count++] = (byte) b;
         }
 
         private void writeBytes(final byte[] bytes) throws IOException {
-            ensureRemaining(bytes.length);
-            delegate.writeBytes(bytes);
+            final int len = bytes.length;
+            ensureRemaining(len);
+            System.arraycopy(bytes, 0, buf, count, len);
+            count += len;
+        }
+
+        private void writeAscii(final String text, final int len) throws IOException {
+            ensureRemaining(len);
+            final byte[] target = buf;
+            int offset = count;
+            for (int i = 0; i < len; i++) {
+                target[offset++] = (byte) text.charAt(i);
+            }
+            count = offset;
         }
 
         private void ensureRemaining(final int additional) throws IOException {
-            if (additional < 0 || additional > maxBytes - delegate.size()) {
+            final int payloadUsed = count - payloadStart;
+            if (additional < 0 || additional > maxBytes - payloadUsed) {
                 throw new IOException("Encoded MessagePack frame exceeds " + maxBytes + " bytes");
+            }
+            final int needed = count + additional;
+            if (needed > buf.length) {
+                final int maxTotal = payloadStart + maxBytes;
+                int nextCap = buf.length << 1;
+                if (nextCap < needed || nextCap < 0) {
+                    nextCap = needed;
+                }
+                if (nextCap > maxTotal) {
+                    nextCap = maxTotal;
+                }
+                buf = Arrays.copyOf(buf, nextCap);
             }
         }
 
-        private byte[] toByteArray() {
-            return delegate.toByteArray();
+        private void writeFrameLengthPrefix() {
+            final int payloadLen = count - payloadStart;
+            buf[0] = (byte) ((payloadLen >>> 24) & 0xFF);
+            buf[1] = (byte) ((payloadLen >>> 16) & 0xFF);
+            buf[2] = (byte) ((payloadLen >>> 8) & 0xFF);
+            buf[3] = (byte) (payloadLen & 0xFF);
+        }
+
+        private byte[] buffer() {
+            return buf;
+        }
+
+        private int totalLength() {
+            return count;
+        }
+
+        private byte[] toPayloadByteArray() {
+            return Arrays.copyOfRange(buf, payloadStart, count);
         }
     }
 
@@ -407,18 +735,20 @@ public final class MessagePackCodec {
 
     private static final class BufferCursor {
         private final byte[] data;
+        private final int limit;
         private int pos;
 
-        private BufferCursor(final byte[] data) {
+        private BufferCursor(final byte[] data, final int limit) {
             this.data = data;
+            this.limit = limit;
         }
 
         private int remaining() {
-            return data.length - pos;
+            return limit - pos;
         }
 
         private void require(final int count) throws EOFException {
-            if (count < 0 || pos + count > data.length) {
+            if (count < 0 || pos + count > limit) {
                 throw new EOFException("Truncated MessagePack payload at byte " + pos + " (needed " + count + ")");
             }
         }

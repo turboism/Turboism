@@ -21,15 +21,22 @@ public final class VerificationStamps {
 
     private VerificationStamps() {}
 
-    /** Registers build/verification-stamps/<task>.stamp as the task's only output. */
+    /**
+     * Registers {@code build/verification-stamps/<task>.stamp} as the task's only output.
+     *
+     * @param task verification task to stamp on success
+     */
     public static void apply(Task task) {
         apply(task, () -> true);
     }
 
     /**
-     * Registers build/verification-stamps/<task>.stamp as the task's output, written only
-     * when writeCondition is true. If writeCondition is false (e.g. check was skipped),
-     * any existing stamp is deleted so the task cannot be cached as successful.
+     * Registers {@code build/verification-stamps/<task>.stamp} as the task's output, written only
+     * when {@code writeCondition} is {@code true}. If {@code writeCondition} is {@code false} (e.g.
+     * check was skipped), any existing stamp is deleted so the task cannot be cached as successful.
+     *
+     * @param task verification task to stamp
+     * @param writeCondition predicate evaluated after execution to decide whether to write or remove the stamp
      */
     public static void apply(Task task, BooleanSupplier writeCondition) {
         Provider<RegularFile> stamp = task.getProject()

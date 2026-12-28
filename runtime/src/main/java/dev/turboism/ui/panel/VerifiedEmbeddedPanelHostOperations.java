@@ -1,6 +1,7 @@
 package dev.turboism.ui.panel;
 
 import dev.turboism.core.reflect.HostKotlinInterop;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
@@ -672,7 +673,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
 
     private JComponent resolvePaletteContent(final Object palette) {
         try {
-            final Method getPanel = palette.getClass().getMethod(PALETTE_GET_PANEL_METHOD);
+            final Method getPanel = ReflectAccess.publicMethod(palette.getClass(), PALETTE_GET_PANEL_METHOD);
             final Object widget = getPanel.invoke(palette);
             if (widget == null) {
                 throw new IllegalStateException("Cubism palette has no content widget");
@@ -692,7 +693,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
 
     private static String readPaletteTitle(final Object palette, final String fallbackId) {
         try {
-            final Method getName = palette.getClass().getMethod(PALETTE_GET_NAME_METHOD);
+            final Method getName = ReflectAccess.publicMethod(palette.getClass(), PALETTE_GET_NAME_METHOD);
             final Object raw = getName.invoke(palette);
             if (raw instanceof String name && !name.isBlank()) {
                 return name.trim();
@@ -1631,7 +1632,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     /** Registers one palette check item in the host paletteMenuMap (JDK HashMap). */
     private static void putPaletteMenuEntry(final Object paletteMenuMap, final Object paletteId, final Object item) {
         try {
-            final java.lang.reflect.Method put = java.util.HashMap.class.getMethod("put", Object.class, Object.class);
+            final java.lang.reflect.Method put =
+                    ReflectAccess.publicMethod(java.util.HashMap.class, "put", Object.class, Object.class);
             put.invoke(paletteMenuMap, paletteId, item);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cubism palette Window-menu map is not writable", failure);
@@ -1641,7 +1643,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     /** Removes the palette check item from the host paletteMenuMap (JDK HashMap). */
     private static void removePaletteMenuEntry(final Object paletteMenuMap, final Object paletteId) {
         try {
-            final java.lang.reflect.Method remove = java.util.HashMap.class.getMethod("remove", Object.class);
+            final java.lang.reflect.Method remove =
+                    ReflectAccess.publicMethod(java.util.HashMap.class, "remove", Object.class);
             remove.invoke(paletteMenuMap, paletteId);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cubism palette Window-menu map is not writable during cleanup", failure);
