@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -16,7 +15,7 @@ import javax.swing.undo.UndoManager;
 final class HistorySwingManagerTracker {
     private final Object lock = new Object();
     private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
-    private final Map<IdentityWeakKey, TrackedSwingManager> managers = new LinkedHashMap<>();
+    private final Map<SwingUndoShadowStack.IdentityWeakKey, TrackedSwingManager> managers = new LinkedHashMap<>();
 
     void track(final Object manager) {
         synchronized (lock) {
@@ -36,7 +35,8 @@ final class HistorySwingManagerTracker {
         synchronized (lock) {
             pruneCollectedLocked();
             final List<Object> live = new ArrayList<>(managers.size());
-            final Iterator<IdentityWeakKey> iterator = managers.keySet().iterator();
+            final Iterator<SwingUndoShadowStack.IdentityWeakKey> iterator =
+                    managers.keySet().iterator();
             while (iterator.hasNext()) {
                 final Object manager = iterator.next().get();
                 if (manager == null) {
@@ -170,10 +170,10 @@ final class HistorySwingManagerTracker {
         final boolean canRedo = eventState != null ? eventState.canRedo() : manager.canRedo();
         final String undoPresentationName = eventState != null
                 ? eventState.undoPresentationName()
-                : (canUndo ? safeUndoPresentationName(manager) : null);
+                : (canUndo ? SwingUndoShadowStack.safeUndoPresentationName(manager) : null);
         final String redoPresentationName = eventState != null
                 ? eventState.redoPresentationName()
-                : (canRedo ? safeRedoPresentationName(manager) : null);
+                : (canRedo ? SwingUndoShadowStack.safeRedoPresentationName(manager) : null);
         synchronized (lock) {
             pruneCollectedLocked();
             final TrackedSwingManager tracked = findOrAddLocked(manager);
@@ -238,35 +238,17 @@ final class HistorySwingManagerTracker {
         }
     }
 
-    private static String safeUndoPresentationName(final UndoManager manager) {
-        try {
-            return manager.getUndoPresentationName();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return null;
-        }
-    }
-
-    private static String safeRedoPresentationName(final UndoManager manager) {
-        try {
-            return manager.getRedoPresentationName();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return null;
-        }
-    }
-
     private TrackedSwingManager findLocked(final Object manager) {
-        return managers.get(new IdentityWeakKey(manager));
+        return managers.get(new SwingUndoShadowStack.IdentityWeakKey(manager));
     }
 
     private TrackedSwingManager findOrAddLocked(final Object manager) {
-        final TrackedSwingManager existing = managers.get(new IdentityWeakKey(manager));
+        final TrackedSwingManager existing = managers.get(new SwingUndoShadowStack.IdentityWeakKey(manager));
         if (existing != null) {
             return existing;
         }
         final TrackedSwingManager tracked = new TrackedSwingManager();
-        managers.put(new IdentityWeakKey(manager, collected), tracked);
+        managers.put(new SwingUndoShadowStack.IdentityWeakKey(manager, collected), tracked);
         return tracked;
     }
 
@@ -281,34 +263,6 @@ final class HistorySwingManagerTracker {
     private void pruneCollectedLocked() {
         for (Object expired; (expired = collected.poll()) != null; ) {
             managers.remove(expired);
-        }
-    }
-
-    private static final class IdentityWeakKey extends WeakReference<Object> {
-        private final int identityHash;
-
-        private IdentityWeakKey(final Object referent) {
-            super(referent);
-            this.identityHash = System.identityHashCode(referent);
-        }
-
-        private IdentityWeakKey(final Object referent, final ReferenceQueue<Object> queue) {
-            super(referent, queue);
-            this.identityHash = System.identityHashCode(referent);
-        }
-
-        @Override
-        public int hashCode() {
-            return identityHash;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            if (this == other) {
-                return true;
-            }
-            final Object referent = get();
-            return referent != null && other instanceof IdentityWeakKey key && referent == key.get();
         }
     }
 

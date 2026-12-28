@@ -612,8 +612,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             swingManagers.shadowAddEdit(standardManager, edit, limit, eventState);
             return;
         }
-        swingManagers.shadowAddEdit(
-                swingUndoManager, edit, HistoryShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS, eventState);
+        swingManagers.shadowAddEdit(swingUndoManager, edit, SwingUndoShadowStack.MAX_UNBOUNDED_EDITS, eventState);
     }
 
     /** Records an {@code undo} event on a standard {@link UndoManager}'s weak shadow stack. */
@@ -641,7 +640,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             swingManagers.shadowUndo(standardManager, limit, pruneDead);
             return;
         }
-        swingManagers.shadowUndo(swingUndoManager, HistoryShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS, pruneDead);
+        swingManagers.shadowUndo(swingUndoManager, SwingUndoShadowStack.MAX_UNBOUNDED_EDITS, pruneDead);
     }
 
     /** Records a {@code redo} event on a standard {@link UndoManager}'s weak shadow stack. */
@@ -669,7 +668,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             swingManagers.shadowRedo(standardManager, limit, pruneDead);
             return;
         }
-        swingManagers.shadowRedo(swingUndoManager, HistoryShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS, pruneDead);
+        swingManagers.shadowRedo(swingUndoManager, SwingUndoShadowStack.MAX_UNBOUNDED_EDITS, pruneDead);
     }
 
     /**

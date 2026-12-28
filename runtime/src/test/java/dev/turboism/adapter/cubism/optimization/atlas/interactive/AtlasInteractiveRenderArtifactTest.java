@@ -1609,17 +1609,18 @@ public class AtlasInteractiveRenderArtifactTest {
         final Color fill = new Color(FILL_ARGB, true);
         final Color stroke = new Color(STROKE_ARGB, true);
         // 1900x1900 shape => ~14.5 MiB per sprite; 4 sprites (~58 MiB) fit under 64 MiB, 5 (~72.5 MiB) exceed it.
+        // Use distinct stroke colors at 1.0x scale so each sprite occupies its own cache entry within 2048x2048.
         final ArrayList<Path2D> shapes = new ArrayList<>(List.of(buildRectPath(0.0f, 0.0f, 1900.0f, 1900.0f)));
+        final AffineTransform identity = AffineTransform.getScaleInstance(1.0d, 1.0d);
+        final Color stroke1 = new Color(0x20FF0001, true);
+        final Color stroke2 = new Color(0x20FF0002, true);
+        final Color stroke3 = new Color(0x20FF0003, true);
+        final Color stroke4 = new Color(0x20FF0004, true);
 
-        final AffineTransform tx1 = AffineTransform.getScaleInstance(1.000d, 1.000d);
-        final AffineTransform tx2 = AffineTransform.getScaleInstance(1.001d, 1.001d);
-        final AffineTransform tx3 = AffineTransform.getScaleInstance(1.002d, 1.002d);
-        final AffineTransform tx4 = AffineTransform.getScaleInstance(1.003d, 1.003d);
-
-        renderCacheOverlay(cache, shapes, tx1, fill, stroke, metrics);
-        renderCacheOverlay(cache, shapes, tx2, fill, stroke, metrics);
-        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
-        renderCacheOverlay(cache, shapes, tx4, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke1, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke2, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke3, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke4, metrics);
         assertEquals(4, cache.cachedSpriteCount());
         assertEquals(4L, metrics.spriteBuilds);
 
@@ -1631,17 +1632,17 @@ public class AtlasInteractiveRenderArtifactTest {
         initialRefs.get(1).clear();
         assertTrue(initialRefs.get(1).enqueue());
 
-        final AffineTransform tx5 = AffineTransform.getScaleInstance(1.004d, 1.004d);
-        final AffineTransform tx6 = AffineTransform.getScaleInstance(1.005d, 1.005d);
-        renderCacheOverlay(cache, shapes, tx5, fill, stroke, metrics);
-        renderCacheOverlay(cache, shapes, tx6, fill, stroke, metrics);
+        final Color stroke5 = new Color(0x20FF0005, true);
+        final Color stroke6 = new Color(0x20FF0006, true);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke5, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke6, metrics);
 
         assertEquals(4, cache.cachedSpriteCount());
         assertEquals(sumLiveSpriteRefBytes(cache), cache.estimatedBytes());
 
-        // Both previously live sprites (tx3, tx4) must still hit without spurious LRU eviction.
-        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
-        renderCacheOverlay(cache, shapes, tx4, fill, stroke, metrics);
+        // Both previously live sprites (stroke3, stroke4) must still hit without spurious LRU eviction.
+        renderCacheOverlay(cache, shapes, identity, fill, stroke3, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke4, metrics);
         assertEquals(2L, metrics.spriteHits, "live sprites must not be evicted after queued soft-ref clears");
         assertEquals(6L, metrics.spriteBuilds);
 
@@ -1650,8 +1651,8 @@ public class AtlasInteractiveRenderArtifactTest {
         final SoftReference<?> unenqueuedCleared = midRefs.get(0);
         unenqueuedCleared.clear();
 
-        final AffineTransform tx7 = AffineTransform.getScaleInstance(1.006d, 1.006d);
-        renderCacheOverlay(cache, shapes, tx7, fill, stroke, metrics);
+        final Color stroke7 = new Color(0x20FF0007, true);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke7, metrics);
 
         assertEquals(4, cache.cachedSpriteCount());
         assertEquals(sumLiveSpriteRefBytes(cache), cache.estimatedBytes());
@@ -1659,7 +1660,7 @@ public class AtlasInteractiveRenderArtifactTest {
         // Enqueuing the already-evicted reference afterwards must not double-subtract from totalEstimatedBytes.
         assertTrue(unenqueuedCleared.enqueue());
         final long expectedBytes = cache.estimatedBytes();
-        renderCacheOverlay(cache, shapes, tx3, fill, stroke, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke3, metrics);
         assertEquals(expectedBytes, cache.estimatedBytes());
         assertEquals(4, cache.cachedSpriteCount());
     }
@@ -1951,6 +1952,266 @@ public class AtlasInteractiveRenderArtifactTest {
                 restoreProperty(AtlasInteractiveRenderTarget.ENABLE_PROPERTY, prior);
             }
         }
+    }
+
+    @Test
+    void unboxedEdgeDeduplicationMatchesReferenceSetAcrossEdgeCasesAndLargeMeshes() {
+        for (final Class<?> nested : AtlasInteractiveRenderSpriteCache.class.getDeclaredClasses()) {
+            assertFalse(
+                    "EdgeKey".equals(nested.getSimpleName()),
+                    "AtlasInteractiveRenderSpriteCache must not retain boxed EdgeKey record");
+        }
+
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final AffineTransform identity = new AffineTransform();
+
+        // Edge cases: duplicate reversed edges, -0.0f/+0.0f normalization, zero-length degenerate edge,
+        // and edges touching the origin (0.0f, 0.0f) -> (x, y).
+        final Path2D.Float edgeCasePath = new Path2D.Float();
+        edgeCasePath.moveTo(0.0f, 0.0f);
+        edgeCasePath.lineTo(0.0f, 0.0f); // zero-length degenerate edge
+        edgeCasePath.lineTo(10.0f, 0.0f);
+        edgeCasePath.lineTo(10.0f, 20.0f);
+        edgeCasePath.lineTo(-0.0f, -0.0f); // normalized to (0.0f, 0.0f)
+        // Reversed duplicate of (0,0)-(10,0) and (10,20)-(0,0)
+        edgeCasePath.moveTo(10.0f, -0.0f);
+        edgeCasePath.lineTo(-0.0f, 0.0f);
+        edgeCasePath.moveTo(-0.0f, 0.0f);
+        edgeCasePath.lineTo(10.0f, 20.0f);
+
+        final ArrayList<Path2D> edgeCaseShapes = new ArrayList<>(List.of(edgeCasePath));
+        renderCacheOverlay(cache, edgeCaseShapes, identity, null, stroke, metrics);
+        final float[] actualEdgeCaseCoords = cache.compiledEdgeCoordsForTest(edgeCaseShapes);
+        assertEquals(
+                3 * 4, actualEdgeCaseCoords.length, "must deduplicate reversed and -0.0f edges into 3 unique edges");
+
+        // Large multi-ArtMesh workload (~120k raw triangle edges -> ~40k+ unique edges) to exercise table growth &
+        // reset.
+        final ArrayList<Path2D> largeShapes = new ArrayList<>(200);
+        final java.util.HashSet<String> referenceUniqueEdges = new java.util.HashSet<>();
+        final int meshCount = 200;
+        final int cols = 10;
+        final int rows = 10;
+        for (int m = 0; m < meshCount; m++) {
+            final float ox = (m % 20) * 10.0f;
+            final float oy = (m / 20) * 10.0f;
+            final Path2D.Float mesh = new Path2D.Float();
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    final float x0 = ox + c;
+                    final float y0 = oy + r;
+                    final float x1 = x0 + 1.0f;
+                    final float y1 = y0 + 1.0f;
+                    mesh.moveTo(x0, y0);
+                    mesh.lineTo(x1, y0);
+                    mesh.lineTo(x1, y1);
+                    mesh.closePath();
+                    mesh.moveTo(x0, y0);
+                    mesh.lineTo(x1, y1);
+                    mesh.lineTo(x0, y1);
+                    mesh.closePath();
+                    recordCanonicalEdge(referenceUniqueEdges, x0, y0, x1, y0);
+                    recordCanonicalEdge(referenceUniqueEdges, x1, y0, x1, y1);
+                    recordCanonicalEdge(referenceUniqueEdges, x1, y1, x0, y0);
+                    recordCanonicalEdge(referenceUniqueEdges, x0, y0, x1, y1);
+                    recordCanonicalEdge(referenceUniqueEdges, x1, y1, x0, y1);
+                    recordCanonicalEdge(referenceUniqueEdges, x0, y1, x0, y0);
+                }
+            }
+            largeShapes.add(mesh);
+        }
+
+        renderCacheOverlay(cache, largeShapes, identity, null, stroke, metrics);
+        final float[] largeActual = cache.compiledEdgeCoordsForTest(largeShapes);
+        assertEquals(
+                referenceUniqueEdges.size(),
+                largeActual.length / 4,
+                "large mesh unboxed edge deduplication must match reference HashSet cardinality exactly");
+        final java.util.HashSet<String> actualEdgeSet = new java.util.HashSet<>(largeActual.length / 4);
+        for (int i = 0; i < largeActual.length; i += 4) {
+            assertTrue(
+                    recordCanonicalEdge(
+                            actualEdgeSet, largeActual[i], largeActual[i + 1], largeActual[i + 2], largeActual[i + 3]),
+                    "compiled edge array must not contain duplicate edges");
+        }
+        assertEquals(referenceUniqueEdges, actualEdgeSet, "unboxed edge set must be 100% set-equivalent to HashSet");
+
+        // Subsequent compile on the same thread must start from a cleanly reset PrimitiveEdgeSet.
+        final ArrayList<Path2D> followUpShapes = new ArrayList<>(List.of(buildRectPath(5.0f, 5.0f, 20.0f, 20.0f)));
+        renderCacheOverlay(cache, followUpShapes, identity, null, stroke, metrics);
+        assertEquals(4 * 4, cache.compiledEdgeCoordsForTest(followUpShapes).length);
+    }
+
+    @Test
+    void continuousWheelZoomReusesQuantizedScaleTiersAndAvoidsEvictionThrashing() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final ArrayList<Path2D> shapes = buildTriangleGridShapes();
+
+        // 30-step smooth zoom from 0.80x to ~1.64x (2.5% per step).
+        final int steps = 30;
+        double scale = 0.80d;
+        for (int i = 0; i < steps; i++) {
+            final AffineTransform tx = AffineTransform.getScaleInstance(scale, scale);
+            tx.preConcatenate(AffineTransform.getTranslateInstance(16.0d, 16.0d));
+            final BufferedImage actual = renderCacheOverlay(cache, shapes, tx, fill, stroke, metrics);
+            if (i == 0 || i == 2 || i == 15 || i == steps - 1) {
+                final BufferedImage expected =
+                        new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+                drawReferenceOverlay(expected, shapes, tx);
+                assertImagesSimilar(expected, actual);
+            }
+            scale *= 1.025d;
+        }
+        assertTrue(
+                metrics.spriteBuilds <= 12L,
+                "quantized scale tiers must drastically reduce spriteBuilds during continuous zoom: builds="
+                        + metrics.spriteBuilds);
+        assertTrue(
+                metrics.spriteHits >= 18L,
+                "continuous zoom must hit quantized scale tiers frequently: hits=" + metrics.spriteHits);
+        assertEquals(0L, cache.spriteEvictionCountForTest(), "quantized zoom must avoid cache eviction thrashing");
+
+        // Non-uniform scaling (scaleX != scaleY) and sheared transforms must keep distinct keys and render accurately.
+        final AffineTransform nonUniformTx = AffineTransform.getScaleInstance(1.0d, 1.5d);
+        final long buildsBeforeNonUniform = metrics.spriteBuilds;
+        final BufferedImage nonUniformImg = renderCacheOverlay(cache, shapes, nonUniformTx, fill, stroke, metrics);
+        assertEquals(buildsBeforeNonUniform + 1L, metrics.spriteBuilds, "non-uniform scale must use distinct tier key");
+        final BufferedImage expectedNonUniform =
+                new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        drawReferenceOverlay(expectedNonUniform, shapes, nonUniformTx);
+        assertImagesSimilar(expectedNonUniform, nonUniformImg);
+
+        final AffineTransform shearedTx = new AffineTransform(1.0d, 0.15d, 0.10d, 1.0d, 16.0d, 16.0d);
+        final long buildsBeforeShear = metrics.spriteBuilds;
+        final BufferedImage shearedImg = renderCacheOverlay(cache, shapes, shearedTx, fill, stroke, metrics);
+        assertEquals(buildsBeforeShear + 1L, metrics.spriteBuilds, "sheared transform must bypass quantized key");
+        final BufferedImage expectedSheared =
+                new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        drawReferenceOverlay(expectedSheared, shapes, shearedTx);
+        assertImagesSimilar(expectedSheared, shearedImg);
+    }
+
+    @Test
+    void directDrawPathsPreserveVisualsAndResetReusableScratchPathAfterException() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color translucentStroke = new Color(STROKE_ARGB, true);
+        final Color opaqueStroke = new Color(0xFFFF0000, true);
+
+        final ArrayList<Object> mixedShapes = new ArrayList<>();
+        mixedShapes.add(buildRectPath(10.0f, 10.0f, 80.0f, 80.0f));
+        mixedShapes.add(new Ellipse2D.Double(110.0d, 20.0d, 60.0d, 60.0d));
+
+        final AffineTransform tx = AffineTransform.getScaleInstance(1.1d, 1.1d);
+        tx.preConcatenate(AffineTransform.getTranslateInstance(8.0d, 8.0d));
+
+        // Exercise direct culled translucent stroke + non-segment curve (isIconPass = true) with partial clip.
+        final BufferedImage expectedTranslucent =
+                new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D ge1 = expectedTranslucent.createGraphics();
+        ge1.setClip(0, 0, 140, 140);
+        ge1.setStroke(new BasicStroke(2.5f));
+        ge1.setColor(fill);
+        ge1.fill(tx.createTransformedShape((Shape) mixedShapes.get(0)));
+        ge1.fill(tx.createTransformedShape((Shape) mixedShapes.get(1)));
+        ge1.setColor(translucentStroke);
+        ge1.draw(tx.createTransformedShape((Shape) mixedShapes.get(0)));
+        ge1.draw(tx.createTransformedShape((Shape) mixedShapes.get(1)));
+        ge1.dispose();
+
+        final BufferedImage directTranslucent =
+                new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g1 = directTranslucent.createGraphics();
+        g1.setClip(0, 0, 140, 140);
+        g1.setStroke(new BasicStroke(2.5f));
+        g1.setTransform(tx);
+        assertTrue(
+                cache.renderOverlay(g1, mixedShapes, new AffineTransform(tx), fill, translucentStroke, true, metrics));
+        g1.dispose();
+        assertImagesSimilar(expectedTranslucent, directTranslucent);
+
+        // Exercise direct opaque thick-stroke drawEdgesRange path (strokeWidth > 1.25f).
+        final BufferedImage expectedThickOpaque =
+                new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D ge2 = expectedThickOpaque.createGraphics();
+        ge2.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        ge2.setStroke(new BasicStroke(3.0f));
+        ge2.setColor(opaqueStroke);
+        ge2.draw(tx.createTransformedShape((Shape) mixedShapes.get(0)));
+        ge2.draw(tx.createTransformedShape((Shape) mixedShapes.get(1)));
+        ge2.dispose();
+
+        final BufferedImage directThickOpaque =
+                new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g2 = directThickOpaque.createGraphics();
+        g2.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        g2.setStroke(new BasicStroke(3.0f));
+        g2.setTransform(tx);
+        assertTrue(cache.renderOverlay(g2, mixedShapes, new AffineTransform(tx), null, opaqueStroke, true, metrics));
+        g2.dispose();
+        assertImagesSimilar(expectedThickOpaque, directThickOpaque);
+
+        // Verify scratch Path2D is reset in finally even if a non-segment shape throws during path iteration:
+        // render a failing curve at (10,10)-(60,60), then render a disjoint rect at (160,160)-(200,200).
+        final AtomicInteger curveIterCalls = new AtomicInteger();
+        final Shape failingCurve = new Ellipse2D.Double(10.0d, 10.0d, 50.0d, 50.0d) {
+            @Override
+            public PathIterator getPathIterator(final AffineTransform at) {
+                if (curveIterCalls.incrementAndGet() >= 2 && at != null) {
+                    throw new IllegalStateException("simulated draw failure");
+                }
+                return super.getPathIterator(at);
+            }
+        };
+        final ArrayList<Object> failingLayer = new ArrayList<>(List.of(failingCurve));
+        final BufferedImage failImg = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D gFail = failImg.createGraphics();
+        gFail.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        gFail.setTransform(tx);
+        boolean threw = false;
+        try {
+            cache.renderOverlay(gFail, failingLayer, new AffineTransform(tx), null, opaqueStroke, true, metrics);
+        } catch (final IllegalStateException expected) {
+            threw = true;
+        } finally {
+            gFail.dispose();
+        }
+        assertTrue(threw, "simulated shape iteration failure must propagate");
+
+        final ArrayList<Path2D> cleanLayer = new ArrayList<>(List.of(buildRectPath(160.0f, 160.0f, 40.0f, 40.0f)));
+        final BufferedImage cleanImg = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D gClean = cleanImg.createGraphics();
+        gClean.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        gClean.setStroke(new BasicStroke(3.0f));
+        gClean.setTransform(new AffineTransform());
+        assertTrue(cache.renderOverlay(gClean, cleanLayer, new AffineTransform(), null, opaqueStroke, true, metrics));
+        gClean.dispose();
+        assertEquals(0, cleanImg.getRGB(35, 10) >>> 24, "failed prior layer must not leak geometry into scratch path");
+        assertTrue((cleanImg.getRGB(160, 180) >>> 24) > 0, "subsequent layer must still render cleanly");
+    }
+
+    private static boolean recordCanonicalEdge(
+            final java.util.Set<String> set, final float x0, final float y0, final float x1, final float y1) {
+        if (x0 == x1 && y0 == y1) {
+            return false;
+        }
+        final int ix0 = Float.floatToIntBits(x0 == 0.0f ? 0.0f : x0);
+        final int iy0 = Float.floatToIntBits(y0 == 0.0f ? 0.0f : y0);
+        final int ix1 = Float.floatToIntBits(x1 == 0.0f ? 0.0f : x1);
+        final int iy1 = Float.floatToIntBits(y1 == 0.0f ? 0.0f : y1);
+        final boolean firstLess = ix0 < ix1 || (ix0 == ix1 && iy0 <= iy1);
+        final String key =
+                firstLess ? ix0 + ":" + iy0 + ":" + ix1 + ":" + iy1 : ix1 + ":" + iy1 + ":" + ix0 + ":" + iy0;
+        return set.add(key);
     }
 
     /** Opens an installed synthetic {@link AtlasInteractiveRenderBridge} for cross-package lifecycle tests. */

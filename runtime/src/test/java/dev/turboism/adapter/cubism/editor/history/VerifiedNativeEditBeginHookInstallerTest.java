@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -221,6 +222,25 @@ class VerifiedNativeEditBeginHookInstallerTest {
         } finally {
             installer.close();
             System.getProperties().remove(VerifiedNativeEditBeginHookInstaller.CALLBACK_KEY, existing);
+        }
+    }
+
+    @Test
+    void closeDefersRestorationWhenRestoreBatchIsActive() throws Exception {
+        final InstrumentedHost fixture = new InstrumentedHost(true, false, 0);
+        final var installer = fixture.installer();
+        installer.install(value -> {});
+        assertTrue(installer.isInstalled());
+        try (BatchRetransform.RestoreBatch batch = BatchRetransform.beginRestoreBatch(inst -> inst)) {
+            batch.beginOwner("edit-begin");
+            installer.close();
+            assertTrue(batch.endOwner(), "close should enqueue restoration into active restore batch");
+            assertFalse(installer.isInstalled());
+            assertTrue(fixture.transformers.isEmpty());
+            batch.flush(null, null);
+        }
+        for (final String owner : List.of(MODELING_OWNER, INHERITED_OWNER)) {
+            org.junit.jupiter.api.Assertions.assertArrayEquals(fixture.original.get(owner), fixture.applied.get(owner));
         }
     }
 

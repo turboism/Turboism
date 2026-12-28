@@ -49,6 +49,8 @@ public final class HostTableValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
     private static final Set<String> NON_OBFUSCATED_SHORT_PACKAGES = Set.of("ui", "gl", "id", "io", "jp");
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
+    private static final Pattern INTERNAL_CLASS_NAME_PATTERN =
+            Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)*$");
     private static final String RANGE_SEPARATOR = "..";
     private static final char SYMBOL_REF_PREFIX = '@';
 
@@ -299,6 +301,13 @@ public final class HostTableValidator extends AbstractJsonValidator {
                         source));
             } else {
                 defaultClass = defNode.get("default").asText();
+                if (!isValidInternalClassName(defaultClass)) {
+                    errors.add(error(
+                            "HOST_CATALOG_BAD_SYMBOL",
+                            "Symbol default must be a valid JVM internal class name: " + defaultClass,
+                            path + ".default",
+                            source));
+                }
             }
             if (defNode.has("overrides") && !defNode.get("overrides").isNull()) {
                 final JsonNode overrides = defNode.get("overrides");
@@ -322,6 +331,13 @@ public final class HostTableValidator extends AbstractJsonValidator {
                                 errors.add(error(
                                         "HOST_CATALOG_BAD_OVERRIDES",
                                         "Symbol override value must be a non-blank string or null",
+                                        ovrPath,
+                                        source));
+                            } else if (!isValidInternalClassName(val.asText())) {
+                                errors.add(error(
+                                        "HOST_CATALOG_BAD_OVERRIDES",
+                                        "Symbol override value must be a valid JVM internal class name: "
+                                                + val.asText(),
                                         ovrPath,
                                         source));
                             } else if (defaultClass != null && defaultClass.equals(val.asText())) {
@@ -589,6 +605,19 @@ public final class HostTableValidator extends AbstractJsonValidator {
 
     private static boolean isSymbolRef(final String entry) {
         return !entry.isEmpty() && entry.charAt(0) == SYMBOL_REF_PREFIX;
+    }
+
+    /**
+     * Returns whether the given string is a syntactically valid JVM internal class name
+     * (slash-separated package and class identifiers, with no {@code '@'} symbol references,
+     * dots, whitespace, or descriptor punctuation).
+     *
+     * @param internalName candidate internal class name
+     * @return {@code true} if {@code internalName} matches the JVM internal class name format
+     */
+    public static boolean isValidInternalClassName(final String internalName) {
+        return internalName != null
+                && INTERNAL_CLASS_NAME_PATTERN.matcher(internalName).matches();
     }
 
     /**

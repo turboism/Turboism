@@ -1,8 +1,5 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
@@ -10,7 +7,6 @@ import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiPredicate;
 
 /**
@@ -32,26 +28,33 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
     private static final String VOID_NO_ARGS_DESC = "()V";
     private static final String INT_VOID_DESC = "(I)V";
 
-    private final Instrumentation instrumentation;
-    private final ClassLoader hostClassLoader;
-    private final String ownerInternalName;
-    private final NativeUndoManagerTransformer transformer;
-    private final AtomicBoolean installed = new AtomicBoolean(false);
-    private volatile boolean transformerRegistered;
-    private Class<?> transformedClass;
-    private BiPredicate<Object, Object> publishedReceiver;
-    private long stagedBeforeCount;
-    private String stagedBinaryName;
+    private static final HistoryHookLifecycle.Messages LIFECYCLE_MESSAGES = new HistoryHookLifecycle.Messages(
+            "Native CUndoManager hook installation failed",
+            "Native CUndoManager callback slot is already owned by another installation",
+            "Native CUndoManager target class is not modifiable: ",
+            "Native CUndoManager hook retransformation failed: ",
+            "Native CUndoManager target class was not patched: ",
+            "Native CUndoManager hook cleanup failed");
+
+    private final HistoryHookLifecycle<BiPredicate<Object, Object>> lifecycle;
 
     private VerifiedNativeUndoManagerHookInstaller(
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
             final String ownerInternalName,
             final List<NativeUndoManagerTransformer.MethodTarget> targets) {
-        this.instrumentation = instrumentation;
-        this.hostClassLoader = hostClassLoader;
-        this.ownerInternalName = ownerInternalName;
-        this.transformer = new NativeUndoManagerTransformer(ownerInternalName, targets, hostClassLoader, CALLBACK_KEY);
+        final NativeUndoManagerTransformer transformer =
+                new NativeUndoManagerTransformer(ownerInternalName, targets, hostClassLoader, CALLBACK_KEY);
+        this.lifecycle = new HistoryHookLifecycle<>(
+                instrumentation,
+                hostClassLoader,
+                CALLBACK_KEY,
+                List.of(transformer),
+                List.of(new HistoryHookLifecycle.Target(
+                        ownerInternalName, true, transformer::successfulTransformationCount)),
+                HistoryHookLifecycle.RestoreMode.DIRECT_RETRANSFORM,
+                HistoryHookLifecycle.InlineFailureFormat.FIRST_TARGET,
+                LIFECYCLE_MESSAGES);
     }
 
     /**
@@ -138,159 +141,21 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
      * @throws Exception if retransformation is unavailable or fails
      */
     public synchronized void install(final BiPredicate<Object, Object> receiver) throws Exception {
-        Objects.requireNonNull(receiver, "receiver");
-        if (!installed.compareAndSet(false, true)) {
-            return;
-        }
-        if (!instrumentation.isRetransformClassesSupported()) {
-            installed.set(false);
-            throw new IllegalStateException("Class retransformation is unavailable.");
-        }
-        try {
-            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
-                @Override
-                public Instrumentation instrumentation() {
-                    return instrumentation;
-                }
-
-                @Override
-                public List<Class<?>> prepareAndRegister() {
-                    return VerifiedNativeUndoManagerHookInstaller.this.prepareAndRegister(receiver);
-                }
-
-                @Override
-                public void finishAfterRetransform() {
-                    VerifiedNativeUndoManagerHookInstaller.this.finishAfterRetransform();
-                }
-
-                @Override
-                public void weave() {
-                    VerifiedNativeUndoManagerHookInstaller.this.weaveInline(receiver);
-                }
-
-                @Override
-                public void resetAfterBatchRollback() {
-                    VerifiedNativeUndoManagerHookInstaller.this.close();
-                }
-            });
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            try {
-                close();
-            } catch (Throwable cleanupFailure) {
-                FatalErrors.rethrowIfFatal(cleanupFailure);
-                failure.addSuppressed(cleanupFailure);
-            }
-            if (failure instanceof Exception exception) {
-                throw exception;
-            }
-            throw new IllegalStateException("Native CUndoManager hook installation failed", failure);
-        }
-    }
-
-    private synchronized List<Class<?>> prepareAndRegister(final BiPredicate<Object, Object> receiver) {
-        installed.set(true);
-        if (HostSlotRegistry.putIfAbsent(CALLBACK_KEY, receiver) != null) {
-            throw new IllegalStateException(
-                    "Native CUndoManager callback slot is already owned by another installation");
-        }
-        publishedReceiver = receiver;
-        instrumentation.addTransformer(transformer, true);
-        transformerRegistered = true;
-        final String binaryName = ownerInternalName.replace('/', '.');
-        try {
-            final Class<?> loaded = Class.forName(binaryName, false, hostClassLoader);
-            if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
-                throw new IllegalStateException("Native CUndoManager target class is not modifiable: " + binaryName);
-            }
-            transformedClass = loaded;
-            stagedBeforeCount = transformer.successfulTransformationCount();
-            stagedBinaryName = binaryName;
-            return List.of(loaded);
-        } catch (Exception failure) {
-            throw new IllegalStateException("Native CUndoManager hook retransformation failed: " + binaryName, failure);
-        }
-    }
-
-    private synchronized void finishAfterRetransform() {
-        if (transformer.successfulTransformationCount() <= stagedBeforeCount) {
-            throw new IllegalStateException("Native CUndoManager target class was not patched: " + stagedBinaryName);
-        }
-    }
-
-    private synchronized void weaveInline(final BiPredicate<Object, Object> receiver) {
-        final List<Class<?>> targets = prepareAndRegister(receiver);
-        try {
-            if (!targets.isEmpty()) {
-                BatchRetransform.retransformWithFallback(instrumentation, targets);
-            }
-            finishAfterRetransform();
-        } catch (Exception failure) {
-            throw new IllegalStateException(
-                    "Native CUndoManager hook retransformation failed: " + stagedBinaryName, failure);
-        }
+        lifecycle.install(receiver);
     }
 
     /** {@return whether the hook is currently installed} */
     public synchronized boolean isInstalled() {
-        return installed.get();
+        return lifecycle.isInstalled();
     }
 
     /** {@return the binary names of classes retransformed by this installer} */
     public synchronized List<String> retransformedClassNames() {
-        return transformedClass == null ? List.of() : List.of(transformedClass.getName());
+        return lifecycle.retransformedClassNames();
     }
 
     @Override
     public synchronized void close() {
-        if (!installed.compareAndSet(true, false)) {
-            return;
-        }
-        Throwable failure = null;
-        if (transformerRegistered) {
-            transformerRegistered = false;
-            try {
-                instrumentation.removeTransformer(transformer);
-            } catch (Throwable removalFailure) {
-                FatalErrors.rethrowIfFatal(removalFailure);
-                failure = appendFailure(failure, removalFailure);
-            }
-        }
-        if (publishedReceiver != null) {
-            HostSlotRegistry.remove(CALLBACK_KEY, publishedReceiver);
-            publishedReceiver = null;
-        }
-        final Class<?> toRestore = transformedClass;
-        transformedClass = null;
-        if (toRestore != null && instrumentation.isModifiableClass(toRestore)) {
-            if (failure == null && BatchRetransform.isRestoreBatchActive()) {
-                BatchRetransform.restoreOrDefer(
-                        instrumentation,
-                        List.of(toRestore),
-                        null,
-                        restorationFailure -> new IllegalStateException(
-                                "Native CUndoManager hook cleanup failed", restorationFailure));
-                return;
-            }
-            try {
-                instrumentation.retransformClasses(toRestore);
-            } catch (Throwable restorationFailure) {
-                FatalErrors.rethrowIfFatal(restorationFailure);
-                failure = appendFailure(failure, restorationFailure);
-            }
-        }
-        if (failure != null) {
-            throw new IllegalStateException("Native CUndoManager hook cleanup failed", failure);
-        }
-    }
-
-    private static Throwable appendFailure(final Throwable first, final Throwable next) {
-        if (first == null) {
-            return next;
-        }
-        if (first != next) {
-            first.addSuppressed(next);
-        }
-        return first;
+        lifecycle.close();
     }
 }

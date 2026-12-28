@@ -351,6 +351,13 @@ final class ShellWindowHost implements AutoCloseable {
                 current.dispose();
             }
         }
+
+        /** Clears the active dialog reference if it still points to {@code expected}. */
+        void clearIfCurrent(final JDialog expected) {
+            if (expected != null && dialog == expected) {
+                dialog = null;
+            }
+        }
     }
 
     /** Manages one custom shell window wrapper with reuse, replace, and teardown semantics. */

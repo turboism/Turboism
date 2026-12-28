@@ -455,6 +455,30 @@ the dedicated key in `framework-release-signing`; the protected `release-github-
 credentials from `production-release`. Both environments are limited to main. The Plugin Directory signing key
 remains in the Plugin Directory's own signing environment and is not framework signing authority.
 
+### Host-table 21-JAR verification token (`CUBISM_HOST_ARTIFACTS_TOKEN`)
+
+Full candidate releases in `.github/workflows/release.yml` require the reusable `.github/workflows/host-table-jar-verification.yml`
+gate with literal `require_token: true` (fail-closed) and `secrets: inherit`, keeping `release.yml` free of direct
+`${{ secrets.* }}` references. The same repository-level Actions secret is also inherited by `ci.yml` (`require_token: false`)
+and `commit-hygiene-sync.yml`.
+
+- **Minimal permissions**: Provision `CUBISM_HOST_ARTIFACTS_TOKEN` as a repository-level Actions secret in `turboism/Turboism`
+  using a GitHub App installation token installed solely on the private `turboism/cubism-host-artifacts` repository with
+  `contents: read` (or an equivalent Fine-Grained Personal Access Token restricted to `turboism/cubism-host-artifacts` with
+  `Contents: Read-only`). Never grant write permissions or access to additional repositories.
+- **Rotation and read-only dry-run verification**: After configuring or rotating `CUBISM_HOST_ARTIFACTS_TOKEN`, validate
+  token connectivity and the full 21-JAR check on `main` without modifying `release.yml`, allocating a build number, or
+  publishing any artifacts:
+
+```bash
+gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main
+```
+
+The manual `workflow_dispatch` entry point is restricted to `turboism/Turboism` `refs/heads/main`, defaults
+`require_token` to `true`, binds `source_sha` to the immutable `github.sha`, and executes
+`./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage -PturboismRequireCubismJars=true --console=plain`.
+Confirm that the run succeeds without emitting the missing-token notice or fail-closed error summary.
+
 ## Global build ledger
 
 The reusable `allocate-build.yml` workflow atomically reserves a number in the
