@@ -478,18 +478,20 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "modeling" to setOf("mesh", "optimization"),
         "partstree" to setOf("optimization"),
         "performance" to setOf("optimization"),
+        "permission" to setOf("lifecycle"),
         "physics" to setOf("editor", "optimization", "preview"),
         "preview" to emptySet(),
         "profile" to setOf("optimization"),
         "service/clipmask" to emptySet(),
         "service/log" to emptySet(),
-        "service/query" to emptySet(),
-        "service/read" to emptySet(),
+        "service/query" to setOf("workspace"),
+        "service/read" to setOf("workspace"),
         "shapecopypaste" to emptySet(),
         "temporarydeform" to setOf("optimization"),
         "textureatlas" to setOf("editor/transaction", "lifecycle", "optimization"),
         "warp" to emptySet(),
         "warpalt" to setOf("mesh", "optimization"),
+        "workspace" to setOf("lifecycle", "optimization/paramrow"),
     )
 
 private val runtimeClassifiedCubismSubPackages: Set<String> =
@@ -655,6 +657,8 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
     checkEditorRootPackageRatchet(project, state)
+    checkCubismRootPackageRatchet(project, state)
+    checkCubismSubPackageLineRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -1310,6 +1314,63 @@ private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
                     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/${file.name} has " +
                     "$lineCount lines (limit: $maxEditorRootFileLines); " +
                     "decompose collaborators instead of growing root coordination facades"
+            )
+        }
+    }
+}
+
+private val maxCubismRootFiles = 20
+private val maxCubismRootFileLines = 1000
+private val maxCubismSubPackageFileLines = 2850
+
+private fun checkCubismRootPackageRatchet(root: Project, state: BoundaryState) {
+    val cubismRoot = root.file("runtime/src/main/java/dev/turboism/adapter/cubism")
+    if (!cubismRoot.isDirectory) return
+    val directJavaFiles =
+        cubismRoot
+            .listFiles()
+            ?.filter { it.isFile && it.extension == "java" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    if (directJavaFiles.size > maxCubismRootFiles) {
+        state.reject(
+            "Cubism root package file-count ratchet exceeded: " +
+                "runtime/src/main/java/dev/turboism/adapter/cubism contains " +
+                "${directJavaFiles.size} direct .java files (limit: $maxCubismRootFiles); " +
+                "place new domain adapters in a classified adapter/cubism/<domain> sub-package"
+        )
+    }
+    directJavaFiles.forEach { file ->
+        val lineCount = file.readLines().size
+        if (lineCount > maxCubismRootFileLines) {
+            state.reject(
+                "Cubism root package line-count ratchet exceeded: " +
+                    "runtime/src/main/java/dev/turboism/adapter/cubism/${file.name} has " +
+                    "$lineCount lines (limit: $maxCubismRootFileLines); " +
+                    "decompose collaborators instead of growing root coordination facades"
+            )
+        }
+    }
+}
+
+private fun checkCubismSubPackageLineRatchet(root: Project, state: BoundaryState) {
+    val cubismRoot = root.file("runtime/src/main/java/dev/turboism/adapter/cubism")
+    if (!cubismRoot.isDirectory) return
+    val subPackageJavaFiles =
+        cubismRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "java" && it.parentFile != cubismRoot }
+            .sortedBy { it.relativeTo(cubismRoot).invariantSeparatorsPath }
+            .toList()
+    subPackageJavaFiles.forEach { file ->
+        val lineCount = file.readLines().size
+        if (lineCount > maxCubismSubPackageFileLines) {
+            val relPath = file.relativeTo(cubismRoot).invariantSeparatorsPath
+            state.reject(
+                "Cubism sub-package line-count ratchet exceeded: " +
+                    "runtime/src/main/java/dev/turboism/adapter/cubism/$relPath has " +
+                    "$lineCount lines (limit: $maxCubismSubPackageFileLines); " +
+                    "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling"
             )
         }
     }

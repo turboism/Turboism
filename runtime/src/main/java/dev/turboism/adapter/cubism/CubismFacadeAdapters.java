@@ -86,7 +86,8 @@ final class CubismFacadeAdapters {
                 final dev.turboism.sdk.cubism.core.MocLoader loader = delegate.mocLoader();
                 return data -> {
                     facade.requireModelRead("coreRuntime.mocLoader.load");
-                    return new PermissionCheckedOwnedMoc(facade, loader.load(data));
+                    return dev.turboism.adapter.cubism.permission.PermissionCheckedWrappers.wrapOwnedMoc(
+                            facade.permissionSupport(), loader.load(data));
                 };
             }
         };
@@ -104,7 +105,8 @@ final class CubismFacadeAdapters {
             @Override
             public dev.turboism.sdk.cubism.model.CubismModel active() {
                 facade.requireModelRead("model.active");
-                return new PermissionCheckedModel(facade, delegate.active());
+                return dev.turboism.adapter.cubism.permission.PermissionCheckedWrappers.wrapModel(
+                        facade.permissionSupport(), delegate.active());
             }
         };
     }
@@ -403,5 +405,244 @@ final class CubismFacadeAdapters {
                 return delegate.isAvailable();
             }
         };
+    }
+
+    static dev.turboism.adapter.cubism.permission.PermissionCheckedFacadeSupport permissionSupport(
+            final CubismFacadeImpl facade) {
+        return new dev.turboism.adapter.cubism.permission.PermissionCheckedFacadeSupport() {
+            @Override
+            public void requireModelRead(final String operation) {
+                facade.requireModelRead(operation);
+            }
+
+            @Override
+            public void requireModelWrite(final String operation) {
+                facade.requireModelWrite(operation);
+            }
+
+            @Override
+            public void requireFileRead(final String operation) {
+                facade.requireFileRead(operation);
+            }
+
+            @Override
+            public void requireFileWrite(final String operation) {
+                facade.requireFileWrite(operation);
+            }
+
+            @Override
+            public String pluginId() {
+                return facade.pluginId();
+            }
+
+            @Override
+            public Object animationGraphOwner() {
+                return facade.animationGraphOwner;
+            }
+
+            @Override
+            public boolean inSourceBatch() {
+                return CubismFacadeAdapters.inSourceBatch(facade);
+            }
+
+            @Override
+            public dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator editorObjectLifecycle() {
+                return facade.editorObjectLifecycle;
+            }
+
+            @Override
+            public dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator partLifecycle() {
+                return facade.partLifecycle;
+            }
+
+            @Override
+            public dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator parameterLifecycle() {
+                return facade.parameterLifecycle;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
+                return facade.partPackages();
+            }
+
+            @Override
+            public dev.turboism.psd.RuntimePsdExportService psdExportService() {
+                return facade.psdExportService();
+            }
+
+            @Override
+            public dev.turboism.psd.RuntimePsdReplaceService psdReplaceService() {
+                return facade.psdReplaceService();
+            }
+
+            @Override
+            public <T> void runSemantic(
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<T> state,
+                    final Runnable invocation) {
+                CubismFacadeAdapters.runSemantic(facade, operation, subjectId, state, invocation);
+            }
+
+            @Override
+            public <T> void runSemanticComparingTo(
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<T> state,
+                    final T finalState,
+                    final Runnable invocation) {
+                CubismFacadeAdapters.runSemanticComparingTo(
+                        facade, operation, subjectId, state, finalState, invocation);
+            }
+
+            @Override
+            public void runSemanticConfirmed(
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final Runnable invocation) {
+                CubismFacadeAdapters.runSemanticConfirmed(facade, operation, subjectId, invocation);
+            }
+
+            @Override
+            public <T> T runSemanticWithOutcome(
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<T> invocation) {
+                return CubismFacadeAdapters.runSemanticWithOutcome(facade, operation, subjectId, invocation);
+            }
+
+            @Override
+            public <T> T runSemanticWithOutcome(
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<T> invocation,
+                    final java.util.function.Predicate<T> confirmedPredicate) {
+                return CubismFacadeAdapters.runSemanticWithOutcome(
+                        facade, operation, subjectId, invocation, confirmedPredicate);
+            }
+
+            @Override
+            public <T> java.util.concurrent.CompletionStage<T> runSemanticAsyncWithOutcome(
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
+                return CubismFacadeAdapters.runSemanticAsyncWithOutcome(facade, operation, subjectId, invocation);
+            }
+        };
+    }
+
+    private static <T> void runSemantic(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<T> state,
+            final Runnable invocation) {
+        facade.editorObjectLifecycle
+                .semantic()
+                .runComparing(
+                        operation,
+                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                        java.util.Optional.of(subjectId),
+                        state,
+                        invocation);
+    }
+
+    private static <T> void runSemanticComparingTo(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<T> state,
+            final T finalState,
+            final Runnable invocation) {
+        facade.editorObjectLifecycle
+                .semantic()
+                .runComparingTo(
+                        operation,
+                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                        java.util.Optional.of(subjectId),
+                        state,
+                        finalState,
+                        invocation);
+    }
+
+    private static void runSemanticConfirmed(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final Runnable invocation) {
+        runSemanticWithOutcome(
+                facade,
+                operation,
+                subjectId,
+                () -> {
+                    Objects.requireNonNull(invocation, "invocation").run();
+                    return Boolean.TRUE;
+                },
+                Boolean::booleanValue);
+    }
+
+    private static <T> T runSemanticWithOutcome(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<T> invocation) {
+        return runSemanticWithOutcome(facade, operation, subjectId, invocation, result -> true);
+    }
+
+    private static <T> T runSemanticWithOutcome(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<T> invocation,
+            final java.util.function.Predicate<T> confirmedPredicate) {
+        return facade.editorObjectLifecycle
+                .semantic()
+                .runWithOutcome(
+                        operation,
+                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        confirmedPredicate);
+    }
+
+    private static <T> java.util.concurrent.CompletionStage<T> runSemanticAsyncWithOutcome(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
+        return facade.editorObjectLifecycle
+                .semantic()
+                .runAsyncWithOutcome(
+                        operation,
+                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        result -> true);
+    }
+
+    private static java.util.Optional<String> optionalSubjectId(final String subjectId) {
+        return subjectId == null || subjectId.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(subjectId);
+    }
+
+    static java.nio.file.Path resolveOwReadSource(
+            final String pluginId, final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+        final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                pluginId, () -> EditorTrackAssetGrantBridge.resolveReadFile(sourceFile));
+        if (resolved == null) {
+            throw new IllegalArgumentException(
+                    "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
+        }
+        return resolved;
+    }
+
+    static java.nio.file.Path resolveOwWriteTarget(
+            final String pluginId, final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+        final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                pluginId, () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
+        if (resolved == null) {
+            throw new IllegalArgumentException(
+                    "Target file grant is invalid, revoked, wrong mode, or not a writable file.");
+        }
+        return resolved;
     }
 }

@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.service.read;
 
-import dev.turboism.adapter.cubism.ClipMaskReadAdapter;
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.CubismReadPermissionGate;
-import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
-import dev.turboism.adapter.cubism.RenderStatusAdapter;
+import dev.turboism.adapter.cubism.workspace.ClipMaskReadAdapter;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
+import dev.turboism.adapter.cubism.workspace.RenderStatusAdapter;
 import dev.turboism.adapter.ui.ThemeStatusAdapter;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;

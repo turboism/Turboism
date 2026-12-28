@@ -1,6 +1,6 @@
 package dev.turboism.recentfile;
 
-import dev.turboism.adapter.cubism.RecentFileAdapter;
+import dev.turboism.adapter.cubism.workspace.RecentFileAdapter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;

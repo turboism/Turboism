@@ -506,7 +506,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         dependencies.eventBroker(),
                         dependencies
                                 .eventBroker()
-                                .observationBaseline(dev.turboism.adapter.cubism.SelectionObservation.class),
+                                .observationBaseline(dev.turboism.adapter.cubism.workspace.SelectionObservation.class),
                         dependencies.hostSnapshotSource()),
                 new ModelHierarchyQueryServiceImpl(facade, permissionGate),
                 readCapabilityService,
@@ -529,7 +529,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
 
     private static dev.turboism.psd.PsdExportLifecyclePort psdExportLifecycle(
             final dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator coordinator,
-            final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter projectWorkspace) {
+            final dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter projectWorkspace) {
         if (coordinator == null) {
             return null;
         }
@@ -591,7 +591,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     }
 
     private static dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity activeExportIdentity(
-            final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter projectWorkspace) {
+            final dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter projectWorkspace) {
         final dev.turboism.diagnostics.AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>>
                 result = projectWorkspace.activeDocument();
         if (!result.isAvailable() || result.value().isEmpty()) {
@@ -610,7 +610,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
      * document is active or the workspace cannot report it.
      */
     private static java.util.Optional<dev.turboism.sdk.cubism.id.DocumentId> activeDocumentId(
-            final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter projectWorkspace) {
+            final dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter projectWorkspace) {
         final dev.turboism.diagnostics.AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>>
                 result = projectWorkspace.activeDocument();
         if (!result.isAvailable() || result.value().isEmpty()) {
