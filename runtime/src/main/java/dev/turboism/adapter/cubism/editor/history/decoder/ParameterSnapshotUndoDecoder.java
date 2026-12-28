@@ -10,9 +10,13 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Decodes {@code SimpleUndo} snapshots targeting {@code CParameterSource} or
@@ -134,6 +138,7 @@ final class ParameterSnapshotUndoDecoder {
                         "snapEpsilon",
                         "cubism.editor-model.parameter-source.snap-epsilon",
                         changes));
+        degradation = first(degradation, compareParamType(handles, undo, post, changes));
         return finalizeResult(label, historyTarget, changes, degradation);
     }
 
@@ -257,6 +262,81 @@ final class ParameterSnapshotUndoDecoder {
                 "PARAMETER_GROUP",
                 id.isEmpty() ? Optional.empty() : Optional.of(id),
                 name.isEmpty() ? Optional.empty() : Optional.of(name));
+    }
+
+    private static String compareParamType(
+            final HistoryDecoderCallSites handles,
+            final Object before,
+            final Object after,
+            final List<HistoryChange> changes) {
+        if (handles.parameterSourceParamType == null) {
+            throw HistoryDecoderCallSites.missing("cubism.editor-model.parameter-source.param-type");
+        }
+        final Object rawBefore = handles.parameterSourceParamType.invoke(before);
+        final Object rawAfter = handles.parameterSourceParamType.invoke(after);
+        if (!(rawBefore instanceof Enum<?> leftEnum) || !(rawAfter instanceof Enum<?> rightEnum)) {
+            return "history.value-codec-unavailable";
+        }
+        final String left = HistoryEnumValueEncoder.encode(HistoryEnumValueEncoder.Domain.PARAMETER_TYPE, leftEnum);
+        final String right = HistoryEnumValueEncoder.encode(HistoryEnumValueEncoder.Domain.PARAMETER_TYPE, rightEnum);
+        if (left.equals(right)) {
+            return "";
+        }
+        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+            return "history.detail.node-or-depth-limit";
+        }
+        changes.add(setChange("paramType", left, right));
+        return "";
+    }
+
+    static Map<String, BasicDataUndoDecoder.PayloadFieldCoverage> fieldCoverageManifest() {
+        final Map<String, BasicDataUndoDecoder.PayloadFieldCoverage> manifest = new LinkedHashMap<>();
+        manifest.put(
+                "cubism.editor-model.parameter-source.class",
+                new BasicDataUndoDecoder.PayloadFieldCoverage(
+                        Set.of(
+                                "name",
+                                "defaultValue",
+                                "minValue",
+                                "maxValue",
+                                "isRepeat",
+                                "id",
+                                "description",
+                                "combined",
+                                "parentGroupGuid",
+                                "decimalPlaces",
+                                "snapEpsilon",
+                                "paramType"),
+                        Map.of(
+                                "guid",
+                                "Immutable internal GUID identity",
+                                "_modelSource",
+                                "Parent model source back-reference",
+                                "treeAccess",
+                                "Internal inspector tree accessor")));
+        manifest.put(
+                "cubism.editor-model.parameter-group.class",
+                new BasicDataUndoDecoder.PayloadFieldCoverage(
+                        Set.of(
+                                "name",
+                                "labelColor",
+                                "id",
+                                "description",
+                                "parentGroupGuid",
+                                "_childGuids",
+                                "folderIsOpened"),
+                        Map.of(
+                                "guid",
+                                "Immutable internal GUID identity",
+                                "_modelSource",
+                                "Parent model source back-reference",
+                                "treeAccess",
+                                "Internal inspector tree accessor",
+                                "handler",
+                                "Internal parameter group event handler reference",
+                                "groupUID",
+                                "Immutable internal group UID string")));
+        return Collections.unmodifiableMap(manifest);
     }
 
     private static String compareString(

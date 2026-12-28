@@ -50,6 +50,7 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.scene.movie-info",
             "cubism.editor-command.file.movie-info.fps",
             "cubism.editor-command.file.movie-info.duration",
+            "cubism.editor-command.file.movie-info.set-bezier-restricted",
             "cubism.editor-command.file.track.live2d-model",
             "cubism.editor-command.file.track.motion-exportable",
             "cubism.editor-command.file.track.reset-model",
@@ -63,7 +64,19 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.resource.linked-model-reload",
             "cubism.editor-command.file.resource.reload-context-companion",
             "cubism.editor-command.file.resource.reload-context-create",
-            "cubism.editor-command.file.resource-manager.update-map");
+            "cubism.editor-command.file.resource-manager.update-map",
+            "cubism.editor-command.file.scene-source.scene-name",
+            "cubism.editor-command.file.scene-source.guid",
+            "cubism.editor-command.file.scene-source.tag",
+            "cubism.editor-command.file.scene-source.set-tag",
+            "cubism.editor-command.file.guid.value",
+            "cubism.editor-command.file.scene-doc.edit-mode",
+            "cubism.editor-command.file.scene-edit-mode.is-editing",
+            "cubism.editor-command.file.scene-edit-mode.begin-edit",
+            "cubism.editor-command.file.scene-edit-mode.end-edit",
+            "cubism.editor-command.file.group-undo.add-edit",
+            "cubism.editor-command.file.undo-factory.instance",
+            "cubism.editor-command.file.undo-factory.create");
     /** Optional 5.2.00+ selector alias for resetting scene view contexts after model reload; absent on 5.0-5.1. */
     public static final Set<String> RESET_ALL_VIEW_CONTEXT_V52_ALIASES =
             Set.of("cubism.editor-command.file.scene-document.reset-all-view-context");

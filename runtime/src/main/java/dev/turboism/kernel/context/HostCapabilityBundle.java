@@ -7,6 +7,8 @@ import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.runtime.CubismLogService;
+import dev.turboism.sdk.runtime.PluginCatalogService;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.task.PluginTaskScheduler;
@@ -24,7 +26,9 @@ record HostCapabilityBundle(
         CubismLogService cubismLogService,
         RuntimeSettingsService runtimeSettings,
         FileChooserHistoryService fileChooserHistory,
-        ExportSettingsContributionService exportSettings)
+        ExportSettingsContributionService exportSettings,
+        PluginCatalogService pluginCatalog,
+        PluginDevReloadService pluginDevReload)
         implements PluginCapabilityBundle {
 
     static HostCapabilityBundle create(
@@ -45,6 +49,12 @@ record HostCapabilityBundle(
         final ExportSettingsContributionService exportSettings = env.exportSettings() == null
                 ? ExportSettingsContributionService.unavailable()
                 : boundaryProxy.wrap(env.exportSettings(), ExportSettingsContributionService.class);
+        final PluginCatalogService pluginCatalog = env.pluginCatalogService() == null
+                ? PluginCatalogService.unavailable()
+                : boundaryProxy.wrap(env.pluginCatalogService(), PluginCatalogService.class);
+        final PluginDevReloadService pluginDevReload = env.pluginDevReloadService() == null
+                ? PluginDevReloadService.unavailable()
+                : boundaryProxy.wrap(env.pluginDevReloadService(), PluginDevReloadService.class);
 
         return new HostCapabilityBundle(
                 localization,
@@ -55,7 +65,9 @@ record HostCapabilityBundle(
                 cubismLogService,
                 runtimeSettings,
                 fileChooserHistory,
-                exportSettings);
+                exportSettings,
+                pluginCatalog,
+                pluginDevReload);
     }
 
     @Override
@@ -71,5 +83,7 @@ record HostCapabilityBundle(
                 PluginService.FILE_CHOOSER_HISTORY, () -> fileChooserHistory, FileChooserHistoryService::unavailable);
         directory.install(
                 PluginService.EXPORT_SETTINGS, () -> exportSettings, ExportSettingsContributionService::unavailable);
+        directory.install(PluginService.PLUGIN_CATALOG, () -> pluginCatalog, PluginCatalogService::unavailable);
+        directory.install(PluginService.PLUGIN_DEV_RELOAD, () -> pluginDevReload, PluginDevReloadService::unavailable);
     }
 }

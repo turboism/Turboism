@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -16,7 +18,7 @@ public final class AtlasRebuildParallelizer {
     private static final String FIELD_CACHED_ATLAS_IMAGE = "cachedAtlasImage";
     private static final String FIELD_LOCK_CACHED_ATLAS_IMAGE = "lockCachedAtlasImage";
     private static final String FIELD_IS_DIRTY_CACHED_ATLAS_IMAGE = "isDirty_cachedAtlasImage";
-    private static final String METHOD_GET_TEXTURE_ATLASES = "getTextureAtlases";
+    private static final String METHOD_GET_TEXTURE_ATLASES = hostSymbol("textureManager.getTextureAtlases");
 
     private static volatile Handles handles;
     private static volatile TextureManagerHandles managerHandles;
@@ -35,7 +37,7 @@ public final class AtlasRebuildParallelizer {
         }
         try {
             final TextureManagerHandles mh = resolveManagerHandles(textureManager.getClass());
-            final Object atlasesObj = mh.getTextureAtlases.invoke(textureManager);
+            final Object atlasesObj = HostHandleBinder.invokeMethod(mh.getTextureAtlases, textureManager);
             if (!(atlasesObj instanceof List<?> allAtlases) || allAtlases.size() < MIN_PARALLEL_PAGES) {
                 return;
             }
@@ -113,8 +115,8 @@ public final class AtlasRebuildParallelizer {
     }
 
     private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = ReflectAccess.declaredField(owner, name);
-        ReflectAccess.open(field);
+        final Field field = HostHandleBinder.declaredField(owner, name);
+        HostHandleBinder.open(field);
         return field;
     }
 
@@ -124,7 +126,7 @@ public final class AtlasRebuildParallelizer {
 
         TextureManagerHandles(final Class<?> managerClass) throws NoSuchMethodException {
             this.managerClass = managerClass;
-            this.getTextureAtlases = ReflectAccess.publicMethod(managerClass, METHOD_GET_TEXTURE_ATLASES);
+            this.getTextureAtlases = HostHandleBinder.publicMethod(managerClass, METHOD_GET_TEXTURE_ATLASES);
         }
     }
 

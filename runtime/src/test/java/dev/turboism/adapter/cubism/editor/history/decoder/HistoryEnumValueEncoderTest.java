@@ -148,8 +148,13 @@ final class HistoryEnumValueEncoderTest {
         HSL_COLOR
     }
 
+    enum AllParameterTypeDouble {
+        NORMAL,
+        MORPH_TARGET
+    }
+
     @Test
-    void encodesAllElevenHostEnumDomainsAndDegradesUnknownValuesToUnknownToken() {
+    void encodesAllTwelveHostEnumDomainsAndDegradesUnknownValuesToUnknownToken() {
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         assertEquals(
                 HistoryEnumValueEncoder.Domain.values().length,
@@ -167,7 +172,8 @@ final class HistoryEnumValueEncoderTest {
                 Map.entry(HistoryEnumValueEncoder.Domain.LABEL_COLOR_TYPE, AllLabelColorDouble.values()),
                 Map.entry(HistoryEnumValueEncoder.Domain.TEXTURE_STATE, AllTextureStateDouble.values()),
                 Map.entry(HistoryEnumValueEncoder.Domain.ORIGINAL_SHAPE_METHOD, AllOriginalShapeMethodDouble.values()),
-                Map.entry(HistoryEnumValueEncoder.Domain.YURE_ROOT_DIRECTION, AllYureRootDirectionDouble.values()));
+                Map.entry(HistoryEnumValueEncoder.Domain.YURE_ROOT_DIRECTION, AllYureRootDirectionDouble.values()),
+                Map.entry(HistoryEnumValueEncoder.Domain.PARAMETER_TYPE, AllParameterTypeDouble.values()));
 
         int totalConstants = 0;
         for (final HistoryEnumValueEncoder.EnumSpec spec :
@@ -189,7 +195,7 @@ final class HistoryEnumValueEncoderTest {
                 assertEquals(encoded, HistoryEnumValueEncoder.encodeOrUnknown(spec.domain(), constant));
             }
         }
-        assertEquals(65, totalConstants, "Expected 65 audited host enum constants across all 11 domains");
+        assertEquals(67, totalConstants, "Expected 67 audited host enum constants across all 12 domains");
 
         // Unknown constant, null, and non-enum values must degrade deterministically to @hv:UNKNOWN
         final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");

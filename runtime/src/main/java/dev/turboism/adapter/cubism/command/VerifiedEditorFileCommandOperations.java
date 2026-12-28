@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEve
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -132,6 +133,19 @@ final class VerifiedEditorFileCommandOperations {
     static final String UPDATE_MANAGER_UPDATE_SCENE = "cubism.editor-command.file.update-manager.update-scene";
     static final String ANIMATION_CONTENT_UPDATE_LAST_MODIFIED =
             "cubism.editor-command.file.animation-content.update-last-modified";
+    static final String SCENE_SOURCE_SCENE_NAME = "cubism.editor-command.file.scene-source.scene-name";
+    static final String SCENE_SOURCE_GUID = "cubism.editor-command.file.scene-source.guid";
+    static final String SCENE_SOURCE_TAG = "cubism.editor-command.file.scene-source.tag";
+    static final String SCENE_SOURCE_SET_TAG = "cubism.editor-command.file.scene-source.set-tag";
+    static final String FILE_GUID_VALUE = "cubism.editor-command.file.guid.value";
+    static final String FILE_SCENE_DOC_EDIT_MODE = "cubism.editor-command.file.scene-doc.edit-mode";
+    static final String FILE_SCENE_EDIT_MODE_IS_EDITING = "cubism.editor-command.file.scene-edit-mode.is-editing";
+    static final String FILE_SCENE_EDIT_MODE_BEGIN_EDIT = "cubism.editor-command.file.scene-edit-mode.begin-edit";
+    static final String FILE_SCENE_EDIT_MODE_END_EDIT = "cubism.editor-command.file.scene-edit-mode.end-edit";
+    static final String FILE_GROUP_UNDO_ADD_EDIT = "cubism.editor-command.file.group-undo.add-edit";
+    static final String FILE_UNDO_FACTORY_INSTANCE = "cubism.editor-command.file.undo-factory.instance";
+    static final String FILE_UNDO_FACTORY_CREATE = "cubism.editor-command.file.undo-factory.create";
+    static final String IMPORT_SCENE_UNDO_LABEL = "Turboism Import Scene From Animation";
 
     static final String MOTION_EXPORTER_CREATE = "cubism.editor-command.file.motion.exporter-create";
     static final String MOTION_EXPORT_JSON = "cubism.editor-command.file.motion.export-json";
@@ -202,6 +216,8 @@ final class VerifiedEditorFileCommandOperations {
     static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
     static final String MOVIE_INFO_FPS = "cubism.editor-command.file.movie-info.fps";
     static final String MOVIE_INFO_DURATION = "cubism.editor-command.file.movie-info.duration";
+    static final String MOVIE_INFO_SET_BEZIER_RESTRICTED =
+            "cubism.editor-command.file.movie-info.set-bezier-restricted";
 
     static final String CREATE_SCENE_FROM_SOUNDS_INSTANCE =
             "cubism.editor-command.file.create-scene-from-sounds.instance";
@@ -725,6 +741,17 @@ final class VerifiedEditorFileCommandOperations {
 
     Object activeSceneDocument() {
         return sceneContext.activeSceneDocument();
+    }
+
+    Object activeSceneMovieInfo(final Object sceneDoc) {
+        if (sceneDoc == null) return null;
+        final Object animation = sceneContext.animation(sceneDoc);
+        if (animation == null) return null;
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            final Object scene = bundle.bind(ANIMATION_CURRENT_SCENE).invoke(animation);
+            if (scene == null) return null;
+            return bundle.bind(SCENE_MOVIE_INFO).invoke(scene);
+        }
     }
 
     Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {

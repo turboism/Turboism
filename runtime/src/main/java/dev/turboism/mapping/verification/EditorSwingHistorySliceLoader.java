@@ -128,6 +128,8 @@ public final class EditorSwingHistorySliceLoader {
     public static final String DOMAIN_ALIAS_PREFIX = "cubism.editor-swing-history.domain.";
     /** Verified editor-swing-history constant {@code SUMMARY_ALIAS_PREFIX}. */
     public static final String SUMMARY_ALIAS_PREFIX = "cubism.editor-swing-history.summary.";
+    /** Verified editor-swing-history constant {@code SUMMARY_ID_VALUE_ALIAS}. */
+    public static final String SUMMARY_ID_VALUE_ALIAS = "cubism.editor-swing-history.summary.id.value";
 
     // Tier-2 Physics sub-editor aliases (version-rotated across Cubism releases)
     /** Verified editor-swing-history constant {@code PHYSICS_SETTING_EDIT_CLASS_ALIAS}. */
@@ -230,6 +232,9 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_GUID_ALIAS}. */
     public static final String SCENE_BLENDING_SOURCE_GUID_ALIAS =
             "cubism.editor-swing-history.scene-blending.source.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_GUID_UUID_STRING_ALIAS}. */
+    public static final String SCENE_BLENDING_GUID_UUID_STRING_ALIAS =
+            "cubism.editor-swing-history.scene-blending.guid.uuid-string";
     /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS}. */
     public static final String SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS =
             "cubism.editor-swing-history.scene-blending.source.playlists";

@@ -148,6 +148,7 @@ public final class McpAnimationSceneSnapshot {
      * @param durationFrames track duration in frames
      * @param internalOffset track internal frame offset
      * @param repeat whether track content repeats after {@code durationFrames}
+     * @param guide whether the track is marked as a guide track
      * @param visible whether the track visibility switch is enabled
      * @param muted whether the track is muted
      * @param soloSwitch whether the track solo switch is enabled
@@ -171,6 +172,7 @@ public final class McpAnimationSceneSnapshot {
             int durationFrames,
             int internalOffset,
             boolean repeat,
+            boolean guide,
             boolean visible,
             boolean muted,
             boolean soloSwitch,
@@ -196,6 +198,7 @@ public final class McpAnimationSceneSnapshot {
          * @param durationFrames track duration in frames
          * @param internalOffset internal frame offset
          * @param repeat whether track repeats
+         * @param guide whether track is a guide track
          * @param visible whether track is visible
          * @param muted whether track is muted
          * @param soloSwitch whether track solo switch is enabled
@@ -225,6 +228,78 @@ public final class McpAnimationSceneSnapshot {
             Objects.requireNonNull(paramCtrlGroupsEffect, "paramCtrlGroupsEffect");
             Objects.requireNonNull(motionSyncState, "motionSyncState");
             children = List.copyOf(Objects.requireNonNull(children, "children"));
+        }
+
+        /**
+         * Backward-compatible constructor defaulting {@code guide} to {@code false}.
+         *
+         * @param guid track GUID
+         * @param name track display name
+         * @param kind track kind
+         * @param startFrame track start frame
+         * @param durationFrames track duration in frames
+         * @param internalOffset internal frame offset
+         * @param repeat whether track repeats
+         * @param visible whether track is visible
+         * @param muted whether track is muted
+         * @param soloSwitch whether track solo switch is enabled
+         * @param soloOrVisible effective solo-or-visible flag
+         * @param linkedModelGuid optional linked model GUID
+         * @param linkedSceneGuid optional linked scene GUID
+         * @param sceneTrackSettings optional nested scene track settings
+         * @param attributes track attributes
+         * @param formAnimation optional Form Animation snapshot
+         * @param eyeBlinkEffect optional EyeBlink effect metadata
+         * @param lipSyncEffect optional LipSync effect metadata
+         * @param paramCtrlGroupsEffect optional Parameter Controller groups snapshot
+         * @param motionSyncState optional MotionSync metadata
+         * @param children child tracks
+         */
+        public TrackSnapshot(
+                final String guid,
+                final String name,
+                final AnimationTrackKind kind,
+                final int startFrame,
+                final int durationFrames,
+                final int internalOffset,
+                final boolean repeat,
+                final boolean visible,
+                final boolean muted,
+                final boolean soloSwitch,
+                final boolean soloOrVisible,
+                final Optional<String> linkedModelGuid,
+                final Optional<String> linkedSceneGuid,
+                final Optional<AnimationSceneTrackSettings> sceneTrackSettings,
+                final List<AttributeSnapshot> attributes,
+                final Optional<FormAnimationSnapshot> formAnimation,
+                final Optional<AnimationEyeBlinkEffect> eyeBlinkEffect,
+                final Optional<AnimationLipSyncEffect> lipSyncEffect,
+                final Optional<ParamCtrlGroupsSnapshot> paramCtrlGroupsEffect,
+                final Optional<MotionSyncSnapshot> motionSyncState,
+                final List<TrackSnapshot> children) {
+            this(
+                    guid,
+                    name,
+                    kind,
+                    startFrame,
+                    durationFrames,
+                    internalOffset,
+                    repeat,
+                    false,
+                    visible,
+                    muted,
+                    soloSwitch,
+                    soloOrVisible,
+                    linkedModelGuid,
+                    linkedSceneGuid,
+                    sceneTrackSettings,
+                    attributes,
+                    formAnimation,
+                    eyeBlinkEffect,
+                    lipSyncEffect,
+                    paramCtrlGroupsEffect,
+                    motionSyncState,
+                    children);
         }
     }
 
@@ -293,13 +368,15 @@ public final class McpAnimationSceneSnapshot {
      * @param curveType optional outgoing curve type
      * @param inHandle optional incoming Bezier handle
      * @param outHandle optional outgoing Bezier handle
+     * @param forceFixSmoothHandle optional Bezier smooth-handle lock flag
      */
     public record KeyframeSnapshot(
             int frame,
             OptionalDouble value,
             Optional<AnimationCurveType> curveType,
             Optional<AnimationBezierHandle> inHandle,
-            Optional<AnimationBezierHandle> outHandle) {
+            Optional<AnimationBezierHandle> outHandle,
+            Optional<Boolean> forceFixSmoothHandle) {
 
         /**
          * Validates the keyframe snapshot fields.
@@ -309,12 +386,32 @@ public final class McpAnimationSceneSnapshot {
          * @param curveType optional curve type
          * @param inHandle optional incoming Bezier handle
          * @param outHandle optional outgoing Bezier handle
+         * @param forceFixSmoothHandle optional Bezier smooth-handle lock flag
          */
         public KeyframeSnapshot {
             Objects.requireNonNull(value, "value");
             Objects.requireNonNull(curveType, "curveType");
             Objects.requireNonNull(inHandle, "inHandle");
             Objects.requireNonNull(outHandle, "outHandle");
+            Objects.requireNonNull(forceFixSmoothHandle, "forceFixSmoothHandle");
+        }
+
+        /**
+         * Backward-compatible constructor defaulting {@code forceFixSmoothHandle} to {@link Optional#empty()}.
+         *
+         * @param frame timeline frame index
+         * @param value optional scalar value
+         * @param curveType optional curve type
+         * @param inHandle optional incoming Bezier handle
+         * @param outHandle optional outgoing Bezier handle
+         */
+        public KeyframeSnapshot(
+                final int frame,
+                final OptionalDouble value,
+                final Optional<AnimationCurveType> curveType,
+                final Optional<AnimationBezierHandle> inHandle,
+                final Optional<AnimationBezierHandle> outHandle) {
+            this(frame, value, curveType, inHandle, outHandle, Optional.empty());
         }
     }
 
@@ -547,6 +644,7 @@ public final class McpAnimationSceneSnapshot {
     private static TrackSnapshot captureTrack(final AnimationTrack track, final boolean includeFormAnimation) {
         final boolean soloSwitch = safeCall(track::soloSwitch, false);
         final boolean soloOrVisible = safeCall(track::soloOrVisible, track.visible());
+        final boolean guide = safeCall(track::guide, false);
         final int internalOffset = safeCall(track::internalOffset, 0);
         final Optional<AnimationSceneTrackSettings> sceneSettings =
                 safeCall(track::sceneTrackSettings, Optional.empty());
@@ -578,6 +676,7 @@ public final class McpAnimationSceneSnapshot {
                 track.durationFrames(),
                 internalOffset,
                 track.repeat(),
+                guide,
                 track.visible(),
                 track.muted(),
                 soloSwitch,
@@ -597,7 +696,13 @@ public final class McpAnimationSceneSnapshot {
     private static AttributeSnapshot captureAttribute(final AnimationAttribute attr) {
         final List<KeyframeSnapshot> keyframes = new ArrayList<>();
         for (AnimationKeyframe kf : attr.keyframes()) {
-            keyframes.add(new KeyframeSnapshot(kf.frame(), kf.value(), kf.curveType(), kf.inHandle(), kf.outHandle()));
+            keyframes.add(new KeyframeSnapshot(
+                    kf.frame(),
+                    kf.value(),
+                    kf.curveType(),
+                    kf.inHandle(),
+                    kf.outHandle(),
+                    safeCall(kf::forceFixSmoothHandle, Optional.empty())));
         }
         keyframes.sort(Comparator.comparingInt(KeyframeSnapshot::frame));
         return new AttributeSnapshot(

@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -274,7 +275,7 @@ public final class NativeAutoFaceBridge {
         final String binaryName =
                 resolver.verifiedSelector(alias).ownerInternalName().replace('/', '.');
         try {
-            return Class.forName(binaryName, false, resolver.hostClassLoader());
+            return HostClassCache.load(resolver.hostClassLoader(), binaryName, false);
         } catch (final ClassNotFoundException e) {
             throw new IllegalStateException("Verified host class could not be loaded: " + binaryName, e);
         }

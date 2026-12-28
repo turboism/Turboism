@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -675,7 +675,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
 
     private static Method resolveListAddMethod() {
         try {
-            return ReflectAccess.publicMethod(List.class, "add", Object.class);
+            return HostHandleBinder.publicMethod(List.class, "add", Object.class);
         } catch (NoSuchMethodException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -683,7 +683,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
 
     private static void appendToList(final List<?> list, final Object element) {
         try {
-            LIST_ADD.invoke(list, element);
+            HostHandleBinder.invokeMethod(LIST_ADD, list, element);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Failed to append lip-sync parameter attr ID to CArrayList", e);
         } catch (InvocationTargetException e) {

@@ -3,7 +3,10 @@ package dev.turboism.core.reflect;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -17,26 +20,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Unified, {@link ClassValue}-backed {@link MethodHandle} cache with negative caching for host
- * adapters and hot reflective paths.
+ * Unified {@link MethodHandle} binding and reflection facade for {@code dev.turboism.core.reflect}.
  *
- * <p>Member handles are stored per host {@link Class} via {@link ClassValue} so unloaded host
- * class loaders are collected automatically without polling threads or manual eviction. Optional
- * member lookups cache {@link Optional#empty()} on misses so fallback probes never repeat
- * reflective scans or throw steady-state {@link NoSuchMethodException}/{@link NoSuchFieldException}s.</p>
+ * <p>Consolidates exact-JVM-descriptor binding (via {@link HostHandles}), {@link ClassValue}-backed
+ * negative-cached member handle resolution (formerly {@code ReflectHandles}), and handle-backed
+ * reflective metadata/invocation helpers (replacing direct {@link ReflectAccess},
+ * {@link Method#invoke}, and {@link Constructor#newInstance} calls in production code).</p>
  *
- * <p>Responsibility boundary within {@code dev.turboism.core.reflect}:</p>
- * <ul>
- *   <li>{@link HostHandles} provides exact-JVM-descriptor handles and explicit
- *       {@link HostHandles.Refusal} diagnostics for optimization bridges;</li>
- *   <li>{@link ReflectAccess} provides reflective {@link Method}/{@link Field} lookups and
- *       hierarchy inspection;</li>
- *   <li>{@code ReflectHandles} (together with {@link HostClassCache}) provides name/signature
- *       {@link MethodHandle} caching and low-overhead invocation helpers for adapters and
- *       interactive hot paths.</li>
- * </ul>
+ * <p>All caches are attached to target {@link Class} instances via {@link ClassValue} so unloaded
+ * host class loaders are reclaimed automatically without timers or polling loops.</p>
  */
-public final class ReflectHandles {
+public final class HostHandleBinder {
 
     private static final Class<?>[] EMPTY_TYPES = new Class<?>[0];
     private static final Object[] EMPTY_ARGS = new Object[0];
@@ -49,7 +43,619 @@ public final class ReflectHandles {
         }
     };
 
-    private ReflectHandles() {}
+    private HostHandleBinder() {}
+
+    private static final ClassValue<ConcurrentHashMap<Executable, BoundMember>> EXECUTABLE_HANDLES =
+            new ClassValue<>() {
+                @Override
+                protected ConcurrentHashMap<Executable, BoundMember> computeValue(final Class<?> declaringClass) {
+                    return new ConcurrentHashMap<>();
+                }
+            };
+
+    // -------------------------------------------------------------------------
+    // Exact JVM descriptor handle binding (delegating to HostHandles)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Resolves a host class by internal JVM name through {@link HostHandles}.
+     *
+     * @param loader the host class loader
+     * @param internalName internal JVM class name (slash-separated)
+     * @return the loaded class
+     * @throws HostHandles.HostMemberRefused when the class cannot be loaded
+     */
+    public static Class<?> load(final ClassLoader loader, final String internalName)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.load(loader, internalName);
+    }
+
+    /**
+     * Binds an instance method by exact JVM descriptor and adapts it to {@code shape}.
+     *
+     * @param owner declaring or inheriting host class
+     * @param name exact method name
+     * @param descriptor exact JVM method descriptor
+     * @param shape requested {@link MethodType}
+     * @return the adapted {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on absence, closed module, or shape mismatch
+     */
+    public static MethodHandle virtual(
+            final Class<?> owner, final String name, final String descriptor, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.virtual(owner, name, descriptor, shape);
+    }
+
+    /**
+     * Unreflects an already-discovered instance method and adapts it to {@code shape}.
+     *
+     * @param method discovered method
+     * @param shape requested {@link MethodType}
+     * @return the adapted {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on closed module or shape mismatch
+     */
+    public static MethodHandle virtual(final Method method, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.virtual(method, shape);
+    }
+
+    /**
+     * Unreflects an already-discovered method with its declared signature.
+     *
+     * @param method discovered method
+     * @return the unreflected {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on closed module
+     */
+    public static MethodHandle unreflect(final Method method) throws HostHandles.HostMemberRefused {
+        return HostHandles.unreflect(method);
+    }
+
+    /**
+     * Binds a static method by exact JVM descriptor and adapts it to {@code shape}.
+     *
+     * @param owner declaring host class
+     * @param name exact static method name
+     * @param descriptor exact JVM method descriptor
+     * @param shape requested {@link MethodType}
+     * @return the adapted {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on absence, closed module, or shape mismatch
+     */
+    public static MethodHandle staticCall(
+            final Class<?> owner, final String name, final String descriptor, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.staticCall(owner, name, descriptor, shape);
+    }
+
+    /**
+     * Binds a constructor by exact JVM descriptor and adapts it to {@code shape}.
+     *
+     * @param owner declaring host class
+     * @param descriptor exact JVM constructor descriptor
+     * @param shape requested {@link MethodType}
+     * @return the adapted {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on absence, closed module, or shape mismatch
+     */
+    public static MethodHandle construct(final Class<?> owner, final String descriptor, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.construct(owner, descriptor, shape);
+    }
+
+    /**
+     * Binds a field getter by exact JVM descriptor and adapts it to {@code shape}.
+     *
+     * @param owner declaring or inheriting host class
+     * @param name exact field name
+     * @param descriptor exact JVM field descriptor
+     * @param shape requested {@link MethodType}
+     * @return the adapted getter {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on absence, closed module, or shape mismatch
+     */
+    public static MethodHandle getter(
+            final Class<?> owner, final String name, final String descriptor, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.getter(owner, name, descriptor, shape);
+    }
+
+    /**
+     * Binds a field setter by exact JVM descriptor and adapts it to {@code shape}.
+     *
+     * @param owner declaring or inheriting host class
+     * @param name exact field name
+     * @param descriptor exact JVM field descriptor
+     * @param shape requested {@link MethodType}
+     * @return the adapted setter {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused on absence, closed module, or shape mismatch
+     */
+    public static MethodHandle setter(
+            final Class<?> owner, final String name, final String descriptor, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.setter(owner, name, descriptor, shape);
+    }
+
+    /**
+     * Binds a field handle pair (getter + optional setter) by name.
+     *
+     * @param owner declaring or inheriting host class
+     * @param name exact field name
+     * @return the bound field handle wrapper
+     * @throws HostHandles.HostMemberRefused on absence
+     */
+    public static HostHandles.HostField field(final Class<?> owner, final String name)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.field(owner, name);
+    }
+
+    /**
+     * Binds a field handle pair (getter + optional setter) by name and exact JVM descriptor.
+     *
+     * @param owner declaring or inheriting host class
+     * @param name exact field name
+     * @param descriptor exact JVM field descriptor
+     * @return the bound field handle wrapper
+     * @throws HostHandles.HostMemberRefused on absence or shape mismatch
+     */
+    public static HostHandles.HostField field(final Class<?> owner, final String name, final String descriptor)
+            throws HostHandles.HostMemberRefused {
+        return HostHandles.field(owner, name, descriptor);
+    }
+
+    // -------------------------------------------------------------------------
+    // MethodHandle-backed invocation for discovered Method / Constructor objects
+    // -------------------------------------------------------------------------
+
+    /**
+     * Invokes a discovered {@link Method} via a cached {@link MethodHandle} instead of
+     * {@link Method#invoke(Object, Object...)}.
+     *
+     * @param method the method to invoke
+     * @param receiver the receiver instance, or {@code null} for static methods
+     * @param args invocation arguments
+     * @return the invocation result
+     * @throws InvocationTargetException wrapping any non-fatal exception thrown by the target method
+     * @throws IllegalAccessException if the method cannot be opened or unreflected
+     */
+    public static Object invokeMethod(final Method method, final Object receiver, final Object... args)
+            throws InvocationTargetException, IllegalAccessException {
+        Objects.requireNonNull(method, "method");
+        final BoundMember bound = cachedMethodHandle(method);
+        final Object[] effectiveArgs = adaptVarargsIfNeeded(method, args);
+        return bound.invoke(Modifier.isStatic(method.getModifiers()) ? null : receiver, effectiveArgs);
+    }
+
+    /**
+     * Invokes a discovered {@link Constructor} via a cached {@link MethodHandle} instead of
+     * {@link Constructor#newInstance(Object...)}.
+     *
+     * @param constructor the constructor to invoke
+     * @param args constructor arguments
+     * @param <T> constructed type
+     * @return the constructed instance
+     * @throws InvocationTargetException wrapping any non-fatal exception thrown by the constructor
+     * @throws IllegalAccessException if the constructor cannot be opened or unreflected
+     * @throws InstantiationException if the declaring class is abstract
+     */
+    public static <T> T newInstance(final Constructor<T> constructor, final Object... args)
+            throws InvocationTargetException, IllegalAccessException, InstantiationException {
+        Objects.requireNonNull(constructor, "constructor");
+        if (Modifier.isAbstract(constructor.getDeclaringClass().getModifiers())) {
+            throw new InstantiationException(constructor.getDeclaringClass().getName());
+        }
+        final BoundMember bound = cachedConstructorHandle(constructor);
+        final Object[] effectiveArgs = adaptVarargsIfNeeded(constructor, args);
+        return constructor.getDeclaringClass().cast(bound.invoke(null, effectiveArgs));
+    }
+
+    private static Object[] adaptVarargsIfNeeded(final Executable executable, final Object[] args) {
+        final Object[] raw = args == null ? EMPTY_ARGS : args;
+        final int paramCount = executable.getParameterCount();
+        if (!executable.isVarArgs() || raw.length == paramCount) {
+            return raw;
+        }
+        // When a varargs executable is invoked with expanded arguments (or omitted trailing varargs),
+        // pack the trailing arguments into the expected component array so spreadInvoker matches arity.
+        final Class<?>[] paramTypes = executable.getParameterTypes();
+        final Class<?> varargArrayType = paramTypes[paramCount - 1];
+        if (raw.length == paramCount
+                && (raw[paramCount - 1] == null || varargArrayType.isInstance(raw[paramCount - 1]))) {
+            return raw;
+        }
+        if (raw.length < paramCount - 1) {
+            return raw;
+        }
+        final int varargCount = raw.length - (paramCount - 1);
+        final Object packed = java.lang.reflect.Array.newInstance(varargArrayType.getComponentType(), varargCount);
+        for (int i = 0; i < varargCount; i++) {
+            java.lang.reflect.Array.set(packed, i, raw[paramCount - 1 + i]);
+        }
+        final Object[] adapted = new Object[paramCount];
+        System.arraycopy(raw, 0, adapted, 0, paramCount - 1);
+        adapted[paramCount - 1] = packed;
+        return adapted;
+    }
+
+    private static BoundMember cachedMethodHandle(final Method method) throws IllegalAccessException {
+        final ConcurrentHashMap<Executable, BoundMember> map = EXECUTABLE_HANDLES.get(method.getDeclaringClass());
+        final BoundMember existing = map.get(method);
+        if (existing != null) {
+            return existing;
+        }
+        final MethodHandle raw = unreflectExecutableMethod(method);
+        final BoundMember created = BoundMember.of(raw, method.getParameterCount());
+        final BoundMember raced = map.putIfAbsent(method, created);
+        return raced != null ? raced : created;
+    }
+
+    private static BoundMember cachedConstructorHandle(final Constructor<?> constructor) throws IllegalAccessException {
+        final ConcurrentHashMap<Executable, BoundMember> map = EXECUTABLE_HANDLES.get(constructor.getDeclaringClass());
+        final BoundMember existing = map.get(constructor);
+        if (existing != null) {
+            return existing;
+        }
+        final MethodHandle raw = unreflectExecutableConstructor(constructor);
+        final BoundMember created = BoundMember.of(raw, constructor.getParameterCount());
+        final BoundMember raced = map.putIfAbsent(constructor, created);
+        return raced != null ? raced : created;
+    }
+
+    private static MethodHandle unreflectExecutableMethod(final Method method) throws IllegalAccessException {
+        try {
+            return MethodHandles.privateLookupIn(method.getDeclaringClass(), MethodHandles.lookup())
+                    .unreflect(method)
+                    .asFixedArity();
+        } catch (IllegalAccessException privateDenied) {
+            try {
+                if (Modifier.isPublic(method.getModifiers())
+                        && Modifier.isPublic(method.getDeclaringClass().getModifiers())) {
+                    return MethodHandles.publicLookup().unreflect(method).asFixedArity();
+                }
+            } catch (IllegalAccessException ignored) {
+                // Fall through to opened reflective unreflect.
+            }
+            if (!method.trySetAccessible()) {
+                throw privateDenied;
+            }
+            return MethodHandles.lookup().unreflect(method).asFixedArity();
+        }
+    }
+
+    private static MethodHandle unreflectExecutableConstructor(final Constructor<?> constructor)
+            throws IllegalAccessException {
+        try {
+            return MethodHandles.privateLookupIn(constructor.getDeclaringClass(), MethodHandles.lookup())
+                    .unreflectConstructor(constructor)
+                    .asFixedArity();
+        } catch (IllegalAccessException privateDenied) {
+            try {
+                if (Modifier.isPublic(constructor.getModifiers())
+                        && Modifier.isPublic(constructor.getDeclaringClass().getModifiers())) {
+                    return MethodHandles.publicLookup()
+                            .unreflectConstructor(constructor)
+                            .asFixedArity();
+                }
+            } catch (IllegalAccessException ignored) {
+                // Fall through to opened reflective unreflect.
+            }
+            if (!constructor.trySetAccessible()) {
+                throw privateDenied;
+            }
+            return MethodHandles.lookup().unreflectConstructor(constructor).asFixedArity();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Unified reflective metadata & member lookup helpers (replacing ReflectAccess)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Makes {@code member} accessible and returns it.
+     *
+     * @param member the reflective member to open
+     * @param <T> accessible object subtype
+     * @return the opened member
+     */
+    public static <T extends AccessibleObject> T open(final T member) {
+        return ReflectAccess.open(member);
+    }
+
+    /**
+     * Returns all fields declared directly on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of declared fields
+     */
+    public static List<Field> declaredFields(final Class<?> type) {
+        return ReflectAccess.declaredFields(type);
+    }
+
+    /**
+     * Returns all methods declared directly on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of declared methods
+     */
+    public static List<Method> declaredMethods(final Class<?> type) {
+        return ReflectAccess.declaredMethods(type);
+    }
+
+    /**
+     * Returns all public methods on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of public methods
+     */
+    public static List<Method> publicMethods(final Class<?> type) {
+        return ReflectAccess.publicMethods(type);
+    }
+
+    /**
+     * Returns all constructors declared directly on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of declared constructors
+     */
+    public static List<Constructor<?>> declaredConstructors(final Class<?> type) {
+        return ReflectAccess.declaredConstructors(type);
+    }
+
+    /**
+     * Returns all public constructors on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of public constructors
+     */
+    public static List<Constructor<?>> publicConstructors(final Class<?> type) {
+        return ReflectAccess.publicConstructors(type);
+    }
+
+    /**
+     * Returns the immutable superclass chain starting at {@code type}.
+     *
+     * @param type starting class
+     * @return immutable superclass hierarchy list
+     */
+    public static List<Class<?>> hierarchy(final Class<?> type) {
+        return ReflectAccess.hierarchy(type);
+    }
+
+    /**
+     * Returns all fields declared on {@code type} and its non-{@link Object} superclasses.
+     *
+     * @param type target class
+     * @return immutable list of declared fields across the hierarchy
+     */
+    public static List<Field> declaredFieldsUp(final Class<?> type) {
+        return ReflectAccess.declaredFieldsUp(type);
+    }
+
+    /**
+     * Returns all methods declared on {@code type} and its superclasses.
+     *
+     * @param type target class
+     * @return immutable list of declared methods across the hierarchy
+     */
+    public static List<Method> declaredMethodsUp(final Class<?> type) {
+        return ReflectAccess.declaredMethodsUp(type);
+    }
+
+    /**
+     * Finds and opens a field declared directly on {@code type}.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field
+     * @throws NoSuchFieldException if the field does not exist
+     */
+    public static Field declaredField(final Class<?> type, final String name) throws NoSuchFieldException {
+        return ReflectAccess.declaredField(type, name);
+    }
+
+    /**
+     * Finds and opens a field declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field, or {@code null} if absent
+     */
+    public static Field optionalDeclaredField(final Class<?> type, final String name) {
+        return ReflectAccess.optionalDeclaredField(type, name);
+    }
+
+    /**
+     * Finds a public field on {@code type}.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the public field
+     * @throws NoSuchFieldException if the field does not exist
+     */
+    public static Field publicField(final Class<?> type, final String name) throws NoSuchFieldException {
+        return ReflectAccess.publicField(type, name);
+    }
+
+    /**
+     * Finds a public field on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the public field, or {@code null} if absent
+     */
+    public static Field optionalPublicField(final Class<?> type, final String name) {
+        return ReflectAccess.optionalPublicField(type, name);
+    }
+
+    /**
+     * Finds and opens a method declared directly on {@code type}.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method
+     * @throws NoSuchMethodException if the method does not exist
+     */
+    public static Method declaredMethodMember(final Class<?> type, final String name, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        return ReflectAccess.declaredMethod(type, name, parameterTypes);
+    }
+
+    /**
+     * Finds and opens a method declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method, or {@code null} if absent
+     */
+    public static Method optionalDeclaredMethodMember(
+            final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        return ReflectAccess.optionalDeclaredMethod(type, name, parameterTypes);
+    }
+
+    /**
+     * Finds a public method on {@code type}.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the public method
+     * @throws NoSuchMethodException if the method does not exist
+     */
+    public static Method publicMethod(final Class<?> type, final String name, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        return ReflectAccess.publicMethod(type, name, parameterTypes);
+    }
+
+    /**
+     * Finds a public method on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the public method, or {@code null} if absent
+     */
+    public static Method optionalPublicMethod(
+            final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        return ReflectAccess.optionalPublicMethod(type, name, parameterTypes);
+    }
+
+    /**
+     * Finds and opens a constructor declared directly on {@code type}.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the opened constructor
+     * @throws NoSuchMethodException if the constructor does not exist
+     */
+    public static Constructor<?> declaredConstructorMember(final Class<?> type, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        return ReflectAccess.declaredConstructor(type, parameterTypes);
+    }
+
+    /**
+     * Finds and opens a constructor declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the opened constructor, or {@code null} if absent
+     */
+    public static Constructor<?> optionalDeclaredConstructorMember(
+            final Class<?> type, final Class<?>... parameterTypes) {
+        return ReflectAccess.optionalDeclaredConstructor(type, parameterTypes);
+    }
+
+    /**
+     * Finds a public constructor on {@code type}.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the public constructor
+     * @throws NoSuchMethodException if the constructor does not exist
+     */
+    public static Constructor<?> publicConstructor(final Class<?> type, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        return ReflectAccess.publicConstructor(type, parameterTypes);
+    }
+
+    /**
+     * Finds a public constructor on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the public constructor, or {@code null} if absent
+     */
+    public static Constructor<?> optionalPublicConstructor(final Class<?> type, final Class<?>... parameterTypes) {
+        return ReflectAccess.optionalPublicConstructor(type, parameterTypes);
+    }
+
+    /**
+     * Finds and opens a field declared by {@code type} or any of its superclasses.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field, or {@code null} if absent
+     */
+    public static Field findField(final Class<?> type, final String name) {
+        return ReflectAccess.findField(type, name);
+    }
+
+    /**
+     * Reads the value of field {@code name} on {@code target}, tolerating failures.
+     *
+     * @param target receiver instance
+     * @param name field name
+     * @return the field value, or {@code null} on failure
+     */
+    public static Object readField(final Object target, final String name) {
+        if (target == null || name == null) {
+            return null;
+        }
+        final Optional<MethodHandle> getter = optionalDeclaredFieldGetterUp(target.getClass(), name);
+        if (getter.isPresent()) {
+            try {
+                return getter.get().invoke(target);
+            } catch (Error error) {
+                throw error;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return null;
+            }
+        }
+        return ReflectAccess.readField(target, name);
+    }
+
+    /**
+     * Finds and opens a method declared by {@code type}, any superclass, or any implemented interface.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method, or {@code null} if absent
+     */
+    public static Method findMethod(final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        return ReflectAccess.findMethod(type, name, parameterTypes);
+    }
+
+    /**
+     * Invokes a zero-argument method named {@code methodName} on {@code target} via a cached
+     * {@link MethodHandle}, tolerating failures.
+     *
+     * @param target the receiver; {@code null} yields {@code null}
+     * @param methodName the zero-argument method name; {@code null} yields {@code null}
+     * @return the invocation result, or {@code null} on failure
+     */
+    public static Object tryInvokeZeroArg(final Object target, final String methodName) {
+        if (target == null || methodName == null) {
+            return null;
+        }
+        try {
+            final Method method = findMethod(target.getClass(), methodName);
+            if (method == null || method.getParameterCount() != 0) {
+                return null;
+            }
+            return invokeMethod(method, target);
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            return null;
+        }
+    }
 
     /** Search order used when addressing a host member by name and live argument types. */
     public enum Match {

@@ -60,6 +60,15 @@ final class AsmEmissionContractScanner {
     private static final String REVIEWED_RESOURCE_TABLE_OWNER =
             "dev/turboism/mapping/verification/ReviewedResourceTable";
     private static final String HOST_HANDLE_BINDER_OWNER = "dev/turboism/mapping/verification/HostHandleBinder";
+    private static final String VERIFIED_MEMBER_RESOLVER_OWNER =
+            "dev/turboism/mapping/verification/VerifiedMemberResolver";
+    private static final String STATIC_SELECTOR_OWNER = "dev/turboism/mapping/verification/StaticSelector";
+    private static final String STATIC_SELECTOR_DESC = "Ldev/turboism/mapping/verification/StaticSelector;";
+    private static final String VERIFIED_SELECTOR_DESC = "(Ljava/lang/String;)" + STATIC_SELECTOR_DESC;
+    private static final String VERIFIED_SELECTOR_ALIAS_PREFIX = "cubism.";
+    private static final String REQUIREMENTS_OWNER = "dev/turboism/internal/Requirements";
+    private static final StaticVerificationRecordLoader VERIFICATION_RECORD_LOADER =
+            new StaticVerificationRecordLoader();
     private static final String HOST_ACCESSOR_FACTORY_OWNER = "dev/turboism/core/reflect/HostAccessorFactory";
     private static final String REPLAY_BUFFER_OWNER =
             "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer";
@@ -173,6 +182,9 @@ final class AsmEmissionContractScanner {
     /** Tracks a {@code Class<?>} value whose internal name is represented by {@code ownerValue}. */
     private record ClassTypeValue(Object ownerValue) {}
 
+    /** Tracks a resolved {@link StaticSelector} across reviewed Cubism versions. */
+    private record ResolvedSelectorValue(Object ownerValue, Object memberNameValue, Object descriptorValue) {}
+
     /** Method identity key across compiled classes. */
     private record MethodKey(String owner, String name, String descriptor) {}
 
@@ -250,6 +262,7 @@ final class AsmEmissionContractScanner {
         final Map<String, Set<String>> classActiveVersions = new HashMap<>();
         final Set<String> knownClasses;
         final Map<String, Integer> methodAccess = new HashMap<>();
+        final Map<String, Optional<StaticVerificationRecord>> verificationRecordCache = new HashMap<>();
         final BytecodeContractTable.ReferenceResolver resolver;
 
         AnalysisState(final Set<String> knownClasses, final BytecodeContractTable.ReferenceResolver resolver) {
@@ -732,6 +745,7 @@ final class AsmEmissionContractScanner {
                                         && internalName.equals(owner)
                                         && ("Ljava/lang/String;".equals(fieldDesc)
                                                 || "Ljava/lang/Class;".equals(fieldDesc)
+                                                || STATIC_SELECTOR_DESC.equals(fieldDesc)
                                                 || "Z".equals(fieldDesc))) {
                                     final Object val = pop();
                                     pop();
@@ -752,7 +766,8 @@ final class AsmEmissionContractScanner {
                             public void visitInsn(final int opcode) {
                                 if (opcode == Opcodes.ARETURN
                                         && (mh.descriptor().endsWith(")Ljava/lang/String;")
-                                                || mh.descriptor().endsWith(")Ljava/lang/Class;"))) {
+                                                || mh.descriptor().endsWith(")Ljava/lang/Class;")
+                                                || mh.descriptor().endsWith(")" + STATIC_SELECTOR_DESC))) {
                                     final Object retVal = peek();
                                     nextMethodReturns
                                             .computeIfAbsent(key, ignored -> new ValueAccumulator())
@@ -1415,7 +1430,8 @@ final class AsmEmissionContractScanner {
                 || val == NON_HOST_GENERATED_OWNER
                 || val instanceof Type
                 || val instanceof ClassTypeValue
-                || val instanceof HostBinderRef) {
+                || val instanceof HostBinderRef
+                || val instanceof ResolvedSelectorValue) {
             return val;
         }
         return UNKNOWN;
@@ -1440,6 +1456,14 @@ final class AsmEmissionContractScanner {
         if (a instanceof ClassTypeValue ca && b instanceof ClassTypeValue cb) {
             final Object merged = joinValues(ca.ownerValue(), cb.ownerValue());
             return merged == UNKNOWN ? UNKNOWN : new ClassTypeValue(merged);
+        }
+        if (a instanceof ResolvedSelectorValue sa && b instanceof ResolvedSelectorValue sb) {
+            final Object mergedOwner = joinValues(sa.ownerValue(), sb.ownerValue());
+            final Object mergedName = joinValues(sa.memberNameValue(), sb.memberNameValue());
+            final Object mergedDesc = joinValues(sa.descriptorValue(), sb.descriptorValue());
+            return mergedOwner == UNKNOWN && mergedName == UNKNOWN && mergedDesc == UNKNOWN
+                    ? UNKNOWN
+                    : new ResolvedSelectorValue(mergedOwner, mergedName, mergedDesc);
         }
         final List<String> aStrings = extractAllStrings(a);
         final List<String> bStrings = extractAllStrings(b);
@@ -1621,6 +1645,58 @@ final class AsmEmissionContractScanner {
             // Table may not exist in isolated synthetic unit tests.
         }
         return UNKNOWN;
+    }
+
+    private static Object resolveVerifiedSelector(final String alias, final AnalysisState state) {
+        if (!alias.startsWith(VERIFIED_SELECTOR_ALIAS_PREFIX)) {
+            return UNKNOWN;
+        }
+        final int familyEnd = alias.indexOf('.', VERIFIED_SELECTOR_ALIAS_PREFIX.length());
+        if (familyEnd <= VERIFIED_SELECTOR_ALIAS_PREFIX.length()) {
+            return UNKNOWN;
+        }
+        final String family = alias.substring(VERIFIED_SELECTOR_ALIAS_PREFIX.length(), familyEnd);
+        final Map<String, String> ownerByVersion = new LinkedHashMap<>();
+        final Map<String, String> nameByVersion = new LinkedHashMap<>();
+        final Map<String, String> descByVersion = new LinkedHashMap<>();
+        for (final String version : state.resolver.reviewedVersions()) {
+            final Optional<StaticVerificationRecord> recordOpt = loadVerificationRecord(version, family, state);
+            if (recordOpt.isEmpty()) {
+                continue;
+            }
+            for (final StaticSelector selector : recordOpt.get().selectors()) {
+                if (alias.equals(selector.alias())) {
+                    ownerByVersion.put(version, selector.ownerInternalName());
+                    nameByVersion.put(version, selector.memberName());
+                    descByVersion.put(version, selector.descriptor());
+                    break;
+                }
+            }
+        }
+        if (ownerByVersion.isEmpty()) {
+            return UNKNOWN;
+        }
+        return new ResolvedSelectorValue(
+                new VersionedString(Collections.unmodifiableMap(ownerByVersion)).simplified(),
+                new VersionedString(Collections.unmodifiableMap(nameByVersion)).simplified(),
+                new VersionedString(Collections.unmodifiableMap(descByVersion)).simplified());
+    }
+
+    private static Optional<StaticVerificationRecord> loadVerificationRecord(
+            final String version, final String family, final AnalysisState state) {
+        final String fileName = "cubism-" + version + "-" + family + ".json";
+        final String resourcePath = "META-INF/turboism/verification/" + fileName;
+        return state.verificationRecordCache.computeIfAbsent(resourcePath, path -> {
+            final byte[] bytes = VerifiedSliceLoaderSupport.readVerificationRecordBytes(path, fileName);
+            if (bytes == null) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(VERIFICATION_RECORD_LOADER.load(bytes, path).record());
+            } catch (final IOException | RuntimeException ignored) {
+                return Optional.empty();
+            }
+        });
     }
 
     private static Object evaluateConcatRecipe(final String recipe, final Object[] dynamicArgs) {
@@ -2221,6 +2297,37 @@ final class AsmEmissionContractScanner {
                     && callArgs.length == 1
                     && callArgs[0] instanceof String alias) {
                 returnValue = resolveHostBindingClass(binder.tableName(), alias, state.resolver);
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && VERIFIED_MEMBER_RESOLVER_OWNER.equals(owner)
+                    && "verifiedSelector".equals(name)
+                    && VERIFIED_SELECTOR_DESC.equals(descriptor)
+                    && callArgs.length == 1
+                    && callArgs[0] instanceof String alias) {
+                returnValue = resolveVerifiedSelector(alias, state);
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && STATIC_SELECTOR_OWNER.equals(owner)
+                    && "()Ljava/lang/String;".equals(descriptor)
+                    && receiver instanceof ResolvedSelectorValue selector) {
+                if ("ownerInternalName".equals(name)) {
+                    returnValue = selector.ownerValue();
+                } else if ("memberName".equals(name)) {
+                    returnValue = selector.memberNameValue();
+                } else if ("descriptor".equals(name)) {
+                    returnValue = selector.descriptorValue();
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && REQUIREMENTS_OWNER.equals(owner)
+                    && "text".equals(name)
+                    && "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;".equals(descriptor)
+                    && callArgs.length == 2
+                    && callArgs[0] != null) {
+                returnValue = callArgs[0];
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "java/util/Objects".equals(owner)
+                    && "requireNonNull".equals(name)
+                    && callArgs.length >= 1
+                    && callArgs[0] != null) {
+                returnValue = callArgs[0];
             } else if (opcode == Opcodes.INVOKESTATIC
                     && HOST_ACCESSOR_FACTORY_OWNER.equals(owner)
                     && "hiddenClassName".equals(name)) {
@@ -2296,6 +2403,7 @@ final class AsmEmissionContractScanner {
             } else if (state.knownClasses.contains(owner)
                     && (descriptor.endsWith(")Ljava/lang/String;")
                             || descriptor.endsWith(")Ljava/lang/Class;")
+                            || descriptor.endsWith(")" + STATIC_SELECTOR_DESC)
                             || descriptor.endsWith(")Z"))) {
                 returnValue = state.getMethodReturn(owner, name, descriptor);
             }

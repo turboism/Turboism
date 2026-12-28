@@ -46,6 +46,9 @@
     "symbol": "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
@@ -74,7 +77,7 @@
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation",
-    "rationale": "Open keyframe batch operation family that grows as new atomic timeline editing commands (such as CloseLoop) are added; callers switching on it must include a default branch."
+    "rationale": "Open keyframe batch operation family that grows as new atomic timeline editing commands (such as CloseLoop and SetForceFixSmoothHandle) are added; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.ui.PanelView",
     "rationale": "Declarative panel UI widget hierarchy that evolves as new host-rendered controls are added; callers switching on it must include a default branch."

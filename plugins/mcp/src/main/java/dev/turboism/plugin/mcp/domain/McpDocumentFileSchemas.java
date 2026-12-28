@@ -158,10 +158,38 @@ final class McpDocumentFileSchemas {
             case McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION -> {
                 input.put("grantId", text(128));
                 input.put("documentSnapshotId", text(128));
+                input.put(
+                        "sceneNames",
+                        Map.of(
+                                "type",
+                                "array",
+                                "items",
+                                text(4096),
+                                "minItems",
+                                1,
+                                "maxItems",
+                                256,
+                                "uniqueItems",
+                                true));
+                input.put(
+                        "sceneGuids",
+                        Map.of(
+                                "type",
+                                "array",
+                                "items",
+                                text(4096),
+                                "minItems",
+                                1,
+                                "maxItems",
+                                256,
+                                "uniqueItems",
+                                true));
+                input.put("tagSuffix", text(256));
+                input.put("openImportedScenes", booleanSchema());
                 required.addAll(List.of("grantId", "documentSnapshotId"));
                 title = "Import animation scenes from authorized CAN3";
                 description =
-                        "Invokes typed IMPORT_SCENE_FROM_ANIMATION on the active animation document (Cubism 5.0.03+) using a same-session one-use READ grant restricted to allowedExtensions=[can3] and a current documents.read snapshot. EXTERNAL_SIDE_EFFECT, no Undo. No raw paths/handles.";
+                        "Invokes typed IMPORT_SCENE_FROM_ANIMATION on the active animation document (Cubism 5.0.03+) using a same-session one-use READ grant restricted to allowedExtensions=[can3] and a current documents.read snapshot. Optional sceneNames and sceneGuids filter source scenes (failing without mutation on zero or unmatched criteria), optional tagSuffix appends a space-delimited tag suffix, and openImportedScenes controls whether imported scene tabs open automatically. Wraps the import in a single animation-document Undo group (Undo deletes all imported scenes and refreshes the scene list and dirty state; Redo re-adds them). No raw paths/handles.";
             }
             case McpDocumentFileDomain.EXPORT_AS_TEMPLATE -> {
                 input.put("grantId", text(128));
@@ -211,7 +239,7 @@ final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "documentSnapshotId"));
                 title = "Import motion3.json or legacy .mtn into active animation scene";
                 description =
-                        "Invokes typed IMPORT_MOTION on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[json, mtn] and a current documents.read snapshot. Normalizes legacy .mtn files via pure-SDK MtnMotionNormalizer and dispatches through the host's non-modal .motion3.json importer. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT; rediscover animation state after EXECUTED. No raw paths/handles.";
+                        "Invokes typed IMPORT_MOTION on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[json, mtn] and a current documents.read snapshot. Normalizes legacy .mtn files via pure-SDK MtnMotionNormalizer and dispatches through the host's non-modal .motion3.json importer with host Undo recording, timeline UI refresh, and scene AreBeziersRestricted synchronization always enabled. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name). Optional overwriteExistingKeyframes (default true) replaces existing track keyframes when true, or performs a lossless overlay merge (preserving uninvolved curves and merging non-overlapping keyframes/segments with incoming precedence on timestamp collisions) when false. EXTERNAL_SIDE_EFFECT; rediscover animation state after EXECUTED. No raw paths/handles.";
             }
             case McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS -> {
                 input.put("grantId", text(128));

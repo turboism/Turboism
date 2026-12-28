@@ -2,8 +2,9 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -285,8 +286,8 @@ final class NativeWarpAltReflectionOps {
 
     private static MethodHandle unreflectPublicZeroArgObject(final Class<?> owner, final String name) {
         try {
-            final Method method = ReflectAccess.publicMethod(owner, name);
-            ReflectAccess.open(method);
+            final Method method = HostHandleBinder.publicMethod(owner, name);
+            HostHandleBinder.open(method);
             return LOOKUP.unreflect(method).asType(OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
@@ -295,12 +296,12 @@ final class NativeWarpAltReflectionOps {
 
     private static MethodHandle unreflectPublicZeroArgFloatArray(final Class<?> owner, final String name) {
         try {
-            final Method method = ReflectAccess.publicMethod(owner, name);
+            final Method method = HostHandleBinder.publicMethod(owner, name);
             if (method.getReturnType() != float[].class
                     && !method.getReturnType().isAssignableFrom(float[].class)) {
                 return null;
             }
-            ReflectAccess.open(method);
+            HostHandleBinder.open(method);
             return LOOKUP.unreflect(method).asType(OBJ_TO_FLOAT_ARRAY);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
@@ -334,8 +335,8 @@ final class NativeWarpAltReflectionOps {
     private static MethodHandle unreflectPublicZeroArgInt(
             final Class<?> owner, final String name, final boolean negOneOnNonNumber) {
         try {
-            final Method method = ReflectAccess.publicMethod(owner, name);
-            ReflectAccess.open(method);
+            final Method method = HostHandleBinder.publicMethod(owner, name);
+            HostHandleBinder.open(method);
             return adaptToInt(LOOKUP.unreflect(method), negOneOnNonNumber);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
@@ -345,8 +346,8 @@ final class NativeWarpAltReflectionOps {
     private static MethodHandle unreflectPublicZeroArgFloat(
             final Class<?> owner, final String name, final boolean nanOnNonNumber) {
         try {
-            final Method method = ReflectAccess.publicMethod(owner, name);
-            ReflectAccess.open(method);
+            final Method method = HostHandleBinder.publicMethod(owner, name);
+            HostHandleBinder.open(method);
             return adaptToFloat(LOOKUP.unreflect(method), nanOnNonNumber);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
@@ -364,8 +365,8 @@ final class NativeWarpAltReflectionOps {
         final MethodHandle getYOrNaN = unreflectPublicZeroArgFloat(type, "getY", true);
         MethodHandle newFloatFloat = null;
         try {
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(type, float.class, float.class);
-            ReflectAccess.open(ctor);
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(type, float.class, float.class);
+            HostHandleBinder.open(ctor);
             newFloatFloat = LOOKUP.unreflectConstructor(ctor).asType(FLOAT_FLOAT_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             newFloatFloat = null;
@@ -377,7 +378,7 @@ final class NativeWarpAltReflectionOps {
         MethodHandle posOnCanvas = null;
         try {
             final Method method = MethodHandleCache.declaredByArity(type, "getPosOnCanvas", 1);
-            ReflectAccess.open(method);
+            HostHandleBinder.open(method);
             posOnCanvas = LOOKUP.unreflect(method).asType(OBJ_OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             posOnCanvas = null;
@@ -415,14 +416,14 @@ final class NativeWarpAltReflectionOps {
         MethodHandle add = null;
         try {
             final Method compatMethod = MethodHandleCache.declaredByArity(selectorType, "getCompatible", 1);
-            ReflectAccess.open(compatMethod);
+            HostHandleBinder.open(compatMethod);
             final Class<?> pointRefType = compatMethod.getParameterTypes()[0];
             getCompatible = LOOKUP.unreflect(compatMethod).asType(OBJ_OBJ_TO_OBJ);
 
             try {
                 final Method setMethod =
-                        ReflectAccess.publicMethod(selectorType, "setWeight", pointRefType, float.class);
-                ReflectAccess.open(setMethod);
+                        HostHandleBinder.publicMethod(selectorType, "setWeight", pointRefType, float.class);
+                HostHandleBinder.open(setMethod);
                 setWeight = LOOKUP.unreflect(setMethod).asType(OBJ_OBJ_FLOAT_TO_VOID);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 setWeight = null;
@@ -430,8 +431,8 @@ final class NativeWarpAltReflectionOps {
 
             try {
                 final Method addMethod =
-                        ReflectAccess.publicMethod(selectorType, "add", pointRefType, float.class, boolean.class);
-                ReflectAccess.open(addMethod);
+                        HostHandleBinder.publicMethod(selectorType, "add", pointRefType, float.class, boolean.class);
+                HostHandleBinder.open(addMethod);
                 add = LOOKUP.unreflect(addMethod).asType(OBJ_OBJ_FLOAT_BOOL_TO_VOID);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 add = null;
@@ -448,7 +449,7 @@ final class NativeWarpAltReflectionOps {
             final Class<?>[] params = ctor.getParameterTypes();
             if (params.length == 3 && params[1] == int.class && !params[0].isPrimitive() && !params[2].isPrimitive()) {
                 try {
-                    ReflectAccess.open(ctor);
+                    HostHandleBinder.open(ctor);
                     entries.add(new BaseRefCtor(
                             params[0],
                             params[2],
@@ -469,7 +470,7 @@ final class NativeWarpAltReflectionOps {
                 final MethodHandle transformGetter = findFieldGetterOfType(refClass, params[1]);
                 if (transformGetter == null) continue;
                 try {
-                    ReflectAccess.open(ctor);
+                    HostHandleBinder.open(ctor);
                     entries.add(new WrapRefEntry(
                             params[0], LOOKUP.unreflectConstructor(ctor).asType(OBJ_OBJ_TO_OBJ), transformGetter));
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -481,7 +482,7 @@ final class NativeWarpAltReflectionOps {
     }
 
     private static MethodHandle findFieldGetterOfType(final Class<?> refClass, final Class<?> fieldType) {
-        for (final Field field : ReflectAccess.declaredFieldsUp(refClass)) {
+        for (final Field field : HostHandleBinder.declaredFieldsUp(refClass)) {
             if (fieldType.isAssignableFrom(field.getType()) && field.trySetAccessible()) {
                 try {
                     return LOOKUP.unreflectGetter(field).asType(OBJ_TO_OBJ);
@@ -496,8 +497,8 @@ final class NativeWarpAltReflectionOps {
     private static GreenActionOps resolveGreenActionOps(final Class<?> actionType) {
         MethodHandle selectionGetter = null;
         try {
-            final Field selectionField = ReflectAccess.declaredField(actionType, HOST_SELECTION_FIELD);
-            ReflectAccess.open(selectionField);
+            final Field selectionField = HostHandleBinder.declaredField(actionType, HOST_SELECTION_FIELD);
+            HostHandleBinder.open(selectionField);
             selectionGetter = LOOKUP.unreflectGetter(selectionField).asType(OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             selectionGetter = null;
@@ -513,8 +514,8 @@ final class NativeWarpAltReflectionOps {
     private static GreenRefOps resolveGreenRefOps(final Class<?> refType) {
         MethodHandle flagGetter = null;
         try {
-            final Field flagField = ReflectAccess.declaredField(refType, HOST_FLAG_FIELD);
-            ReflectAccess.open(flagField);
+            final Field flagField = HostHandleBinder.declaredField(refType, HOST_FLAG_FIELD);
+            HostHandleBinder.open(flagField);
             if (flagField.getType() == boolean.class) {
                 flagGetter = LOOKUP.unreflectGetter(flagField).asType(OBJ_TO_BOOL);
             }
@@ -533,7 +534,7 @@ final class NativeWarpAltReflectionOps {
                     && !params[5].isPrimitive()
                     && params[6] == boolean.class) {
                 try {
-                    ReflectAccess.open(ctor);
+                    HostHandleBinder.open(ctor);
                     ctors.add(new BezierRefCtor(
                             params[0],
                             params[2],
@@ -549,7 +550,7 @@ final class NativeWarpAltReflectionOps {
             final Class<?>[] params = method.getParameterTypes();
             if (!params[0].isPrimitive() && params[1] == float.class) {
                 try {
-                    ReflectAccess.open(method);
+                    HostHandleBinder.open(method);
                     moves.add(new MoveToOnLocalEntry(
                             params[0], LOOKUP.unreflect(method).asType(OBJ_OBJ_FLOAT_TO_VOID)));
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -573,7 +574,7 @@ final class NativeWarpAltReflectionOps {
         MethodHandle compat = null;
         try {
             final Method method = MethodHandleCache.declaredByArity(gridType, "getCompatiblePointRef", 2);
-            ReflectAccess.open(method);
+            HostHandleBinder.open(method);
             compat = LOOKUP.unreflect(method).asType(OBJ_OBJ_OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             compat = null;
@@ -587,14 +588,18 @@ final class NativeWarpAltReflectionOps {
 
     private static GreenDeltaOps resolveGreenDeltaOps(final Class<?> eventType, final String methodName) {
         try {
-            final Method deltaGetter = ReflectAccess.publicMethod(eventType, methodName);
+            final Method deltaGetter = HostHandleBinder.publicMethod(eventType, methodName);
             final Class<?> deltaType = deltaGetter.getReturnType();
             if (deltaType.isPrimitive()
-                    || ReflectAccess.publicMethod(deltaType, "getX").getReturnType() != float.class
-                    || ReflectAccess.publicMethod(deltaType, "getY").getReturnType() != float.class) {
+                    || HostHandleBinder.publicMethod(deltaType, hostSymbol("gVector2.getX"))
+                                    .getReturnType()
+                            != float.class
+                    || HostHandleBinder.publicMethod(deltaType, hostSymbol("gVector2.getY"))
+                                    .getReturnType()
+                            != float.class) {
                 return GreenDeltaOps.INVALID_TYPE;
             }
-            ReflectAccess.open(deltaGetter);
+            HostHandleBinder.open(deltaGetter);
             return new GreenDeltaOps(LOOKUP.unreflect(deltaGetter).asType(OBJ_TO_OBJ), false, false);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return GreenDeltaOps.MISSING;
@@ -631,10 +636,10 @@ final class NativeWarpAltReflectionOps {
                     && params[6] == int.class) {
                 try {
                     if (moveRow == null && HOST_WARP_ANCHOR_MOVE_ROW_METHOD.equals(name)) {
-                        ReflectAccess.open(method);
+                        HostHandleBinder.open(method);
                         moveRow = LOOKUP.unreflect(method).asType(ANCHOR_MOVE_TYPE);
                     } else if (moveCol == null && HOST_WARP_ANCHOR_MOVE_COLUMN_METHOD.equals(name)) {
-                        ReflectAccess.open(method);
+                        HostHandleBinder.open(method);
                         moveCol = LOOKUP.unreflect(method).asType(ANCHOR_MOVE_TYPE);
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -649,10 +654,10 @@ final class NativeWarpAltReflectionOps {
                     && params[5] == int.class) {
                 try {
                     if (smoothRow == null && HOST_WARP_ANCHOR_SMOOTH_ROW_METHOD.equals(name)) {
-                        ReflectAccess.open(method);
+                        HostHandleBinder.open(method);
                         smoothRow = LOOKUP.unreflect(method).asType(ANCHOR_SMOOTH_TYPE);
                     } else if (smoothCol == null && HOST_WARP_ANCHOR_SMOOTH_COLUMN_METHOD.equals(name)) {
-                        ReflectAccess.open(method);
+                        HostHandleBinder.open(method);
                         smoothCol = LOOKUP.unreflect(method).asType(ANCHOR_SMOOTH_TYPE);
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -678,9 +683,9 @@ final class NativeWarpAltReflectionOps {
     private static MethodHandle unreflectStaticField(
             final ClassLoader loader, final String className, final String fieldName) {
         try {
-            final Class<?> type = Class.forName(className, false, loader);
-            final Field field = ReflectAccess.declaredField(type, fieldName);
-            ReflectAccess.open(field);
+            final Class<?> type = HostClassCache.load(loader, className, false);
+            final Field field = HostHandleBinder.declaredField(type, fieldName);
+            HostHandleBinder.open(field);
             return LOOKUP.unreflectGetter(field).asType(STATIC_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return null;
@@ -806,7 +811,7 @@ final class NativeWarpAltReflectionOps {
         if (cached != null) {
             WARP_REF_CLASSES.invalidate(loader);
         }
-        final Class<?> resolved = Class.forName(expectedName, false, loader);
+        final Class<?> resolved = HostClassCache.load(loader, expectedName, false);
         WARP_REF_CLASSES.putIfAbsent(loader, new WarpRefClassBinding(expectedName, resolved));
         return resolved;
     }

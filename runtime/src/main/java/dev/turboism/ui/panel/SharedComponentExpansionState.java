@@ -1,6 +1,6 @@
 package dev.turboism.ui.panel;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import java.awt.Component;
 import java.awt.Container;
@@ -432,7 +432,7 @@ final class SharedComponentExpansionState {
             return Optional.empty();
         }
         try {
-            ReflectAccess.open(match);
+            HostHandleBinder.open(match);
             return Optional.of(match);
         } catch (RuntimeException ignored) {
             return Optional.empty();

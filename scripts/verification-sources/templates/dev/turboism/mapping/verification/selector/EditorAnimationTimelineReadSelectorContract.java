@@ -113,6 +113,7 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.bezier-point.class",
             "cubism.editor-model.bezier-point.prev",
             "cubism.editor-model.bezier-point.next",
+            "cubism.editor-model.bezier-point.force-fix-smooth-handle",
             "cubism.editor-model.bezier-ctrl-point.class",
             "cubism.editor-model.bezier-ctrl-point.pos",
             "cubism.editor-model.bezier-ctrl-point.value",
@@ -211,6 +212,7 @@ public final class EditorAnimationTimelineReadSelectorContract {
     private static final Set<String> SHARED_ALIASES = Set.of(
             "cubism.editor-model.scene-source.class",
             "cubism.editor-model.scene-source.scene-name",
+            "cubism.editor-model.track-source.guide",
             "cubism.editor-model.guid.value",
             "cubism.editor-model.id.value",
             "cubism.editor-model.model-source.guid",
