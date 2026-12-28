@@ -4408,6 +4408,73 @@ class PluginCliAndWheelTests(unittest.TestCase):
         finally:
             sys.modules.pop(spec.name, None)
 
+    def test_plugin_cli_turboism_api_schema_matrix(self) -> None:
+        import json
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_api_matrix_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                plugin_dir = Path(tmp) / "api-matrix"
+                plugin_dir.mkdir(parents=True)
+                (plugin_dir / "main.py").write_text("def init(ctx):\n    pass\n", encoding="utf-8")
+
+                cases: list[tuple[str, object]] = [
+                    ("omitted", ...),
+                    ("null", None),
+                    ("blank", "   "),
+                    ("non-string", 123),
+                    ("valid", "[0.70.17,)"),
+                ]
+                for schema_version in (2, 3, 4, 5):
+                    for case_name, api_val in cases:
+                        manifest: dict[str, object] = {
+                            "schemaVersion": schema_version,
+                            "id": f"com.example.cli-v{schema_version}-{case_name}",
+                            "name": f"CLI Matrix V{schema_version} {case_name}",
+                            "version": "1.0.0",
+                            "language": "py",
+                            "entry": "main.py",
+                            "environment": {"requiresCubism": False},
+                        }
+                        if schema_version >= 3:
+                            manifest["category"] = "workflow"
+                        if api_val is not ...:
+                            manifest["turboismApi"] = api_val
+
+                        (plugin_dir / "plugin.json").write_text(
+                            json.dumps(manifest), encoding="utf-8"
+                        )
+                        issues = cli.validate_directory(plugin_dir)
+                        label = f"v{schema_version}/{case_name}"
+                        expect_accept = case_name == "valid" or (
+                            schema_version == 2 and case_name in ("omitted", "null")
+                        )
+                        if expect_accept:
+                            self.assertEqual(issues, [], f"{label}: unexpected issues {issues}")
+                        else:
+                            api_issues = [i for i in issues if i.path == "turboismApi"]
+                            self.assertTrue(
+                                api_issues,
+                                f"{label}: expected turboismApi issue, got {issues}",
+                            )
+                            expected_code = (
+                                "PLUGIN_META_MISSING"
+                                if case_name in ("omitted", "null")
+                                else "PLUGIN_META_BAD_VERSION_RANGE"
+                            )
+                            self.assertIn(
+                                expected_code,
+                                {i.code for i in api_issues},
+                                f"{label}: expected {expected_code}, got {api_issues}",
+                            )
+        finally:
+            sys.modules.pop(spec.name, None)
+
 
 class RuntimeDeprecationWarningTest(unittest.TestCase):
     """Verify generated deprecated Python SDK types, methods, and static fields emit DeprecationWarning."""
