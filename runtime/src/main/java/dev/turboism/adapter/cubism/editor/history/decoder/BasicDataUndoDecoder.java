@@ -61,8 +61,8 @@ final class BasicDataUndoDecoder {
             basicControllableHandler(
                     BASIC_ALIAS_CLASS, ModelTargetProjection.TYPE_ALIAS, ALIAS_HANDLER_REQUIRED_ALIASES, ALIAS_FIELDS),
             basicControllableHandler(BASIC_DRAWABLE_CLASS, null, DRAWABLE_BASIC_DATA_ALIASES, DRAWABLE_FIELDS),
-            basicControllableHandler(BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
-            basicControllableHandler(BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
+            basicControllableHandler(BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, DEFORMER_FIELDS),
+            basicControllableHandler(BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, AFFECTER_FIELDS),
             basicControllableHandler(BASIC_CLASS, null, CORE_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
             new PayloadHandler(
                     BRUSH_UNDO_CLASS, BRUSH_HANDLER_REQUIRED_ALIASES, BasicDataUndoDecoder::decodeArtPathBrush),
@@ -376,19 +376,41 @@ final class BasicDataUndoDecoder {
         } else {
             afterSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, postState.holder());
         }
+        final List<HistoryChange> changes = new ArrayList<>();
         final String beforeSummary = formAnimationSummary(resolver, handles, beforeSet);
         final String afterSummary = formAnimationSummary(resolver, handles, afterSet);
-        if (beforeSummary.equals(afterSummary)) {
+        addChangeIfDifferent(changes, "formAnimation", beforeSummary, afterSummary);
+        if (hasPair(resolver, postState.useLivePost(), LIVE_TRACK_FORM_EDIT, TRACK_FORM_ANIM_EDIT_EFFECT)
+                && resolver.hasAlias(FORM_EDIT_APPLY)
+                && resolver.hasAlias(FORM_EDIT_LOCAL)
+                && resolver.hasAlias(FORM_EDIT_FLATTEN)) {
+            final Object beforeEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, undo);
+            final Object afterEffect;
+            if (postState.useLivePost()) {
+                if (handles.liveTrackModelClass == null) {
+                    throw HistoryDecoderCallSites.missing(LIVE_TRACK_MODEL_CLASS);
+                }
+                if (handles.liveTrackModelClass.isInstance(source)) {
+                    if (handles.liveTrackFormEdit == null) {
+                        throw HistoryDecoderCallSites.missing(LIVE_TRACK_FORM_EDIT);
+                    }
+                    afterEffect = handles.liveTrackFormEdit.invoke(source);
+                } else {
+                    afterEffect = null;
+                }
+            } else {
+                afterEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, postState.holder());
+            }
+            addChangeIfDifferent(
+                    changes,
+                    "formEditEffect",
+                    formatFormEditEffect(handles, beforeEffect),
+                    formatFormEditEffect(handles, afterEffect));
+        }
+        if (changes.isEmpty()) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
         }
-        final HistoryChange change = new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of("formAnimation"),
-                Optional.of(beforeSummary),
-                Optional.of(afterSummary),
-                OBJECT_CONTEXT);
-        return finalizeDetail(historyTarget, label, List.of(change), context);
+        return finalizeDetail(historyTarget, label, changes, context);
     }
 
     private static NativeHistoryDecodeResult decodeTopology(
@@ -427,17 +449,39 @@ final class BasicDataUndoDecoder {
                 || !(afterIdx instanceof int[] aIdx)) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
-        if (Arrays.equals(bPos, aPos) && Arrays.equals(bIdx, aIdx)) {
+        final List<HistoryChange> changes = new ArrayList<>();
+        if (!Arrays.equals(bPos, aPos) || !Arrays.equals(bIdx, aIdx)) {
+            changes.add(new HistoryChange(
+                    HistoryChange.Operation.SET,
+                    Optional.of(0),
+                    Optional.of("meshTopology"),
+                    Optional.of(topologySummary(bPos.length, bIdx.length)),
+                    Optional.of(topologySummary(aPos.length, aIdx.length)),
+                    OBJECT_CONTEXT));
+        }
+        if (hasPair(resolver, useLivePost, LIVE_MESH_UVS, TOPOLOGY_UVS)) {
+            final Object beforeUvs = readMember(resolver, handles, TOPOLOGY_UVS, undo);
+            final Object afterUvs = readPost(resolver, handles, useLivePost, LIVE_MESH_UVS, TOPOLOGY_UVS, postHolder);
+            if (beforeUvs instanceof float[] bUvs && afterUvs instanceof float[] aUvs) {
+                if (!Arrays.equals(bUvs, aUvs)) {
+                    addChangeIfDifferent(changes, "uvs", formatFloatArraySummary(bUvs), formatFloatArraySummary(aUvs));
+                }
+            } else if ((beforeUvs == null || beforeUvs instanceof float[])
+                    && (afterUvs == null || afterUvs instanceof float[])) {
+                addChangeIfDifferent(
+                        changes, "uvs", formatFloatArraySummary(beforeUvs), formatFloatArraySummary(afterUvs));
+            }
+        }
+        if (hasPair(resolver, useLivePost, LIVE_CULLING, TOPOLOGY_CULLING)) {
+            final Object beforeCulling = readMember(resolver, handles, TOPOLOGY_CULLING, undo);
+            final Object afterCulling =
+                    readPost(resolver, handles, useLivePost, LIVE_CULLING, TOPOLOGY_CULLING, postHolder);
+            compareBoolean(changes, "culling", beforeCulling, afterCulling);
+        }
+        if (changes.isEmpty()) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
         }
-        final HistoryChange change = new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of("meshTopology"),
-                Optional.of(topologySummary(bPos.length, bIdx.length)),
-                Optional.of(topologySummary(aPos.length, aIdx.length)),
-                OBJECT_CONTEXT);
-        return finalizeDetail(historyTarget, label, List.of(change), context);
+        return finalizeDetail(historyTarget, label, changes, context);
     }
 
     private static PostState resolvePostState(
@@ -825,6 +869,34 @@ final class BasicDataUndoDecoder {
             parts.add(HistoryVocabulary.encodeValueToken("SPRITE_ATLAS_UV", atlasUv));
         }
         return encodeSummaryParts(parts);
+    }
+
+    private static String formatFormEditEffect(final HistoryDecoderCallSites handles, final Object effect) {
+        if (effect == null) {
+            return "";
+        }
+        if (handles.formEditApply == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_APPLY);
+        }
+        if (handles.formEditLocal == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_LOCAL);
+        }
+        if (handles.formEditFlatten == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_FLATTEN);
+        }
+        final Object applyRaw = handles.formEditApply.invoke(effect);
+        final Object localRaw = handles.formEditLocal.invoke(effect);
+        final Object flattenRaw = handles.formEditFlatten.invoke(effect);
+        if (!(applyRaw instanceof Boolean apply)
+                || !(localRaw instanceof Boolean local)
+                || !(flattenRaw instanceof Boolean flatten)) {
+            return "";
+        }
+        return HistoryVocabulary.encodeValueToken(
+                "FORM_EDIT_EFFECT_SUMMARY",
+                HistoryVocabulary.encodeBoolean(apply),
+                HistoryVocabulary.encodeBoolean(local),
+                HistoryVocabulary.encodeBoolean(flatten));
     }
 
     private static String formatTextureInput(final HistoryDecoderCallSites handles, final Object texInput) {

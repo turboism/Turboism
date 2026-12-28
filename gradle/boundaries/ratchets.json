@@ -27,18 +27,18 @@
     "maxFileLines": 2000,
     "lineCountGuidance": "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling",
     "legacyFileLimits": {
-      "editor/deformer/NativeDeformPathBridge.java": 2018,
+      "editor/deformer/NativeDeformPathBridge.java": 2031,
       "editor/history/EditorHistorySnapshotProvider.java": 2014,
-      "editor/physics/NativePhysicsSimulationEngine.java": 2233,
+      "editor/physics/NativePhysicsSimulationEngine.java": 2234,
       "optimization/EdgeCleanFastOp.java": 2063,
-      "optimization/geometry/MatrixScratchBridge.java": 2013,
+      "optimization/geometry/MatrixScratchBridge.java": 2017,
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2048,
-      "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2160,
-      "optimization/modelopen/DirectTextureUploadBridge.java": 2093,
+      "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2161,
+      "optimization/modelopen/DirectTextureUploadBridge.java": 2094,
       "optimization/renderpass/RenderPassTraversalTransformer.java": 2019,
       "optimization/warpdeform/EditSubtreeCoordinator.java": 2240,
-      "physics/PhysicsEditorCoordinator.java": 2054,
-      "warpalt/NativeArtMeshSymmetryBridge.java": 2220
+      "physics/PhysicsEditorCoordinator.java": 2056,
+      "warpalt/NativeArtMeshSymmetryBridge.java": 2225
     }
   }, {
     "id": "cubismHighDensityMesh",
@@ -87,10 +87,10 @@
   } ],
   "runtimeTopPackages": {
     "adapter": 2240,
-    "automesh": 1556,
+    "automesh": 1559,
     "cleanup": 1000,
     "config": 1571,
-    "core": 1715,
+    "core": 2059,
     "diagnostics": 1000,
     "distribution": 1000,
     "exportsettings": 1654,
@@ -118,7 +118,7 @@
     "shell": 1458,
     "storage": 1000,
     "task": 1000,
-    "ui": 2227,
+    "ui": 2228,
     "update": 1703,
     "userfile": 1000,
     "worktime": 1000

@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.AWTEvent;
@@ -147,7 +148,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         this.controllableGetIcon16 = unreflectMethod(lookup, controllableType, ClipMaskPickerTarget.GET_ICON16_METHOD);
 
         this.artMeshIcon16Field =
-                ReflectAccess.declaredField(this.artMeshSourceType, ClipMaskPickerTarget.ART_MESH_ICON16_FIELD);
+                HostHandleBinder.declaredField(this.artMeshSourceType, ClipMaskPickerTarget.ART_MESH_ICON16_FIELD);
         this.artMeshIcon16Field.setAccessible(true);
         this.artMeshSetIcon16 =
                 unreflectMethod(lookup, this.artMeshSourceType, ClipMaskPickerTarget.SET_ICON16_METHOD, cImageIconType);
@@ -160,7 +161,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
                 unreflectMethod(lookup, writableImageType, ClipMaskPickerTarget.GET_JIMAGE_METHOD);
 
         final Field helperField =
-                ReflectAccess.declaredField(thumbHelperType, ClipMaskPickerTarget.THUMBNAIL_HELPER_INSTANCE_FIELD);
+                HostHandleBinder.declaredField(thumbHelperType, ClipMaskPickerTarget.THUMBNAIL_HELPER_INSTANCE_FIELD);
         helperField.setAccessible(true);
         this.thumbnailHelperInstance = Objects.requireNonNull(helperField.get(null), "thumbnailHelperInstance");
         this.thumbnailHelperGenerate = unreflectMethod(
@@ -171,15 +172,15 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
                 int.class);
 
         final Constructor<?> cImageIconConstructor =
-                ReflectAccess.declaredConstructor(cImageIconType, writableImageType);
+                HostHandleBinder.declaredConstructorMember(cImageIconType, writableImageType);
         cImageIconConstructor.setAccessible(true);
         this.cImageIconCtor = lookup.unreflectConstructor(cImageIconConstructor);
         this.cImageIconGetJFilledBgIcon =
                 unreflectMethod(lookup, cImageIconType, ClipMaskPickerTarget.GET_JFILLED_BG_ICON_METHOD);
 
-        final Constructor<?> cIconConstructor = ReflectAccess.declaredConstructor(cIconType, Icon.class);
+        final Constructor<?> cIconConstructor = HostHandleBinder.declaredConstructorMember(cIconType, Icon.class);
         cIconConstructor.setAccessible(true);
-        this.placeholderCIcon = cIconConstructor.newInstance(PLACEHOLDER_SWING_ICON);
+        this.placeholderCIcon = HostHandleBinder.newInstance(cIconConstructor, PLACEHOLDER_SWING_ICON);
 
         this.workerCount = Math.min(MAX_WORKERS, Math.max(1, workerCount));
         this.executor = RuntimeThreads.fixedLane(
@@ -444,7 +445,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     }
 
     private static Class<?> load(final ClassLoader loader, final String internalName) throws ClassNotFoundException {
-        return Class.forName(internalName.replace('/', '.'), false, loader);
+        return HostClassCache.load(loader, internalName.replace('/', '.'), false);
     }
 
     private static MethodHandle unreflectMethod(
@@ -455,9 +456,9 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         Method method;
         try {
-            method = ReflectAccess.declaredMethod(owner, name, parameterTypes);
+            method = HostHandleBinder.declaredMethodMember(owner, name, parameterTypes);
         } catch (final NoSuchMethodException ignored) {
-            method = ReflectAccess.publicMethod(owner, name, parameterTypes);
+            method = HostHandleBinder.publicMethod(owner, name, parameterTypes);
         }
         method.setAccessible(true);
         return lookup.unreflect(method);

@@ -3,7 +3,8 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
 import dev.turboism.core.reflect.CodeSources;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -56,9 +57,9 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
                     || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(hostArtifact))) {
                 return Optional.empty();
             }
-            final Class<?> triangle = Class.forName(TRIANGLE, false, loader);
-            final Class<?> point = Class.forName(POINT, false, loader);
-            final Class<?> vector = Class.forName(VECTOR, false, loader);
+            final Class<?> triangle = HostClassCache.load(loader, TRIANGLE, false);
+            final Class<?> point = HostClassCache.load(loader, POINT, false);
+            final Class<?> vector = HostClassCache.load(loader, VECTOR, false);
             if (!sharesOrigin(loader, hostArtifact, triangle, point, vector)) return Optional.empty();
             return cornerHash(triangle, point, vector);
         } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException unsupported) {
@@ -215,30 +216,36 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
             return false;
         }
         for (final String corner : CORNER_GETTERS) {
-            if (ReflectAccess.declaredField(triangle, corner).getType() != point) return false;
-            final Method getter = ReflectAccess.declaredMethod(triangle, corner);
+            if (HostHandleBinder.declaredField(triangle, corner).getType() != point) return false;
+            final Method getter = HostHandleBinder.declaredMethodMember(triangle, corner);
             if (!Modifier.isPublic(getter.getModifiers())
                     || !Modifier.isFinal(getter.getModifiers())
                     || getter.getReturnType() != point) {
                 return false;
             }
         }
-        if (ReflectAccess.declaredMethod(triangle, EQUALS_METHOD, Object.class).getReturnType() != boolean.class
-                || ReflectAccess.declaredMethod(triangle, HASH_CODE_METHOD).getReturnType() != int.class
-                || ReflectAccess.declaredMethod(point, EQUALS_METHOD, Object.class)
+        if (HostHandleBinder.declaredMethodMember(triangle, EQUALS_METHOD, Object.class)
                                 .getReturnType()
                         != boolean.class
-                || ReflectAccess.declaredMethod(point, HASH_CODE_METHOD).getReturnType() != int.class) {
+                || HostHandleBinder.declaredMethodMember(triangle, HASH_CODE_METHOD)
+                                .getReturnType()
+                        != int.class
+                || HostHandleBinder.declaredMethodMember(point, EQUALS_METHOD, Object.class)
+                                .getReturnType()
+                        != boolean.class
+                || HostHandleBinder.declaredMethodMember(point, HASH_CODE_METHOD)
+                                .getReturnType()
+                        != int.class) {
             return false;
         }
-        final Method indexGetter = ReflectAccess.declaredMethod(point, INDEX_GETTER);
+        final Method indexGetter = HostHandleBinder.declaredMethodMember(point, INDEX_GETTER);
         if (!Modifier.isPublic(indexGetter.getModifiers())
                 || !Modifier.isFinal(indexGetter.getModifiers())
                 || indexGetter.getReturnType() != int.class) {
             return false;
         }
         for (final String axis : new String[] {X_GETTER, Y_GETTER}) {
-            final Method getter = ReflectAccess.declaredMethod(vector, axis);
+            final Method getter = HostHandleBinder.declaredMethodMember(vector, axis);
             if (!Modifier.isPublic(getter.getModifiers())
                     || !Modifier.isFinal(getter.getModifiers())
                     || getter.getReturnType() != float.class) {

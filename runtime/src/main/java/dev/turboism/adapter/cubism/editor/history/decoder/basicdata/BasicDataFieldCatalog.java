@@ -41,8 +41,13 @@ public final class BasicDataFieldCatalog {
 
     /** Basic-data catalog constant for basic affecter class. */
     public static final String BASIC_AFFECTER_CLASS = "cubism.editor-history.semantic.basic-data.affecter.class";
+
+    private static final String BASIC_AFFECTER_ID = "cubism.editor-history.semantic.basic-data.affecter.id";
+
     /** Basic-data catalog constant for basic deformer class. */
     public static final String BASIC_DEFORMER_CLASS = "cubism.editor-history.semantic.basic-data.deformer.class";
+
+    private static final String BASIC_DEFORMER_ID = "cubism.editor-history.semantic.basic-data.deformer.id";
 
     /** Basic-data catalog constant for basic drawable class. */
     public static final String BASIC_DRAWABLE_CLASS = "cubism.editor-history.semantic.basic-data.drawable.class";
@@ -161,7 +166,9 @@ public final class BasicDataFieldCatalog {
 
     private static final String LIVE_DRAWABLE_INVERT_CLIP = "cubism.editor-model.drawable-source.invert-clipping-mask";
     private static final String LIVE_DRAWABLE_CLIP_GUID_LIST = "cubism.editor-model.art-mesh-source.clip-guid-list";
-    private static final String LIVE_CULLING = "cubism.editor-model.art-mesh-source.culling";
+    /** Basic-data catalog constant for live culling. */
+    public static final String LIVE_CULLING = "cubism.editor-model.art-mesh-source.culling";
+
     private static final String LIVE_ART_MESH_COLOR_COMP = "cubism.editor-model.art-mesh-source.color-composition";
     private static final String LIVE_ART_MESH_ALPHA_COMP = "cubism.editor-model.art-mesh-source.alpha-composition";
     private static final String LIVE_ART_MESH_USER_DATA = "cubism.editor-model.art-mesh-source.user-data";
@@ -217,10 +224,16 @@ public final class BasicDataFieldCatalog {
     public static final String TOPOLOGY_POSITIONS = "cubism.editor-history.semantic.art-mesh-topology.positions";
     /** Basic-data catalog constant for topology indices. */
     public static final String TOPOLOGY_INDICES = "cubism.editor-history.semantic.art-mesh-topology.indices";
+    /** Basic-data catalog constant for topology UVs. */
+    public static final String TOPOLOGY_UVS = "cubism.editor-history.semantic.art-mesh-topology.uvs";
+    /** Basic-data catalog constant for topology culling. */
+    public static final String TOPOLOGY_CULLING = "cubism.editor-history.semantic.art-mesh-topology.culling";
     /** Basic-data catalog constant for live mesh positions. */
     public static final String LIVE_MESH_POSITIONS = "cubism.editor-model.art-mesh-source.positions";
     /** Basic-data catalog constant for live mesh indices. */
     public static final String LIVE_MESH_INDICES = "cubism.editor-model.art-mesh-source.indices";
+    /** Basic-data catalog constant for live mesh UVs. */
+    public static final String LIVE_MESH_UVS = "cubism.editor-model.art-mesh-source.uvs";
 
     /** Basic-data catalog constant for brush undo class. */
     public static final String BRUSH_UNDO_CLASS = "cubism.editor-history.semantic.art-path-brush-undo.class";
@@ -367,10 +380,21 @@ public final class BasicDataFieldCatalog {
     /** Basic-data catalog constant for track form anim set. */
     public static final String TRACK_FORM_ANIM_SET =
             "cubism.editor-history.semantic.track-form-animation.form-animation-set";
+    /** Basic-data catalog constant for track form anim edit effect. */
+    public static final String TRACK_FORM_ANIM_EDIT_EFFECT =
+            "cubism.editor-history.semantic.track-form-animation.form-edit-effect";
     /** Basic-data catalog constant for live track model class. */
     public static final String LIVE_TRACK_MODEL_CLASS = "cubism.editor-model.track-model.class";
     /** Basic-data catalog constant for live track form anim set. */
     public static final String LIVE_TRACK_FORM_ANIM_SET = "cubism.editor-model.track-model.form-animation-set";
+    /** Basic-data catalog constant for live track form edit. */
+    public static final String LIVE_TRACK_FORM_EDIT = "cubism.editor-model.track-model.form-edit";
+    /** Basic-data catalog constant for form edit apply. */
+    public static final String FORM_EDIT_APPLY = "cubism.editor-model.effect-form-edit.apply-edit-result";
+    /** Basic-data catalog constant for form edit local. */
+    public static final String FORM_EDIT_LOCAL = "cubism.editor-model.effect-form-edit.local-form-animation";
+    /** Basic-data catalog constant for form edit flatten. */
+    public static final String FORM_EDIT_FLATTEN = "cubism.editor-model.effect-form-edit.flatten-view";
     /** Basic-data catalog constant for form anim set map. */
     public static final String FORM_ANIM_SET_MAP = "cubism.editor-model.form-animation-set.form-map";
     /** Basic-data catalog constant for form key forms keyframes. */
@@ -618,9 +642,19 @@ public final class BasicDataFieldCatalog {
                             Set.of(GUID_VALUE)),
                     field("closed", "isClosed", BASIC_ART_PATH_CLOSED, LIVE_ART_PATH_CLOSED, "BOOLEAN")));
 
+    /** Basic-data catalog constant for deformer fields. */
+    public static final List<BasicDataFieldSpec> DEFORMER_FIELDS = concat(
+            BASE_CONTROLLABLE_FIELDS,
+            List.of(field("id", "id", BASIC_DEFORMER_ID, LIVE_CONTROLLABLE_ID, "ID", Set.of(ID_VALUE))));
+
+    /** Basic-data catalog constant for affecter fields. */
+    public static final List<BasicDataFieldSpec> AFFECTER_FIELDS = concat(
+            BASE_CONTROLLABLE_FIELDS,
+            List.of(field("id", "id", BASIC_AFFECTER_ID, LIVE_CONTROLLABLE_ID, "ID", Set.of(ID_VALUE))));
+
     /** Basic-data catalog constant for warp fields. */
     public static final List<BasicDataFieldSpec> WARP_FIELDS = concat(
-            BASE_CONTROLLABLE_FIELDS,
+            DEFORMER_FIELDS,
             List.of(
                     field("col", "col", BASIC_WARP_COL, LIVE_WARP_COL, "INTEGER"),
                     field("row", "row", BASIC_WARP_ROW, LIVE_WARP_ROW, "INTEGER"),
@@ -633,7 +667,7 @@ public final class BasicDataFieldCatalog {
 
     /** Basic-data catalog constant for rotation fields. */
     public static final List<BasicDataFieldSpec> ROTATION_FIELDS = concat(
-            BASE_CONTROLLABLE_FIELDS,
+            DEFORMER_FIELDS,
             List.of(
                     field("baseAngle", "baseAngle", BASIC_ROTATION_BASE_ANGLE, LIVE_ROTATION_BASE_ANGLE, "FLOAT"),
                     field(
@@ -699,7 +733,7 @@ public final class BasicDataFieldCatalog {
 
     /** Basic-data catalog constant for glue fields. */
     public static final List<BasicDataFieldSpec> GLUE_FIELDS = concat(
-            BASE_CONTROLLABLE_FIELDS,
+            AFFECTER_FIELDS,
             List.of(
                     field(
                             "drawableA",
@@ -1108,19 +1142,17 @@ public final class BasicDataFieldCatalog {
         manifest.put(
                 BASIC_AFFECTER_CLASS,
                 coverageOf(
-                        BASE_CONTROLLABLE_FIELDS,
+                        AFFECTER_FIELDS,
                         Map.of(
                                 "originalData", "Covariant target reference to live affecter source",
-                                "guid", "Immutable internal GUID identity",
-                                "id", "Abstract base field overridden on concrete affecter subclasses")));
+                                "guid", "Immutable internal GUID identity")));
         manifest.put(
                 BASIC_DEFORMER_CLASS,
                 coverageOf(
-                        BASE_CONTROLLABLE_FIELDS,
+                        DEFORMER_FIELDS,
                         Map.of(
                                 "originalData", "Covariant target reference to live deformer source",
-                                "guid", "Immutable internal GUID identity",
-                                "id", "Abstract base field owned by deformer hierarchy")));
+                                "guid", "Immutable internal GUID identity")));
         manifest.put(
                 BASIC_DRAWABLE_CLASS,
                 coverageOf(
@@ -1175,16 +1207,12 @@ public final class BasicDataFieldCatalog {
         manifest.put(
                 TOPOLOGY_CLASS,
                 new FieldCoverageEntry(
-                        Set.of("positions", "indices"),
+                        Set.of("positions", "indices", "uvs", "culling"),
                         Map.of(
                                 "originalData",
                                 "Target reference to live ArtMesh source",
                                 "editableMesh",
-                                "Internal editor mesh helper buffer",
-                                "uvs",
-                                "Texture UV array paired with topology snapshot",
-                                "culling",
-                                "Culling flag already decoded by ArtMeshBasicData_forUndo")));
+                                "Internal editor mesh helper buffer")));
         manifest.put(
                 BRUSH_UNDO_CLASS,
                 coverageOf(
@@ -1218,12 +1246,8 @@ public final class BasicDataFieldCatalog {
         manifest.put(
                 TRACK_FORM_ANIM_CLASS,
                 new FieldCoverageEntry(
-                        Set.of("formAnimationSet"),
-                        Map.of(
-                                "originalData",
-                                "Target reference to live track source",
-                                "formEditEffect",
-                                "Internal form-edit effect reference")));
+                        Set.of("formAnimationSet", "formEditEffect"),
+                        Map.of("originalData", "Target reference to live track source")));
         return Collections.unmodifiableMap(manifest);
     }
 

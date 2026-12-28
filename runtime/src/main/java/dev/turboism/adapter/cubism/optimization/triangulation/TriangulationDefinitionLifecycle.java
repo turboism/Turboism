@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -101,7 +102,7 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
                     try {
                         if (mutation) revokeAll("OWNED_DEFINITION_MUTATION");
                         try {
-                            return method.invoke(raw, arguments);
+                            return HostHandleBinder.invokeMethod(method, raw, arguments);
                         } catch (InvocationTargetException failure) {
                             throw failure.getCause();
                         }

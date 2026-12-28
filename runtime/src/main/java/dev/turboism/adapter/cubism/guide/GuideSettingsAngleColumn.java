@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.guide;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
@@ -103,8 +103,8 @@ public final class GuideSettingsAngleColumn {
     }
 
     private static Field field(final Class<?> owner, final String name) throws ReflectiveOperationException {
-        final Field field = ReflectAccess.declaredField(owner, name);
-        ReflectAccess.open(field);
+        final Field field = HostHandleBinder.declaredField(owner, name);
+        HostHandleBinder.open(field);
         return field;
     }
 

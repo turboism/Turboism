@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
 import dev.turboism.sdk.cubism.mirror.MirrorDirection;
@@ -575,7 +576,8 @@ final class MirrorFormSyncHelper {
                     Map.of(mapping.dstParamGuidStr(), dstKey),
                     objectsByGuid);
             if (match == null) {
-                final Object created = handles.morphTargetCtor.newInstance(dstForm, mapping.dstParamGuidObj(), dstKey);
+                final Object created = HostHandleBinder.newInstance(
+                        handles.morphTargetCtor, dstForm, mapping.dstParamGuidObj(), dstKey);
                 handles.morphTargetSetup.invokeExact(created, dstObj);
                 keyforms(dstObj).add(dstForm);
                 handles.morphSetAdd.invokeExact(dstMorphSet, created);

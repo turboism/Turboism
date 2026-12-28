@@ -3,6 +3,7 @@ package dev.turboism.bootstrap.installer;
 import dev.turboism.adapter.cubism.bytecode.ui.BoundingBoxOverlayButtonUpdateTransformer;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.bootstrap.HookInstrumentation;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
@@ -212,7 +213,7 @@ public final class BoundingBoxOverlayButtonHookInstaller {
 
     private static Class<?> exactClass(final ClassLoader hostClassLoader, final String ownerInternalName) {
         try {
-            final Class<?> target = Class.forName(ownerInternalName.replace('/', '.'), false, hostClassLoader);
+            final Class<?> target = HostClassCache.load(hostClassLoader, ownerInternalName.replace('/', '.'), false);
             if (target.getClassLoader() != hostClassLoader) {
                 throw new IllegalStateException("bounding-box classloader identity is stale");
             }

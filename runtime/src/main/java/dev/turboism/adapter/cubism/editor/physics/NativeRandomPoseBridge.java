@@ -18,7 +18,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -335,7 +335,7 @@ public final class NativeRandomPoseBridge {
             if (allowed == null) {
                 continue;
             }
-            final Object source = ReflectAccess.tryInvokeZeroArg(parameter, GET_SOURCE);
+            final Object source = HostHandleBinder.tryInvokeZeroArg(parameter, GET_SOURCE);
             final Object rangeOwner = source != null ? source : parameter;
             final float min = readFloat(invoke(rangeOwner, GET_MIN_VALUE), 0.0F);
             final float max = readFloat(invoke(rangeOwner, GET_MAX_VALUE), 0.0F);
@@ -391,7 +391,7 @@ public final class NativeRandomPoseBridge {
                         id, readBoolean(invoke(data, GROUP_EXPAND_GETTER), false)));
             }
         }
-        final int scrollPosition = readInt(ReflectAccess.tryInvokeZeroArg(setting, SCROLL_POSITION_GETTER), 0);
+        final int scrollPosition = readInt(HostHandleBinder.tryInvokeZeroArg(setting, SCROLL_POSITION_GETTER), 0);
         return new PhysicsSimulatorService.RandomPosePresetEntry(index, parameters, groups, scrollPosition);
     }
 
@@ -453,8 +453,8 @@ public final class NativeRandomPoseBridge {
 
     private static void putMapEntry(final Map<?, ?> map, final Object key, final Object value) {
         try {
-            ReflectAccess.publicMethod(Map.class, "put", Object.class, Object.class)
-                    .invoke(map, key, value);
+            HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(Map.class, "put", Object.class, Object.class), map, key, value);
         } catch (ReflectiveOperationException failure) {
             final Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -489,7 +489,7 @@ public final class NativeRandomPoseBridge {
     }
 
     private static String parameterIdString(final Object parameter) {
-        final Object rawId = ReflectAccess.tryInvokeZeroArg(parameter, GET_ID);
+        final Object rawId = HostHandleBinder.tryInvokeZeroArg(parameter, GET_ID);
         return idText(rawId);
     }
 
@@ -497,7 +497,7 @@ public final class NativeRandomPoseBridge {
         if (rawId == null) {
             return "";
         }
-        final Object value = ReflectAccess.tryInvokeZeroArg(rawId, ID_STRING);
+        final Object value = HostHandleBinder.tryInvokeZeroArg(rawId, ID_STRING);
         if (value instanceof String text) {
             return text;
         }
@@ -506,7 +506,7 @@ public final class NativeRandomPoseBridge {
 
     private static void clickMenuItem(final NativePhysicsWindowController.ViewerWindow window, final String labelKey) {
         final String label = localizedLabel(window.viewer().getClass().getClassLoader(), labelKey);
-        final Object menuBar = ReflectAccess.tryInvokeZeroArg(window.viewer(), VIEWER_MENU_BAR_GETTER);
+        final Object menuBar = HostHandleBinder.tryInvokeZeroArg(window.viewer(), VIEWER_MENU_BAR_GETTER);
         final JMenuItem item = findMenuItem(menuBar, label);
         if (item == null) {
             throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
@@ -518,7 +518,7 @@ public final class NativeRandomPoseBridge {
         if (menuBar == null) {
             return null;
         }
-        final Object swingMenuBar = ReflectAccess.tryInvokeZeroArg(menuBar, "getJMenuBar");
+        final Object swingMenuBar = HostHandleBinder.tryInvokeZeroArg(menuBar, "getJMenuBar");
         if (!(swingMenuBar instanceof javax.swing.JMenuBar bar)) {
             return null;
         }

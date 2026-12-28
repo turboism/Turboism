@@ -1,8 +1,9 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -138,13 +139,13 @@ final class PartsTreeCustomObjectAdapter {
         this.partSourceClass = binder.loadClass("partSource");
         this.controllableSourceClass = binder.loadClass("controllableSource");
         final Class<?> partGuidClass = binder.loadClass("partGuid");
-        this.partGuidUuidCtor = ReflectAccess.publicConstructor(partGuidClass, UUID.class);
+        this.partGuidUuidCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(partGuidClass, UUID.class);
         Class<?> resolvedVisualMeta = binder.optionalClass("visualMeta");
         Constructor<?> resolvedVisualMetaCtor = null;
         if (resolvedVisualMeta != null) {
             try {
-                resolvedVisualMetaCtor =
-                        ReflectAccess.publicConstructor(resolvedVisualMeta, controllableSourceClass, cModelClass);
+                resolvedVisualMetaCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(
+                        resolvedVisualMeta, controllableSourceClass, cModelClass);
             } catch (final ReflectiveOperationException ignored) {
                 resolvedVisualMeta = null;
             }
@@ -156,7 +157,8 @@ final class PartsTreeCustomObjectAdapter {
         this.treeNodeBaseClass = binder.loadClass("treeNodeBase");
         final Class<?> textFieldClass = binder.loadClass("textField");
 
-        appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrlClass, "access$get_instance$cp"))
+        appCtrlInstance = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        appCtrlClass, hostSymbol("appCtrl.accessGetInstanceCp")))
                 .asType(MethodType.methodType(Object.class));
         appCtrlGetCompletePack =
                 binder.virtual("appCtrlGetCompletePack", MethodType.methodType(Object.class, Object.class));
@@ -166,14 +168,18 @@ final class PartsTreeCustomObjectAdapter {
         panelGetTreeTable = unreflectByReturn(panelClass, treeTableClass);
         panelGetSearchField = unreflectOptionalByReturn(panelClass, textFieldClass);
         searchFieldGetText = binder.virtual("searchFieldGetText", MethodType.methodType(String.class, Object.class));
-        modelSourceGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getGuid"))
+        modelSourceGetGuid = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        modelSourceClass, hostSymbol("modelSource.getGuid")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        modelSourceGetRootPart = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getRootPart"))
+        modelSourceGetRootPart = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        modelSourceClass, hostSymbol("modelSource.getRootPart")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        controllableGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(controllableSourceClass, "getGuid"))
+        controllableGetGuid = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        controllableSourceClass, hostSymbol("controllableSource.getGuid")))
                 .asType(MethodType.methodType(Object.class, Object.class));
         guidGetUuidString = binder.virtual("guidGetUuidString", MethodType.methodType(String.class, Object.class));
-        partGetId = HostHandles.unreflect(ReflectAccess.publicMethod(partSourceClass, "getId"))
+        partGetId = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        partSourceClass, hostSymbol("controllableSource.getId")))
                 .asType(MethodType.methodType(Object.class, Object.class));
         partIdGetString = binder.virtual("partIdGetString", MethodType.methodType(String.class, Object.class));
         packUpdatePartPalette =
@@ -705,7 +711,7 @@ final class PartsTreeCustomObjectAdapter {
             final Object model,
             final Object fallbackSource)
             throws Throwable {
-        final Object node = nodeCtor.newInstance(entry, List.of(), model);
+        final Object node = dev.turboism.core.reflect.HostHandleBinder.newInstance(nodeCtor, entry, List.of(), model);
         nodeSetName.invokeExact(node, entry.formattedLabel());
         nodeSetVisible.invokeExact(node, Boolean.valueOf(entry.object().visible()));
         nodeSetLocked.invokeExact(node, Boolean.valueOf(entry.object().locked()));
@@ -715,7 +721,8 @@ final class PartsTreeCustomObjectAdapter {
                         + ":"
                         + entry.object().objectId())
                 .getBytes(StandardCharsets.UTF_8));
-        nodeSetGuid.invokeExact(node, partGuidUuidCtor.newInstance(syntheticUuid));
+        nodeSetGuid.invokeExact(
+                node, dev.turboism.core.reflect.HostHandleBinder.newInstance(partGuidUuidCtor, syntheticUuid));
         nodeSetId.invokeExact(node, (Object) entry.object().objectId());
         // Initialize host lateinit source and visual metadata slots so native renderers never throw.
         final MethodHandle controllableSetter = cachedSetControllableSource;
@@ -724,7 +731,9 @@ final class PartsTreeCustomObjectAdapter {
         }
         final MethodHandle visualMetaSetter = cachedSetVisualMeta;
         if (visualMetaSetter != null && visualMetaCtor != null && fallbackSource != null) {
-            visualMetaSetter.invokeExact(node, visualMetaCtor.newInstance(fallbackSource, model));
+            visualMetaSetter.invokeExact(
+                    node,
+                    dev.turboism.core.reflect.HostHandleBinder.newInstance(visualMetaCtor, fallbackSource, model));
         }
         return node;
     }
@@ -1230,7 +1239,7 @@ final class PartsTreeCustomObjectAdapter {
         if (found == null) {
             throw new NoSuchFieldException("Missing field of type " + fieldType.getName() + " on " + owner.getName());
         }
-        ReflectAccess.open(found);
+        dev.turboism.core.reflect.HostHandleBinder.open(found);
         return found;
     }
 
@@ -1268,7 +1277,7 @@ final class PartsTreeCustomObjectAdapter {
 
     private static MethodHandle unreflectNoArg(final Class<?> owner, final String name, final Class<?> expectedReturn)
             throws ReflectiveOperationException {
-        final Method method = ReflectAccess.publicMethod(owner, name);
+        final Method method = dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, name);
         return HostHandles.unreflect(method).asType(MethodType.methodType(expectedReturn, Object.class));
     }
 }
