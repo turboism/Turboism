@@ -204,27 +204,48 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
         return scriptService;
     }
 
-    /** Runtime composition seam; plugins cannot link to this implementation type. */
+    /**
+     * Runtime composition seam; plugins cannot link to this implementation type.
+     *
+     * @param service script service instance bound to this context
+     */
     public void installScriptService(final ScriptService service) {
         this.scriptService = Objects.requireNonNull(service, "service");
     }
 
-    /** Installs and owns this generation's directory-only mesh-tool service exactly once. */
+    /**
+     * Installs and owns this generation's directory-only mesh-tool service exactly once.
+     *
+     * @param service mesh-tool registry bound to this plugin generation
+     */
     public void installMeshTools(final MeshToolRegistry service) {
         meshTools.install(service, disposableScope());
     }
 
-    /** Installs the independently verified, directory-only ordinary tool service once. */
+    /**
+     * Installs the independently verified, directory-only ordinary tool service once.
+     *
+     * @param service modeling-tool registry bound to this plugin generation
+     */
     public void installModelingTools(final dev.turboism.sdk.cubism.modeling.ModelingToolRegistry service) {
         modelingTools.install(service, disposableScope());
     }
 
-    /** Installs the directory-only temporary deform tool registry once for this plugin generation. */
+    /**
+     * Installs the directory-only temporary deform tool registry once for this plugin generation.
+     *
+     * @param service temporary deform tool registry bound to this plugin generation
+     */
     public void installTemporaryDeformTools(
             final dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry service) {
         temporaryDeformTools.install(service, disposableScope());
     }
-    /** Runtime composition seam; installs the independently verified auto-mesh algorithm service once. */
+
+    /**
+     * Runtime composition seam; installs the independently verified auto-mesh algorithm service once.
+     *
+     * @param service auto-mesh algorithm registry bound to this plugin generation
+     */
     public void installAutoMeshAlgorithms(
             final dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry service) {
         autoMeshAlgorithms.install(service, disposableScope());
@@ -235,7 +256,11 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
         return serviceDirectory;
     }
 
-    /** Runtime composition seam; plugins cannot replace their permission-scoped MCP view. */
+    /**
+     * Runtime composition seam; plugins cannot replace their permission-scoped MCP view.
+     *
+     * @param service permission-scoped MCP connection service bound to this context
+     */
     public void installMcpConnectionService(final McpConnectionService service) {
         this.mcpConnectionService = Objects.requireNonNull(service, "service");
     }
@@ -691,6 +716,32 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
                     eventBroker);
         }
 
+        /**
+         * Validates that all required context dependencies are non-null and defensively copies permissions.
+         *
+         * @param descriptor plugin manifest descriptor
+         * @param logger plugin-scoped logger
+         * @param paths plugin-scoped filesystem paths
+         * @param permissions granted plugin permissions
+         * @param eventBus plugin-scoped event bus
+         * @param actions action registry
+         * @param menus menu registry
+         * @param mainToolbar main toolbar registry
+         * @param paletteToolbar palette toolbar registry
+         * @param paletteFilter palette filter registry
+         * @param contextMenu context menu registry
+         * @param config plugin configuration store
+         * @param uiScheduler EDT UI scheduler
+         * @param runtimeScheduler background runtime scheduler
+         * @param diagnostics runtime diagnostics sink
+         * @param disposableScope plugin generation disposable scope
+         * @param hostSnapshotSource host model snapshot source
+         * @param m12ReadSnapshotSource read-only snapshot source
+         * @param uiHostStateSource UI host state source
+         * @param cubismAuditSink Cubism audit sink
+         * @param clock runtime clock
+         * @param eventBroker runtime event broker
+         */
         public Dependencies {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             logger = Objects.requireNonNull(logger, "logger");

@@ -29,11 +29,16 @@ import java.util.Map;
 public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
     private final int gapOverride;
 
+    /** Creates a planner that uses each layout request's configured page margin as the inter-item gap. */
     public BitmaskNestingPlanner() {
         gapOverride = -1;
     }
 
-    /** Explicit minimum inter-item gap, independent of the page-edge margin. */
+    /**
+     * Creates a planner with an explicit minimum inter-item gap, independent of the page-edge margin.
+     *
+     * @param itemGap non-negative minimum gap in pixels between nested items
+     */
     public BitmaskNestingPlanner(final int itemGap) {
         if (itemGap < 0) throw new IllegalArgumentException("Negative item gap");
         gapOverride = itemGap;

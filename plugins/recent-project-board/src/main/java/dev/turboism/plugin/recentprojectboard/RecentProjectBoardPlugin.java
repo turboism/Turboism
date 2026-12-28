@@ -285,7 +285,11 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
         uiScheduler = null;
     }
 
-    /** Refreshes the board after document-level lifecycle changes, including animation projects. */
+    /**
+     * Refreshes the board after document-level lifecycle changes, including animation projects.
+     *
+     * @param event project document lifecycle event
+     */
     @SubscribeEvent
     public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
         if (!enabled || !(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {
@@ -299,7 +303,11 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
         }
     }
 
-    /** Receives committed thumbnails from the official recent-preview plugin. */
+    /**
+     * Receives committed thumbnails from the official recent-preview plugin.
+     *
+     * @param event captured recent-preview thumbnail event
+     */
     @SubscribeEvent
     public void onPreview(final RecentPreviewCapturedEvent event) {
         if (!enabled || event == null) {
@@ -312,6 +320,8 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     /**
      * Receives committed deletions from the provider. The provider is authoritative, so the local
      * copy drops even when this board did not request the deletion.
+     *
+     * @param event deleted recent-preview thumbnail event
      */
     @SubscribeEvent
     public void onPreviewDeleted(final RecentPreviewDeletedEvent event) {

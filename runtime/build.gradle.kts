@@ -1175,6 +1175,17 @@ sourceSets.named("tooling") {
     runtimeClasspath += sourceSets.main.get().runtimeClasspath
 }
 
+val checkToolingJavadoc by
+    tasks.registering(Javadoc::class) {
+        group = "verification"
+        description =
+            "Enforces -Xdoclint:all -Xwerror on hand-authored runtime/src/tooling/java sources."
+        classpath = sourceSets["tooling"].compileClasspath + sourceSets["tooling"].output
+        setDestinationDir(layout.buildDirectory.dir("docs/tooling-javadoc").get().asFile)
+        // Scan only hand-authored tooling sources so generated directories stay excluded.
+        source = fileTree("src/tooling/java") { include("**/*.java") }
+    }
+
 // The matching tests stay in src/test/java. The two source sets declare disjoint packages, so
 // the tooling output is added to the test classpath rather than duplicated into a toolingTest
 // source set.
