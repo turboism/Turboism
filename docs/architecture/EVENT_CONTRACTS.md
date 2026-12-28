@@ -144,7 +144,7 @@ These types are callback/payload carriers rather than `EventBus` events:
    - `EditorStartupEvent.Before` (via `publishRuntimeSyncRetained`), `EditorStartupEvent.On`, `EditorStartupEvent.After`, `SceneTableSnapshotEvent`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup, scene-table snapshot publication, or surface discovery still observe the current state once upon activation.
 6. **Permission Alignment**:
    - Observational `Before` events (including `CubismOperationLifecycleEvent.Before` and `ModelUpdateEvent.Before`) require only the corresponding read/observe permission (`turboism.cubism.model.observe`), never an intercept permission.
-   - All runtime-owned events (including the 5 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.
+   - All runtime-owned events (including the 6 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.
 
 ## 3. Rules for Adding New SDK Events
 

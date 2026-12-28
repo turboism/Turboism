@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.mesh.NativeMeshToolSessionBridge;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -77,7 +78,7 @@ final class VerifiedMeshToolSessionHookInstaller implements AutoCloseable {
                 attachmentMode,
                 hostClassLoader,
                 transformer,
-                transformer.targetClassNames(),
+                List.of(profile.meshEditorOwnerInternalName(), profile.modelingDocumentOwnerInternalName()),
                 transformer::resetTransformedCount,
                 transformer::transformedCount,
                 bindBridge,
