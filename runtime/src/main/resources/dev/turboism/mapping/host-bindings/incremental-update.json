@@ -3,46 +3,46 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
-    "cModel": "com/live2d/cubism/doc/model/CModel",
-    "parameterSet": "com/live2d/cubism/doc/model/param/CParameterSet",
-    "parameter": "com/live2d/cubism/doc/model/param/CParameter",
-    "modelingDocument": "com/live2d/cubism/doc/modeling/CModelingDocument",
-    "editMode": "com/live2d/cubism/doc/ACEditMode",
-    "viewContext": "com/live2d/cubism/view/context/CEViewContext",
-    "modelSource": "com/live2d/cubism/doc/model/CModelSource",
-    "deformer": "com/live2d/cubism/doc/model/deformer/ACDeformer",
-    "artMesh": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
-    "meshForm": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
-    "pathForm": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm",
-    "drawable": "com/live2d/cubism/doc/model/drawable/ACDrawable",
-    "pathPoint": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint",
-    "splinePoint": "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-    "vector2": "com/live2d/graphics3d/type/GVector2",
+    "cModel": "@cubism.doc.model.CModel",
+    "parameterSet": "@cubism.doc.model.param.CParameterSet",
+    "parameter": "@cubism.doc.model.param.CParameter",
+    "modelingDocument": "@cubism.doc.modeling.CModelingDocument",
+    "editMode": "@cubism.doc.ACEditMode",
+    "viewContext": "@cubism.view.context.CEViewContext",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "deformer": "@cubism.doc.model.deformer.ACDeformer",
+    "artMesh": "@cubism.doc.model.drawable.artMesh.CArtMesh",
+    "meshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "pathForm": "@cubism.doc.model.drawable.artPath.CArtPathForm",
+    "drawable": "@cubism.doc.model.drawable.ACDrawable",
+    "pathPoint": "@cubism.doc.model.drawable.artPath.CArtPathPoint",
+    "splinePoint": "@graphics.splineCurve.CSplineCurvePoint",
+    "vector2": "@graphics3d.type.GVector2",
     "updater": {
-      "default": "com/live2d/cubism/view/ay",
+      "default": "@cubism.view.ay",
       "overrides": {
         "5.0.00..5.0.02": {
-          "default": "com/live2d/cubism/view/aj"
+          "default": "@cubism.view.aj"
         },
         "5.0.03..5.0.05": {
-          "default": "com/live2d/cubism/view/ak"
+          "default": "@cubism.view.ak"
         },
         "5.0.06": {
-          "default": "com/live2d/cubism/view/al"
+          "default": "@cubism.view.al"
         },
         "5.1.00..5.1.03": {
-          "default": "com/live2d/cubism/view/ao"
+          "default": "@cubism.view.ao"
         },
         "5.2.00..5.2.02": {
-          "default": "com/live2d/cubism/view/at"
+          "default": "@cubism.view.at"
         },
         "5.2.03": {
-          "default": "com/live2d/cubism/view/au"
+          "default": "@cubism.view.au"
         }
       }
     },
     "glue": {
-      "default": "com/live2d/cubism/doc/model/affecter/glue/CGlue",
+      "default": "@cubism.doc.model.affecter.glue.CGlue",
       "optional": true
     }
   },

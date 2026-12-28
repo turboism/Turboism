@@ -47,6 +47,10 @@ final class AsmVisitorContractCoverageTest {
     private static final Path BASELINE_PATH =
             Paths.get("../scripts/verification-sources/bytecode-contract-coverage-baseline.json");
     private static final Path CONTRACTS_DIR = Paths.get("src/main/resources/dev/turboism/mapping/bytecode-contracts");
+    private static final Path SHAPES_DIR =
+            Paths.get("src/test/resources/dev/turboism/mapping/bytecode-contract-shapes");
+    private static final Path RUNTIME_MAIN_JAVA_DIR = Paths.get("src/main/java");
+    private static final long MAX_RUNTIME_CONTRACTS_TOTAL_BYTES = 1_572_864L;
 
     private static final Set<String> ASM_VISITOR_BASE_CLASSES = Set.of(
             "org/objectweb/asm/ClassVisitor",
@@ -148,6 +152,178 @@ final class AsmVisitorContractCoverageTest {
 
         final EmissionRatchetResult emissionRatchet = evaluateEmissionRatchet(report, baseline);
         assertTrue(emissionRatchet.isSuccess(), emissionRatchet.formatFailureSummary(report));
+    }
+
+    @Test
+    void everyBundledBytecodeContractIsReferencedByRuntimeProductionCode() throws Exception {
+        assertTrue(Files.isDirectory(CONTRACTS_DIR), "Missing bytecode contracts dir: " + CONTRACTS_DIR);
+        assertTrue(Files.isDirectory(RUNTIME_MAIN_JAVA_DIR), "Missing runtime main java dir: " + RUNTIME_MAIN_JAVA_DIR);
+
+        final Set<String> unreferenced = findUnreferencedContractIds(CONTRACTS_DIR, RUNTIME_MAIN_JAVA_DIR);
+        assertTrue(
+                unreferenced.isEmpty(),
+                "Found orphan runtime bytecode contract JSON(s) not referenced in runtime/src/main/java: "
+                        + unreferenced);
+    }
+
+    @Test
+    void rejectsUnreferencedOrphanBytecodeContractInSyntheticWorkspace() throws Exception {
+        final Path syntheticContracts = Files.createDirectories(tempDir.resolve("contracts"));
+        final Path syntheticSources = Files.createDirectories(tempDir.resolve("src"));
+        Files.writeString(syntheticContracts.resolve("used-contract.json"), "{}", StandardCharsets.UTF_8);
+        Files.writeString(syntheticContracts.resolve("orphan-contract.json"), "{}", StandardCharsets.UTF_8);
+        Files.writeString(
+                syntheticSources.resolve("SampleVisitor.java"),
+                "class SampleVisitor { static final String ID = \"used-contract\"; }",
+                StandardCharsets.UTF_8);
+
+        final Set<String> unreferenced = findUnreferencedContractIds(syntheticContracts, syntheticSources);
+        assertEquals(Set.of("orphan-contract"), unreferenced);
+    }
+
+    @Test
+    void bundledRuntimeContractsUseDigestsOnlyStayUnderSizeBudgetAndMatchTestShapeFixtures() throws Exception {
+        assertTrue(Files.isDirectory(CONTRACTS_DIR), "Missing bytecode contracts dir: " + CONTRACTS_DIR);
+        assertTrue(Files.isDirectory(SHAPES_DIR), "Missing bytecode contract shapes dir: " + SHAPES_DIR);
+
+        final List<Path> contractFiles;
+        try (Stream<Path> stream = Files.list(CONTRACTS_DIR)) {
+            contractFiles = stream.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+        assertFalse(contractFiles.isEmpty(), "Expected bundled runtime bytecode contracts under " + CONTRACTS_DIR);
+
+        long totalRuntimeBytes = 0L;
+        final List<String> rawShapeViolations = new ArrayList<>();
+        final List<String> fixtureParityViolations = new ArrayList<>();
+        final Set<String> runtimeContractIds = new TreeSet<>();
+        final List<String> reviewedVersions = ReviewedResourceTable.reviewedVersions();
+
+        for (final Path contractFile : contractFiles) {
+            totalRuntimeBytes += Files.size(contractFile);
+            final String fileName = contractFile.getFileName().toString();
+            final String contractId = fileName.substring(0, fileName.length() - ".json".length());
+            runtimeContractIds.add(contractId);
+
+            final JsonNode root = MAPPER.readTree(contractFile.toFile());
+            if (containsJsonField(root, "expectedShape")) {
+                rawShapeViolations.add(fileName);
+            }
+
+            final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.load(contractId);
+            final Path fixtureFile = SHAPES_DIR.resolve(fileName);
+            boolean requiresFixture = false;
+            for (final BytecodeContractTable.MethodContract method :
+                    contract.methods().values()) {
+                if (method.hasExpectedShape()) {
+                    requiresFixture = true;
+                    break;
+                }
+            }
+            if (!requiresFixture) {
+                continue;
+            }
+            if (!Files.isRegularFile(fixtureFile)) {
+                fixtureParityViolations.add("Missing shape fixture for " + contractId + ": " + fixtureFile);
+                continue;
+            }
+            final BytecodeContractShapeFixtures.ContractShapeFixture fixture =
+                    BytecodeContractShapeFixtures.load(fixtureFile);
+            for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
+                    contract.methods().entrySet()) {
+                final String methodKey = entry.getKey();
+                final BytecodeContractTable.MethodContract base = entry.getValue();
+                for (final String version : reviewedVersions) {
+                    if (!contract.supportsVersion(version) || !base.supportsVersion(version)) {
+                        continue;
+                    }
+                    final BytecodeContractTable.MethodContract resolved = base.forVersion(version);
+                    final String expectedDigest = resolved.effectiveExpectedShapeSha256();
+                    if (expectedDigest == null) {
+                        continue;
+                    }
+                    final List<String> fixtureTokens = fixture.resolveExpectedShape(methodKey, version);
+                    if (fixtureTokens == null || fixtureTokens.isEmpty()) {
+                        fixtureParityViolations.add(
+                                contractId + "#" + methodKey + " @ " + version + ": missing fixture shape");
+                        continue;
+                    }
+                    final String actualDigest = BytecodeContractTable.digestShape(fixtureTokens);
+                    if (!expectedDigest.equals(actualDigest)) {
+                        fixtureParityViolations.add(contractId + "#" + methodKey + " @ " + version + ": runtime digest "
+                                + expectedDigest + " != fixture digest " + actualDigest);
+                    }
+                }
+            }
+        }
+
+        final Set<String> orphanFixtures = new TreeSet<>();
+        try (Stream<Path> stream = Files.list(SHAPES_DIR)) {
+            stream.filter(Files::isRegularFile)
+                    .map(p -> p.getFileName().toString())
+                    .filter(name -> name.endsWith(".json"))
+                    .map(name -> name.substring(0, name.length() - ".json".length()))
+                    .filter(id -> !runtimeContractIds.contains(id))
+                    .forEach(orphanFixtures::add);
+        }
+
+        assertTrue(
+                rawShapeViolations.isEmpty(),
+                "Runtime bytecode contract JSON(s) must not contain raw expectedShape arrays: " + rawShapeViolations);
+        assertTrue(
+                totalRuntimeBytes <= MAX_RUNTIME_CONTRACTS_TOTAL_BYTES,
+                "Runtime bytecode contracts total size " + totalRuntimeBytes + " bytes exceeds 1.5 MiB budget ("
+                        + MAX_RUNTIME_CONTRACTS_TOTAL_BYTES + " bytes)");
+        assertTrue(
+                fixtureParityViolations.isEmpty(),
+                "Runtime digest vs test shape fixture parity violations: " + fixtureParityViolations);
+        assertTrue(
+                orphanFixtures.isEmpty(),
+                "Found orphan test shape fixture(s) with no matching runtime contract: " + orphanFixtures);
+    }
+
+    private static Set<String> findUnreferencedContractIds(final Path contractsDir, final Path javaSourcesDir)
+            throws IOException {
+        final Set<String> contractIds = readAvailableContractIds(contractsDir);
+        final Set<String> remaining = new TreeSet<>(contractIds);
+        try (Stream<Path> walk = Files.walk(javaSourcesDir)) {
+            final List<Path> javaFiles = walk.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".java"))
+                    .toList();
+            for (final Path javaFile : javaFiles) {
+                if (remaining.isEmpty()) {
+                    break;
+                }
+                final String content = Files.readString(javaFile, StandardCharsets.UTF_8);
+                remaining.removeIf(id -> content.contains("\"" + id + "\""));
+            }
+        }
+        return Collections.unmodifiableSet(remaining);
+    }
+
+    private static boolean containsJsonField(final JsonNode node, final String fieldName) {
+        if (node == null) {
+            return false;
+        }
+        if (node.isObject()) {
+            if (node.has(fieldName)) {
+                return true;
+            }
+            for (final JsonNode child : node) {
+                if (containsJsonField(child, fieldName)) {
+                    return true;
+                }
+            }
+        } else if (node.isArray()) {
+            for (final JsonNode child : node) {
+                if (containsJsonField(child, fieldName)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Test

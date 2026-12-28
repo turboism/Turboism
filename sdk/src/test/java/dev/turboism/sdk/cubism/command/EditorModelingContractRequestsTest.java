@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 final class EditorModelingContractRequestsTest {
@@ -185,5 +188,48 @@ final class EditorModelingContractRequestsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new EditorTextureAtlasRequest(1024, 1024, "Atlas", "Texture_01", 1));
+    }
+
+    @Test
+    void inversionOfMovementSupportsLegacySingleMultiParamDeduplicationAndOptions() {
+        var legacy = new EditorInversionOfMovementRequest("  ParamAngleX  ", true, false);
+        assertEquals("ParamAngleX", legacy.parameterId());
+        assertEquals(List.of("ParamAngleX"), legacy.parameterIds());
+        assertTrue(legacy.invertHorizontal());
+        assertFalse(legacy.invertVertical());
+        assertFalse(legacy.skipSetupCulling());
+        assertEquals(Optional.empty(), legacy.reflectRotDeformerPosition());
+        assertEquals(EditorParameterizedCommand.INVERSION_OF_MOVEMENT, legacy.command());
+
+        var multi = new EditorInversionOfMovementRequest(
+                List.of(" ParamAngleX ", "ParamBodyAngleX", "ParamAngleX"), true, true, true, Optional.of(false));
+        assertEquals("ParamAngleX", multi.parameterId());
+        assertEquals(List.of("ParamAngleX", "ParamBodyAngleX"), multi.parameterIds());
+        assertTrue(multi.invertHorizontal());
+        assertTrue(multi.invertVertical());
+        assertTrue(multi.skipSetupCulling());
+        assertEquals(Optional.of(false), multi.reflectRotDeformerPosition());
+
+        var nullOption = new EditorInversionOfMovementRequest(List.of("ParamAngleX"), false, true, false, null);
+        assertEquals(Optional.empty(), nullOption.reflectRotDeformerPosition());
+
+        assertThrows(
+                NullPointerException.class, () -> new EditorInversionOfMovementRequest((String) null, true, false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorInversionOfMovementRequest((List<String>) null, true, false, false, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> new EditorInversionOfMovementRequest("   ", true, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorInversionOfMovementRequest(List.of(), true, false, false, Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorInversionOfMovementRequest(List.of("ParamAngleX", "  "), true, false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorInversionOfMovementRequest(Arrays.asList("ParamAngleX", null), true, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorInversionOfMovementRequest(List.of("ParamAngleX"), false, false));
     }
 }

@@ -4,49 +4,49 @@
   "supportedSince": "5.0.00",
   "classes": {
     "renderSystem": {
-      "default": "com/live2d/graphics3d/rendering/e",
+      "default": "@graphics3d.rendering.e",
       "overrides": {
         "5.0.00..5.2.03": {
-          "default": "com/live2d/graphics3d/rendering/d"
+          "default": "@graphics3d.rendering.d"
         }
       }
     },
     "lease": {
-      "default": "com/live2d/graphics3d/rendering/a",
+      "default": "@graphics3d.rendering.a",
       "overrides": {
         "5.0.00..5.2.03": {
-          "default": "com/live2d/graphics3d/rendering/a$b"
+          "default": "@graphics3d.rendering.a.b"
         }
       }
     },
     "pool": {
-      "default": "com/live2d/graphics3d/rendering/b",
+      "default": "@graphics3d.rendering.b",
       "overrides": {
         "5.0.00..5.2.03": {
-          "default": "com/live2d/graphics3d/rendering/a"
+          "default": "@graphics3d.rendering.a"
         }
       }
     },
     "clipping": {
-      "default": "com/live2d/graphics3d/component/GClipping"
+      "default": "@graphics3d.component.GClipping"
     },
     "renderer": {
-      "default": "com/live2d/graphics3d/component/AGRenderer"
+      "default": "@graphics3d.component.AGRenderer"
     },
     "entity": {
-      "default": "com/live2d/graphics3d/entity/GEntity"
+      "default": "@graphics3d.entity.GEntity"
     },
     "components": {
-      "default": "com/live2d/graphics3d/entity/Components"
+      "default": "@graphics3d.entity.Components"
     },
     "material": {
-      "default": "com/live2d/graphics3d/material/GMaterial"
+      "default": "@graphics3d.material.GMaterial"
     },
     "gVector2": {
-      "default": "com/live2d/graphics3d/type/GVector2"
+      "default": "@graphics3d.type.GVector2"
     },
     "renderTexture": {
-      "default": "com/live2d/graphics3d/texture/GRenderTexture"
+      "default": "@graphics3d.texture.GRenderTexture"
     }
   },
   "bindings": {

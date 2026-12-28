@@ -512,18 +512,32 @@ final class McpParameterizedCommandRegistry {
                     "inversion_of_movement",
                     EditorParameterizedCommand.INVERSION_OF_MOVEMENT,
                     EditorInversionOfMovementRequest.class,
-                    List.of("parameterId", "invertHorizontal", "invertVertical"),
+                    List.of(
+                            "parameterId",
+                            "parameterIds",
+                            "invertHorizontal",
+                            "invertVertical",
+                            "skipSetupCulling",
+                            "reflectRotDeformerPosition"),
                     objectSchema(
                             immutableMap(
                                     entry("kind", constantSchema("inversion_of_movement")),
-                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "parameterId",
+                                            stringSchema(
+                                                    "Single target parameter ID (backward-compatible alias for parameterIds).",
+                                                    1,
+                                                    MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "parameterIds",
+                                            stringArraySchema(
+                                                    "One or more Live2D parameter IDs to invert atomically.")),
                                     entry("invertHorizontal", booleanSchema()),
-                                    entry("invertVertical", booleanSchema())),
-                            List.of("kind", "parameterId", "invertHorizontal", "invertVertical")),
-                    arguments -> new EditorInversionOfMovementRequest(
-                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "invertHorizontal"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "invertVertical"))),
+                                    entry("invertVertical", booleanSchema()),
+                                    entry("skipSetupCulling", booleanSchema()),
+                                    entry("reflectRotDeformerPosition", booleanSchema())),
+                            List.of("kind", "invertHorizontal", "invertVertical")),
+                    McpParameterizedCommandRegistry::parseInversionOfMovement),
             new Contract(
                     "edit_reverse_all_keys",
                     EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS,
@@ -1102,6 +1116,38 @@ final class McpParameterizedCommandRegistry {
             throw new McpHistoryCommandDomain.InputException(key + " must be a string");
         }
         return text;
+    }
+
+    private static EditorInversionOfMovementRequest parseInversionOfMovement(final Map<String, Object> arguments) {
+        final boolean hasSingle = arguments.containsKey("parameterId") && arguments.get("parameterId") != null;
+        final boolean hasList = arguments.containsKey("parameterIds") && arguments.get("parameterIds") != null;
+        if (hasSingle && hasList) {
+            throw new McpHistoryCommandDomain.InputException("provide either parameterId or parameterIds, not both");
+        }
+        if (!hasSingle && !hasList) {
+            throw new McpHistoryCommandDomain.InputException("either parameterId or parameterIds must be provided");
+        }
+        final List<String> parameterIds = hasSingle
+                ? List.of(McpHistoryCommandDomain.requiredString(arguments, "parameterId"))
+                : optionalStringList(arguments, "parameterIds");
+        if (parameterIds.isEmpty()) {
+            throw new McpHistoryCommandDomain.InputException("parameterIds must not be empty");
+        }
+        final boolean invertHorizontal = McpHistoryCommandDomain.requiredBoolean(arguments, "invertHorizontal");
+        final boolean invertVertical = McpHistoryCommandDomain.requiredBoolean(arguments, "invertVertical");
+        final boolean skipSetupCulling =
+                optionalBoolean(arguments, "skipSetupCulling").orElse(false);
+        final Optional<Boolean> reflectRotDeformerPosition = optionalBoolean(arguments, "reflectRotDeformerPosition");
+        return new EditorInversionOfMovementRequest(
+                parameterIds, invertHorizontal, invertVertical, skipSetupCulling, reflectRotDeformerPosition);
+    }
+
+    private static Optional<Boolean> optionalBoolean(final Map<String, Object> arguments, final String key) {
+        final Object value = arguments.get(key);
+        if (value == null) {
+            return Optional.empty();
+        }
+        return Optional.of(McpHistoryCommandDomain.requiredBoolean(arguments, key));
     }
 
     private static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {

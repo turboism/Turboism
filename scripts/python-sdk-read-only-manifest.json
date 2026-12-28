@@ -175,6 +175,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "rotationChainPose",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "runtime",
     "readOnly": true
   }, {
@@ -1412,6 +1416,38 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ModelUpdateEvent",
     "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent",
+    "method": "subjectId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent$BeforeVeto",
+    "method": "subjectId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent",
@@ -2923,6 +2959,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
+    "method": "forceFixSmoothHandle",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
     "method": "frame",
     "readOnly": true
   }, {
@@ -3176,6 +3216,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "guid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "guide",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
@@ -3992,6 +4036,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer",
     "method": "screenColor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "transformCanvasToLocal",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "transformLocalToCanvas",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer",
@@ -5290,6 +5342,22 @@
     "method": "zOffset",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "forModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "solveFk",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "solveIk",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "validateChain",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/RotationDeformer",
     "method": "addRotationParameter",
     "readOnly": false
@@ -5794,6 +5862,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
     "method": "simulate",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+    "method": "simulateTransient",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",

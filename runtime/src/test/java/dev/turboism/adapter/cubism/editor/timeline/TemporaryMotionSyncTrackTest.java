@@ -669,6 +669,7 @@ final class TemporaryMotionSyncTrackTest {
                 true,
                 false,
                 false,
+                false,
                 List.of(),
                 List.of(),
                 Optional.empty(),

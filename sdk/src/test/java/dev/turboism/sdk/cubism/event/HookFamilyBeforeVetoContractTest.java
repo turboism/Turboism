@@ -340,5 +340,19 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-params"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> paramStructEscaped.cancel("late"));
+
+        final OwViewerLifecycleEvent.BeforeVeto owViewerEscaped;
+        try (OwViewerLifecycleEvent.BeforeVeto.Callback callback = OwViewerLifecycleEvent.BeforeVeto.openCallback(
+                OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, Optional.of("model.model3.json"))) {
+            final OwViewerLifecycleEvent.BeforeVeto event = callback.event();
+            owViewerEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, event.operation());
+            assertEquals(Optional.of("model.model3.json"), event.subjectId());
+            event.cancel("locked-ow");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-ow"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> owViewerEscaped.cancel("late"));
     }
 }
