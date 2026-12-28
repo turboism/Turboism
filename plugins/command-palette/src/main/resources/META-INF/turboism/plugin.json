@@ -3,8 +3,8 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.command-palette",
   "name": "Command Palette",
-  "version": "0.68.10",
-  "description": "Ctrl+K launcher over Cubism Editor menu commands and registered plugin actions, searchable by id or localized name.",
+  "version": "0.68.11",
+  "description": "Ctrl+K launcher over Cubism Editor menu commands, registered plugin actions, recent projects, and active model entities, searchable by id or localized name.",
   "entrypoints": [ "dev.turboism.plugin.commandpalette.CommandPalettePlugin" ],
   "turboismApi": "[0.70.19,)",
   "authors": [ {
@@ -37,7 +37,11 @@
   }, {
     "id": "turboism.cubism.model.write",
     "scope": "application",
-    "reason": "Executes write-tier Editor commands chosen in the palette."
+    "reason": "Executes write-tier Editor commands and selects model entities chosen in the palette."
+  }, {
+    "id": "turboism.cubism.mesh.read",
+    "scope": "application",
+    "reason": "Indexes ArtMesh entities in the Command Palette and selects the chosen ArtMesh."
   }, {
     "id": "turboism.cubism.recent-file.read",
     "scope": "application",

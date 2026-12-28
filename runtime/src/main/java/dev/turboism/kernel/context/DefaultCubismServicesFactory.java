@@ -61,6 +61,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     private final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles;
     private final AutoBackupAdapter autoBackup;
+    private final java.util.function.Supplier<
+                    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+            editorModelResolver;
 
     private DefaultCubismServicesFactory(final Builder builder) {
         this.hostAdapters = builder.hostAdapters;
@@ -91,6 +94,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         this.editorFiles = builder.editorFiles;
         this.autoBackup = builder.autoBackup;
         this.history = builder.history;
+        this.editorModelResolver = builder.editorModelResolver;
     }
 
     static Builder builder(final RuntimeHostAdapters hostAdapters) {
@@ -135,6 +139,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                                 : dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable())
                 .autoBackup(checkedHostAccess.adapters().autoBackup())
                 .history(checkedHostAccess.history())
+                .editorModelResolver(checkedHostAccess::editorModelResolverOptional)
                 .build();
     }
 
@@ -179,6 +184,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable();
         private AutoBackupAdapter autoBackup;
         private CubismHistory history = CubismHistory.unavailable();
+        private java.util.function.Supplier<
+                        java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                editorModelResolver = java.util.Optional::empty;
 
         private Builder(final RuntimeHostAdapters hostAdapters) {
             this.hostAdapters = java.util.Objects.requireNonNull(hostAdapters, "hostAdapters");
@@ -187,6 +195,14 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
 
         Builder cubismEditorVersion(final java.util.function.Supplier<java.util.Optional<String>> cubismEditorVersion) {
             this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
+            return this;
+        }
+
+        Builder editorModelResolver(
+                final java.util.function.Supplier<
+                                java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                        editorModelResolver) {
+            this.editorModelResolver = java.util.Objects.requireNonNull(editorModelResolver, "editorModelResolver");
             return this;
         }
 
@@ -515,20 +531,25 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                     scopeLive,
                     ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class));
         }
+        final SelectionQueryServiceImpl selectionQueryService = new SelectionQueryServiceImpl(
+                facade,
+                permissionGate,
+                dependencies.eventBroker(),
+                dependencies.eventBroker().observationBaseline(dev.turboism.adapter.cubism.SelectionObservation.class),
+                dependencies.hostSnapshotSource());
         final CubismContextServices services = new CubismContextServices(
                 facade,
-                new SelectionQueryServiceImpl(
-                        facade,
-                        permissionGate,
-                        dependencies.eventBroker(),
-                        dependencies
-                                .eventBroker()
-                                .observationBaseline(dev.turboism.adapter.cubism.SelectionObservation.class),
-                        dependencies.hostSnapshotSource()),
+                selectionQueryService,
                 new ModelHierarchyQueryServiceImpl(facade, permissionGate),
                 readCapabilityService,
                 new dev.turboism.adapter.cubism.model.RuntimeModelObjectService(
                         pluginModelAccess, permissionChecker, () -> !scopeClosed.get(), modelObjectLifecycleEvents),
+                new dev.turboism.adapter.cubism.model.RuntimeModelSelectionService(
+                        new dev.turboism.adapter.cubism.editor.object.EditorSelectionWriteAccess(editorModelResolver),
+                        editorCommandService,
+                        selectionQueryService,
+                        permissionChecker,
+                        () -> !scopeClosed.get()),
                 hasModelWritePermission
                         ? physicsEditorCoordinator.asPhysicsEditorService()
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),

@@ -4,6 +4,8 @@ import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -103,6 +105,7 @@ final class CommandPaletteDialog {
     private final PluginLogger logger;
     private final RecentCommandStore recentStore;
     private final PinnedCommandStore pinnedStore;
+    private final ModelEntityIndex entityIndex;
     private final java.util.function.Supplier<String> hintText;
     private final JDialog dialog;
     private final HintField input;
@@ -148,10 +151,20 @@ final class CommandPaletteDialog {
             final RecentCommandStore recentStore,
             final PinnedCommandStore pinnedStore,
             final java.util.function.Supplier<String> hintText) {
+        this(context, recentStore, pinnedStore, new ModelEntityIndex(), hintText);
+    }
+
+    CommandPaletteDialog(
+            final PluginContext context,
+            final RecentCommandStore recentStore,
+            final PinnedCommandStore pinnedStore,
+            final ModelEntityIndex entityIndex,
+            final java.util.function.Supplier<String> hintText) {
         this.context = Objects.requireNonNull(context, "context");
         this.logger = context.logger();
         this.recentStore = Objects.requireNonNull(recentStore, "recentStore");
         this.pinnedStore = Objects.requireNonNull(pinnedStore, "pinnedStore");
+        this.entityIndex = Objects.requireNonNull(entityIndex, "entityIndex");
         this.hintText = Objects.requireNonNull(hintText, "hintText");
         dialog = TurboismWindowFactory.dialog(null, "", false);
         if (dialog == null) {
@@ -432,7 +445,7 @@ final class CommandPaletteDialog {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context);
+        entries = CommandCatalog.entries(context, entityIndex);
         refreshLocalizedChrome();
         if (!showing) {
             hideErrorBanner();
@@ -747,6 +760,16 @@ final class CommandPaletteDialog {
                         entry.name()));
                 return CompletableFuture.completedFuture(null);
             }
+        } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
+            if (availableModelSelectionService() == null) {
+                logger.warn(
+                        "Command Palette cannot select entity " + entry.id() + ": model selection service unavailable");
+                showErrorBanner(format(
+                        "palette.error.selection-service-unavailable",
+                        "Could not select {0}: model selection service is unavailable.",
+                        entry.name()));
+                return CompletableFuture.completedFuture(null);
+            }
         } else {
             if (availableRecentFileService() == null) {
                 logger.warn("Command Palette cannot open project " + entry.id() + ": recent file service unavailable");
@@ -781,6 +804,7 @@ final class CommandPaletteDialog {
                         case COMMAND -> executeCommand(entry);
                         case ACTION -> invokeAction(entry);
                         case PROJECT -> openProject(entry);
+                        case MODEL_ENTITY -> selectModelEntity(entry);
                     };
             if (error == null) {
                 recentStore.record(entry.id());
@@ -878,11 +902,68 @@ final class CommandPaletteDialog {
         }
     }
 
+    private String selectModelEntity(final CommandMatcher.Entry entry) {
+        final ModelSelectionService service = availableModelSelectionService();
+        if (service == null) {
+            logger.warn("Command Palette cannot select entity " + entry.id() + ": model selection service unavailable");
+            return format(
+                    "palette.error.selection-service-unavailable",
+                    "Could not select {0}: model selection service is unavailable.",
+                    entry.name());
+        }
+        final ModelSelectionResult result;
+        try {
+            if (entry.entityKind() == CommandMatcher.EntityKind.PARAMETER) {
+                result = service.selectParameter(entry.parameterId());
+            } else {
+                result = service.selectObject(entry.objectReference(), true);
+            }
+        } catch (RuntimeException failure) {
+            logger.warn("Command Palette select entity " + entry.id() + " threw: " + failure.getMessage());
+            return format(
+                    "palette.error.entity-unavailable",
+                    "Could not select {0}: selection is currently unavailable.",
+                    entry.name());
+        }
+        if (result == null || result.status() == null) {
+            logger.warn("Command Palette select entity " + entry.id() + " returned null result");
+            return format(
+                    "palette.error.entity-unavailable",
+                    "Could not select {0}: selection is currently unavailable.",
+                    entry.name());
+        }
+        return switch (result.status()) {
+            case SELECTED, SELECTED_AND_FOCUSED, DEGRADED_PALETTE_SHOWN -> null;
+            case NOT_FOUND -> {
+                entityIndex.invalidate();
+                logger.warn("Command Palette entity not found: " + entry.id());
+                yield format(
+                        "palette.error.entity-not-found",
+                        "Could not select {0}: the entity no longer exists in the active model.",
+                        entry.name());
+            }
+            case DENIED -> {
+                logger.warn("Command Palette entity selection denied: " + entry.id());
+                yield format(
+                        "palette.error.entity-permission-denied",
+                        "Could not select {0}: permission was denied.",
+                        entry.name());
+            }
+            case UNAVAILABLE -> {
+                logger.warn("Command Palette entity selection unavailable: " + entry.id());
+                yield format(
+                        "palette.error.entity-unavailable",
+                        "Could not select {0}: selection is currently unavailable.",
+                        entry.name());
+            }
+        };
+    }
+
     private void reopenWithError(final String savedQuery, final String preferredEntryId, final String errorMessage) {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context);
+        entries = CommandCatalog.entries(context, entityIndex);
         refreshLocalizedChrome();
         input.setText(savedQuery != null ? savedQuery : "");
         clearInputButton.setVisible(!input.getText().isEmpty());
@@ -945,6 +1026,13 @@ final class CommandPaletteDialog {
         return context.services()
                 .find(RecentFileService.class)
                 .filter(RecentFileService::isAvailable)
+                .orElse(null);
+    }
+
+    private ModelSelectionService availableModelSelectionService() {
+        return context.services()
+                .find(ModelSelectionService.class)
+                .filter(ModelSelectionService::isAvailable)
                 .orElse(null);
     }
 
@@ -1011,12 +1099,27 @@ final class CommandPaletteDialog {
             source = CommandCatalog.isAnimationProject(entry)
                     ? text("palette.source.project.animation", "Recent Animation")
                     : text("palette.source.project.model", "Recent Model");
+        } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
+            source = entitySourceLabel(entry.entityKind());
         } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
             source = text("palette.source.shell", "Core Shell");
         } else {
             source = text("palette.source.action", "Plugin Action");
         }
         footerSelectionLabel.setText(source + " · " + entry.secondaryText());
+    }
+
+    private String entitySourceLabel(final CommandMatcher.EntityKind kind) {
+        if (kind == null) {
+            return text("palette.source.entity.art-mesh", "ArtMesh");
+        }
+        return switch (kind) {
+            case ART_MESH -> text("palette.source.entity.art-mesh", "ArtMesh");
+            case WARP_DEFORMER -> text("palette.source.entity.warp-deformer", "Warp Deformer");
+            case ROTATION_DEFORMER -> text("palette.source.entity.rotation-deformer", "Rotation Deformer");
+            case PART -> text("palette.source.entity.part", "Part");
+            case PARAMETER -> text("palette.source.entity.parameter", "Parameter");
+        };
     }
 
     private String text(final String key, final String fallback) {

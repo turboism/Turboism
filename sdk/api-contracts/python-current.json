@@ -68512,6 +68512,308 @@
             ]
           }
         },
+        "ModelSelectionResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "status": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "degraded_palette_shown": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "denied": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "is_success": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "not_found": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "selected": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "selected_and_focused": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ]
+          }
+        },
+        "ModelSelectionResult.Status": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DEGRADED_PALETTE_SHOWN": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$Status",
+                "DEGRADED_PALETTE_SHOWN"
+              ]
+            },
+            "DENIED": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$Status",
+                "DENIED"
+              ]
+            },
+            "NOT_FOUND": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$Status",
+                "NOT_FOUND"
+              ]
+            },
+            "SELECTED": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$Status",
+                "SELECTED"
+              ]
+            },
+            "SELECTED_AND_FOCUSED": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$Status",
+                "SELECTED_AND_FOCUSED"
+              ]
+            },
+            "UNAVAILABLE": {
+              "annotation": "ModelSelectionResult.Status",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionResult$Status",
+                "UNAVAILABLE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelSelectionService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "select_object": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_parameter": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_id"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelSelectionService"
+              }
+            ]
+          }
+        },
+        "ModelSelectionService.Unavailable": {
+          "bases": [
+            "SdkEnum",
+            "ModelSelectionService"
+          ],
+          "fields": {
+            "INSTANCE": {
+              "annotation": "ModelSelectionService.Unavailable",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelSelectionService$Unavailable",
+                "INSTANCE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "select_object": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_parameter": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_id"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ]
+          }
+        },
         "ModelStatistics": {
           "bases": [
             "SdkRecord"
@@ -79466,6 +79768,9 @@
         "SpriteData": {
           "annotation": null
         },
+        "Status": {
+          "annotation": null
+        },
         "SyncType": {
           "annotation": null
         },
@@ -79690,6 +79995,8 @@
         "ModelObjectReference",
         "ModelObjectService",
         "ModelProfile",
+        "ModelSelectionResult",
+        "ModelSelectionService",
         "ModelStatistics",
         "ModelTargetVersion",
         "ModelTextures",
@@ -79794,6 +80101,7 @@
         "SourceGeometryRequest",
         "SourceKind",
         "SpriteData",
+        "Status",
         "SyncType",
         "TextAlignment",
         "TextAsset",
@@ -100943,7 +101251,7 @@
             "ACTION_CATALOG": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 27,
+              "order": 28,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "ACTION_CATALOG"
@@ -100952,7 +101260,7 @@
             "APPEARANCE": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 36,
+              "order": 37,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "APPEARANCE"
@@ -100961,7 +101269,7 @@
             "ART_MESH_MIRROR": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 45,
+              "order": 46,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "ART_MESH_MIRROR"
@@ -100970,7 +101278,7 @@
             "AUTOMESH_ALGORITHMS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 22,
+              "order": 23,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "AUTOMESH_ALGORITHMS"
@@ -100979,7 +101287,7 @@
             "BACKUP": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 28,
+              "order": 29,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "BACKUP"
@@ -100988,7 +101296,7 @@
             "CONFIG": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 40,
+              "order": 41,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "CONFIG"
@@ -100997,7 +101305,7 @@
             "CONTEXT_MENU": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 39,
+              "order": 40,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "CONTEXT_MENU"
@@ -101006,7 +101314,7 @@
             "CUBISM_CLIP_MASKS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 10,
+              "order": 11,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "CUBISM_CLIP_MASKS"
@@ -101015,7 +101323,7 @@
             "CUBISM_LOG": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 41,
+              "order": 42,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "CUBISM_LOG"
@@ -101033,7 +101341,7 @@
             "EDITOR_COMMANDS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 26,
+              "order": 27,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "EDITOR_COMMANDS"
@@ -101042,7 +101350,7 @@
             "EXPORT_SETTINGS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 49,
+              "order": 50,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "EXPORT_SETTINGS"
@@ -101051,7 +101359,7 @@
             "FILE_CHOOSER_HISTORY": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 17,
+              "order": 18,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "FILE_CHOOSER_HISTORY"
@@ -101060,7 +101368,7 @@
             "HOST_DIALOGS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 35,
+              "order": 36,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "HOST_DIALOGS"
@@ -101069,7 +101377,7 @@
             "HOST_PANEL_SURFACES": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 54,
+              "order": 55,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "HOST_PANEL_SURFACES"
@@ -101087,7 +101395,7 @@
             "HOST_TABLE_SURFACES": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 53,
+              "order": 54,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "HOST_TABLE_SURFACES"
@@ -101096,7 +101404,7 @@
             "HOST_VIEW_PANEL": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 34,
+              "order": 35,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "HOST_VIEW_PANEL"
@@ -101114,7 +101422,7 @@
             "MAIN_TOOLBAR": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 29,
+              "order": 30,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MAIN_TOOLBAR"
@@ -101123,7 +101431,7 @@
             "MCP_CONNECTIONS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 43,
+              "order": 44,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MCP_CONNECTIONS"
@@ -101132,7 +101440,7 @@
             "MESH_EDIT": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 18,
+              "order": 19,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MESH_EDIT"
@@ -101141,7 +101449,7 @@
             "MESH_EDIT_CONTRIBUTION": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 20,
+              "order": 21,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MESH_EDIT_CONTRIBUTION"
@@ -101150,7 +101458,7 @@
             "MESH_MIRROR_CONTROL": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 19,
+              "order": 20,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MESH_MIRROR_CONTROL"
@@ -101159,7 +101467,7 @@
             "MESH_TOOLS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 21,
+              "order": 22,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MESH_TOOLS"
@@ -101168,7 +101476,7 @@
             "MODELING_GUIDES": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 24,
+              "order": 25,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MODELING_GUIDES"
@@ -101177,7 +101485,7 @@
             "MODELING_TOOLS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 23,
+              "order": 24,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "MODELING_TOOLS"
@@ -101201,10 +101509,19 @@
                 "MODEL_OBJECTS"
               ]
             },
+            "MODEL_SELECTION": {
+              "annotation": "PluginService",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.plugin.PluginService",
+                "MODEL_SELECTION"
+              ]
+            },
             "OBJECT_MIRROR_RELATIONS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 52,
+              "order": 53,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "OBJECT_MIRROR_RELATIONS"
@@ -101213,7 +101530,7 @@
             "PALETTE_FILTER": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 31,
+              "order": 32,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PALETTE_FILTER"
@@ -101222,7 +101539,7 @@
             "PALETTE_TOOLBAR": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 30,
+              "order": 31,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PALETTE_TOOLBAR"
@@ -101231,7 +101548,7 @@
             "PARTS_TREE_CUSTOM_OBJECTS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 51,
+              "order": 52,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PARTS_TREE_CUSTOM_OBJECTS"
@@ -101240,7 +101557,7 @@
             "PERFORMANCE_STATS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 44,
+              "order": 45,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PERFORMANCE_STATS"
@@ -101249,7 +101566,7 @@
             "PHYSICS_EDITOR": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 15,
+              "order": 16,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PHYSICS_EDITOR"
@@ -101258,7 +101575,7 @@
             "PREVIEW_FRAMES": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 16,
+              "order": 17,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PREVIEW_FRAMES"
@@ -101267,7 +101584,7 @@
             "PROJECT_WORK_TIME": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 50,
+              "order": 51,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PROJECT_WORK_TIME"
@@ -101276,7 +101593,7 @@
             "RECENT_FILES": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 11,
+              "order": 12,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "RECENT_FILES"
@@ -101285,7 +101602,7 @@
             "RECENT_PREVIEWS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 13,
+              "order": 14,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "RECENT_PREVIEWS"
@@ -101294,7 +101611,7 @@
             "RECENT_PREVIEW_CACHE": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 14,
+              "order": 15,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "RECENT_PREVIEW_CACHE"
@@ -101303,7 +101620,7 @@
             "RUNTIME_SETTINGS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 42,
+              "order": 43,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "RUNTIME_SETTINGS"
@@ -101312,7 +101629,7 @@
             "SCENE_TABLE": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 32,
+              "order": 33,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "SCENE_TABLE"
@@ -101321,7 +101638,7 @@
             "SCREENSHOTS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 12,
+              "order": 13,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "SCREENSHOTS"
@@ -101366,7 +101683,7 @@
             "TEMPORARY_DEFORM_TOOLS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 25,
+              "order": 26,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "TEMPORARY_DEFORM_TOOLS"
@@ -101375,7 +101692,7 @@
             "UI_HOST": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 33,
+              "order": 34,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "UI_HOST"
@@ -101384,7 +101701,7 @@
             "UI_RESOURCES": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 48,
+              "order": 49,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "UI_RESOURCES"
@@ -101402,7 +101719,7 @@
             "VIEW_CONTEXT_MENU": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 47,
+              "order": 48,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "VIEW_CONTEXT_MENU"
@@ -101411,7 +101728,7 @@
             "WARP_ALT_MIRROR_PARTICIPATION": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 46,
+              "order": 47,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "WARP_ALT_MIRROR_PARTICIPATION"
@@ -101420,7 +101737,7 @@
             "WORKSPACE": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 37,
+              "order": 38,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "WORKSPACE"
@@ -101429,7 +101746,7 @@
             "WORKSPACE_LAYOUT": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 38,
+              "order": 39,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "WORKSPACE_LAYOUT"

@@ -557,6 +557,14 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return binding.boundingBoxOverlayResolver();
     }
 
+    private java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> safeEditorModelResolver() {
+        try {
+            return java.util.Optional.ofNullable(editorModelResolver());
+        } catch (IllegalStateException ignored) {
+            return java.util.Optional.empty();
+        }
+    }
+
     /** Returns a non-closeable trusted composition view while lifecycle ownership stays elsewhere. */
     public RuntimeHostAdapterAccess adapterAccess() {
         return new SessionRuntimeHostAdapterAccess(
@@ -594,6 +602,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 parameterPointMenuHandler(),
                 dockMaintenance(),
                 boundingBoxOverlayResolver(),
+                this::safeEditorModelResolver,
                 appearanceCoordinator(),
                 sceneTable(),
                 cubismLog(),

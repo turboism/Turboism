@@ -1,12 +1,17 @@
 package dev.turboism.plugin.commandpalette;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Fuzzy query matching for the command palette.
@@ -18,6 +23,10 @@ import java.util.Objects;
  * A candidate matches when the normalized query is a subsequence of the normalized field;
  * hits are reported as indices into the original (un-normalized) field text so the renderer
  * can highlight the characters the user actually sees.
+ *
+ * <p>Model-entity prefix filters ({@code @}, {@code @mesh}, {@code @def}, {@code @part},
+ * {@code @param}) restrict matching to {@link Kind#MODEL_ENTITY} entries of the corresponding
+ * {@link EntityKind}.
  */
 public final class CommandMatcher {
 
@@ -30,19 +39,51 @@ public final class CommandMatcher {
         /** A plugin-registered action invoked via {@code ActionCatalogService}. */
         ACTION,
         /** A recently opened Cubism project opened via {@code RecentFileService}. */
-        PROJECT
+        PROJECT,
+        /** An active model entity selected via {@code ModelSelectionService}. */
+        MODEL_ENTITY
+    }
+
+    /** Sub-category of a {@link Kind#MODEL_ENTITY} palette row. */
+    public enum EntityKind {
+        ART_MESH,
+        WARP_DEFORMER,
+        ROTATION_DEFORMER,
+        PART,
+        PARAMETER;
+
+        static EntityKind fromModelObjectKind(final ModelObjectKind kind) {
+            return switch (kind) {
+                case ART_MESH -> ART_MESH;
+                case WARP_DEFORMER -> WARP_DEFORMER;
+                case ROTATION_DEFORMER -> ROTATION_DEFORMER;
+                case PART -> PART;
+                case GLUE, ART_PATH, ALIAS -> null;
+            };
+        }
     }
 
     /** Prefix used for {@link Kind#PROJECT} entry identifiers to prevent collisions with commands and actions. */
     public static final String PROJECT_ID_PREFIX = "project:";
 
+    /** Prefix used for {@link Kind#MODEL_ENTITY} entry identifiers to prevent collisions with other entry kinds. */
+    public static final String ENTITY_ID_PREFIX = "entity:";
+
+    private static final Set<EntityKind> ALL_ENTITY_KINDS = EnumSet.allOf(EntityKind.class);
+    private static final Set<EntityKind> MESH_ENTITY_KINDS = EnumSet.of(EntityKind.ART_MESH);
+    private static final Set<EntityKind> DEFORMER_ENTITY_KINDS =
+            EnumSet.of(EntityKind.WARP_DEFORMER, EntityKind.ROTATION_DEFORMER);
+    private static final Set<EntityKind> PART_ENTITY_KINDS = EnumSet.of(EntityKind.PART);
+    private static final Set<EntityKind> PARAMETER_ENTITY_KINDS = EnumSet.of(EntityKind.PARAMETER);
+
     /**
      * One palette row: its stable identifier and display name, plus the dispatch payload
      * implied by {@link #kind()} — {@link #command()} for a {@link Kind#COMMAND} row,
      * {@link #pluginId()} for the owner of a {@link Kind#ACTION} row (whose {@link #id()}
-     * is the action id), or {@link #recentFileId()} and optional {@link #path()} for a
-     * {@link Kind#PROJECT} row — and an optional declared keyboard {@link #shortcut()} or badge.
-     * Unused payload slots are {@code null}.
+     * is the action id), {@link #recentFileId()} and optional {@link #path()} for a
+     * {@link Kind#PROJECT} row, or {@link #entityKind()} + {@link #objectReference()} /
+     * {@link #parameterId()} for a {@link Kind#MODEL_ENTITY} row — and an optional declared
+     * keyboard {@link #shortcut()} or badge. Unused payload slots are {@code null}.
      */
     public record Entry(
             Kind kind,
@@ -52,7 +93,11 @@ public final class CommandMatcher {
             String pluginId,
             String shortcut,
             RecentFileId recentFileId,
-            String path) {
+            String path,
+            EntityKind entityKind,
+            ModelObjectReference objectReference,
+            ParameterId parameterId,
+            String entityRawId) {
         public Entry {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(id, "id");
@@ -61,21 +106,21 @@ public final class CommandMatcher {
                 case COMMAND -> Objects.requireNonNull(command, "command");
                 case ACTION -> Objects.requireNonNull(pluginId, "pluginId");
                 case PROJECT -> Objects.requireNonNull(recentFileId, "recentFileId");
+                case MODEL_ENTITY -> {
+                    Objects.requireNonNull(entityKind, "entityKind");
+                    if (entityKind == EntityKind.PARAMETER) {
+                        Objects.requireNonNull(parameterId, "parameterId");
+                    } else {
+                        Objects.requireNonNull(objectReference, "objectReference");
+                    }
+                }
             }
             shortcut = shortcut == null || shortcut.isBlank() ? null : shortcut.trim();
             path = path == null || path.isBlank() ? null : path.trim();
+            entityRawId = entityRawId == null || entityRawId.isBlank() ? null : entityRawId.trim();
         }
 
-        /**
-         * Backwards-compatible constructor for command and action entries.
-         *
-         * @param kind row kind
-         * @param id stable row identifier
-         * @param name localized display name
-         * @param command host command when {@code kind == Kind.COMMAND}
-         * @param pluginId owner plugin id when {@code kind == Kind.ACTION}
-         * @param shortcut optional keyboard shortcut or badge label
-         */
+        /** Backwards-compatible constructor for command and action entries. */
         public Entry(
                 final Kind kind,
                 final String id,
@@ -83,16 +128,36 @@ public final class CommandMatcher {
                 final EditorCommand command,
                 final String pluginId,
                 final String shortcut) {
-            this(kind, id, name, command, pluginId, shortcut, null, null);
+            this(kind, id, name, command, pluginId, shortcut, null, null, null, null, null, null);
+        }
+
+        /** Backwards-compatible constructor for command, action, and project entries. */
+        public Entry(
+                final Kind kind,
+                final String id,
+                final String name,
+                final EditorCommand command,
+                final String pluginId,
+                final String shortcut,
+                final RecentFileId recentFileId,
+                final String path) {
+            this(kind, id, name, command, pluginId, shortcut, recentFileId, path, null, null, null, null);
         }
 
         /**
-         * Secondary text searched and rendered alongside {@link #name()}: file path for projects, id otherwise.
+         * Secondary text searched and rendered alongside {@link #name()}: file path for projects,
+         * raw Cubism entity id for model entities, id otherwise.
          *
          * @return the secondary display and search text
          */
         public String secondaryText() {
-            return kind == Kind.PROJECT && path != null ? path : id;
+            if (kind == Kind.PROJECT && path != null) {
+                return path;
+            }
+            if (kind == Kind.MODEL_ENTITY && entityRawId != null) {
+                return entityRawId;
+            }
+            return id;
         }
 
         /** A host-command row without a declared shortcut. */
@@ -103,7 +168,7 @@ public final class CommandMatcher {
         /** A host-command row with an optional keyboard shortcut. */
         public static Entry command(
                 final EditorCommand command, final String id, final String name, final String shortcut) {
-            return new Entry(Kind.COMMAND, id, name, command, null, shortcut, null, null);
+            return new Entry(Kind.COMMAND, id, name, command, null, shortcut, null, null, null, null, null, null);
         }
 
         /** A plugin-action row owned by {@code pluginId}; {@code id} is the action id. */
@@ -114,18 +179,10 @@ public final class CommandMatcher {
         /** A plugin-action row owned by {@code pluginId} with an optional keyboard shortcut. */
         public static Entry action(
                 final String pluginId, final String actionId, final String name, final String shortcut) {
-            return new Entry(Kind.ACTION, actionId, name, null, pluginId, shortcut, null, null);
+            return new Entry(Kind.ACTION, actionId, name, null, pluginId, shortcut, null, null, null, null, null, null);
         }
 
-        /**
-         * A recent Cubism project row with optional absolute path and type badge.
-         *
-         * @param recentFileId host recent-file identifier
-         * @param name project display name
-         * @param path optional absolute file path
-         * @param typeBadge file type badge such as {@code .cmo3} or {@code .can3}
-         * @return a project palette entry
-         */
+        /** A recent Cubism project row with optional absolute path and type badge. */
         public static Entry project(
                 final RecentFileId recentFileId, final String name, final String path, final String typeBadge) {
             Objects.requireNonNull(recentFileId, "recentFileId");
@@ -137,7 +194,56 @@ public final class CommandMatcher {
                     null,
                     typeBadge,
                     recentFileId,
-                    path);
+                    path,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
+        /** A model-object entity row (ArtMesh, WarpDeformer, RotationDeformer, or Part). */
+        public static Entry modelObject(
+                final ModelObjectReference reference, final String displayName, final String typeBadge) {
+            Objects.requireNonNull(reference, "reference");
+            final EntityKind entityKind = EntityKind.fromModelObjectKind(reference.kind());
+            if (entityKind == null) {
+                throw new IllegalArgumentException("Unsupported model object kind: " + reference.kind());
+            }
+            final String name = displayName == null || displayName.isBlank() ? reference.id() : displayName;
+            final String id = ENTITY_ID_PREFIX + entityKind.name().toLowerCase(Locale.ROOT) + ":" + reference.id();
+            return new Entry(
+                    Kind.MODEL_ENTITY,
+                    id,
+                    name,
+                    null,
+                    null,
+                    typeBadge,
+                    null,
+                    null,
+                    entityKind,
+                    reference,
+                    null,
+                    reference.id());
+        }
+
+        /** A model parameter entity row. */
+        public static Entry parameter(final ParameterId parameterId, final String displayName, final String typeBadge) {
+            Objects.requireNonNull(parameterId, "parameterId");
+            final String name = displayName == null || displayName.isBlank() ? parameterId.value() : displayName;
+            final String id = ENTITY_ID_PREFIX + "parameter:" + parameterId.value();
+            return new Entry(
+                    Kind.MODEL_ENTITY,
+                    id,
+                    name,
+                    null,
+                    null,
+                    typeBadge,
+                    null,
+                    null,
+                    EntityKind.PARAMETER,
+                    null,
+                    parameterId,
+                    parameterId.value());
         }
     }
 
@@ -154,18 +260,97 @@ public final class CommandMatcher {
         }
     }
 
+    /** Parsed query representation capturing optional {@code @}-prefixed entity filters. */
+    record ParsedQuery(boolean entityOnly, Set<EntityKind> allowedKinds, String rawPrefix, String remainder) {}
+
+    /** Reports whether {@code query} starts with a model-entity {@code @} prefix filter. */
+    static boolean isEntityPrefixed(final String query) {
+        return parseQuery(query).entityOnly();
+    }
+
+    /** Reports whether {@code query} should produce search results rather than the blank default view. */
+    static boolean isSearchQuery(final String query) {
+        final ParsedQuery parsed = parseQuery(query);
+        return parsed.entityOnly() || !normalize(parsed.remainder()).isEmpty();
+    }
+
+    static ParsedQuery parseQuery(final String query) {
+        if (query == null || query.isEmpty()) {
+            return new ParsedQuery(false, ALL_ENTITY_KINDS, "", "");
+        }
+        int start = 0;
+        while (start < query.length() && Character.isWhitespace(query.charAt(start))) {
+            start++;
+        }
+        if (start >= query.length() || query.charAt(start) != '@') {
+            return new ParsedQuery(false, ALL_ENTITY_KINDS, "", query);
+        }
+        final String afterAt = query.substring(start + 1);
+        final String lower = afterAt.toLowerCase(Locale.ROOT);
+        final ParsedQuery keywordMatch = matchPrefixKeyword(query, start, lower);
+        if (keywordMatch != null) {
+            return keywordMatch;
+        }
+        int remStart = start + 1;
+        while (remStart < query.length() && Character.isWhitespace(query.charAt(remStart))) {
+            remStart++;
+        }
+        return new ParsedQuery(true, ALL_ENTITY_KINDS, query.substring(0, remStart), query.substring(remStart));
+    }
+
+    private static ParsedQuery matchPrefixKeyword(final String query, final int atIndex, final String lowerAfterAt) {
+        final Object[][] prefixes = {
+            {"artmesh", MESH_ENTITY_KINDS},
+            {"mesh", MESH_ENTITY_KINDS},
+            {"deformer", DEFORMER_ENTITY_KINDS},
+            {"def", DEFORMER_ENTITY_KINDS},
+            {"part", PART_ENTITY_KINDS},
+            {"parameter", PARAMETER_ENTITY_KINDS},
+            {"param", PARAMETER_ENTITY_KINDS}
+        };
+        for (final Object[] spec : prefixes) {
+            final String keyword = (String) spec[0];
+            @SuppressWarnings("unchecked")
+            final Set<EntityKind> kinds = (Set<EntityKind>) spec[1];
+            if (!lowerAfterAt.startsWith(keyword)) {
+                continue;
+            }
+            final int afterKeyword = atIndex + 1 + keyword.length();
+            if (afterKeyword == query.length() || Character.isWhitespace(query.charAt(afterKeyword))) {
+                int remStart = afterKeyword;
+                while (remStart < query.length() && Character.isWhitespace(query.charAt(remStart))) {
+                    remStart++;
+                }
+                return new ParsedQuery(true, kinds, query.substring(0, remStart), query.substring(remStart));
+            }
+        }
+        return null;
+    }
+
     /**
      * Returns the entries matching {@code query}, best first. A blank query matches
-     * nothing — the dropdown only opens on real input.
+     * nothing — the dropdown only opens on real input. An {@code @}-prefixed query restricts
+     * matching to {@link Kind#MODEL_ENTITY} entries and lists all matching entities even when
+     * the remainder after the prefix is blank.
      */
     public static List<Match> match(final String query, final List<Entry> entries) {
         Objects.requireNonNull(entries, "entries");
-        final String normalizedQuery = normalize(query);
-        if (normalizedQuery.isEmpty()) {
+        final ParsedQuery parsed = parseQuery(query);
+        final String normalizedQuery = normalize(parsed.remainder());
+        if (!parsed.entityOnly() && normalizedQuery.isEmpty()) {
             return List.of();
         }
         final List<Match> matches = new ArrayList<>();
         for (final Entry entry : entries) {
+            if (parsed.entityOnly()) {
+                if (entry.kind() != Kind.MODEL_ENTITY || !parsed.allowedKinds().contains(entry.entityKind())) {
+                    continue;
+                }
+                if (normalizedQuery.isEmpty()) {
+                    matches.add(new Match(entry, 0, new int[0], new int[0]));
+                    continue;
+                }
+            }
             final String secondary = entry.secondaryText();
             final int[] nameHits = hits(normalizedQuery, entry.name());
             final int[] idHits = hits(normalizedQuery, secondary);
@@ -184,18 +369,24 @@ public final class CommandMatcher {
     /**
      * Returns the best completion text for the current input: the field (name preferred,
      * then id) of {@code match} whose raw text starts with {@code query} ignoring case,
-     * or {@code null} when neither field prefix-matches.
+     * or {@code null} when neither field prefix-matches. Preserves any {@code @}-entity prefix.
      */
     public static String completion(final String query, final Match match) {
         if (match == null || query == null || query.isEmpty()) {
             return null;
         }
-        if (startsWithIgnoreCase(match.entry().name(), query)) {
-            return match.entry().name();
+        final ParsedQuery parsed = parseQuery(query);
+        final String prefix = parsed.entityOnly() ? parsed.rawPrefix() : "";
+        final String term = parsed.entityOnly() ? parsed.remainder() : query;
+        if (term.isEmpty()) {
+            return null;
+        }
+        if (startsWithIgnoreCase(match.entry().name(), term)) {
+            return prefix + match.entry().name();
         }
         final String secondary = match.entry().secondaryText();
-        if (startsWithIgnoreCase(secondary, query)) {
-            return secondary;
+        if (startsWithIgnoreCase(secondary, term)) {
+            return prefix + secondary;
         }
         return null;
     }

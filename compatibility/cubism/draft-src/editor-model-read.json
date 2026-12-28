@@ -15972,6 +15972,24 @@
         "versions": "5.0.00-5.3.05",
         "template": 14
       }
+    ],
+    "cubism.editor-model.parameter-operation.clear-selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-operation.select-row": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-row.main-widget": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
     ]
   },
   "envelopes": [
