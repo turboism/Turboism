@@ -2,6 +2,7 @@ package dev.turboism.exportsettings;
 
 import dev.turboism.core.io.Sha256;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -37,6 +38,8 @@ final class ProtectedExportAtlasScrambler {
     private static final int RGB_MASK = 0x00FFFFFF;
     private static final float UV_MIN_ALLOWED = -0.001f;
     private static final float UV_MAX_ALLOWED = 1.001f;
+    private static final long BYTES_PER_ARGB_PIXEL = 4L;
+    private static final long DEFAULT_UNLOADED_PAGE_BYTES = 2048L * 2048L * BYTES_PER_ARGB_PIXEL;
     private static final String SEED_DOMAIN = "turboism-atlas-scramble-v1:";
 
     private ProtectedExportAtlasScrambler() {}
@@ -72,8 +75,25 @@ final class ProtectedExportAtlasScrambler {
     static ScrambleResult scramblePages(
             final Moc3Binary moc, final List<ProtectedExportTexturePage> texturePages, final String seedKey)
             throws IOException {
+        return scramblePages(
+                moc,
+                texturePages,
+                seedKey,
+                ProtectedExportPageExecutor.defaultBudget(),
+                ProtectedExportPageExecutor.defaultWorkerCount());
+    }
+
+    /** Test seam accepting explicit byte budget and worker concurrency bounds. */
+    static ScrambleResult scramblePages(
+            final Moc3Binary moc,
+            final List<ProtectedExportTexturePage> texturePages,
+            final String seedKey,
+            final ProtectedExportPageExecutor.PageByteBudget budget,
+            final int maxWorkers)
+            throws IOException {
         Objects.requireNonNull(moc, "moc");
         Objects.requireNonNull(texturePages, "texturePages");
+        Objects.requireNonNull(budget, "budget");
         final int meshCount = moc.artMeshCount();
         if (meshCount == 0 || texturePages.isEmpty()) {
             return new ScrambleResult(0, 0, 0);
@@ -96,67 +116,49 @@ final class ProtectedExportAtlasScrambler {
         }
 
         final long baseSeed = deriveSeed(seedKey == null ? "" : seedKey);
+        final List<PageScrambleResult> pageResults = ProtectedExportPageExecutor.executePages(
+                texturePages.size(),
+                page -> estimatePageWorkingSetBytes(texturePages.get(page)),
+                ScrambleWorkspace::new,
+                (page, workspace) -> scrambleSinglePage(
+                        page,
+                        meshesByPage.get(page),
+                        texturePages.get(page),
+                        vertexCounts,
+                        uvBegins,
+                        idxBegins,
+                        idxCounts,
+                        uvs,
+                        vertexIndices,
+                        baseSeed,
+                        workspace),
+                budget,
+                maxWorkers);
+
         int pagesScrambled = 0;
         int islandsRepacked = 0;
         int pagesSkipped = 0;
         boolean uvsModified = false;
 
-        for (int page = 0; page < texturePages.size(); page++) {
-            final List<Integer> pageMeshes = meshesByPage.get(page);
-            if (pageMeshes == null || pageMeshes.size() < 2) {
+        for (int page = 0; page < pageResults.size(); page++) {
+            final PageScrambleResult result = pageResults.get(page);
+            if (result == null) {
                 pagesSkipped++;
                 continue;
             }
-            final ProtectedExportTexturePage texPage = texturePages.get(page);
-            if (texPage == null || !texPage.ensureLoaded()) {
-                pagesSkipped++;
-                continue;
-            }
-            final int srcW = texPage.width();
-            final int srcH = texPage.height();
-            final int[] srcPixels = texPage.argb();
-
-            final List<Island> islands = extractIslands(
-                    pageMeshes, vertexCounts, uvBegins, idxBegins, idxCounts, uvs, vertexIndices, srcW, srcH);
-            if (islands == null || islands.size() < 2) {
-                pagesSkipped++;
-                continue;
-            }
-
-            // Deterministically shuffle order and assign lossless 90-degree rotations.
-            final Random rng = new Random(baseSeed ^ ((long) page * 0x9E3779B97F4A7C15L));
-            Collections.shuffle(islands, rng);
-            for (Island island : islands) {
-                island.rotation = rng.nextInt(ROTATION_COUNT);
-            }
-
-            // Pack into original dimensions first, then try larger powers of two up to MAX_ATLAS_DIMENSION.
-            final PackingPlan plan = packIslands(islands, srcW, srcH);
-            if (plan == null) {
-                pagesSkipped++;
-                continue;
-            }
-
-            final int dstW = plan.width;
-            final int dstH = plan.height;
-            final int[] dstPixels = new int[dstW * dstH];
-            final GutterBuffers gutterBuffers = new GutterBuffers();
-            for (Placement placement : plan.placements) {
-                blitIslandWithGutter(srcPixels, srcW, srcH, dstPixels, dstW, dstH, placement, gutterBuffers);
+            for (UvRemap remap : result.uvRemaps) {
                 remapMeshUvs(
                         uvs,
-                        uvBegins[placement.island.meshIndex],
-                        vertexCounts[placement.island.meshIndex],
-                        srcW,
-                        srcH,
-                        dstW,
-                        dstH,
-                        placement);
+                        uvBegins[remap.meshIndex],
+                        vertexCounts[remap.meshIndex],
+                        result.srcW,
+                        result.srcH,
+                        result.dstW,
+                        result.dstH,
+                        remap);
             }
-
-            texPage.replacePixels(dstW, dstH, dstPixels);
             pagesScrambled++;
-            islandsRepacked += plan.placements.size();
+            islandsRepacked += result.uvRemaps.size();
             uvsModified = true;
         }
 
@@ -166,14 +168,101 @@ final class ProtectedExportAtlasScrambler {
         return new ScrambleResult(pagesScrambled, islandsRepacked, pagesSkipped);
     }
 
-    private static List<Island> extractIslands(
+    private static long estimatePageWorkingSetBytes(final ProtectedExportTexturePage texPage) {
+        if (texPage == null) {
+            return 0L;
+        }
+        if (texPage.isLoaded()) {
+            final long pixels = (long) texPage.width() * texPage.height();
+            return pixels <= 0L ? 0L : pixels * BYTES_PER_ARGB_PIXEL;
+        }
+        return DEFAULT_UNLOADED_PAGE_BYTES;
+    }
+
+    private static PageScrambleResult scrambleSinglePage(
+            final int page,
             final List<Integer> pageMeshes,
+            final ProtectedExportTexturePage texPage,
             final int[] vertexCounts,
             final int[] uvBegins,
             final int[] idxBegins,
             final int[] idxCounts,
             final float[] uvs,
             final int[] vertexIndices,
+            final long baseSeed,
+            final ScrambleWorkspace workspace)
+            throws IOException {
+        if (pageMeshes == null || pageMeshes.size() < 2) {
+            return null;
+        }
+        if (texPage == null || !texPage.ensureLoaded()) {
+            return null;
+        }
+        final int srcW = texPage.width();
+        final int srcH = texPage.height();
+        final int[] srcPixels = texPage.argb();
+
+        final List<Island> islands = extractIslands(pageMeshes, vertexCounts, uvBegins, uvs, srcW, srcH);
+        if (islands == null || islands.size() < 2) {
+            return null;
+        }
+
+        // Deterministically shuffle order and assign lossless 90-degree rotations.
+        final Random rng = new Random(baseSeed ^ ((long) page * 0x9E3779B97F4A7C15L));
+        Collections.shuffle(islands, rng);
+        for (Island island : islands) {
+            island.rotation = rng.nextInt(ROTATION_COUNT);
+        }
+
+        // Pack into original dimensions first, then try larger powers of two up to MAX_ATLAS_DIMENSION.
+        final PackingPlan plan = packIslands(islands, srcW, srcH);
+        if (plan == null) {
+            return null;
+        }
+
+        final int dstW = plan.width;
+        final int dstH = plan.height;
+        final int[] dstPixels = new int[dstW * dstH];
+        final List<UvRemap> uvRemaps = new ArrayList<>(plan.placements.size());
+        for (Placement placement : plan.placements) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException("Atlas scrambling cancelled on page " + page);
+            }
+            blitIslandWithGutter(
+                    srcPixels,
+                    srcW,
+                    srcH,
+                    dstPixels,
+                    dstW,
+                    dstH,
+                    placement,
+                    uvBegins,
+                    idxBegins,
+                    idxCounts,
+                    uvs,
+                    vertexIndices,
+                    workspace);
+            final Island island = placement.island;
+            uvRemaps.add(new UvRemap(
+                    island.meshIndex,
+                    island.sx0,
+                    island.sy0,
+                    island.sw,
+                    island.sh,
+                    placement.innerX,
+                    placement.innerY,
+                    placement.rotation));
+        }
+
+        texPage.replacePixels(dstW, dstH, dstPixels);
+        return new PageScrambleResult(srcW, srcH, dstW, dstH, uvRemaps);
+    }
+
+    private static List<Island> extractIslands(
+            final List<Integer> pageMeshes,
+            final int[] vertexCounts,
+            final int[] uvBegins,
+            final float[] uvs,
             final int srcW,
             final int srcH) {
         final List<Island> islands = new ArrayList<>(pageMeshes.size());
@@ -220,14 +309,12 @@ final class ProtectedExportAtlasScrambler {
             if (sw <= 0 || sh <= 0) {
                 return null;
             }
-            final boolean[] mask = rasterizeTriangleMask(
-                    ub, idxBegins[m], idxCounts[m], uvs, vertexIndices, srcW, srcH, sx0, sy0, sw, sh);
-            islands.add(new Island(m, sx0, sy0, sw, sh, mask));
+            islands.add(new Island(m, sx0, sy0, sw, sh));
         }
         return islands;
     }
 
-    /** Rasterizes all ArtMesh triangles into a dilated pixel mask so neighboring islands are excluded. */
+    /** Rasterizes all ArtMesh triangles into a dilated pixel mask reusing ping-pong buffers in {@code workspace}. */
     private static boolean[] rasterizeTriangleMask(
             final int uvBegin,
             final int idxBegin,
@@ -239,12 +326,13 @@ final class ProtectedExportAtlasScrambler {
             final int sx0,
             final int sy0,
             final int sw,
-            final int sh) {
-        final boolean[] raw = new boolean[sw * sh];
+            final int sh,
+            final Moc3UvMaskUtils.MaskWorkspace workspace) {
+        final boolean[] raw = workspace.clearPrimary(sw * sh);
         Moc3UvMaskUtils.rasterizeMeshTriangles(
                 raw, sw, sh, sx0, sy0, uvBegin, idxBegin, idxCount, uvs, indices, srcW, srcH);
         // Dilate mask by SOURCE_MARGIN_PX so 1-pixel antialiased fringes and bilinear filter taps are kept verbatim.
-        return Moc3UvMaskUtils.dilateMask(raw, sw, sh, SOURCE_MARGIN_PX);
+        return Moc3UvMaskUtils.dilateWorkspaceMask(workspace, sw, sh, SOURCE_MARGIN_PX);
     }
 
     private static PackingPlan packIslands(final List<Island> islands, final int srcW, final int srcH) {
@@ -481,18 +569,36 @@ final class ProtectedExportAtlasScrambler {
             final int dstW,
             final int dstH,
             final Placement placement,
-            final GutterBuffers gutterBuffers) {
+            final int[] uvBegins,
+            final int[] idxBegins,
+            final int[] idxCounts,
+            final float[] uvs,
+            final int[] vertexIndices,
+            final ScrambleWorkspace workspace) {
         final Island is = placement.island;
         final int rw = placement.rotatedWidth();
         final int rh = placement.rotatedHeight();
         final int ox = placement.innerX;
         final int oy = placement.innerY;
+        final boolean[] mask = rasterizeTriangleMask(
+                uvBegins[is.meshIndex],
+                idxBegins[is.meshIndex],
+                idxCounts[is.meshIndex],
+                uvs,
+                vertexIndices,
+                srcW,
+                srcH,
+                is.sx0,
+                is.sy0,
+                is.sw,
+                is.sh,
+                workspace.maskWorkspace);
 
         // Copy rotated island pixels masked to the ArtMesh's dilated triangle footprint.
         for (int j = 0; j < is.sh; j++) {
             final int sy = is.sy0 + j;
             for (int i = 0; i < is.sw; i++) {
-                if (!is.mask[j * is.sw + i]) {
+                if (!mask[j * is.sw + i]) {
                     continue;
                 }
                 final int sx = is.sx0 + i;
@@ -534,6 +640,7 @@ final class ProtectedExportAtlasScrambler {
         if (gw <= 0 || gh <= 0) {
             return;
         }
+        final GutterBuffers gutterBuffers = workspace.gutterBuffers;
         gutterBuffers.ensureCapacity(gw * gh);
         int[] curr = gutterBuffers.bufA;
         int[] next = gutterBuffers.bufB;
@@ -600,34 +707,33 @@ final class ProtectedExportAtlasScrambler {
             final int srcH,
             final int dstW,
             final int dstH,
-            final Placement placement) {
-        final Island is = placement.island;
-        final float ox = placement.innerX;
-        final float oy = placement.innerY;
+            final UvRemap remap) {
+        final float ox = remap.innerX;
+        final float oy = remap.innerY;
         for (int v = 0; v < vertexCount; v++) {
             final int idx = uvBegin + v * FLOATS_PER_UV;
-            final float lx = uvs[idx] * srcW - is.sx0;
-            final float ly = uvs[idx + 1] * srcH - is.sy0;
+            final float lx = uvs[idx] * srcW - remap.sx0;
+            final float ly = uvs[idx + 1] * srcH - remap.sy0;
             final float newPx;
             final float newPy;
-            switch (placement.rotation) {
+            switch (remap.rotation) {
                 case ROT_0 -> {
                     newPx = ox + lx;
                     newPy = oy + ly;
                 }
                 case ROT_90 -> {
-                    newPx = ox + is.sh - ly;
+                    newPx = ox + remap.sh - ly;
                     newPy = oy + lx;
                 }
                 case ROT_180 -> {
-                    newPx = ox + is.sw - lx;
-                    newPy = oy + is.sh - ly;
+                    newPx = ox + remap.sw - lx;
+                    newPy = oy + remap.sh - ly;
                 }
                 case ROT_270 -> {
                     newPx = ox + ly;
-                    newPy = oy + is.sw - lx;
+                    newPy = oy + remap.sw - lx;
                 }
-                default -> throw new IllegalStateException("unexpected rotation: " + placement.rotation);
+                default -> throw new IllegalStateException("unexpected rotation: " + remap.rotation);
             }
             uvs[idx] = newPx / dstW;
             uvs[idx + 1] = newPy / dstH;
@@ -653,16 +759,14 @@ final class ProtectedExportAtlasScrambler {
         final int sy0;
         final int sw;
         final int sh;
-        final boolean[] mask;
         int rotation;
 
-        Island(final int meshIndex, final int sx0, final int sy0, final int sw, final int sh, final boolean[] mask) {
+        Island(final int meshIndex, final int sx0, final int sy0, final int sw, final int sh) {
             this.meshIndex = meshIndex;
             this.sx0 = sx0;
             this.sy0 = sy0;
             this.sw = sw;
             this.sh = sh;
-            this.mask = mask;
         }
 
         int packedWidth() {
@@ -674,6 +778,15 @@ final class ProtectedExportAtlasScrambler {
             final int rh = (rotation == ROT_90 || rotation == ROT_270) ? sw : sh;
             return rh + 2 * GUTTER_PX;
         }
+    }
+
+    private record UvRemap(int meshIndex, int sx0, int sy0, int sw, int sh, int innerX, int innerY, int rotation) {}
+
+    private record PageScrambleResult(int srcW, int srcH, int dstW, int dstH, List<UvRemap> uvRemaps) {}
+
+    private static final class ScrambleWorkspace {
+        final Moc3UvMaskUtils.MaskWorkspace maskWorkspace = new Moc3UvMaskUtils.MaskWorkspace();
+        final GutterBuffers gutterBuffers = new GutterBuffers();
     }
 
     private record Placement(Island island, int innerX, int innerY, int rotation) {
