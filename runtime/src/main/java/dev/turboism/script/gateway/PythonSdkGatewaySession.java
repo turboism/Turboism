@@ -786,12 +786,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @throws Exception if validation, permission enforcement, availability, or execution fails
      */
     public Object handleTransactionBatch(final String label, final List<?> operations) throws Exception {
-        return transactionBatchExecutor.handleTransactionBatch(label, operations);
+        return handleTransactionBatchWithMetadata(label, operations).wireValue();
     }
 
-    int resolveTargetMethodId(
-            final String declaredOwner, final String memberName, final Object receiver, final Object[] args) {
-        return invocationDispatcher.resolveTargetMethodId(declaredOwner, memberName, receiver, args);
+    /**
+     * Executes a deferred-commit transaction batch and returns the wire result plus inline-releasable callback IDs.
+     *
+     * @param label undo/transaction label
+     * @param operations ordered list of recorded operation maps
+     * @return wire result and inline callback release metadata
+     * @throws Exception if validation, permission enforcement, availability, or execution fails
+     */
+    public InvokeResponse handleTransactionBatchWithMetadata(final String label, final List<?> operations)
+            throws Exception {
+        return transactionBatchExecutor.handleTransactionBatchWithMetadata(label, operations);
     }
 
     /**
@@ -957,6 +965,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     GatewayEventBusBridge eventBusBridge() {
         return eventBusBridge;
+    }
+
+    GatewayInvocationDispatcher invocationDispatcher() {
+        return invocationDispatcher;
+    }
+
+    GatewayTransactionBatchExecutor transactionBatchExecutor() {
+        return transactionBatchExecutor;
     }
 
     static boolean isExplicitlyExcludedCloseableType(final Class<?> type) {
