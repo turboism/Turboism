@@ -49,8 +49,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 
 /**
  * Drives deterministic physics evaluation sweeps and output-scale calibration for
@@ -140,8 +142,20 @@ final class NativePhysicsSimulationEngine {
     private static final int DEFAULT_ADJUST_SWEEP_STEPS = 120;
     private static final int EXCITATION_KEYFRAMES = 8;
     private static final int EVALUATOR_STEP_ARITY = 10;
+    private static final int TRANSIENT_FPS = 60;
+    private static final float TRANSIENT_DELTA_SECONDS = 1.0F / TRANSIENT_FPS;
+    private static final int CANCELLATION_BATCH_FRAMES = 30;
+    private static final int TWO_SECONDS_FRAMES = TRANSIENT_FPS * 2;
+    private static final int ONE_SECOND_FRAMES = TRANSIENT_FPS;
+    private static final float SATURATION_BOUND_MARGIN = 0.01F;
+    private static final float SATURATION_RATIO_LIMIT = 0.99F;
+    private static final float SETTLE_RATIO_BAND = 0.05F;
+    private static final List<String> DEFAULT_TRANSIENT_SCENARIOS =
+            List.of("sweep_0.5hz", "sweep_1.0hz", "sweep_1.35hz", "sweep_1.6hz", "gaze", "blink", "nod");
+    private static final List<String> DEFAULT_RELEASE_SCENARIOS = List.of("release_1f", "release_15f", "release_30f");
 
     private static final String OPERATION_SIMULATE = "Simulate physics";
+    private static final String OPERATION_SIMULATE_TRANSIENT = "Audit physics transient response";
     private static final String OPERATION_ADJUST_SCALE = "Adjust physics output scale";
     private static final String OPERATION_IMPORT_JSON = "Import physics JSON";
     private static final String OPERATION_EXPORT_JSON = "Export physics JSON";
@@ -157,6 +171,22 @@ final class NativePhysicsSimulationEngine {
             final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
             return runSweeps(context, request, true);
         });
+    }
+
+    /** Runs a deterministic 60Hz transient or hold-and-release physics audit on the active model. */
+    static PhysicsSimulatorService.TransientSimulationResult simulateTransient(
+            final PhysicsSimulatorService.TransientSimulationRequest request) {
+        Objects.requireNonNull(request, "request");
+        return EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            return runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
+        });
+    }
+
+    private static void checkThreadNotInterrupted() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("Physics transient simulation cancelled.");
+        }
     }
 
     /** Applies one output-scale calibration action to the requested physics groups. */
@@ -991,6 +1021,763 @@ final class NativePhysicsSimulationEngine {
         }
     }
 
+    static PhysicsSimulatorService.TransientSimulationResult runTransientAudit(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.TransientSimulationRequest request,
+            final Runnable cancellationCheck) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(request, "request");
+        final Runnable checkCancel = cancellationCheck == null
+                ? NativePhysicsSimulationEngine::checkThreadNotInterrupted
+                : cancellationCheck;
+        final Object settingsSet = context.settingsSet();
+        if (settingsSet == null) {
+            throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+        }
+        final List<?> sources = asList(invoke(settingsSet, GET_SOURCES));
+        final List<?> modelParameters =
+                context.parameterSet() == null ? List.of() : asList(invoke(context.parameterSet(), GET_PARAMETERS));
+        final Map<String, Object> groupsById = groupsById(sources);
+        final Map<String, Object> parametersByGuid = parametersByGuid(modelParameters);
+        final List<String> groupIds = resolveGroupIds(sources, request.groupIds());
+        final Object gravity = invoke(settingsSet, GET_GRAVITY);
+        final Object wind = invoke(settingsSet, GET_WIND);
+        final Object evaluator = newInstance(type(context.loader(), EVALUATOR_CLASS), new Class<?>[0]);
+        final Object noop = noopFunction(context.loader());
+        final PoseSnapshot pose = PoseSnapshot.capture(context.loader(), modelParameters, sources);
+        final Map<Object, float[]> previousPeaks = new LinkedHashMap<>();
+        final List<String> scenarios = resolveTransientScenarios(request);
+        final boolean releaseMode =
+                PhysicsSimulatorService.TransientSimulationRequest.MODE_RELEASE_RESPONSE.equals(request.mode());
+        final List<PhysicsSimulatorService.TransientChannelMetric> channelMetrics = new ArrayList<>();
+        final List<PhysicsSimulatorService.ReleaseResponseMetric> releaseMetrics = new ArrayList<>();
+        final List<String> violations = new ArrayList<>();
+        int totalSteps = 0;
+        try {
+            for (final String groupId : groupIds) {
+                final Object nativeGroup = groupsById.get(groupId);
+                if (nativeGroup != null) {
+                    capturePeaks(nativeGroup, previousPeaks);
+                }
+            }
+            for (final String groupId : groupIds) {
+                checkCancel.run();
+                final Object nativeGroup = groupsById.get(groupId);
+                if (nativeGroup == null) {
+                    continue;
+                }
+                final List<PositionSnapshot> initialGroupVertices = captureGroupVertices(nativeGroup);
+                final GroupSweep sweep = new GroupSweep(
+                        context,
+                        nativeGroup,
+                        evaluator,
+                        gravity,
+                        wind,
+                        TRANSIENT_DELTA_SECONDS,
+                        noop,
+                        parametersByGuid);
+                if (releaseMode) {
+                    totalSteps = runReleaseScenariosForGroup(
+                            context,
+                            request,
+                            groupId,
+                            nativeGroup,
+                            modelParameters,
+                            parametersByGuid,
+                            initialGroupVertices,
+                            sweep,
+                            scenarios,
+                            totalSteps,
+                            checkCancel,
+                            releaseMetrics);
+                } else {
+                    totalSteps = runTransientScenariosForGroup(
+                            context,
+                            request,
+                            groupId,
+                            nativeGroup,
+                            modelParameters,
+                            parametersByGuid,
+                            initialGroupVertices,
+                            sweep,
+                            scenarios,
+                            totalSteps,
+                            checkCancel,
+                            channelMetrics,
+                            violations);
+                }
+            }
+            return new PhysicsSimulatorService.TransientSimulationResult(
+                    true, TRANSIENT_FPS, totalSteps, violations.isEmpty(), violations, channelMetrics, releaseMetrics);
+        } finally {
+            if (!request.applyToLiveOutputs()) {
+                previousPeaks.forEach(NativePhysicsSimulationEngine::restorePeak);
+            }
+            pose.restore(context);
+        }
+    }
+
+    private static List<String> resolveTransientScenarios(
+            final PhysicsSimulatorService.TransientSimulationRequest request) {
+        if (!request.scenarios().isEmpty()) {
+            return request.scenarios();
+        }
+        return PhysicsSimulatorService.TransientSimulationRequest.MODE_RELEASE_RESPONSE.equals(request.mode())
+                ? DEFAULT_RELEASE_SCENARIOS
+                : DEFAULT_TRANSIENT_SCENARIOS;
+    }
+
+    private static int runTransientScenariosForGroup(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.TransientSimulationRequest request,
+            final String groupId,
+            final Object nativeGroup,
+            final List<?> modelParameters,
+            final Map<String, Object> parametersByGuid,
+            final List<PositionSnapshot> initialGroupVertices,
+            final GroupSweep sweep,
+            final List<String> scenarios,
+            final int initialTotalSteps,
+            final Runnable checkCancel,
+            final List<PhysicsSimulatorService.TransientChannelMetric> channelMetrics,
+            final List<String> violations) {
+        int totalSteps = initialTotalSteps;
+        final List<OutputChannelMeta> outputs = resolveOutputChannels(nativeGroup, parametersByGuid);
+        if (outputs.isEmpty()) {
+            return totalSteps;
+        }
+        final int warmup = request.warmupFrames();
+        final int excitation = request.excitationFrames();
+        final int decay = request.decayFrames();
+        final int activeFrames = excitation + decay;
+        for (final String scenario : scenarios) {
+            checkCancel.run();
+            final int scenarioFrames = warmup + activeFrames;
+            if (totalSteps + scenarioFrames > request.maxTotalFrames()) {
+                throw new IllegalArgumentException("Transient physics audit frame budget exceeded ("
+                        + (totalSteps + scenarioFrames)
+                        + " > "
+                        + request.maxTotalFrames()
+                        + ").");
+            }
+            resetGroupAndParametersToNeutral(context.loader(), modelParameters, nativeGroup, initialGroupVertices);
+            final List<Object> drivenParams = resolveScenarioInputParameters(nativeGroup, parametersByGuid, scenario);
+            final float[] restValues = new float[outputs.size()];
+            for (int i = 0; i < outputs.size(); i++) {
+                restValues[i] = outputs.get(i).defaultValue();
+            }
+            for (int w = 0; w < warmup; w++) {
+                if (w % CANCELLATION_BATCH_FRAMES == 0) {
+                    checkCancel.run();
+                }
+                sweep.step(nativeGroup);
+                totalSteps++;
+                if (w == warmup - 1) {
+                    final Map<String, Float> observed = sweep.readScratchOutputs();
+                    for (int i = 0; i < outputs.size(); i++) {
+                        restValues[i] = resolveObservedOutput(outputs.get(i), observed, restValues[i]);
+                    }
+                }
+            }
+            final float[][] traces = new float[outputs.size()][activeFrames];
+            for (int frame = 0; frame < activeFrames; frame++) {
+                if (frame % CANCELLATION_BATCH_FRAMES == 0) {
+                    checkCancel.run();
+                }
+                final float u = frame < excitation ? transientWaveformSample(scenario, frame, excitation) : 0.0F;
+                for (final Object param : drivenParams) {
+                    applyNormalizedInput(param, u, request.excitationAmplitude());
+                }
+                sweep.step(nativeGroup);
+                totalSteps++;
+                final Map<String, Float> observed = sweep.readScratchOutputs();
+                for (int i = 0; i < outputs.size(); i++) {
+                    traces[i][frame] = resolveObservedOutput(outputs.get(i), observed, restValues[i]);
+                }
+            }
+            for (int i = 0; i < outputs.size(); i++) {
+                final OutputChannelMeta meta = outputs.get(i);
+                final PhysicsSimulatorService.TransientChannelMetric metric = computeTransientChannelMetric(
+                        scenario, groupId, meta, restValues[i], traces[i], excitation, decay, request);
+                channelMetrics.add(metric);
+                if (!metric.saturationPassed()) {
+                    violations.add("SATURATION_EXCEEDED:"
+                            + scenario
+                            + ":"
+                            + groupId
+                            + ":"
+                            + meta.parameterId()
+                            + " saturationTimeRatio="
+                            + metric.saturationTimeRatio()
+                            + " >= "
+                            + request.maxSaturationTimeRatio());
+                }
+                if (!metric.residualPassed()) {
+                    violations.add("RESIDUAL_EXCEEDED:"
+                            + scenario
+                            + ":"
+                            + groupId
+                            + ":"
+                            + meta.parameterId()
+                            + " residualAfter2sStop="
+                            + metric.residualAfter2sStop()
+                            + "% >= "
+                            + request.maxResidualAfter2sPercent()
+                            + "%");
+                }
+            }
+        }
+        return totalSteps;
+    }
+
+    private static int runReleaseScenariosForGroup(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.TransientSimulationRequest request,
+            final String groupId,
+            final Object nativeGroup,
+            final List<?> modelParameters,
+            final Map<String, Object> parametersByGuid,
+            final List<PositionSnapshot> initialGroupVertices,
+            final GroupSweep sweep,
+            final List<String> scenarios,
+            final int initialTotalSteps,
+            final Runnable checkCancel,
+            final List<PhysicsSimulatorService.ReleaseResponseMetric> releaseMetrics) {
+        int totalSteps = initialTotalSteps;
+        final List<Object> allInputs = resolveScenarioInputParameters(nativeGroup, parametersByGuid, "release");
+        if (allInputs.isEmpty()) {
+            return totalSteps;
+        }
+        final Object primaryInput = allInputs.get(0);
+        final String inputParamId = parameterIdOf(null, primaryInput);
+        final int warmup = request.warmupFrames();
+        final int holdFrames = Math.min(30, request.excitationFrames());
+        final int decay = request.decayFrames();
+        for (final String scenario : scenarios) {
+            checkCancel.run();
+            final int rampFrames = parseReleaseRampFrames(scenario);
+            final int activeFrames = rampFrames + holdFrames + decay;
+            final int neededFrames = 2 * (warmup + activeFrames);
+            if (totalSteps + neededFrames > request.maxTotalFrames()) {
+                throw new IllegalArgumentException("Release-response physics audit frame budget exceeded ("
+                        + (totalSteps + neededFrames)
+                        + " > "
+                        + request.maxTotalFrames()
+                        + ").");
+            }
+            final DirectionalRun positive = runDirectionalRelease(
+                    context.loader(),
+                    modelParameters,
+                    nativeGroup,
+                    initialGroupVertices,
+                    sweep,
+                    primaryInput,
+                    1.0F,
+                    request.excitationAmplitude(),
+                    warmup,
+                    rampFrames,
+                    holdFrames,
+                    decay,
+                    checkCancel);
+            totalSteps += positive.steps();
+            final DirectionalRun negative = runDirectionalRelease(
+                    context.loader(),
+                    modelParameters,
+                    nativeGroup,
+                    initialGroupVertices,
+                    sweep,
+                    primaryInput,
+                    -1.0F,
+                    request.excitationAmplitude(),
+                    warmup,
+                    rampFrames,
+                    holdFrames,
+                    decay,
+                    checkCancel);
+            totalSteps += negative.steps();
+            releaseMetrics.add(computeReleaseResponseMetric(
+                    scenario,
+                    rampFrames,
+                    groupId,
+                    inputParamId,
+                    positive,
+                    negative,
+                    rampFrames + holdFrames,
+                    decay,
+                    request));
+        }
+        return totalSteps;
+    }
+
+    private static DirectionalRun runDirectionalRelease(
+            final ClassLoader loader,
+            final List<?> modelParameters,
+            final Object nativeGroup,
+            final List<PositionSnapshot> initialGroupVertices,
+            final GroupSweep sweep,
+            final Object primaryInput,
+            final float directionSign,
+            final float amplitude,
+            final int warmup,
+            final int rampFrames,
+            final int holdFrames,
+            final int decay,
+            final Runnable checkCancel) {
+        resetGroupAndParametersToNeutral(loader, modelParameters, nativeGroup, initialGroupVertices);
+        int steps = 0;
+        for (int w = 0; w < warmup; w++) {
+            if (w % CANCELLATION_BATCH_FRAMES == 0) {
+                checkCancel.run();
+            }
+            sweep.step(nativeGroup);
+            steps++;
+        }
+        final float[] restRoot = readVertexXY(nativeGroup, false);
+        final float[] restTip = readVertexXY(nativeGroup, true);
+        final int activeFrames = rampFrames + holdFrames + decay;
+        final float[] rootX = new float[activeFrames];
+        final float[] rootY = new float[activeFrames];
+        final float[] tipX = new float[activeFrames];
+        final float[] tipY = new float[activeFrames];
+        for (int frame = 0; frame < activeFrames; frame++) {
+            if (frame % CANCELLATION_BATCH_FRAMES == 0) {
+                checkCancel.run();
+            }
+            final float u;
+            if (frame < rampFrames) {
+                if (rampFrames == 1) {
+                    u = directionSign;
+                } else {
+                    final double phase = (double) (frame + 1) / (double) rampFrames;
+                    u = (float) (directionSign * 0.5 * (1.0 - Math.cos(Math.PI * phase)));
+                }
+            } else if (frame < rampFrames + holdFrames) {
+                u = directionSign;
+            } else {
+                u = 0.0F;
+            }
+            applyNormalizedInput(primaryInput, u, amplitude);
+            sweep.step(nativeGroup);
+            steps++;
+            final float[] root = readVertexXY(nativeGroup, false);
+            final float[] tip = readVertexXY(nativeGroup, true);
+            rootX[frame] = root[0];
+            rootY[frame] = root[1];
+            tipX[frame] = tip[0];
+            tipY[frame] = tip[1];
+        }
+        return new DirectionalRun(steps, restRoot, restTip, rootX, rootY, tipX, tipY);
+    }
+
+    private static PhysicsSimulatorService.TransientChannelMetric computeTransientChannelMetric(
+            final String scenario,
+            final String groupId,
+            final OutputChannelMeta meta,
+            final float restValue,
+            final float[] trace,
+            final int excitationFrames,
+            final int decayFrames,
+            final PhysicsSimulatorService.TransientSimulationRequest request) {
+        float peakNeg = Float.POSITIVE_INFINITY;
+        float peakPos = Float.NEGATIVE_INFINITY;
+        int saturatedFrames = 0;
+        final float range = meta.maxValue() - meta.minValue();
+        final float maxAbs = meta.parameterMaxAbs();
+        for (final float v : trace) {
+            if (v < peakNeg) {
+                peakNeg = v;
+            }
+            if (v > peakPos) {
+                peakPos = v;
+            }
+            final boolean saturated;
+            if (range > RATIO_EPSILON) {
+                final float margin = SATURATION_BOUND_MARGIN * range;
+                saturated = v <= meta.minValue() + margin || v >= meta.maxValue() - margin;
+            } else if (maxAbs > RATIO_EPSILON) {
+                saturated = Math.abs(v) >= SATURATION_RATIO_LIMIT * maxAbs;
+            } else {
+                saturated = false;
+            }
+            if (saturated) {
+                saturatedFrames++;
+            }
+        }
+        if (trace.length == 0) {
+            peakNeg = restValue;
+            peakPos = restValue;
+        }
+        final float peakAbs = Math.max(Math.abs(peakNeg), Math.abs(peakPos));
+        final float denominator = maxAbs > RATIO_EPSILON ? maxAbs : Math.max(1.0F, peakAbs);
+        final float peakRatio = peakAbs / denominator;
+        final float saturationTimeRatio = trace.length == 0 ? 0.0F : (float) saturatedFrames / (float) trace.length;
+        final int residualStart = excitationFrames + Math.min(Math.max(0, decayFrames - 1), TWO_SECONDS_FRAMES);
+        float maxResidual = 0.0F;
+        for (int i = residualStart; i < trace.length; i++) {
+            final float diff = Math.abs(trace[i] - restValue);
+            if (diff > maxResidual) {
+                maxResidual = diff;
+            }
+        }
+        final float residualAfter2sStop = (maxResidual / denominator) * PERCENT_SCALE;
+        final float settleBand = Math.max(SETTLE_RATIO_BAND * denominator, FIT_EPSILON);
+        int lastUnsettled = -1;
+        for (int d = 0; d < decayFrames && excitationFrames + d < trace.length; d++) {
+            if (Math.abs(trace[excitationFrames + d] - restValue) > settleBand) {
+                lastUnsettled = d;
+            }
+        }
+        final float settleSeconds = lastUnsettled < 0 ? 0.0F : (float) (lastUnsettled + 1) / (float) TRANSIENT_FPS;
+        final int lastSecStart = Math.max(excitationFrames, trace.length - ONE_SECOND_FRAMES);
+        float lastMin = Float.POSITIVE_INFINITY;
+        float lastMax = Float.NEGATIVE_INFINITY;
+        for (int i = lastSecStart; i < trace.length; i++) {
+            if (trace[i] < lastMin) {
+                lastMin = trace[i];
+            }
+            if (trace[i] > lastMax) {
+                lastMax = trace[i];
+            }
+        }
+        final float lastSecondSpan = lastMin <= lastMax ? lastMax - lastMin : 0.0F;
+        final boolean saturationPassed = saturationTimeRatio < request.maxSaturationTimeRatio();
+        final boolean residualPassed = residualAfter2sStop < request.maxResidualAfter2sPercent();
+        final List<Float> sampled =
+                request.includeTrace() ? downsample(trace, request.traceSampleInterval()) : List.of();
+        return new PhysicsSimulatorService.TransientChannelMetric(
+                scenario,
+                groupId,
+                meta.parameterId(),
+                meta.vertexIndex(),
+                meta.type(),
+                meta.weight(),
+                meta.scale(),
+                peakNeg,
+                peakPos,
+                peakRatio,
+                saturationTimeRatio,
+                residualAfter2sStop,
+                settleSeconds,
+                lastSecondSpan,
+                saturationPassed,
+                residualPassed,
+                sampled);
+    }
+
+    private static PhysicsSimulatorService.ReleaseResponseMetric computeReleaseResponseMetric(
+            final String scenario,
+            final int rampFrames,
+            final String groupId,
+            final String inputParameterId,
+            final DirectionalRun pos,
+            final DirectionalRun neg,
+            final int releaseStartFrame,
+            final int decayFrames,
+            final PhysicsSimulatorService.TransientSimulationRequest request) {
+        final float maxRootStep = Math.max(maxStep(pos.rootX(), pos.rootY()), maxStep(neg.rootX(), neg.rootY()));
+        final float maxTipStep = Math.max(maxStep(pos.tipX(), pos.tipY()), maxStep(neg.tipX(), neg.tipY()));
+        final int len = Math.min(pos.tipX().length, neg.tipX().length);
+        float mirroredTipSpan = 0.0F;
+        float halfMirrorError = 0.0F;
+        final float[] posDisp = new float[len];
+        final float[] negDisp = new float[len];
+        float maxTipDisp = 0.0F;
+        for (int i = 0; i < len; i++) {
+            final float pdx = pos.tipX()[i] - pos.restTip()[0];
+            final float pdy = pos.tipY()[i] - pos.restTip()[1];
+            final float ndx = neg.tipX()[i] - neg.restTip()[0];
+            final float ndy = neg.tipY()[i] - neg.restTip()[1];
+            final float span = (float) Math.hypot(pdx - ndx, pdy - ndy);
+            if (span > mirroredTipSpan) {
+                mirroredTipSpan = span;
+            }
+            final float mirrorErr = 0.5F * (float) Math.hypot(pdx + ndx, pdy - ndy);
+            if (mirrorErr > halfMirrorError) {
+                halfMirrorError = mirrorErr;
+            }
+            posDisp[i] = (float) Math.hypot(pdx, pdy);
+            negDisp[i] = (float) Math.hypot(ndx, ndy);
+            maxTipDisp = Math.max(maxTipDisp, Math.max(posDisp[i], negDisp[i]));
+        }
+        final float lastSecondSpan = Math.max(
+                tailSpan(posDisp, releaseStartFrame, ONE_SECOND_FRAMES),
+                tailSpan(negDisp, releaseStartFrame, ONE_SECOND_FRAMES));
+        final float settleBand = Math.max(SETTLE_RATIO_BAND * maxTipDisp, 1.0E-3F);
+        final float settleSeconds = Math.max(
+                settleSecondsAfter(posDisp, releaseStartFrame, decayFrames, settleBand),
+                settleSecondsAfter(negDisp, releaseStartFrame, decayFrames, settleBand));
+        final List<Float> sampledPos =
+                request.includeTrace() ? downsample(posDisp, request.traceSampleInterval()) : List.of();
+        final List<Float> sampledNeg =
+                request.includeTrace() ? downsample(negDisp, request.traceSampleInterval()) : List.of();
+        return new PhysicsSimulatorService.ReleaseResponseMetric(
+                scenario,
+                rampFrames,
+                groupId,
+                inputParameterId,
+                maxRootStep,
+                maxTipStep,
+                mirroredTipSpan,
+                halfMirrorError,
+                lastSecondSpan,
+                settleSeconds,
+                sampledPos,
+                sampledNeg);
+    }
+
+    private static float maxStep(final float[] xs, final float[] ys) {
+        float max = 0.0F;
+        for (int i = 1; i < xs.length; i++) {
+            final float step = (float) Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+            if (step > max) {
+                max = step;
+            }
+        }
+        return max;
+    }
+
+    private static float tailSpan(final float[] values, final int releaseStart, final int windowFrames) {
+        if (values.length == 0) {
+            return 0.0F;
+        }
+        final int start = Math.max(releaseStart, values.length - windowFrames);
+        float min = Float.POSITIVE_INFINITY;
+        float max = Float.NEGATIVE_INFINITY;
+        for (int i = start; i < values.length; i++) {
+            if (values[i] < min) {
+                min = values[i];
+            }
+            if (values[i] > max) {
+                max = values[i];
+            }
+        }
+        return min <= max ? max - min : 0.0F;
+    }
+
+    private static float settleSecondsAfter(
+            final float[] disp, final int releaseStart, final int decayFrames, final float settleBand) {
+        int lastUnsettled = -1;
+        for (int d = 0; d < decayFrames && releaseStart + d < disp.length; d++) {
+            if (disp[releaseStart + d] > settleBand) {
+                lastUnsettled = d;
+            }
+        }
+        return lastUnsettled < 0 ? 0.0F : (float) (lastUnsettled + 1) / (float) TRANSIENT_FPS;
+    }
+
+    private static List<Float> downsample(final float[] trace, final int stride) {
+        final List<Float> result = new ArrayList<>((trace.length + stride - 1) / stride);
+        for (int i = 0; i < trace.length; i += stride) {
+            result.add(Float.valueOf(trace[i]));
+        }
+        return List.copyOf(result);
+    }
+
+    private static int parseReleaseRampFrames(final String scenario) {
+        final String normalized = scenario.toLowerCase(Locale.ROOT);
+        if (normalized.contains("30f") || "30".equals(normalized)) {
+            return 30;
+        }
+        if (normalized.contains("15f") || "15".equals(normalized)) {
+            return 15;
+        }
+        if (normalized.contains("1f") || "1".equals(normalized)) {
+            return 1;
+        }
+        throw new IllegalArgumentException("Unsupported release scenario: " + scenario);
+    }
+
+    private static float transientWaveformSample(final String scenario, final int frame, final int excitationFrames) {
+        final String normalized = scenario.toLowerCase(Locale.ROOT);
+        final double t = (double) frame / (double) TRANSIENT_FPS;
+        if (normalized.startsWith("sweep_")) {
+            final String freqText = normalized.substring("sweep_".length()).replace("hz", "");
+            final double freq = Double.parseDouble(freqText);
+            return (float) Math.sin(2.0 * Math.PI * freq * t);
+        }
+        return switch (normalized) {
+            case "gaze" -> {
+                final int phase = (frame / 48) % 4;
+                yield switch (phase) {
+                    case 0 -> 0.85F;
+                    case 1 -> -0.85F;
+                    case 2 -> 0.50F;
+                    default -> 0.0F;
+                };
+            }
+            case "blink" -> {
+                final int cycle = frame % 60;
+                if (cycle < 9) {
+                    yield (float) -Math.sin(Math.PI * (double) cycle / 8.0);
+                }
+                yield 0.0F;
+            }
+            case "nod" -> {
+                final double envelope = frame < excitationFrames - 12 ? 1.0 : 0.0;
+                yield (float) (envelope * Math.sin(2.0 * Math.PI * 1.2 * t));
+            }
+            default -> (float) Math.sin(2.0 * Math.PI * 1.0 * t);
+        };
+    }
+
+    private static void resetGroupAndParametersToNeutral(
+            final ClassLoader loader,
+            final List<?> modelParameters,
+            final Object nativeGroup,
+            final List<PositionSnapshot> initialGroupVertices) {
+        for (final Object parameter : modelParameters) {
+            if (parameter == null) {
+                continue;
+            }
+            final Object parameterSource = invoke(parameter, GET_SOURCE);
+            final float defaultValue = readFloat(invoke(parameterSource, GET_DEFAULT_VALUE), RESET_PEAK);
+            invokeFloat(parameter, SET_VALUE, defaultValue);
+        }
+        for (final PositionSnapshot vertex : initialGroupVertices) {
+            vertex.restore(loader);
+        }
+        prepareGroup(nativeGroup);
+    }
+
+    private static List<PositionSnapshot> captureGroupVertices(final Object nativeGroup) {
+        final List<PositionSnapshot> vertices = new ArrayList<>();
+        for (final Object vertex : asList(invoke(nativeGroup, GET_VERTICES))) {
+            if (vertex != null) {
+                vertices.add(PositionSnapshot.capture(vertex));
+            }
+        }
+        return List.copyOf(vertices);
+    }
+
+    private static float[] readVertexXY(final Object nativeGroup, final boolean tip) {
+        final List<?> vertices = asList(invoke(nativeGroup, GET_VERTICES));
+        if (vertices.isEmpty()) {
+            return new float[] {0.0F, 0.0F};
+        }
+        final int index = tip ? vertices.size() - 1 : Math.min(1, vertices.size() - 1);
+        final Object vertex = vertices.get(index);
+        if (vertex == null) {
+            return new float[] {0.0F, 0.0F};
+        }
+        final Object pos = invoke(vertex, GET_POSITION);
+        if (pos == null) {
+            return new float[] {0.0F, 0.0F};
+        }
+        return new float[] {readFloat(invoke(pos, GET_X), RESET_PEAK), readFloat(invoke(pos, GET_Y), RESET_PEAK)};
+    }
+
+    private static List<Object> resolveScenarioInputParameters(
+            final Object nativeGroup, final Map<String, Object> parametersByGuid, final String scenario) {
+        final List<Object> all = new ArrayList<>();
+        final List<Object> matched = new ArrayList<>();
+        final String normalized = scenario.toLowerCase(Locale.ROOT);
+        for (final Object input : asList(invoke(nativeGroup, GET_INPUTS))) {
+            if (input == null) {
+                continue;
+            }
+            final Object rawGuid = invoke(input, GET_SOURCE);
+            if (rawGuid == null) {
+                continue;
+            }
+            final String guid = NativePhysicsSimulatorBridge.guidValue(rawGuid);
+            final Object param = guid.isEmpty() ? null : parametersByGuid.get(guid);
+            if (param == null) {
+                continue;
+            }
+            all.add(param);
+            final String id = parameterIdOf(rawGuid, param).toLowerCase(Locale.ROOT);
+            if ("gaze".equals(normalized) && (id.contains("eyeball") || id.contains("anglex"))) {
+                matched.add(param);
+            } else if ("blink".equals(normalized) && (id.contains("eye") && id.contains("open"))) {
+                matched.add(param);
+            } else if ("nod".equals(normalized) && id.contains("angley")) {
+                matched.add(param);
+            }
+        }
+        return matched.isEmpty() ? all : matched;
+    }
+
+    private static List<OutputChannelMeta> resolveOutputChannels(
+            final Object nativeGroup, final Map<String, Object> parametersByGuid) {
+        final List<OutputChannelMeta> channels = new ArrayList<>();
+        for (final Object output : asList(invoke(nativeGroup, GET_OUTPUTS))) {
+            if (output == null) {
+                continue;
+            }
+            final Object destination = invoke(output, GET_DESTINATION);
+            final Object parameter = parametersByGuid.get(NativePhysicsSimulatorBridge.guidValue(destination));
+            final String paramId = parameterIdOf(destination, parameter);
+            float min = -1.0F;
+            float max = 1.0F;
+            float def = 0.0F;
+            float maxAbs = 1.0F;
+            if (parameter != null) {
+                final Object paramSource = invoke(parameter, GET_SOURCE);
+                min = readFloat(invoke(paramSource, GET_MIN_VALUE), -1.0F);
+                max = readFloat(invoke(paramSource, GET_MAX_VALUE), 1.0F);
+                def = readFloat(invoke(paramSource, GET_DEFAULT_VALUE), 0.0F);
+                maxAbs = parameterMaxAbs(parameter);
+            }
+            channels.add(new OutputChannelMeta(
+                    output,
+                    parameter,
+                    paramId,
+                    readInt(invoke(output, GET_VERTEX_INDEX), 0),
+                    typeNameOf(invoke(output, GET_OUTPUT_TYPE)),
+                    readFloat(invoke(output, GET_OUTPUT_WEIGHT), 0.0F),
+                    effectiveScaleOf(output),
+                    min,
+                    max,
+                    def,
+                    maxAbs));
+        }
+        return channels;
+    }
+
+    private static float resolveObservedOutput(
+            final OutputChannelMeta meta, final Map<String, Float> observedByParamId, final float fallback) {
+        final Float fromScratch = observedByParamId.get(meta.parameterId());
+        if (fromScratch != null && Float.isFinite(fromScratch.floatValue())) {
+            return fromScratch.floatValue();
+        }
+        if (meta.parameter() != null) {
+            return readFloat(invoke(meta.parameter(), GET_VALUE), fallback);
+        }
+        return fallback;
+    }
+
+    private static void applyNormalizedInput(
+            final Object parameter, final float normalizedUnit, final float amplitude) {
+        if (parameter == null) {
+            return;
+        }
+        final Object parameterSource = invoke(parameter, GET_SOURCE);
+        final float min = readFloat(invoke(parameterSource, GET_MIN_VALUE), RESET_PEAK);
+        final float max = readFloat(invoke(parameterSource, GET_MAX_VALUE), RESET_PEAK);
+        final float def = readFloat(invoke(parameterSource, GET_DEFAULT_VALUE), min);
+        final float raw = normalizedUnit >= 0.0F
+                ? def + normalizedUnit * (max - def) * amplitude
+                : def + normalizedUnit * (def - min) * amplitude;
+        final float clamped = Math.max(min, Math.min(max, raw));
+        invokeFloat(parameter, SET_VALUE, clamped);
+    }
+
+    private record OutputChannelMeta(
+            Object output,
+            Object parameter,
+            String parameterId,
+            int vertexIndex,
+            String type,
+            float weight,
+            float scale,
+            float minValue,
+            float maxValue,
+            float defaultValue,
+            float parameterMaxAbs) {}
+
+    private record DirectionalRun(
+            int steps, float[] restRoot, float[] restTip, float[] rootX, float[] rootY, float[] tipX, float[] tipY) {}
+
     private static void capturePeaks(final Object nativeGroup, final Map<Object, float[]> target) {
         for (final Object output : asList(invoke(nativeGroup, GET_OUTPUTS))) {
             if (output == null) {
@@ -1277,6 +2064,31 @@ final class NativePhysicsSimulationEngine {
             } catch (InvocationTargetException failure) {
                 throw NativePhysicsSimulatorBridge.unwrap(EVALUATOR_STEP, failure);
             }
+        }
+
+        Map<String, Float> readScratchOutputs() {
+            if (scratchOutputs.isEmpty()) {
+                return Map.of();
+            }
+            final Map<String, Float> result = new HashMap<>(scratchOutputs.size() * 2);
+            for (final Map.Entry<Object, Object> entry : scratchOutputs.entrySet()) {
+                if (!(entry.getValue() instanceof Number num)) {
+                    continue;
+                }
+                final Object key = entry.getKey();
+                if (key == null) {
+                    continue;
+                }
+                final String id;
+                if (key instanceof String text) {
+                    id = text;
+                } else {
+                    final Object rawId = invoke(key, ID_STRING);
+                    id = rawId instanceof String text && !text.isBlank() ? text : key.toString();
+                }
+                result.put(id, Float.valueOf(num.floatValue()));
+            }
+            return result;
         }
     }
 

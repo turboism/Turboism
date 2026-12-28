@@ -42,6 +42,7 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseGroupEn
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseParameterEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPosePresetEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseUpdateRequest;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.ReleaseResponseMetric;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupBlendMode;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupItemEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatedOutputMetric;
@@ -49,6 +50,9 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulationRequest
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulationResult;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatorTab;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatorWindowState;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.TransientChannelMetric;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.TransientSimulationRequest;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.TransientSimulationResult;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.WindowControlRequest;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileMode;
@@ -91,6 +95,15 @@ public final class McpPhysicsSimulatorTools {
     private static final String ARG_STEPS_PER_SWEEP = "stepsPerSweep";
     private static final String ARG_EXCITATION_AMPLITUDE = "excitationAmplitude";
     private static final String ARG_APPLY_TO_LIVE_OUTPUTS = "applyToLiveOutputs";
+    private static final String ARG_SCENARIOS = "scenarios";
+    private static final String ARG_WARMUP_FRAMES = "warmupFrames";
+    private static final String ARG_EXCITATION_FRAMES = "excitationFrames";
+    private static final String ARG_DECAY_FRAMES = "decayFrames";
+    private static final String ARG_MAX_SATURATION_TIME_RATIO = "maxSaturationTimeRatio";
+    private static final String ARG_MAX_RESIDUAL_AFTER_2S_PERCENT = "maxResidualAfter2sPercent";
+    private static final String ARG_INCLUDE_TRACE = "includeTrace";
+    private static final String ARG_TRACE_SAMPLE_INTERVAL = "traceSampleInterval";
+    private static final String ARG_MAX_TOTAL_FRAMES = "maxTotalFrames";
     private static final String ARG_SIMULATE_BEFORE_ADJUST = "simulateBeforeAdjust";
     private static final String ARG_TARGET_PERCENT = "targetPercent";
     private static final String ARG_MAX_SCALE = "maxScale";
@@ -146,6 +159,8 @@ public final class McpPhysicsSimulatorTools {
     private static final String ACTION_IMPORT_XML = "import_xml";
     private static final String ACTION_EXPORT_XML = "export_xml";
     private static final String ACTION_SIMULATE = "simulate";
+    private static final String ACTION_AUDIT_TRANSIENT = "audit_transient";
+    private static final String ACTION_AUDIT_RELEASE_RESPONSE = "audit_release_response";
     private static final String ACTION_BOOST_OUTPUT = "boost_output";
     private static final String ACTION_REDUCE_OUTPUT = "reduce_output";
     private static final String ACTION_FIT_OUTPUT = "fit_output";
@@ -179,6 +194,8 @@ public final class McpPhysicsSimulatorTools {
             ACTION_EXPORT_XML);
     private static final List<String> SIMULATE_ACTIONS = List.of(
             ACTION_SIMULATE,
+            ACTION_AUDIT_TRANSIENT,
+            ACTION_AUDIT_RELEASE_RESPONSE,
             ACTION_BOOST_OUTPUT,
             ACTION_REDUCE_OUTPUT,
             ACTION_FIT_OUTPUT,
@@ -311,6 +328,15 @@ public final class McpPhysicsSimulatorTools {
     private static final int MAX_INLINE_XML_CHARS = 2 * 1024 * 1024;
     private static final int MAX_JSON_BYTES = 8 * 1024 * 1024;
     private static final int MAX_INLINE_JSON_CHARS = 2 * 1024 * 1024;
+    private static final int MAX_RESPONSE_BYTES = 240 * 1024;
+    private static final int MAX_SCENARIOS = 16;
+    private static final int MAX_WARMUP_FRAMES = 600;
+    private static final int MAX_PHASE_FRAMES = 3600;
+    private static final int MAX_TRACE_SAMPLE_INTERVAL = 120;
+    private static final float MIN_SATURATION_RATIO = 0.001F;
+    private static final float MAX_SATURATION_RATIO = 1.0F;
+    private static final float MIN_RESIDUAL_PERCENT = 0.01F;
+    private static final float MAX_RESIDUAL_PERCENT = 100.0F;
     private static final String XML_EXTENSION = "xml";
     private static final String JSON_EXTENSION = "json";
     private static final String PHYSICS_JSON_EXTENSION = "physics3.json";
@@ -355,13 +381,19 @@ public final class McpPhysicsSimulatorTools {
                         "Native physics simulator preset action " + action))
                 .toList();
         final List<McpVersionSupport.OperationSupport> simulateOps = SIMULATE_ACTIONS.stream()
-                .map(action -> McpVersionSupport.OperationSupport.available(
-                        action,
-                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        false,
-                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                        allVersions,
-                        "Native physics simulator calibration/JSON action " + action))
+                .map(action -> {
+                    final boolean readOnlyAudit =
+                            ACTION_AUDIT_TRANSIENT.equals(action) || ACTION_AUDIT_RELEASE_RESPONSE.equals(action);
+                    return McpVersionSupport.OperationSupport.available(
+                            action,
+                            readOnlyAudit ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                            false,
+                            McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                            allVersions,
+                            readOnlyAudit
+                                    ? "Read-only 60Hz deterministic physics audit action " + action
+                                    : "Native physics simulator calibration/JSON action " + action);
+                })
                 .toList();
         final List<McpVersionSupport.OperationSupport> windowOps = new ArrayList<>();
         for (String action : WINDOW_ACTIONS) {
@@ -400,12 +432,13 @@ public final class McpPhysicsSimulatorTools {
                         definition(
                                 SIMULATE,
                                 "Simulate and calibrate physics output",
-                                "Runs deterministic physics simulation sweeps and Cubism's output calibration: "
-                                        + "boost_output (Increase Output / 导出调整(提升)), reduce_output (Decrease "
-                                        + "Output / 导出调整(降低)), fit_output, reset_output_scale (Reset Scale / "
-                                        + "重置放大倍数), reset_max_output (Reset Max Output / 重置输出最大值), plus "
-                                        + ".physics3.json export and import. An empty groupIds list covers every "
-                                        + "enabled group.",
+                                "Runs deterministic physics simulation sweeps, read-only 60Hz transient/release-"
+                                        + "response audits (audit_transient, audit_release_response), and Cubism's "
+                                        + "output calibration: boost_output (Increase Output / 导出调整(提升)), "
+                                        + "reduce_output (Decrease Output / 导出调整(降低)), fit_output, "
+                                        + "reset_output_scale (Reset Scale / 重置放大倍数), reset_max_output "
+                                        + "(Reset Max Output / 重置输出最大值), plus .physics3.json export and "
+                                        + "import. An empty groupIds list covers every enabled group.",
                                 simulateInputSchema(),
                                 false),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -594,6 +627,9 @@ public final class McpPhysicsSimulatorTools {
         try {
             return switch (action) {
                 case ACTION_SIMULATE -> simulationSweep(action, args);
+                case ACTION_AUDIT_TRANSIENT -> auditTransient(action, TransientSimulationRequest.MODE_TRANSIENT, args);
+                case ACTION_AUDIT_RELEASE_RESPONSE ->
+                    auditTransient(action, TransientSimulationRequest.MODE_RELEASE_RESPONSE, args);
                 case ACTION_BOOST_OUTPUT -> adjustOutput(action, OutputAdjustmentAction.BOOST, args);
                 case ACTION_REDUCE_OUTPUT -> adjustOutput(action, OutputAdjustmentAction.REDUCE, args);
                 case ACTION_FIT_OUTPUT -> adjustOutput(action, OutputAdjustmentAction.FIT, args);
@@ -630,6 +666,82 @@ public final class McpPhysicsSimulatorTools {
                 entry("effectiveFps", result.effectiveFps()),
                 entry("totalSteps", result.totalSteps()),
                 entry("outputs", simulatedOutputs(result.outputs()))));
+    }
+
+    private Map<String, Object> auditTransient(final String action, final String mode, final Map<String, Object> args) {
+        McpRequestRegistry.throwIfCancelled();
+        final List<String> scenarios = parseScenarios(args.get(ARG_SCENARIOS));
+        final Integer requestedWarmup = McpPhysicsDomain.optionalInt(args, ARG_WARMUP_FRAMES, 0, MAX_WARMUP_FRAMES);
+        final int warmupFrames =
+                requestedWarmup == null ? TransientSimulationRequest.DEFAULT_WARMUP_FRAMES : requestedWarmup;
+        final Integer requestedExcitation =
+                McpPhysicsDomain.optionalInt(args, ARG_EXCITATION_FRAMES, 1, MAX_PHASE_FRAMES);
+        final int excitationFrames = requestedExcitation == null
+                ? TransientSimulationRequest.DEFAULT_EXCITATION_FRAMES
+                : requestedExcitation;
+        final Integer requestedDecay = McpPhysicsDomain.optionalInt(args, ARG_DECAY_FRAMES, 1, MAX_PHASE_FRAMES);
+        final int decayFrames =
+                requestedDecay == null ? TransientSimulationRequest.DEFAULT_DECAY_FRAMES : requestedDecay;
+        final float amplitude = McpPhysicsDomain.boundedFloat(
+                args,
+                ARG_EXCITATION_AMPLITUDE,
+                DEFAULT_EXCITATION_AMPLITUDE,
+                MIN_EXCITATION_AMPLITUDE,
+                MAX_EXCITATION_AMPLITUDE);
+        final boolean applyToLive = McpPhysicsDomain.booleanArg(args, ARG_APPLY_TO_LIVE_OUTPUTS, false);
+        final float maxSaturationRatio = McpPhysicsDomain.boundedFloat(
+                args,
+                ARG_MAX_SATURATION_TIME_RATIO,
+                TransientSimulationRequest.DEFAULT_MAX_SATURATION_TIME_RATIO,
+                MIN_SATURATION_RATIO,
+                MAX_SATURATION_RATIO);
+        final float maxResidualPercent = McpPhysicsDomain.boundedFloat(
+                args,
+                ARG_MAX_RESIDUAL_AFTER_2S_PERCENT,
+                TransientSimulationRequest.DEFAULT_MAX_RESIDUAL_AFTER_2S_PERCENT,
+                MIN_RESIDUAL_PERCENT,
+                MAX_RESIDUAL_PERCENT);
+        final boolean includeTrace = McpPhysicsDomain.booleanArg(args, ARG_INCLUDE_TRACE, false);
+        final Integer requestedStride =
+                McpPhysicsDomain.optionalInt(args, ARG_TRACE_SAMPLE_INTERVAL, 1, MAX_TRACE_SAMPLE_INTERVAL);
+        final int traceSampleInterval =
+                requestedStride == null ? TransientSimulationRequest.DEFAULT_TRACE_SAMPLE_INTERVAL : requestedStride;
+        final Integer requestedMaxFrames = McpPhysicsDomain.optionalInt(
+                args, ARG_MAX_TOTAL_FRAMES, 1, TransientSimulationRequest.HARD_MAX_TOTAL_FRAMES);
+        final int maxTotalFrames =
+                requestedMaxFrames == null ? TransientSimulationRequest.DEFAULT_MAX_TOTAL_FRAMES : requestedMaxFrames;
+        final TransientSimulationRequest request = new TransientSimulationRequest(
+                groupIds(args),
+                mode,
+                scenarios,
+                warmupFrames,
+                excitationFrames,
+                decayFrames,
+                amplitude,
+                applyToLive,
+                maxSaturationRatio,
+                maxResidualPercent,
+                includeTrace,
+                traceSampleInterval,
+                maxTotalFrames);
+        final TransientSimulationResult result = execution.ui(() -> simulator().simulateTransient(request));
+        McpRequestRegistry.throwIfCancelled();
+        final Map<String, Object> payload = linked(
+                entry("ok", true),
+                entry(OUT_AVAILABLE, result.available()),
+                entry(OUT_ACTION, action),
+                entry("mode", mode),
+                entry("effectiveFps", result.effectiveFps()),
+                entry("totalSteps", result.totalSteps()),
+                entry("passed", result.passed()),
+                entry("violations", result.violations()),
+                entry("channels", transientChannels(result.channels())),
+                entry("releaseResponses", releaseResponses(result.releaseResponses())));
+        if (McpDomainSupport.bytes(payload) > MAX_RESPONSE_BYTES) {
+            return McpPhysicsDomain.failure(
+                    "BUDGET_EXCEEDED", "Transient physics audit response exceeded 240 KiB byte budget");
+        }
+        return envelope(payload);
     }
 
     private Map<String, Object> adjustOutput(
@@ -1101,6 +1213,85 @@ public final class McpPhysicsSimulatorTools {
                 .toList();
     }
 
+    private static List<String> parseScenarios(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list) || list.size() > MAX_SCENARIOS) {
+            throw new IllegalArgumentException("scenarios must be a list of at most " + MAX_SCENARIOS + " names");
+        }
+        final List<String> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            out.add(McpDomainSupport.text(item, McpPhysicsDomain.MAX_ID_LENGTH));
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<Map<String, Object>> transientChannels(final List<TransientChannelMetric> channels) {
+        return channels.stream()
+                .map(channel -> {
+                    final Map<String, Object> row = linked(
+                            entry("scenario", channel.scenario()),
+                            entry("groupId", channel.groupId()),
+                            entry("parameterId", channel.parameterId()),
+                            entry("vertexIndex", channel.vertexIndex()),
+                            entry("type", channel.type()),
+                            entry("weight", (double) channel.weight()),
+                            entry("scale", (double) channel.scale()),
+                            entry("peakNegative", (double) channel.peakNegative()),
+                            entry("peakPositive", (double) channel.peakPositive()),
+                            entry("peakRatio", (double) channel.peakRatio()),
+                            entry("saturationTimeRatio", (double) channel.saturationTimeRatio()),
+                            entry("residualAfter2sStop", (double) channel.residualAfter2sStop()),
+                            entry("settleSeconds", (double) channel.settleSeconds()),
+                            entry("lastSecondSpan", (double) channel.lastSecondSpan()),
+                            entry("saturationPassed", channel.saturationPassed()),
+                            entry("residualPassed", channel.residualPassed()));
+                    if (!channel.sampledTrace().isEmpty()) {
+                        row.put(
+                                "sampledTrace",
+                                channel.sampledTrace().stream()
+                                        .map(Float::doubleValue)
+                                        .toList());
+                    }
+                    return row;
+                })
+                .toList();
+    }
+
+    private static List<Map<String, Object>> releaseResponses(final List<ReleaseResponseMetric> responses) {
+        return responses.stream()
+                .map(metric -> {
+                    final Map<String, Object> row = linked(
+                            entry("scenario", metric.scenario()),
+                            entry("rampFrames", metric.rampFrames()),
+                            entry("groupId", metric.groupId()),
+                            entry("inputParameterId", metric.inputParameterId()),
+                            entry("maxRootStep", (double) metric.maxRootStep()),
+                            entry("maxTipStep", (double) metric.maxTipStep()),
+                            entry("mirroredTipSpan", (double) metric.mirroredTipSpan()),
+                            entry("halfMirrorError", (double) metric.halfMirrorError()),
+                            entry("lastSecondSpan", (double) metric.lastSecondSpan()),
+                            entry("settleSeconds", (double) metric.settleSeconds()));
+                    if (!metric.sampledPositiveTrace().isEmpty()) {
+                        row.put(
+                                "sampledPositiveTrace",
+                                metric.sampledPositiveTrace().stream()
+                                        .map(Float::doubleValue)
+                                        .toList());
+                    }
+                    if (!metric.sampledNegativeTrace().isEmpty()) {
+                        row.put(
+                                "sampledNegativeTrace",
+                                metric.sampledNegativeTrace().stream()
+                                        .map(Float::doubleValue)
+                                        .toList());
+                    }
+                    return row;
+                })
+                .toList();
+    }
+
     /**
      * Parses moving pendulum segments for a preset definition.
      *
@@ -1417,7 +1608,32 @@ public final class McpPhysicsSimulatorTools {
                         entry(ARG_AUTO_UPDATE_MAX_OUTPUT, booleanSchema()),
                         entry(ARG_INCLUDE_FPS, booleanSchema()),
                         entry(ARG_JSON_CONTENT, text(MAX_INLINE_JSON_CHARS)),
-                        entry(ARG_GRANT_ID, id())),
+                        entry(ARG_GRANT_ID, id()),
+                        entry(ARG_SCENARIOS, boundedArray(text(McpPhysicsDomain.MAX_ID_LENGTH), MAX_SCENARIOS)),
+                        entry(ARG_WARMUP_FRAMES, integer(0, MAX_WARMUP_FRAMES)),
+                        entry(ARG_EXCITATION_FRAMES, integer(1, MAX_PHASE_FRAMES)),
+                        entry(ARG_DECAY_FRAMES, integer(1, MAX_PHASE_FRAMES)),
+                        entry(
+                                ARG_MAX_SATURATION_TIME_RATIO,
+                                Map.of(
+                                        "type",
+                                        "number",
+                                        "minimum",
+                                        MIN_SATURATION_RATIO,
+                                        "maximum",
+                                        MAX_SATURATION_RATIO)),
+                        entry(
+                                ARG_MAX_RESIDUAL_AFTER_2S_PERCENT,
+                                Map.of(
+                                        "type",
+                                        "number",
+                                        "minimum",
+                                        MIN_RESIDUAL_PERCENT,
+                                        "maximum",
+                                        MAX_RESIDUAL_PERCENT)),
+                        entry(ARG_INCLUDE_TRACE, booleanSchema()),
+                        entry(ARG_TRACE_SAMPLE_INTERVAL, integer(1, MAX_TRACE_SAMPLE_INTERVAL)),
+                        entry(ARG_MAX_TOTAL_FRAMES, integer(1, TransientSimulationRequest.HARD_MAX_TOTAL_FRAMES))),
                 List.of(ARG_ACTION));
     }
 

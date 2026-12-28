@@ -2196,23 +2196,29 @@ private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
             PluginSubPackageSpec(
                 rootPackage = "dev.turboism.plugin.mcp",
                 allowedRootFiles = setOf("McpPlugin.java", "TurboismMcpBridge.java"),
-                classifiedSubPackages = setOf("support", "geometry", "transport", "domain", "ui"),
+                classifiedSubPackages =
+                    setOf("support", "geometry", "vts", "transport", "domain", "ui"),
                 rules =
                     listOf(
                         PluginSubPackageRule(
                             "support/",
-                            setOf("geometry/", "transport/", "domain/", "ui/"),
+                            setOf("geometry/", "vts/", "transport/", "domain/", "ui/"),
                             "mcp.support must stay a leaf package without importing upper MCP sub-packages",
                         ),
                         PluginSubPackageRule(
                             "geometry/",
-                            setOf("domain/", "transport/", "ui/"),
-                            "mcp.geometry must stay pure computation without importing domain, transport, or ui",
+                            setOf("vts/", "domain/", "transport/", "ui/"),
+                            "mcp.geometry must stay pure computation without importing vts, domain, transport, or ui",
+                        ),
+                        PluginSubPackageRule(
+                            "vts/",
+                            setOf("domain/", "ui/"),
+                            "mcp.vts must not import domain or ui",
                         ),
                         PluginSubPackageRule(
                             "transport/",
-                            setOf("ui/", "domain/"),
-                            "mcp.transport must not import ui or concrete domain write implementations",
+                            setOf("ui/", "domain/", "vts/"),
+                            "mcp.transport must not import ui, vts, or concrete domain write implementations",
                         ),
                         PluginSubPackageRule(
                             "domain/",
