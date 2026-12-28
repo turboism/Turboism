@@ -308,7 +308,7 @@ final class BoundedUndoBridgeQueueTest {
 
         NativeUndoManagerBridge.bind(() -> {});
         NativeUndoManagerBridge.setPrimaryManager(primary);
-        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO));
+        NativeUndoManagerBridge.observeIngress().accept(primary, NativeUndoManagerBridge.OP_UNDO);
 
         assertEquals(1L, NativeUndoManagerBridge.notificationCount());
         assertEquals(1L, NativeUndoManagerBridge.primarySkippedCount());
