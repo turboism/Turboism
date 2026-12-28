@@ -7,16 +7,20 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -815,6 +819,184 @@ class ArtMeshFormListUndoDecoderTest {
         assertEquals(1, detail.changes().size());
     }
 
+    @Test
+    void decodesPureBlendshapeMorphKeyformEditAsMorphKeyformNotDefaultForm() {
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final MorphTargetSet morphSet =
+                new MorphTargetSet(List.of(new MorphTarget(new Guid("form-morph-1"), 1.0F, blendParam)));
+        final Source source = new Source("ArtMesh1", "Mouth", new Grid(List.of(), Map.of()), morphSet);
+        final float[] moved = {0.0F, 0.0F, 2.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final Form before = new Form(source, new Guid("form-morph-1"), 1.0F, 500, color(1, 1, 1), color(0, 0, 0), QUAD);
+        final Form after = new Form(source, new Guid("form-morph-1"), 1.0F, 500, color(1, 1, 1), color(0, 0, 0), moved);
+
+        final NativeHistoryDecodeResult result = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(List.of(before), List.of(after)), "Edit Morph");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        final var change = detail.changes().get(0);
+        assertEquals("vertexPositions", change.property().orElseThrow());
+        assertEquals(HistoryEditContext.Kind.MORPH_KEYFORM, change.context().kind());
+        assertEquals(Optional.of("form-morph-1"), change.context().formId());
+        assertEquals(1, change.context().coordinates().size());
+        assertEquals(
+                Optional.of("ParamBlendSmile"),
+                change.context().coordinates().get(0).parameter().id());
+        assertEquals(
+                Optional.of("Blend Smile"),
+                change.context().coordinates().get(0).parameter().displayName());
+        assertEquals("1.0", change.context().coordinates().get(0).value());
+        assertEquals(
+                CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_POSITIONS,
+                NativeHistoryOperations.resolve(detail).operation());
+    }
+
+    @Test
+    void decodesMixedBindingArtMeshMorphKeyformEditWithFullMorphContext() {
+        final Parameter angleX = new Parameter(new HostId("ParamAngleX"), "Angle X");
+        final Binding stdBinding = new Binding(angleX);
+        final Grid grid = new Grid(
+                List.of(stdBinding),
+                Map.of(
+                        "form-std",
+                        List.of(new KeyformOnGrid(new AccessKey(List.of(new KeyOnParameter(stdBinding, 0.0F)))))));
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendBlink"), "Blend Blink");
+        final MorphTargetSet morphSet =
+                new MorphTargetSet(List.of(new MorphTarget(new Guid("form-morph-blink"), 0.75F, blendParam)));
+        final Source source = new Source("ArtMesh1", "Eye", grid, morphSet);
+        final Form before =
+                new Form(source, new Guid("form-morph-blink"), 1.0F, 500, color(1, 1, 1), color(0, 0, 0), QUAD);
+        final Form after =
+                new Form(source, new Guid("form-morph-blink"), 1.0F, 510, color(1, 1, 1), color(0, 0, 0), QUAD);
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(List.of(before), List.of(after)), "Edit DrawOrder")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        final var change = detail.changes().get(0);
+        assertEquals("drawOrder", change.property().orElseThrow());
+        assertEquals(HistoryEditContext.Kind.MORPH_KEYFORM, change.context().kind());
+        assertEquals(
+                Optional.of("ParamBlendBlink"),
+                change.context().coordinates().get(0).parameter().id());
+        assertEquals("0.75", change.context().coordinates().get(0).value());
+        assertEquals(
+                CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_DRAW_ORDER,
+                NativeHistoryOperations.resolve(detail).operation());
+    }
+
+    @Test
+    void incompleteMorphMetadataFailsClosedInsteadOfFallingBackToDefaultForm() {
+        final Parameter blankParam = new Parameter(new HostId(" "), "Blank");
+        final MorphTargetSet morphSet =
+                new MorphTargetSet(List.of(new MorphTarget(new Guid("form-morph-bad"), 1.0F, blankParam)));
+        final Source source = new Source("ArtMesh1", "Mouth", new Grid(List.of(), Map.of()), morphSet);
+        final Form before = form(source, "form-morph-bad", color(1, 1, 1), color(0, 0, 0));
+        final Form after = form(source, "form-morph-bad", color(1, 0, 0), color(0, 0, 0));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(List.of(before), List.of(after)), "Edit Morph")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals("history.form-scope-unresolved", detail.degradationCode().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.UNKNOWN,
+                detail.changes().get(0).context().kind());
+    }
+
+    @Test
+    void unauthorizedMorphAliasFailsClosedInsteadOfFallingBackToDefaultForm() {
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final MorphTargetSet morphSet =
+                new MorphTargetSet(List.of(new MorphTarget(new Guid("form-morph-1"), 1.0F, blendParam)));
+        final Source source = new Source("ArtMesh1", "Mouth", new Grid(List.of(), Map.of()), morphSet);
+        final Form before = form(source, "form-morph-1", color(1, 1, 1), color(0, 0, 0));
+        final Form after = form(source, "form-morph-1", color(1, 0, 0), color(0, 0, 0));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(false), new ListEntry(List.of(before), List.of(after)), "Edit Morph")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals("history.form-scope-unresolved", detail.degradationCode().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.UNKNOWN,
+                detail.changes().get(0).context().kind());
+    }
+
+    @Test
+    void decodesControlledMorphKeyformAddAndRemoveInFormList() {
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final MorphTargetSet morphSet =
+                new MorphTargetSet(List.of(new MorphTarget(new Guid("form-morph-1"), 1.0F, blendParam)));
+        final Source source = new Source("ArtMesh1", "Mouth", new Grid(List.of(), Map.of()), morphSet);
+        final Form defaultForm = form(source, "form-default", color(1, 1, 1), color(0, 0, 0));
+        final Form morphForm = form(source, "form-morph-1", color(1, 1, 1), color(0, 0, 0));
+
+        final NativeHistoryDecodeResult addResult = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(List.of(defaultForm), List.of(defaultForm, morphForm)),
+                        "Add Morph Keyform");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, addResult.outcome());
+        final var addDetail = addResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, addDetail.detailLevel());
+        assertEquals(1, addDetail.changes().size());
+        assertEquals(HistoryChange.Operation.ADD, addDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                addDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                addDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
+                NativeHistoryOperations.resolve(addDetail).operation());
+
+        final NativeHistoryDecodeResult removeResult = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(List.of(defaultForm, morphForm), List.of(defaultForm)),
+                        "Remove Morph Keyform");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, removeResult.outcome());
+        final var removeDetail = removeResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, removeDetail.detailLevel());
+        assertEquals(1, removeDetail.changes().size());
+        assertEquals(
+                HistoryChange.Operation.REMOVE, removeDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                removeDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                removeDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                NativeHistoryOperations.resolve(removeDetail).operation());
+    }
+
+    @Test
+    void nonMorphFormAddInFormListStillFailsClosed() {
+        final Source source = new Source("ArtMesh1", "Mouth", new Grid(List.of(), Map.of()));
+        final Form defaultForm = form(source, "form-default", color(1, 1, 1), color(0, 0, 0));
+        final Form nonMorphForm = form(source, "form-other", color(1, 1, 1), color(0, 0, 0));
+
+        final NativeHistoryDecodeResult result = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(List.of(defaultForm), List.of(defaultForm, nonMorphForm)),
+                        "Add Form");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, result.outcome());
+        assertEquals("history.form-scope-unresolved", result.diagnosticId());
+    }
+
     private static void assertWithheldLiveWriter(final HistoryEntryDetail detail) {
         assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
         assertEquals(
@@ -834,6 +1016,15 @@ class ArtMeshFormListUndoDecoderTest {
     }
 
     private static VerifiedMemberResolver resolver() {
+        return resolverWithMorph(false, false);
+    }
+
+    private static VerifiedMemberResolver resolverWithMorph(final boolean includeParameterSource) {
+        return resolverWithMorph(true, includeParameterSource);
+    }
+
+    private static VerifiedMemberResolver resolverWithMorph(
+            final boolean includeMorphSelectors, final boolean includeParameterSource) {
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(
                 StaticSelector.classSelector("cubism.editor-history.semantic.group.class", internal(GroupEntry.class)));
@@ -925,6 +1116,31 @@ class ArtMeshFormListUndoDecoderTest {
         selectors.add(method("cubism.editor-model.parameter-source.id", Parameter.class, "id", desc(HostId.class)));
         selectors.add(
                 method("cubism.editor-model.parameter-source.name", Parameter.class, "name", "()Ljava/lang/String;"));
+        if (includeMorphSelectors) {
+            selectors.add(method(
+                    "cubism.editor-model.parameter-controllable.morph-target-set",
+                    Source.class,
+                    "morphTargetSet",
+                    desc(MorphTargetSet.class)));
+            selectors.add(method(
+                    "cubism.editor-model.morph-target-set.morph-targets",
+                    MorphTargetSet.class,
+                    "targets",
+                    "()Ljava/util/List;"));
+            selectors.add(method(
+                    "cubism.editor-model.morph-target.keyform-guid",
+                    MorphTarget.class,
+                    "keyformGuid",
+                    desc(Guid.class)));
+            selectors.add(method("cubism.editor-model.morph-target.key-value", MorphTarget.class, "keyValue", "()F"));
+            if (includeParameterSource) {
+                selectors.add(method(
+                        "cubism.editor-model.morph-target.parameter-source",
+                        MorphTarget.class,
+                        "parameterSource",
+                        desc(Parameter.class)));
+            }
+        }
         return TestVerifiedResolvers.create(
                 "5.3.02",
                 "adapter.editor-model.readwrite",
@@ -970,11 +1186,19 @@ class ArtMeshFormListUndoDecoderTest {
     record Form(
             Source source, Guid guid, float opacity, int drawOrder, Color multiply, Color screen, float[] positions) {}
 
-    record Source(HostId id, String name, Grid grid) {
+    record Source(HostId id, String name, Grid grid, MorphTargetSet morphTargetSet) {
         Source(final String id, final String name, final Grid grid) {
-            this(new HostId(id), name, grid);
+            this(new HostId(id), name, grid, null);
+        }
+
+        Source(final String id, final String name, final Grid grid, final MorphTargetSet morphTargetSet) {
+            this(new HostId(id), name, grid, morphTargetSet);
         }
     }
+
+    record MorphTargetSet(List<MorphTarget> targets) {}
+
+    record MorphTarget(Guid keyformGuid, float keyValue, Parameter parameterSource) {}
 
     record Guid(String value) {}
 

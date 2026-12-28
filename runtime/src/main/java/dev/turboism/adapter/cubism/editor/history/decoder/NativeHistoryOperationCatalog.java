@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
@@ -68,11 +69,36 @@ public final class NativeHistoryOperationCatalog {
      */
     public Optional<CubismOperation> operationForProperty(
             final String targetType, final HistoryChange.Operation changeOperation, final String property) {
+        return operationForProperty(targetType, changeOperation, property, null);
+    }
+
+    /**
+     * Looks up the declared {@link CubismOperation} for a {@code (targetType, changeOperation, property, editContextKind)}
+     * tuple, falling back to the context-agnostic mapping when no context-specific rule is declared.
+     *
+     * @param targetType the projected history target type
+     * @param changeOperation the history change operation
+     * @param property the canonical history property name
+     * @param editContextKind the edit context kind, or {@code null} for context-agnostic lookup
+     * @return the mapped {@link CubismOperation}, or empty when unmapped
+     */
+    public Optional<CubismOperation> operationForProperty(
+            final String targetType,
+            final HistoryChange.Operation changeOperation,
+            final String property,
+            final HistoryEditContext.Kind editContextKind) {
         if (targetType == null || changeOperation == null || property == null) {
             return Optional.empty();
         }
+        if (editContextKind != null) {
+            final CubismOperation scoped = propertyOperations.get(
+                    new PropertyOperationKey(targetType, changeOperation, property, editContextKind));
+            if (scoped != null) {
+                return Optional.of(scoped);
+            }
+        }
         return Optional.ofNullable(
-                propertyOperations.get(new PropertyOperationKey(targetType, changeOperation, property)));
+                propertyOperations.get(new PropertyOperationKey(targetType, changeOperation, property, null)));
     }
 
     /**
@@ -84,10 +110,33 @@ public final class NativeHistoryOperationCatalog {
      */
     public Optional<CubismOperation> operationForTarget(
             final String targetType, final HistoryChange.Operation changeOperation) {
+        return operationForTarget(targetType, changeOperation, null);
+    }
+
+    /**
+     * Looks up the declared {@link CubismOperation} for a target-level {@code ADD} or {@code REMOVE} change,
+     * preferring a context-specific rule when declared for {@code editContextKind}.
+     *
+     * @param targetType the projected history target type
+     * @param changeOperation the history change operation
+     * @param editContextKind the edit context kind, or {@code null} for context-agnostic lookup
+     * @return the mapped {@link CubismOperation}, or empty when unmapped
+     */
+    public Optional<CubismOperation> operationForTarget(
+            final String targetType,
+            final HistoryChange.Operation changeOperation,
+            final HistoryEditContext.Kind editContextKind) {
         if (targetType == null || changeOperation == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(targetOperations.get(new TargetOperationKey(targetType, changeOperation)));
+        if (editContextKind != null) {
+            final CubismOperation scoped =
+                    targetOperations.get(new TargetOperationKey(targetType, changeOperation, editContextKind));
+            if (scoped != null) {
+                return Optional.of(scoped);
+            }
+        }
+        return Optional.ofNullable(targetOperations.get(new TargetOperationKey(targetType, changeOperation, null)));
     }
 
     /**
@@ -115,31 +164,34 @@ public final class NativeHistoryOperationCatalog {
                 final String targetType = text(node, "targetType");
                 final HistoryChange.Operation changeOp = HistoryChange.Operation.valueOf(text(node, "changeOperation"));
                 final String property = text(node, "property");
+                final HistoryEditContext.Kind editContextKind = optionalEditContextKind(node);
                 final CubismOperation operation = CubismOperation.valueOf(text(node, "operation"));
-                propertyOps.put(new PropertyOperationKey(targetType, changeOp, property), operation);
-                if (changeOp == HistoryChange.Operation.MOVE) {
+                propertyOps.put(new PropertyOperationKey(targetType, changeOp, property, editContextKind), operation);
+                if (changeOp == HistoryChange.Operation.MOVE && editContextKind == null) {
                     moveOps.putIfAbsent(targetType, operation);
                 }
             }
             for (final NativeHistoryDomainCatalog.PropertyRule rule :
                     NativeHistoryDomainCatalog.instance().properties()) {
                 propertyOps.putIfAbsent(
-                        new PropertyOperationKey(rule.targetType(), HistoryChange.Operation.SET, rule.property()),
+                        new PropertyOperationKey(rule.targetType(), HistoryChange.Operation.SET, rule.property(), null),
                         rule.operation());
             }
             final Map<TargetOperationKey, CubismOperation> targetOps = new HashMap<>();
             for (final JsonNode node : root.path("targetOperations")) {
                 final String targetType = text(node, "targetType");
                 final HistoryChange.Operation changeOp = HistoryChange.Operation.valueOf(text(node, "changeOperation"));
+                final HistoryEditContext.Kind editContextKind = optionalEditContextKind(node);
                 final CubismOperation operation = CubismOperation.valueOf(text(node, "operation"));
-                targetOps.put(new TargetOperationKey(targetType, changeOp), operation);
+                targetOps.put(new TargetOperationKey(targetType, changeOp, editContextKind), operation);
             }
             for (final NativeHistoryDomainCatalog.ListTargetRule rule :
                     NativeHistoryDomainCatalog.instance().listTargets()) {
                 targetOps.putIfAbsent(
-                        new TargetOperationKey(rule.targetType(), HistoryChange.Operation.ADD), rule.operation());
+                        new TargetOperationKey(rule.targetType(), HistoryChange.Operation.ADD, null), rule.operation());
                 targetOps.putIfAbsent(
-                        new TargetOperationKey(rule.targetType(), HistoryChange.Operation.REMOVE), rule.operation());
+                        new TargetOperationKey(rule.targetType(), HistoryChange.Operation.REMOVE, null),
+                        rule.operation());
             }
             return new NativeHistoryOperationCatalog(true, propertyOps, targetOps, moveOps);
         } catch (IOException | RuntimeException ignored) {
@@ -151,6 +203,14 @@ public final class NativeHistoryOperationCatalog {
         return new NativeHistoryOperationCatalog(false, Map.of(), Map.of(), Map.of());
     }
 
+    private static HistoryEditContext.Kind optionalEditContextKind(final JsonNode node) {
+        final JsonNode value = node.path("editContextKind");
+        if (value.isMissingNode() || value.isNull()) {
+            return null;
+        }
+        return HistoryEditContext.Kind.valueOf(text(node, "editContextKind"));
+    }
+
     private static String text(final JsonNode node, final String field) {
         final JsonNode value = node.path(field);
         if (!value.isTextual() || value.asText().isBlank()) {
@@ -159,7 +219,12 @@ public final class NativeHistoryOperationCatalog {
         return value.asText();
     }
 
-    private record PropertyOperationKey(String targetType, HistoryChange.Operation changeOperation, String property) {}
+    private record PropertyOperationKey(
+            String targetType,
+            HistoryChange.Operation changeOperation,
+            String property,
+            HistoryEditContext.Kind editContextKind) {}
 
-    private record TargetOperationKey(String targetType, HistoryChange.Operation changeOperation) {}
+    private record TargetOperationKey(
+            String targetType, HistoryChange.Operation changeOperation, HistoryEditContext.Kind editContextKind) {}
 }
