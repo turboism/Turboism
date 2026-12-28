@@ -3,8 +3,8 @@ package dev.turboism.plugin.mcp.transport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.plugin.mcp.domain.McpRuntimeDiagnostics;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.session.McpRuntimeDiagnostics;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.sdk.json.Json;

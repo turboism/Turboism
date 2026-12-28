@@ -60,6 +60,13 @@ public final class EditorHistoryIngressSelectorContract {
     public static final String MANAGER_REVERT_ALIAS = "cubism.editor-history.manager.revert";
     /** Verified {@code CUndoManager.undoRedoTo(int)} hook selector alias. */
     public static final String MANAGER_UNDO_REDO_TO_ALIAS = "cubism.editor-history.manager.move-to";
+    /** Verified {@code CUndoManager.createGroupUndoForAllHistory(String, boolean)} hook selector alias. */
+    public static final String MANAGER_CREATE_GROUP_UNDO_FOR_ALL_HISTORY_ALIAS =
+            "cubism.editor-history.manager.create-group-undo-for-all-history";
+    /** Verified {@code CUndoManager.enabled} field selector alias. */
+    public static final String MANAGER_ENABLED_FIELD_ALIAS = "cubism.editor-history.manager.enabled-field";
+    /** Verified {@code CUndoManager.currentPos} field selector alias. */
+    public static final String MANAGER_CURRENT_POS_FIELD_ALIAS = "cubism.editor-history.manager.current-pos-field";
 
     /** Complete set of verified {@code CUndoManager} state-mutating hook selector aliases. */
     public static final Set<String> MANAGER_HOOK_ALIASES = Set.of(
@@ -68,7 +75,10 @@ public final class EditorHistoryIngressSelectorContract {
             MANAGER_REDO_ALIAS,
             MANAGER_CLEAR_ALIAS,
             MANAGER_REVERT_ALIAS,
-            MANAGER_UNDO_REDO_TO_ALIAS);
+            MANAGER_UNDO_REDO_TO_ALIAS,
+            MANAGER_CREATE_GROUP_UNDO_FOR_ALL_HISTORY_ALIAS,
+            MANAGER_ENABLED_FIELD_ALIAS,
+            MANAGER_CURRENT_POS_FIELD_ALIAS);
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.manager.undo-state-listener",
@@ -80,7 +90,10 @@ public final class EditorHistoryIngressSelectorContract {
             MANAGER_REDO_ALIAS,
             MANAGER_CLEAR_ALIAS,
             MANAGER_REVERT_ALIAS,
-            MANAGER_UNDO_REDO_TO_ALIAS);
+            MANAGER_UNDO_REDO_TO_ALIAS,
+            MANAGER_CREATE_GROUP_UNDO_FOR_ALL_HISTORY_ALIAS,
+            MANAGER_ENABLED_FIELD_ALIAS,
+            MANAGER_CURRENT_POS_FIELD_ALIAS);
 
     private EditorHistoryIngressSelectorContract() {}
 }

@@ -2,6 +2,9 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.visual.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpSoftwareInterpolation;

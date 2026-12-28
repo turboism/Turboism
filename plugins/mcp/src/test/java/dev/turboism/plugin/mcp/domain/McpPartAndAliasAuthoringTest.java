@@ -7,6 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.keyform.McpKeyformPreview;
+import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteSchemas;
+import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.session.McpTools;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;

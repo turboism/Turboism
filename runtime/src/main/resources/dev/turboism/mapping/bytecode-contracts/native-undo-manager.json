@@ -230,7 +230,7 @@
       "method": "undoRedoTo",
       "descriptor": "(I)V",
       "scratchSlots": {
-        "budget": 0,
+        "budget": 1,
         "safetyMargin": 0
       },
       "referencedFields": [ {
@@ -256,6 +256,42 @@
         "descriptor": "()V"
       } ],
       "expectedShapeSha256": "aedf21bf19fd216bf5e272446aa20831409da8c4bd91aabfa5d044fa72fde4a6"
+    },
+    "createGroupUndoForAllHistory": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "createGroupUndoForAllHistory",
+      "descriptor": "(Ljava/lang/String;Z)Lcom/live2d/undo/GroupUndo;",
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0
+      },
+      "referencedFields": [ {
+        "owner": "com/live2d/undo/CUndoManager",
+        "name": "currentPos",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/undo/CUndoManager",
+        "name": "_undoList",
+        "descriptor": "Lcom/live2d/type/CArrayList;"
+      } ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/undo/GroupUndo",
+        "method": "<init>",
+        "descriptor": "(Ljava/lang/String;)V"
+      }, {
+        "owner": "com/live2d/undo/CUndoManager",
+        "method": "getUndoList",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/undo/GroupUndo",
+        "method": "plusAssign",
+        "descriptor": "(Lcom/live2d/undo/ACUndoable;)V"
+      }, {
+        "owner": "com/live2d/type/CArrayList",
+        "method": "clear",
+        "descriptor": "()V"
+      } ],
+      "expectedShapeSha256": "40ab77553494bba434939e5ece97f7f82eed0e53a2ed98abdb56fe52d590e08b"
     }
   },
   "metadata": {
@@ -264,7 +300,10 @@
     "callbackMethod": "test",
     "callbackDescriptor": "(Ljava/lang/Object;Ljava/lang/Object;)Z",
     "callbackDecision": "true-vetoes-the-entry",
+    "observeCallbackType": "java/util/function/BiConsumer",
+    "observeCallbackMethod": "accept",
+    "observeCallbackDescriptor": "(Ljava/lang/Object;Ljava/lang/Object;)V",
     "vetoReturnShape": "descriptor-derived: (…)Z returns ICONST_0+IRETURN, (…)V returns RETURN",
-    "description": "Versioned bytecode method-shape contract for NativeUndoManagerTransformer: each state-mutation entry consults one loader-neutral boolean decision before the original body runs."
+    "description": "Versioned bytecode method-shape contract for NativeUndoManagerTransformer: state-mutation entries consult one loader-neutral boolean veto at entry and emit post-return observation only on normal return with verified state change."
   }
 }

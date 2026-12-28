@@ -9,11 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
-import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
