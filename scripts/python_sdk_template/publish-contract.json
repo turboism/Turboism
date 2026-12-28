@@ -32,6 +32,7 @@
       "maxUncompressedBytes": 134217728,
       "maxEntries": 2048,
       "maxDescriptorBytes": 65536,
+      "maxPermissions": 100,
       "admittedSchemaVersions": [ 2, 3, 4, 5 ],
       "allowedLanguages": [ "py", "python" ]
     }

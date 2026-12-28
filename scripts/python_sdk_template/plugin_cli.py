@@ -36,7 +36,6 @@ CUBISM_SIDECAR_FORMAT = "turboism.plugin-cubism-versions/v1"
 MAX_SIDECAR_BYTES = 64 * 1024
 MAX_SIDECAR_VERSION_LENGTH = 32
 MAX_PROPERTIES_BYTES = 256 * 1024
-MAX_PERMISSIONS = 64
 MAX_TAGS = 12
 DETERMINISTIC_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 POSIX_FILE_MODE = 0o100644 << 16
@@ -71,6 +70,7 @@ EXCLUDED_DIR_NAMES = frozenset(
     }
 )
 
+DEFAULT_MAX_PERMISSIONS: int = 100
 DEFAULT_MAX_SIDECAR_VERSIONS: int = 100
 DEFAULT_MAX_COMPRESSION_RATIO: float = 100.0
 DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH: str = "META-INF/turboism/cubism-versions.json"
@@ -307,6 +307,7 @@ try:
     ALLOWED_LANGUAGES: frozenset[str] = frozenset(
         str(lang).lower() for lang in _cli_data.ALLOWED_LANGUAGES
     )
+    _MAX_PERMISSIONS: int = int(getattr(_cli_data, "MAX_PERMISSIONS", DEFAULT_MAX_PERMISSIONS))
     MAX_SIDECAR_VERSIONS: int = int(
         getattr(_cli_data, "MAX_SIDECAR_VERSIONS", DEFAULT_MAX_SIDECAR_VERSIONS)
     )
@@ -339,6 +340,7 @@ except ImportError:
     MAX_ENTRIES = int(_contract["maxEntries"])
     ALLOWED_SCHEMA_VERSIONS = frozenset(int(ver) for ver in _contract["admittedSchemaVersions"])
     ALLOWED_LANGUAGES = frozenset(str(lang).lower() for lang in _contract["allowedLanguages"])
+    _MAX_PERMISSIONS = int(_contract.get("maxPermissions", DEFAULT_MAX_PERMISSIONS))
     MAX_SIDECAR_VERSIONS = int(_contract.get("maxCubismVersions", DEFAULT_MAX_SIDECAR_VERSIONS))
     MAX_COMPRESSION_RATIO = float(
         _contract.get("maxCompressionRatio", DEFAULT_MAX_COMPRESSION_RATIO)
@@ -357,6 +359,7 @@ except ImportError:
         for ext in _contract.get("nativeExtensionSuffixes", DEFAULT_NATIVE_EXTENSION_SUFFIXES)
     )
 
+MAX_PERMISSIONS: int = _MAX_PERMISSIONS
 EXCLUDED_FILE_SUFFIXES = DISALLOWED_ARCHIVE_EXTENSIONS
 
 RE_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")

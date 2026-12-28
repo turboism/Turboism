@@ -3729,6 +3729,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
         try:
             spec.loader.exec_module(cli)
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
+            self.assertEqual(cli.MAX_PERMISSIONS, contract_py["maxPermissions"])
+            self.assertEqual(cli.MAX_PERMISSIONS, 100)
             self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 100)
             self.assertEqual(cli.MAX_ZIP_BYTES, contract_py["maxCompressedBytes"])
             self.assertEqual(cli.MAX_UNCOMPRESSED_BYTES, contract_py["maxUncompressedBytes"])
@@ -3810,6 +3812,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 exec(compile(cli_data_src, "_plugin_cli_data.py", "exec"), ns)
                 self.assertEqual(ns["KNOWN_PERMISSION_IDS"], expected_perms)
                 self.assertEqual(ns["MAX_MANIFEST_BYTES"], contract_py["maxDescriptorBytes"])
+                self.assertEqual(ns["MAX_PERMISSIONS"], contract_py["maxPermissions"])
+                self.assertEqual(ns["MAX_PERMISSIONS"], 100)
                 self.assertEqual(ns["MAX_ZIP_BYTES"], contract_py["maxCompressedBytes"])
                 self.assertEqual(ns["MAX_UNCOMPRESSED_BYTES"], contract_py["maxUncompressedBytes"])
                 self.assertEqual(ns["MAX_ENTRIES"], contract_py["maxEntries"])
@@ -3817,6 +3821,63 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     ns["ALLOWED_SCHEMA_VERSIONS"], tuple(contract_py["admittedSchemaVersions"])
                 )
                 self.assertEqual(ns["ALLOWED_LANGUAGES"], tuple(contract_py["allowedLanguages"]))
+
+                # Verify permission count boundary: 65, 70, all known IDs, and 100 pass; 101 fails.
+                sorted_perms = sorted(expected_perms)
+                self.assertGreaterEqual(len(sorted_perms), 70)
+                base_manifest = {
+                    "format": "turboism.plugin.meta",
+                    "schemaVersion": 5,
+                    "id": "dev.example.perm-limit",
+                    "name": "Permission Limit Test",
+                    "version": "1.0.0",
+                    "description": "Tests CLI permission count limit.",
+                    "language": "py",
+                    "entry": "main.py",
+                    "turboismApi": "[0.70.19,)",
+                    "category": "workflow",
+                    "environment": {"requiresCubism": False, "ui": "none"},
+                }
+                rel_files = {"plugin.json": b"{}", "main.py": b"def init(ctx): pass\n"}
+                for count in (65, 70, len(sorted_perms), 100):
+                    perms_list = [
+                        {
+                            "id": sorted_perms[i % len(sorted_perms)],
+                            "scope": "application",
+                            "reason": f"Needed capability #{i + 1}",
+                        }
+                        for i in range(count)
+                    ]
+                    issues = cli._validate_manifest_dict(
+                        dict(base_manifest, permissions=perms_list),
+                        rel_files,
+                        set(),
+                    )
+                    self.assertEqual(
+                        issues,
+                        [],
+                        f"Expected {count} permissions to pass CLI validation, got {issues}",
+                    )
+                over_limit_perms = [
+                    {
+                        "id": sorted_perms[i % len(sorted_perms)],
+                        "scope": "application",
+                        "reason": f"Needed capability #{i + 1}",
+                    }
+                    for i in range(101)
+                ]
+                over_issues = cli._validate_manifest_dict(
+                    dict(base_manifest, permissions=over_limit_perms),
+                    rel_files,
+                    set(),
+                )
+                self.assertTrue(
+                    any(
+                        issue.code == "PLUGIN_META_TOO_MANY_PERMISSIONS" and "100" in issue.message
+                        for issue in over_issues
+                    ),
+                    f"Expected PLUGIN_META_TOO_MANY_PERMISSIONS for 101 entries, got {over_issues}",
+                )
         finally:
             sys.modules.pop(spec.name, None)
 

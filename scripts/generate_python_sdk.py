@@ -5724,6 +5724,8 @@ def render_pyproject_dist(
         f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
         f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
     ]
+    if "maxPermissions" in python_contract:
+        cli_data_lines.append(f"MAX_PERMISSIONS: int = {int(python_contract['maxPermissions'])!r}")
     if "maxCubismVersions" in python_contract:
         cli_data_lines.append(
             f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"

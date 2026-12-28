@@ -186,5 +186,9 @@
   "python_stub_exceptions": [ {
     "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync",
     "rationale": "Legacy .pyi overload bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) retained via LEGACY_PYTHON_COMPAT_PYI_OVERLOADS for backward compatibility with pre-capability-safe snapshots while runtime .py dispatches only UserFileBakeRequest."
+  } ],
+  "python_constant_exceptions": [ {
+    "symbol": "turboism.plugin_cli.MAX_PERMISSIONS",
+    "rationale": "Raised Python plugin permission limit from hardcoded 64 to contract-driven 100 (publish-contract.json artifacts.python.maxPermissions) so Python plugins can declare all canonical PermissionIds at parity with Java plugins and catalog v2."
   } ]
 }

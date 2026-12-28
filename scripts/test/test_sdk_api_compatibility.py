@@ -2613,6 +2613,50 @@ Outer.Hidden = _Nested__Outer__Hidden
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.ZIP_TS"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.FLAG_ENABLED"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.OPTIONAL_MARKER"), codes)
+
+        # Audited python_constant_exceptions suppress PY_CONSTANT_VALUE_CHANGED for listed symbols
+        # while still validating that listed constants exist in the current surface.
+        const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "rationale": "Audited constant limit update.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(const_policy, mutated), [])
+        policy_violations = check_python_compatibility(base, mutated, compat_policy=const_policy)
+        policy_codes = {(v.code, v.symbol) for v in policy_violations}
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"), policy_codes
+        )
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.MANIFEST_FILE"), policy_codes)
+
+        stale_const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.DOES_NOT_EXIST",
+                        "rationale": "Stale entry test.",
+                    }
+                ],
+            }
+        )
+        stale_violations = validate_python_compat_policy(stale_const_policy, mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in stale_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.DOES_NOT_EXIST")},
+        )
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.RED"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.GREEN"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.AppearanceBase.NATIVE"), codes)

@@ -143,7 +143,7 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 | `resources` | 2–5 | No | Normalized relative resource root prefixes ending in `/`. Defaults to `[]`. |
 | `i18n` | 2–5 | No | Optional `{"baseName", "locales"}` localization bundle descriptor. |
 | `dependencies` | 2–5 | No | Canonical `{"id", "version", "type", "ordering", "reason"}` objects in schema `2`–`5`. Legacy `{"id", "versionRange", "optional"}` shorthand is accepted **only** in schema `2`. |
-| `permissions` | 2–5 | No | Up to 64 canonical `{"id", "scope", "reason"}` objects in schema `2`–`5`. Bare string permission IDs are accepted **only** in schema `2`. |
+| `permissions` | 2–5 | No | Up to 100 canonical `{"id", "scope", "reason"}` objects in schema `2`–`5`. Bare string permission IDs are accepted **only** in schema `2`. |
 | `capabilities` | 2–5 | No | Optional declared capability identifiers. |
 | `environment` | 2–5 | No | `{"requiresCubism", "ui"}` object. Omitting `environment` or setting it to `null` defaults `requiresCubism` to `true` across all schema versions (`2`–`5`) in both the local runtime and Plugin Directory preflight; only an explicit `environment` object that omits `requiresCubism` defaults it to `false` in schema `3`–`5`. Local runtime defaults `ui` to `"swing"`. Whenever `requiresCubism` is `true`, Plugin Directory preflight requires a root `cubism-versions.json` sidecar file. Declare `requiresCubism` explicitly in `plugin.json`. |
 | `lifecycle` | 2–5 | No | `{"hotReload": boolean}` (default `false`). Required form for hot reload in schema `3`–`5`; top-level `hotReload` is accepted **only** in schema `2` and cannot be combined with `lifecycle`. |

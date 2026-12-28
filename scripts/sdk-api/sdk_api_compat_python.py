@@ -1848,6 +1848,26 @@ def validate_python_compat_policy(
                     ),
                 )
             )
+    current_modules = current.get("modules", {})
+    for entry in policy.python_constant_exceptions:
+        mod_name, sep, const_name = entry.symbol.rpartition(".")
+        mod = current_modules.get(mod_name) if sep else None
+        if mod is None or const_name not in mod.get("constants", {}):
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "python_constant_exceptions entry does not match any public constant "
+                        "in the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry from "
+                        f"python_constant_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
     return violations
 
 
@@ -1935,7 +1955,14 @@ def check_python_compatibility(
                             remediation="Preserve the constant's public type.",
                         )
                     )
-                if baseline_tracks_v3 and "value" in old_consts[cname]:
+                if (
+                    baseline_tracks_v3
+                    and "value" in old_consts[cname]
+                    and not (
+                        compat_policy is not None
+                        and compat_policy.is_python_constant_exception(f"{mod_name}.{cname}")
+                    )
+                ):
                     old_val = old_consts[cname]["value"]
                     if "value" not in new_consts[cname] or not _literal_values_equal(
                         old_val, new_consts[cname]["value"]
