@@ -4,6 +4,9 @@ import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import dev.turboism.sdk.cubism.textureatlas.ArtMeshTexelDensity;
+import dev.turboism.sdk.cubism.textureatlas.TexelDensityAnalyzer;
+import dev.turboism.sdk.cubism.textureatlas.TexelDensitySummary;
 import java.awt.BasicStroke;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -362,10 +365,12 @@ public final class McpMeshRasterizer {
             boolean targetOnly,
             boolean weightHeatmap,
             boolean weightPies,
-            McpWeightOverlayRenderer.WeightOverlayConfig weights) {
+            McpWeightOverlayRenderer.WeightOverlayConfig weights,
+            boolean texelDensity,
+            McpTexelDensityProjection.ReferenceOption texelDensityReference) {
 
         /**
-         * Backward-compatible constructor without weight overlays.
+         * Backward-compatible constructor without weight or texel-density overlays.
          *
          * @param wireframe wireframe flag
          * @param strain strain heatmap flag
@@ -396,7 +401,52 @@ public final class McpMeshRasterizer {
                     targetOnly,
                     false,
                     false,
-                    null);
+                    null,
+                    false,
+                    McpTexelDensityProjection.ReferenceOption.DEFAULT);
+        }
+
+        /**
+         * Backward-compatible constructor without texel-density overlay.
+         *
+         * @param wireframe wireframe flag
+         * @param strain strain heatmap flag
+         * @param deformers deformer overlay flag
+         * @param bounds bounds overlay flag
+         * @param isolate target isolation flag
+         * @param dimBackground background dim flag
+         * @param backgroundDimOpacity background dim opacity
+         * @param targetOnly target-only overlay flag
+         * @param weightHeatmap weight heatmap flag
+         * @param weightPies weight pies flag
+         * @param weights weight overlay configuration
+         */
+        public InspectOverlays(
+                final boolean wireframe,
+                final boolean strain,
+                final boolean deformers,
+                final boolean bounds,
+                final boolean isolate,
+                final boolean dimBackground,
+                final double backgroundDimOpacity,
+                final boolean targetOnly,
+                final boolean weightHeatmap,
+                final boolean weightPies,
+                final McpWeightOverlayRenderer.WeightOverlayConfig weights) {
+            this(
+                    wireframe,
+                    strain,
+                    deformers,
+                    bounds,
+                    isolate,
+                    dimBackground,
+                    backgroundDimOpacity,
+                    targetOnly,
+                    weightHeatmap,
+                    weightPies,
+                    weights,
+                    false,
+                    McpTexelDensityProjection.ReferenceOption.DEFAULT);
         }
 
         /**
@@ -432,6 +482,8 @@ public final class McpMeshRasterizer {
             } else {
                 out.put("weights", null);
             }
+            out.put("texelDensity", texelDensity);
+            out.put("texelDensityReference", texelDensityReference == null ? null : texelDensityReference.wireValue());
             return Collections.unmodifiableMap(out);
         }
     }
@@ -500,9 +552,43 @@ public final class McpMeshRasterizer {
             int renderedDeformerCount,
             McpPixelDiagnostics.Report pixelDiagnostics,
             McpWeightOverlayRenderer.WeightSummary weightSummary,
-            int[] cleanPixels) {
+            int[] cleanPixels,
+            TexelDensitySummary texelDensitySummary) {
         /**
-         * Creates an inspection result without a weight summary or separate clean pixel buffer.
+         * Backward-compatible constructor without texel density summary.
+         *
+         * @param image the rasterized image
+         * @param transform the reversible model-to-pixel transform
+         * @param meshes the rendered mesh metadata list
+         * @param strainSummary optional strain summary
+         * @param renderedDeformerCount number of rendered deformer overlays
+         * @param pixelDiagnostics optional pixel diagnostics report
+         * @param weightSummary optional weight summary
+         * @param cleanPixels optional clean pre-overlay ARGB pixel buffer
+         */
+        public InspectResult(
+                final BufferedImage image,
+                final ViewTransform transform,
+                final List<RenderedMeshInfo> meshes,
+                final StrainSummary strainSummary,
+                final int renderedDeformerCount,
+                final McpPixelDiagnostics.Report pixelDiagnostics,
+                final McpWeightOverlayRenderer.WeightSummary weightSummary,
+                final int[] cleanPixels) {
+            this(
+                    image,
+                    transform,
+                    meshes,
+                    strainSummary,
+                    renderedDeformerCount,
+                    pixelDiagnostics,
+                    weightSummary,
+                    cleanPixels,
+                    null);
+        }
+
+        /**
+         * Creates an inspection result without a weight summary, texel density summary, or separate clean pixel buffer.
          *
          * @param image the rasterized image
          * @param transform the reversible model-to-pixel transform
@@ -518,7 +604,7 @@ public final class McpMeshRasterizer {
                 final StrainSummary strainSummary,
                 final int renderedDeformerCount,
                 final McpPixelDiagnostics.Report pixelDiagnostics) {
-            this(image, transform, meshes, strainSummary, renderedDeformerCount, pixelDiagnostics, null, null);
+            this(image, transform, meshes, strainSummary, renderedDeformerCount, pixelDiagnostics, null, null, null);
         }
 
         InspectResult(
@@ -527,7 +613,7 @@ public final class McpMeshRasterizer {
                 final List<RenderedMeshInfo> meshes,
                 final StrainSummary strainSummary,
                 final int renderedDeformerCount) {
-            this(image, transform, meshes, strainSummary, renderedDeformerCount, null, null, null);
+            this(image, transform, meshes, strainSummary, renderedDeformerCount, null, null, null, null);
         }
     }
 
@@ -2041,6 +2127,11 @@ public final class McpMeshRasterizer {
         if (overlays.strain()) {
             strainSummary = drawStrainOverlay(out, projectedMeshes, hasTargets && overlays.targetOnly());
         }
+        TexelDensitySummary texelDensitySummary = null;
+        if (overlays.texelDensity()) {
+            texelDensitySummary = drawTexelDensityOverlay(
+                    out, projectedMeshes, hasTargets && overlays.targetOnly(), overlays.texelDensityReference());
+        }
         if (overlays.wireframe()) {
             drawWireframeOverlay(out, projectedMeshes, hasTargets, overlays.targetOnly());
         }
@@ -2065,7 +2156,8 @@ public final class McpMeshRasterizer {
                 renderedDeformerCount,
                 pixelDiagnosticsReport,
                 weightSummary,
-                cleanCanvas);
+                cleanCanvas,
+                texelDensitySummary);
     }
 
     /**
@@ -2619,6 +2711,94 @@ public final class McpMeshRasterizer {
         }
         final double meanStrain = evaluatedCount > 0 ? strainSum / evaluatedCount : 0.0;
         return new StrainSummary(maxStrain, meanStrain, evaluatedCount, highStrainCount, invertedCount);
+    }
+
+    private static final int TEXEL_DENSITY_OVERLAY_ALPHA = 140;
+
+    private static TexelDensitySummary drawTexelDensityOverlay(
+            final BufferedImage image,
+            final List<ProjectedInspectMesh> meshes,
+            final boolean targetOnly,
+            final McpTexelDensityProjection.ReferenceOption referenceOption) {
+        final McpTexelDensityProjection.ReferenceOption effectiveRef =
+                referenceOption == null ? McpTexelDensityProjection.ReferenceOption.DEFAULT : referenceOption;
+        final List<TexelDensityAnalyzer.MeshSample> samples = new ArrayList<>(meshes.size());
+        for (final ProjectedInspectMesh pm : meshes) {
+            if (targetOnly && !pm.mesh().isTarget()) {
+                continue;
+            }
+            final RenderMesh rm = pm.mesh().renderMesh();
+            final TexturePixels pixels = rm.pixels();
+            if (pixels == null || pixels.width() <= 0 || pixels.height() <= 0) {
+                continue;
+            }
+            samples.add(new TexelDensityAnalyzer.MeshSample(
+                    rm.id(),
+                    rm.name(),
+                    "",
+                    pixels.width(),
+                    pixels.height(),
+                    1.0,
+                    rm.positions(),
+                    rm.uvs(),
+                    rm.indices()));
+        }
+        final TexelDensitySummary summary = TexelDensityAnalyzer.summarize(
+                samples,
+                effectiveRef.customReference(),
+                effectiveRef.useMedian(),
+                TexelDensityAnalyzer.DEFAULT_MAX_OUTLIERS);
+        if (summary.evaluatedCount() == 0) {
+            return summary;
+        }
+        final Map<String, ArtMeshTexelDensity> byId =
+                new HashMap<>(summary.entries().size());
+        for (final ArtMeshTexelDensity entry : summary.entries()) {
+            byId.put(entry.artMeshId(), entry);
+        }
+        final Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            for (final ProjectedInspectMesh pm : meshes) {
+                if (targetOnly && !pm.mesh().isTarget()) {
+                    continue;
+                }
+                final RenderMesh rm = pm.mesh().renderMesh();
+                final ArtMeshTexelDensity density = byId.get(rm.id());
+                if (density == null) {
+                    continue;
+                }
+                final int[] indices = rm.indices();
+                if (indices == null || indices.length < 3) {
+                    continue;
+                }
+                final int rgb = TexelDensityAnalyzer.heatToRgb(density.heat());
+                g.setColor(new java.awt.Color(
+                        (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, TEXEL_DENSITY_OVERLAY_ALPHA));
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0
+                            || i1 < 0
+                            || i2 < 0
+                            || i0 >= pm.vertexCount()
+                            || i1 >= pm.vertexCount()
+                            || i2 >= pm.vertexCount()) {
+                        continue;
+                    }
+                    final Path2D.Double tri = new Path2D.Double();
+                    tri.moveTo(pm.sx()[i0], pm.sy()[i0]);
+                    tri.lineTo(pm.sx()[i1], pm.sy()[i1]);
+                    tri.lineTo(pm.sx()[i2], pm.sy()[i2]);
+                    tri.closePath();
+                    g.fill(tri);
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+        return summary;
     }
 
     private static java.awt.Color strainHeatmapColor(final double strain, final boolean inverted) {

@@ -1298,6 +1298,39 @@ final class McpTextureDomainTest {
         return (Map<String, Object>) value;
     }
 
+    @Test
+    void readSupportsOptionalIncludeTexelDensityAndRejectsInvalidReference() {
+        final TextureHarness harness = TextureHarness.create();
+        final McpToolCatalog tools = new McpTextureDomain(harness.facade()).tools(harness.execution());
+
+        // Default read without includeTexelDensity keeps texelDensitySummary null
+        final Map<String, Object> defaultOut =
+                object(tools.call(McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
+                        .get("structuredContent"));
+        assertEquals(Boolean.TRUE, defaultOut.get("ok"));
+        assertEquals(null, defaultOut.get("texelDensitySummary"));
+
+        // With includeTexelDensity=true and valid reference, gracefully succeeds even when stub has no drawables
+        final Map<String, Object> medianOut = object(tools.call(
+                        McpTextureDomain.TEXTURES_READ,
+                        Map.of("operation", "list", "includeTexelDensity", true, "texelDensityReference", "median"))
+                .get("structuredContent"));
+        assertEquals(Boolean.TRUE, medianOut.get("ok"));
+
+        final Map<String, Object> customOut = object(tools.call(
+                        McpTextureDomain.TEXTURES_READ,
+                        Map.of("operation", "list", "includeTexelDensity", true, "texelDensityReference", 2.0))
+                .get("structuredContent"));
+        assertEquals(Boolean.TRUE, customOut.get("ok"));
+
+        // Invalid texelDensityReference fails closed at schema validation
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> tools.call(
+                        McpTextureDomain.TEXTURES_READ,
+                        Map.of("operation", "list", "includeTexelDensity", true, "texelDensityReference", 0)));
+    }
+
     private static String codeOf(final Map<String, Object> output) {
         final Object error = output.get("error");
         if (error instanceof Map<?, ?>) {

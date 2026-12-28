@@ -97,6 +97,24 @@ final class McpStdioBridgeTest {
     }
 
     @Test
+    void launchDescriptorPinsExplicitInstanceIdWhenProvided() {
+        final CapturingPluginLogger logger = new CapturingPluginLogger();
+
+        final dev.turboism.sdk.mcp.McpStdioLaunch descriptor =
+                McpStdioBridge.launch(stateDir, "inst-abc123", logger).orElseThrow();
+
+        assertEquals(6, descriptor.args().size());
+        assertEquals("-cp", descriptor.args().get(0));
+        assertEquals(McpStdioBridge.MAIN_CLASS, descriptor.args().get(2));
+        assertEquals(
+                stateDir.toAbsolutePath().normalize().toString(),
+                descriptor.args().get(3));
+        assertEquals("--instance", descriptor.args().get(4));
+        assertEquals("inst-abc123", descriptor.args().get(5));
+        assertTrue(logger.warnings.isEmpty());
+    }
+
+    @Test
     void launchCarriesNoTokenMaterialInCommandOrArgs() throws Exception {
         final String token = "ab12cd34".repeat(8);
         Files.writeString(stateDir.resolve(McpAccessToken.FILE_NAME), token + "\n");
