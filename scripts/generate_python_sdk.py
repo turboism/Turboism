@@ -1791,12 +1791,8 @@ def _starts_with_camel_verb(method_name: str, verb: str) -> bool:
     return False
 
 
-def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
-    """Return True when cls is a concrete nested *Builder class that holds no closeable host session."""
-    if not cls.name.endswith("$Builder"):
-        return False
-    if cls.is_record or (cls.access & (ACC_INTERFACE | ACC_ENUM)):
-        return False
+def _is_closable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    """Return True when cls transitively implements ``AutoCloseable`` or ``Closeable``."""
     visited: set[str] = set()
     queue: list[str] = list(cls.interfaces)
     if cls.super_name:
@@ -1807,13 +1803,22 @@ def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo])
             continue
         visited.add(cur)
         if cur in _CLOSABLE_INTERNAL_NAMES:
-            return False
+            return True
         info = by_name.get(cur)
         if info is not None:
             queue.extend(info.interfaces)
             if info.super_name:
                 queue.append(info.super_name)
-    return True
+    return False
+
+
+def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    """Return True when cls is a concrete nested *Builder class that holds no closeable host session."""
+    if not cls.name.endswith("$Builder"):
+        return False
+    if cls.is_record or (cls.access & (ACC_INTERFACE | ACC_ENUM)):
+        return False
+    return not _is_closable_class(cls, by_name)
 
 
 def _is_pure_memory_builder_method(
@@ -3570,6 +3575,7 @@ def validate_c3_mro(
     admitted_classes: list[ClassInfo],
     emitted_bases: dict[str, list[str]],
     kinds: dict[str, str],
+    closable_names: set[str] | None = None,
 ) -> dict[str, list[str]]:
     """Validate Python C3 Method Resolution Order at generation time for every admitted class."""
     root_for_kind = {
@@ -3579,7 +3585,9 @@ def validate_c3_mro(
         "obj": "__SdkObject__",
     }
     cache: dict[str, list[str]] = {root: [root] for root in root_for_kind.values()}
+    cache["__ClosableSdkObject__"] = ["__ClosableSdkObject__", "__SdkObject__"]
     visiting: set[str] = set()
+    resolved_closable = closable_names or set()
 
     def c3_merge(seqs: list[list[str]], target: str) -> list[str]:
         work = [list(s) for s in seqs if s]
@@ -3606,10 +3614,21 @@ def validate_c3_mro(
         if name in visiting:
             raise ValueError(f"Inheritance cycle detected involving {name}")
         visiting.add(name)
-        if kinds[name] in ("enum", "rec"):
-            bases = [root_for_kind[kinds[name]], *emitted_bases.get(name, [])]
+        kind = kinds[name]
+        if kind in ("enum", "rec"):
+            bases = [root_for_kind[kind], *emitted_bases.get(name, [])]
+        elif kind == "obj":
+            raw_bases = emitted_bases.get(name, [])
+            is_closable = name in resolved_closable
+            if raw_bases:
+                if is_closable and not any(b in resolved_closable for b in raw_bases):
+                    bases = [*raw_bases, "__ClosableSdkObject__"]
+                else:
+                    bases = list(raw_bases)
+            else:
+                bases = ["__ClosableSdkObject__"] if is_closable else ["__SdkObject__"]
         else:
-            bases = emitted_bases.get(name) or [root_for_kind[kinds[name]]]
+            bases = emitted_bases.get(name) or [root_for_kind[kind]]
         seqs = [linearize(b) for b in bases] + [list(bases)]
         mro = [name, *c3_merge(seqs, name)]
         visiting.remove(name)
@@ -3850,10 +3869,11 @@ both plugin entrypoints and standalone automation scripts:
 - Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
 - Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
   ``SdkInputStream``, ``SharedArrayView``
-- SDK proxy and value base types: ``SdkObject``, ``SdkRecord``, ``SdkEnum``,
-  ``SdkEnumValue``, ``SdkException``"""
+- SDK proxy and value base types: ``SdkObject``, ``ClosableSdkObject``, ``SdkRecord``,
+  ``SdkEnum``, ``SdkEnumValue``, ``SdkException``"""
 
 _ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
+    "ClosableSdkObject",
     "SdkEnum",
     "SdkEnumValue",
     "SdkException",
@@ -4156,6 +4176,7 @@ def render_python_sdk_package(
     output_dir: Path,
     *,
     javadoc_catalog: dict[str, Any] | None = None,
+    all_by_name: dict[str, ClassInfo] | None = None,
 ) -> None:
     """Render the complete ``turboism`` Python SDK package + ``.pyi`` stubs + embedded worker runtime."""
     pkg_root = output_dir / "turboism"
@@ -4171,9 +4192,15 @@ def render_python_sdk_package(
             members_by_owner[m.owner_internal].append(m)
 
     admitted_by_name = {c.name: c for c in admitted_classes}
+    lookup_by_name = all_by_name if all_by_name is not None else admitted_by_name
     kinds = _classify_admitted_classes(admitted_classes)
+    closable_names = {
+        c.name
+        for c in admitted_classes
+        if kinds[c.name] == "obj" and _is_closable_class(c, lookup_by_name)
+    }
     emitted_bases = compute_emitted_bases(admitted_classes, admitted_by_name, kinds)
-    validate_c3_mro(admitted_classes, emitted_bases, kinds)
+    validate_c3_mro(admitted_classes, emitted_bases, kinds, closable_names=closable_names)
     sdk_type_index = build_sdk_type_index(admitted_classes)
     for cls in admitted_classes:
         if "$" in cls.name:
@@ -4225,6 +4252,7 @@ def render_python_sdk_package(
             emitted_bases,
             sdk_type_index=sdk_type_index,
             javadoc_catalog=javadoc_catalog,
+            closable_names=closable_names,
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
         (mod_dir / "__init__.pyi").write_text(pyi_code, encoding="utf-8")
@@ -4400,9 +4428,16 @@ def render_class_def(
     pyi_type_vars: dict[str, str] | None = None,
     deferred_class_name: str | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
+    closable_names: set[str] | None = None,
 ) -> tuple[list[str], list[str], list[ClassInfo]]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    if closable_names is None:
+        closable_names = {
+            c.name
+            for c in admitted_by_name.values()
+            if kinds.get(c.name) == "obj" and _is_closable_class(c, admitted_by_name)
+        }
     current_mod_key = current_mod
     py_lines: list[str] = []
     pyi_lines: list[str] = []
@@ -4642,8 +4677,9 @@ def render_class_def(
             py_lines.append(f"{indent}    pass")
     else:
         raw_bases = emitted_bases.get(cls.name, [])
+        is_closable_obj = (not is_exc) and (cls.name in closable_names)
         if raw_bases:
-            py_base_list = ", ".join(
+            py_base_parts = [
                 _resolve_base_expr(
                     b,
                     current_mod,
@@ -4653,8 +4689,8 @@ def render_class_def(
                     cross_mod_aliases,
                 )
                 for b in raw_bases
-            )
-            pyi_base_list = ", ".join(
+            ]
+            pyi_base_parts = [
                 _resolve_base_expr(
                     b,
                     current_mod,
@@ -4664,9 +4700,18 @@ def render_class_def(
                     cross_mod_aliases,
                 )
                 for b in raw_bases
-            )
+            ]
+            if is_closable_obj and not any(b in closable_names for b in raw_bases):
+                py_base_parts.append("ClosableSdkObject")
+                pyi_base_parts.append("ClosableSdkObject")
+            py_base_list = ", ".join(py_base_parts)
+            pyi_base_list = ", ".join(pyi_base_parts)
         else:
-            py_base_list = "SdkException" if is_exc else "SdkObject"
+            py_base_list = (
+                "SdkException"
+                if is_exc
+                else ("ClosableSdkObject" if is_closable_obj else "SdkObject")
+            )
             pyi_base_list = py_base_list
         generic_cls_spec = _PYI_GENERIC_SDK_CLASSES.get(cls.name)
         if generic_cls_spec is not None:
@@ -4769,6 +4814,7 @@ def render_class_def(
                 pyi_imports=pyi_imports,
                 pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
+                closable_names=closable_names,
             )
             pyi_lines.extend(c_pyi)
             deferred_py_classes.append(child)
@@ -4789,6 +4835,7 @@ def render_class_def(
                 pyi_imports=pyi_imports,
                 pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
+                closable_names=closable_names,
             )
             py_lines.extend(c_py)
             pyi_lines.extend(c_pyi)
@@ -5268,9 +5315,16 @@ def render_module_files(
     emitted_bases: dict[str, list[str]],
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
+    closable_names: set[str] | None = None,
 ) -> tuple[str, str]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    if closable_names is None:
+        closable_names = {
+            c.name
+            for c in admitted_by_name.values()
+            if kinds.get(c.name) == "obj" and _is_closable_class(c, admitted_by_name)
+        }
 
     def collect_subtree(c: ClassInfo) -> list[ClassInfo]:
         out = [c]
@@ -5291,6 +5345,7 @@ def render_module_files(
         "from typing import Any, Callable, ClassVar, Final, Sequence",
         "",
         "from turboism._runtime import (",
+        "    ClosableSdkObject,",
         "    SdkEnum,",
         "    SdkEnumValue,",
         "    SdkException,",
@@ -5329,7 +5384,7 @@ def render_module_files(
         )
     else:
         pyi_lines.append(
-            "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
+            "from turboism._runtime import ClosableSdkObject, SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
         )
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module
@@ -5417,6 +5472,7 @@ def render_module_files(
                 pyi_type_vars=pyi_type_vars,
                 deferred_class_name=tmp_name,
                 javadoc_catalog=javadoc_catalog,
+                closable_names=closable_names,
             )
             body_py_lines.extend(d_py)
             body_py_lines.append(f'{tmp_name}.__name__ = "{simple}"')
@@ -5445,6 +5501,7 @@ def render_module_files(
             pyi_imports=pyi_imports,
             pyi_type_vars=pyi_type_vars,
             javadoc_catalog=javadoc_catalog,
+            closable_names=closable_names,
         )
         body_py_lines.extend(c_py)
         body_py_lines.append("")
@@ -5967,6 +6024,7 @@ def main() -> int:
         constants_by_owner,
         args.python_output_dir,
         javadoc_catalog=javadoc_catalog,
+        all_by_name=by_name,
     )
     if args.pypi_dist_dir is not None:
         render_pyproject_dist(args.pypi_dist_dir, args.python_output_dir, args.version)

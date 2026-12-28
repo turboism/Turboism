@@ -53,6 +53,7 @@ except ImportError:  # pragma: no cover - Windows
     _fcntl = None  # type: ignore[assignment]
 
 _T = TypeVar("_T")
+_TClosable = TypeVar("_TClosable", bound="ClosableSdkObject")
 
 PROTOCOL_VERSION = 2
 MIN_PROTOCOL_VERSION = 2
@@ -1586,6 +1587,15 @@ class SdkObject:
             owner=owner, member=member, handle_id=self._handle_id, args=args
         )
 
+    def __repr__(self) -> str:
+        if self._is_uncommitted_tx_handle():
+            return f"<{self.__class__.__name__} tx_ref={self._tx_ref}>"
+        return f"<{self.__class__.__name__} handle={self._handle_id}>"
+
+
+class ClosableSdkObject(SdkObject):
+    """Base proxy for remote host SDK handles implementing ``AutoCloseable`` / ``Closeable``."""
+
     def close(self) -> None:
         """Closes AutoCloseable / Registration / Disposable handles."""
         if self._is_uncommitted_tx_handle():
@@ -1604,17 +1614,24 @@ class SdkObject:
             )
         self._conn.invoke_overload(self.__turboism_type__, "close", self._handle_id, ())
 
-    def __enter__(self) -> Any:
+    def __enter__(self: _TClosable) -> _TClosable:
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
-        with contextlib.suppress(Exception):
+        if exc_type is None:
             self.close()
-
-    def __repr__(self) -> str:
-        if self._is_uncommitted_tx_handle():
-            return f"<{self.__class__.__name__} tx_ref={self._tx_ref}>"
-        return f"<{self.__class__.__name__} handle={self._handle_id}>"
+            return
+        try:
+            self.close()
+        except Exception as close_exc:
+            note = (
+                f"Suppressed exception while closing {self!r}: "
+                f"{type(close_exc).__name__}: {close_exc}"
+            )
+            if isinstance(exc, BaseException) and hasattr(exc, "add_note"):
+                exc.add_note(note)
+            else:
+                warnings.warn(note, ResourceWarning, stacklevel=2)
 
 
 class SdkInputStream:
