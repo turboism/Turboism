@@ -163,6 +163,12 @@ history.property.bezier-division
 history.property.bind-vertex-uids
 history.property.binding
 history.property.blend-weight-constraint
+history.property.bookmark-copy
+history.property.bookmark-order
+history.property.bookmark-parameters
+history.property.bookmark-position
+history.property.bookmark-title
+history.property.bookmark-track-order
 history.property.brush-guid
 history.property.calculation-order
 history.property.canvas
@@ -346,6 +352,8 @@ history.sub-editor.blend-shape
 history.target.alias
 history.target.animation-attribute
 history.target.animation-document
+history.target.animation-parameter-bookmark
+history.target.animation-parameter-bookmark-track
 history.target.animation-scene
 history.target.animation-track
 history.target.anime-attr

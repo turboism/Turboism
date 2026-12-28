@@ -172,6 +172,16 @@
     "operations": [ "SET" ],
     "i18nKey": "history.target.animation-attribute"
   }, {
+    "type": "ANIMATION_PARAMETER_BOOKMARK",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.animation-parameter-bookmark"
+  }, {
+    "type": "ANIMATION_PARAMETER_BOOKMARK_TRACK",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.animation-parameter-bookmark-track"
+  }, {
     "type": "EDITABLE_MESH",
     "category": "DOMAIN",
     "operations": [ "SET" ],
@@ -957,6 +967,36 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.parameter-bookmark"
+  }, {
+    "name": "bookmarkTitle",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bookmark-title"
+  }, {
+    "name": "bookmarkParameters",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bookmark-parameters"
+  }, {
+    "name": "bookmarkPosition",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bookmark-position"
+  }, {
+    "name": "bookmarkOrder",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bookmark-order"
+  }, {
+    "name": "bookmarkCopy",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bookmark-copy"
+  }, {
+    "name": "bookmarkTrackOrder",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bookmark-track-order"
   }, {
     "name": "rotate3d",
     "category": "DOMAIN",
@@ -3069,7 +3109,7 @@
   }, {
     "domain": "ANIMATION",
     "i18nKey": "history.sub-editor.animation",
-    "targetTypes": [ "ANIMATION_DOCUMENT", "ANIMATION_SCENE", "ANIMATION_TRACK", "ANIMATION_ATTRIBUTE", "FORM_ANIMATION" ]
+    "targetTypes": [ "ANIMATION_DOCUMENT", "ANIMATION_SCENE", "ANIMATION_TRACK", "ANIMATION_ATTRIBUTE", "FORM_ANIMATION", "ANIMATION_PARAMETER_BOOKMARK", "ANIMATION_PARAMETER_BOOKMARK_TRACK" ]
   }, {
     "domain": "BLEND_SHAPE",
     "i18nKey": "history.sub-editor.blend-shape",

@@ -1414,5 +1414,13 @@
     "targetType": "ROTATE_3D",
     "changeOperation": "REMOVE",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "changeOperation": "ADD",
+    "operation": "CREATE_ANIMATION_PARAMETER_BOOKMARK"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "changeOperation": "REMOVE",
+    "operation": "DELETE_ANIMATION_PARAMETER_BOOKMARK"
   } ]
 }
