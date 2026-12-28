@@ -11,6 +11,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
     private final EditorClipboardLifecycleCoordinator clipboardEvents = new EditorClipboardLifecycleCoordinator();
     private final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator();
+    private final OwViewerLifecycleEvents owViewerEvents = new OwViewerLifecycleEvents();
 
     public EditorObjectLifecycleCoordinator() {
         this(
@@ -61,6 +62,11 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return exportLifecycle;
     }
 
+    /** @return the shared publisher for this editor session's OW viewer lifecycle. */
+    public OwViewerLifecycleEvents owViewerEvents() {
+        return owViewerEvents;
+    }
+
     /** Attaches the session event broker to every migrated editor-object family. */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         final dev.turboism.core.event.RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
@@ -70,6 +76,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         historyEvents.attachEventBroker(value);
         clipboardEvents.attachEventBroker(value);
         exportLifecycle.attachEventBroker(value);
+        owViewerEvents.attachEventBroker(value);
     }
 
     @Override
