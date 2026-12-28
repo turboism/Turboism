@@ -9,10 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
@@ -24,6 +27,8 @@ import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -162,6 +167,98 @@ class EditorTextureAccessTest {
 
         fixture.editMode.undo();
         assertEquals(1, fixture.manager.textureAtlases.size());
+    }
+
+    @Test
+    void addAndRemoveTextureAtlasEmitFourPhaseLifecycleAndHonorVetoAndFailure() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("texture.library.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                TextureAtlasLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), TextureAtlasLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                TextureAtlasLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final EditorTextureAccess textureAccess = access("5.3.04", true);
+        textureAccess.bindTextureAtlasLifecycleEvents(lifecycleEvents);
+        final ModelTextures textures = textureAccess.textures("session-a", fixture.source, fixture.model);
+
+        // 1. Admitted ADD_TEXTURE_ATLAS
+        final TextureAtlasId addedId = textures.addTextureAtlas("Atlas Lifecycle", 512, 256);
+        assertEquals("atlas-new", addedId.value());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:ADD_TEXTURE_ATLAS",
+                        "Before:ADD_TEXTURE_ATLAS",
+                        "On:ADD_TEXTURE_ATLAS",
+                        "After:ADD_TEXTURE_ATLAS:true"),
+                phases);
+
+        // 2. Admitted REMOVE_TEXTURE_ATLAS
+        phases.clear();
+        textures.removeTextureAtlas(addedId);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_TEXTURE_ATLAS",
+                        "Before:REMOVE_TEXTURE_ATLAS",
+                        "On:REMOVE_TEXTURE_ATLAS",
+                        "After:REMOVE_TEXTURE_ATLAS:true"),
+                phases);
+
+        // 3. Vetoed paths perform zero host mutations and emit no Before/On/After
+        shouldVeto.set(true);
+        final int atlasesBeforeVeto = fixture.manager.textureAtlases.size();
+        final int editsBeforeVeto = fixture.editMode.edits.size();
+
+        phases.clear();
+        final IllegalStateException addVeto =
+                assertThrows(IllegalStateException.class, () -> textures.addTextureAtlas("Vetoed", 256, 256));
+        assertTrue(addVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:ADD_TEXTURE_ATLAS"), phases);
+        assertEquals(atlasesBeforeVeto, fixture.manager.textureAtlases.size());
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+
+        phases.clear();
+        final IllegalStateException removeVeto = assertThrows(
+                IllegalStateException.class, () -> textures.removeTextureAtlas(new TextureAtlasId("atlas-1")));
+        assertTrue(removeVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:REMOVE_TEXTURE_ATLAS"), phases);
+        assertEquals(atlasesBeforeVeto, fixture.manager.textureAtlases.size());
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+
+        // 4. Pre-validation failure emits no lifecycle events; host Undo rejection after admission emits After(false)
+        shouldVeto.set(false);
+        phases.clear();
+        assertThrows(NoSuchElementException.class, () -> textures.removeTextureAtlas(new TextureAtlasId("missing")));
+        assertTrue(phases.isEmpty());
+
+        fixture.editMode.rejectUndo = true;
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> textures.removeTextureAtlas(new TextureAtlasId("atlas-1")));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_TEXTURE_ATLAS",
+                        "Before:REMOVE_TEXTURE_ATLAS",
+                        "After:REMOVE_TEXTURE_ATLAS:false"),
+                phases);
     }
 
     @ParameterizedTest
