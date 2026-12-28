@@ -116,6 +116,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     private final Set<BackupArtifactHandle> pendingTempArtifacts = ConcurrentHashMap.newKeySet();
     private final Set<String> scannedArtifacts = ConcurrentHashMap.newKeySet();
     private final AtomicLong uploadSequence = new AtomicLong();
+    private final AtomicLong refreshGeneration = new AtomicLong();
+    volatile Runnable refreshCallbackHook;
 
     // Window lifecycle state guarded by windowLock (follows plugins/UI_LIFECYCLE.md).
     private final Object windowLock = new Object();
@@ -213,6 +215,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         enabled = false;
         binding.disable();
         synchronized (this) {
+            refreshGeneration.incrementAndGet();
             target = null;
             lastSavedConfig = null;
         }
@@ -255,24 +258,35 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
             return;
         }
         final PluginLogger logger = current.logger();
+        final long generation = refreshGeneration.incrementAndGet();
+        final boolean bindingInitialized = binding.isInitialized();
         final CompletionStage<WebDavConfig> read = binding.read();
         read.whenComplete((config, failure) -> {
+            final Runnable hook = refreshCallbackHook;
+            if (hook != null) {
+                hook.run();
+            }
             if (!enabled || currentContext() != current) {
                 return;
             }
             if (config == null) {
                 synchronized (this) {
+                    if (!enabled || currentContext() != current || refreshGeneration.get() != generation) {
+                        return;
+                    }
                     target = null;
                 }
                 if (failure != null) {
                     logger.warn("WEBDAV_TARGET_UNAVAILABLE reason="
                             + failure.getClass().getSimpleName());
+                } else if (bindingInitialized) {
+                    logger.warn("WEBDAV_TARGET_UNAVAILABLE reason=invalid-or-unavailable");
                 }
                 return;
             }
             final WebDavConfig previousConfig;
             synchronized (this) {
-                if (!enabled || currentContext() != current) {
+                if (!enabled || currentContext() != current || refreshGeneration.get() != generation) {
                     return;
                 }
                 if (target != null && Objects.equals(lastSavedConfig, config)) {
@@ -291,6 +305,10 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
                     + " enabled=" + config.enabled());
             syncTriggerMode(config, previousConfig);
         });
+    }
+
+    boolean hasActiveTarget() {
+        return target != null;
     }
 
     /**

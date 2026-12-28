@@ -256,6 +256,10 @@ final class BackupPluginTest {
                         readyCount,
                         "iteration " + iteration
                                 + ": concurrent enable() and completeSchema() must initialize target exactly once");
+                assertTrue(
+                        plugin.hasActiveTarget(),
+                        "iteration " + iteration
+                                + ": target must remain active after concurrent enable() and completeSchema()");
                 assertFalse(context.hasLog("WEBDAV_TARGET_RETRY"));
                 plugin.shutdown();
                 plugins.remove(plugin);
@@ -264,6 +268,114 @@ final class BackupPluginTest {
             racers.shutdownNow();
             racers.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
         }
+    }
+
+    @Test
+    void staleNullRefreshCompletionDoesNotWipeNewerTargetOrStallAutoBackupSync() throws Exception {
+        final FakeContext context = new FakeContext();
+        final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-stale-null-");
+        context.hostBackupDir = backupDir;
+        final BackupPlugin plugin = new BackupPlugin();
+        plugins.add(plugin);
+        plugin.init(context);
+
+        final dev.turboism.plugin.webdavbackup.webdav.WebDavConfig config = autoConfig();
+        context.registry.set(dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.ENABLED, config.enabled());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.URL,
+                config.url().toString());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.USERNAME, config.username());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.PASSWORD, config.password());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.REMOTE_PATH, config.remotePath());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.VERIFY_TLS, config.verifyTls());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.RETRY_MAX, config.retryMax());
+        context.registry.set(dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.RETRY_BASE_DELAY_MS, (int)
+                config.retryBaseDelayMs());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.TIMEOUT_SECONDS,
+                config.timeoutSeconds());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.REMOTE_TRIGGER,
+                config.remoteTrigger().name());
+
+        final java.util.concurrent.CountDownLatch staleNullEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseStaleNull = new java.util.concurrent.CountDownLatch(1);
+        plugin.refreshCallbackHook = () -> {
+            plugin.refreshCallbackHook = null;
+            staleNullEntered.countDown();
+            try {
+                releaseStaleNull.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        final java.util.concurrent.ExecutorService racer = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            final java.util.concurrent.Future<?> enableFuture = racer.submit(plugin::enable);
+            assertTrue(
+                    staleNullEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "enable() refreshTarget() must enter its null completion callback before schema completion");
+
+            // Schema completes while enable()'s stale null callback is paused: target is built and installed.
+            context.registry.completeSchema();
+            assertTrue(
+                    context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)),
+                    "schema completion must build the target while the stale null callback is paused");
+            assertTrue(
+                    context.awaitLog("WEBDAV_TRIGGER_MODE mode=AUTO_BACKUP_SYNC", Duration.ofSeconds(2)),
+                    "AUTO_BACKUP_SYNC trigger mode must be activated");
+            assertTrue(plugin.hasActiveTarget(), "target must be active before releasing stale null callback");
+
+            // Release the stale null callback from enable() and confirm it neither wipes target nor stalls scans.
+            releaseStaleNull.countDown();
+            enableFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertTrue(
+                    plugin.hasActiveTarget(),
+                    "stale null refreshTarget() completion must not wipe a newer active target");
+            assertFalse(
+                    context.hasLog("WEBDAV_TARGET_UNAVAILABLE"),
+                    "stale null completion must not emit a spurious unavailable warning");
+
+            java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120099.cmo3"), "host-artifact");
+            context.bus.publish(completedEvent());
+            assertTrue(
+                    context.awaitLog(
+                            "WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120099.cmo3", Duration.ofSeconds(3)),
+                    "AUTO_BACKUP_SYNC scanOnce() must remain active and upload after stale null completion");
+            assertFalse(
+                    context.hasLog("WEBDAV_TARGET_LAZY_REBUILT"),
+                    "target should never have been wiped or needed lazy rebuild");
+        } finally {
+            releaseStaleNull.countDown();
+            racer.shutdownNow();
+            racer.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void initializedBindingLogsTargetUnavailableWhenConfigReadsNull() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin = new BackupPlugin();
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        assertFalse(
+                context.hasLog("WEBDAV_TARGET_UNAVAILABLE"),
+                "pending schema registration must stay quiet instead of logging target unavailable");
+
+        context.registry.failReads = true;
+        context.registry.completeSchema();
+        assertTrue(
+                context.awaitLog("WEBDAV_TARGET_UNAVAILABLE reason=invalid-or-unavailable", Duration.ofSeconds(2)),
+                "an initialized binding that reads null config must log WEBDAV_TARGET_UNAVAILABLE");
+        assertFalse(plugin.hasActiveTarget(), "target must stay null when config is invalid or unavailable");
     }
 
     @Test

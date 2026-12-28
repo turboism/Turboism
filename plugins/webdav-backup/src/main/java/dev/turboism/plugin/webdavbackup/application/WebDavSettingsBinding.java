@@ -105,6 +105,16 @@ public final class WebDavSettingsBinding {
                 .exceptionally(failure -> null);
     }
 
+    /**
+     * Reports whether schema registration has completed and the binding is ready to read config.
+     *
+     * @return {@code true} once {@link #init(PluginConfigRegistry)} has applied the schema and
+     *     before {@link #shutdown()}
+     */
+    public boolean isInitialized() {
+        return initialized;
+    }
+
     /** Permits configuration reads. Until this is called {@code read()} fails closed with no config. */
     public void enable() {
         enabled = true;
