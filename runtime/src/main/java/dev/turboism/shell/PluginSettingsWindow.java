@@ -19,8 +19,6 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -36,7 +34,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
-import javax.swing.AbstractAction;
+import java.util.function.Consumer;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -53,11 +51,9 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.WindowConstants;
 import javax.swing.border.Border;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -79,6 +75,19 @@ final class PluginSettingsWindow {
                     ? SettingsControlRenderer.ControlSaveStatus.SAVED
                     : SettingsControlRenderer.ControlSaveStatus.REJECTED;
         }
+
+        default SettingsControlRenderer.ControlSaver renderWithFocus(
+                final JDialog owner,
+                final JPanel panel,
+                final int row,
+                final SettingsControl control,
+                final Runnable onDirtyStateChanged) {
+            return renderWithFocus(owner, panel, row, control);
+        }
+
+        default boolean tracksDirtyState() {
+            return false;
+        }
     }
 
     @FunctionalInterface
@@ -92,7 +101,6 @@ final class PluginSettingsWindow {
 
     private static final String SECTION_ID_PREFIX = "section.";
     private static final String SECTION_ID_INFIX = ".section.";
-    private static final String MODAL_CANCEL_ACTION = "plugin-settings.modal.cancel";
     private static final String TITLE_SEPARATOR = " — ";
     private static final String SIDEBAR_CARD_LIST = "list";
     private static final String SIDEBAR_CARD_EMPTY = "empty";
@@ -111,6 +119,7 @@ final class PluginSettingsWindow {
     private final Runnable openPluginMarket;
     private final ConcurrentHashMap<String, String> cachedPluginNames = new ConcurrentHashMap<>();
     private JDialog dialog;
+    private Consumer<String> activePluginSelector;
     private long listRefreshRequest;
 
     PluginSettingsWindow(
@@ -164,12 +173,31 @@ final class PluginSettingsWindow {
 
     void show(final Optional<String> initialPluginId) {
         CoreDialogs.onEdt(() -> {
+            if (dialog != null && dialog.isVisible()) {
+                if (activePluginSelector != null) {
+                    initialPluginId.ifPresent(activePluginSelector);
+                    CoreDialogs.show(dialog);
+                    return;
+                }
+                if (settingsStore == null
+                        || settingsStore.contributingPluginIds().isEmpty()) {
+                    CoreDialogs.show(dialog);
+                    return;
+                }
+            }
             if (dialog != null) {
                 dialog.dispose();
+                dialog = null;
+                activePluginSelector = null;
             }
             dialog = createDialog(initialPluginId);
             CoreDialogs.show(dialog);
         });
+    }
+
+    /** Package-private test seam exposing the currently managed unified plugin settings dialog. */
+    JDialog currentDialog() {
+        return dialog;
     }
 
     /**
@@ -227,12 +255,13 @@ final class PluginSettingsWindow {
             }
         });
         modal.setName(SINGLE_PLUGIN_DIALOG_NAME);
-        modal.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         modal.setLayout(new BorderLayout(LAYOUT_GAP, LAYOUT_GAP));
 
+        final Runnable[] refreshDirty = {() -> {}};
         final List<SaveBinding> allSaves = new ArrayList<>();
         final Map<String, JTabbedPane> tabbedPanes = new HashMap<>();
-        final JPanel pluginPanel = renderPluginTabs(modal, pluginId, tabs, allSaves, tabbedPanes);
+        final JPanel pluginPanel =
+                renderPluginTabs(modal, pluginId, tabs, allSaves, tabbedPanes, null, () -> refreshDirty[0].run());
         pluginPanel.setBorder(BorderFactory.createEmptyBorder(LAYOUT_GAP, LAYOUT_GAP, 0, LAYOUT_GAP));
 
         final ActionFeedback feedback = createSettingsFeedback();
@@ -243,23 +272,15 @@ final class PluginSettingsWindow {
             }
             SettingsControlRenderer.focusControl(focusTarget);
         };
-        final JPanel footer = createFooterPanel(modal, allSaves, feedback, focusFailure, true);
-        modal.getRootPane()
-                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), MODAL_CANCEL_ACTION);
-        modal.getRootPane().getActionMap().put(MODAL_CANCEL_ACTION, new AbstractAction() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public void actionPerformed(final ActionEvent e) {
-                modal.dispose();
-            }
-        });
+        final BooleanSupplier isDirty = () -> anyDirty(allSaves);
+        final Runnable dismiss = modal::dispose;
+        final SettingsFooterPanel footer =
+                createFooterPanel(modal, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty);
 
         modal.add(pluginPanel, BorderLayout.CENTER);
         modal.add(footer, BorderLayout.SOUTH);
 
-        final Rectangle usable = CoreDialogs.usableBounds();
+        final Rectangle usable = CoreDialogs.usableBounds(effectiveOwner);
         final int fittedWidth = Math.min(MODAL_DIALOG_WIDTH, usable.width);
         final int fittedHeight = Math.min(MODAL_DIALOG_HEIGHT, usable.height);
         modal.setSize(fittedWidth, fittedHeight);
@@ -326,12 +347,14 @@ final class PluginSettingsWindow {
         return feedback;
     }
 
-    private JPanel createFooterPanel(
+    private SettingsFooterPanel createFooterPanel(
             final JDialog target,
             final List<SaveBinding> saves,
             final ActionFeedback feedback,
             final FailureFocus focusFailure,
-            final boolean disposeOnClose) {
+            final BooleanSupplier isDirty,
+            final Runnable dismiss,
+            final Runnable[] refreshDirty) {
         final BooleanSupplier saveAction = () -> {
             for (SaveBinding binding : saves) {
                 try {
@@ -341,6 +364,7 @@ final class PluginSettingsWindow {
                                 binding.tabIndex(),
                                 binding.saver().focusTarget());
                         feedback.showError(i18n.text("plugin-settings.validation-failed"), null);
+                        refreshDirty[0].run();
                         return false;
                     }
                 } catch (RuntimeException failure) {
@@ -353,20 +377,33 @@ final class PluginSettingsWindow {
                             ? failure.getMessage()
                             : i18n.text("plugin-settings.validation-failed");
                     feedback.showError(message, null);
+                    refreshDirty[0].run();
                     return false;
                 }
             }
             feedback.showSuccess(i18n.text("plugin-settings.saved"));
+            refreshDirty[0].run();
             return true;
         };
-        final Runnable dismiss = () -> {
-            if (disposeOnClose) {
-                target.dispose();
-            } else {
-                target.setVisible(false);
+        final Runnable guardedClose = SettingsCloseGuard.install(target, i18n, isDirty, saveAction, dismiss);
+        final SettingsFooterPanel footer =
+                new SettingsFooterPanel(target, i18n, feedback, saveAction, saveAction, dismiss, guardedClose);
+        if (controlRenderer.tracksDirtyState()) {
+            refreshDirty[0] = () -> footer.setDirty(isDirty.getAsBoolean());
+            refreshDirty[0].run();
+        } else {
+            footer.applyButton().setEnabled(true);
+        }
+        return footer;
+    }
+
+    private static boolean anyDirty(final List<SaveBinding> saves) {
+        for (SaveBinding binding : saves) {
+            if (binding.saver().isDirty()) {
+                return true;
             }
-        };
-        return new SettingsFooterPanel(target, i18n, feedback, saveAction, saveAction, dismiss);
+        }
+        return false;
     }
 
     void close() {
@@ -374,6 +411,7 @@ final class PluginSettingsWindow {
             if (dialog != null) {
                 dialog.dispose();
                 dialog = null;
+                activePluginSelector = null;
             }
         });
     }
@@ -386,6 +424,7 @@ final class PluginSettingsWindow {
         final List<String> contributingIds = settingsStore != null ? settingsStore.contributingPluginIds() : List.of();
 
         if (contributingIds.isEmpty()) {
+            activePluginSelector = null;
             final JPanel emptyPanel = createEmptyPluginsPanel();
 
             final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
@@ -398,6 +437,7 @@ final class PluginSettingsWindow {
             return win;
         }
 
+        final Runnable[] refreshDirty = {() -> {}};
         final CardLayout cardLayout = new CardLayout();
         final JPanel cards = new JPanel(cardLayout);
         final List<SaveBinding> allSaves = new ArrayList<>();
@@ -410,7 +450,8 @@ final class PluginSettingsWindow {
                     .map(tab -> tab.title() != null ? tab.title() : "")
                     .toList();
             final List<IndexedSetting> indexedSettings = new ArrayList<>();
-            final JPanel pluginPanel = renderPluginTabs(win, id, tabs, allSaves, pluginTabbedPanes, indexedSettings);
+            final JPanel pluginPanel = renderPluginTabs(
+                    win, id, tabs, allSaves, pluginTabbedPanes, indexedSettings, () -> refreshDirty[0].run());
             allEntries.add(
                     new PluginEntry(id, seedPluginDisplayName(id, tabs), tabTitles, List.copyOf(indexedSettings)));
             cards.add(pluginPanel, id);
@@ -550,17 +591,26 @@ final class PluginSettingsWindow {
         splitPane.setDividerLocation(240);
         splitPane.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
 
-        final ActionFeedback feedback = createSettingsFeedback();
-        final FailureFocus focusFailure = (failingPluginId, failingTabIndex, focusTarget) -> {
-            int matchIndex = findIndexByPluginId(listModel, failingPluginId);
+        final Consumer<String> selectPlugin = targetPluginId -> {
+            if (targetPluginId == null || targetPluginId.isBlank()) {
+                return;
+            }
+            int matchIndex = findIndexByPluginId(listModel, targetPluginId);
             if (matchIndex < 0 && !searchField.getText().isEmpty()) {
                 searchField.setText("");
-                matchIndex = findIndexByPluginId(listModel, failingPluginId);
+                matchIndex = findIndexByPluginId(listModel, targetPluginId);
             }
             if (matchIndex >= 0) {
                 pluginList.setSelectedIndex(matchIndex);
                 pluginList.ensureIndexIsVisible(matchIndex);
+                cardLayout.show(cards, targetPluginId);
             }
+        };
+        this.activePluginSelector = selectPlugin;
+
+        final ActionFeedback feedback = createSettingsFeedback();
+        final FailureFocus focusFailure = (failingPluginId, failingTabIndex, focusTarget) -> {
+            selectPlugin.accept(failingPluginId);
             cardLayout.show(cards, failingPluginId);
             final JTabbedPane tabbed = pluginTabbedPanes.get(failingPluginId);
             if (tabbed != null && failingTabIndex >= 0 && failingTabIndex < tabbed.getTabCount()) {
@@ -568,7 +618,17 @@ final class PluginSettingsWindow {
             }
             SettingsControlRenderer.focusControl(focusTarget);
         };
-        final JPanel footer = createFooterPanel(win, allSaves, feedback, focusFailure, false);
+        final BooleanSupplier isDirty = () -> anyDirty(allSaves);
+        final Runnable dismiss = () -> {
+            win.setVisible(false);
+            win.dispose();
+            if (dialog == win) {
+                dialog = null;
+                activePluginSelector = null;
+            }
+        };
+        final SettingsFooterPanel footer =
+                createFooterPanel(win, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty);
 
         win.add(splitPane, BorderLayout.CENTER);
         win.add(footer, BorderLayout.SOUTH);
@@ -814,7 +874,7 @@ final class PluginSettingsWindow {
             final List<SettingsSnapshot.Tab> tabs,
             final List<SaveBinding> saves,
             final Map<String, JTabbedPane> tabbedPanes) {
-        return renderPluginTabs(owner, pluginId, tabs, saves, tabbedPanes, null);
+        return renderPluginTabs(owner, pluginId, tabs, saves, tabbedPanes, null, null);
     }
 
     private JPanel renderPluginTabs(
@@ -823,7 +883,8 @@ final class PluginSettingsWindow {
             final List<SettingsSnapshot.Tab> tabs,
             final List<SaveBinding> saves,
             final Map<String, JTabbedPane> tabbedPanes,
-            final List<IndexedSetting> indexedSettings) {
+            final List<IndexedSetting> indexedSettings,
+            final Runnable onDirtyStateChanged) {
         if (tabs.isEmpty()) {
             final JPanel empty = new JPanel(new BorderLayout());
             empty.add(new JLabel(i18n.text("plugin-settings.no-plugins"), JLabel.CENTER));
@@ -831,7 +892,8 @@ final class PluginSettingsWindow {
         }
 
         if (tabs.size() == 1) {
-            final JScrollPane scroll = renderTabScrollPane(owner, pluginId, 0, tabs.get(0), saves, indexedSettings);
+            final JScrollPane scroll =
+                    renderTabScrollPane(owner, pluginId, 0, tabs.get(0), saves, indexedSettings, onDirtyStateChanged);
             final JPanel container = new JPanel(new BorderLayout());
             container.add(scroll, BorderLayout.CENTER);
             return container;
@@ -841,7 +903,9 @@ final class PluginSettingsWindow {
         tabbedPane.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         for (int tabIndex = 0; tabIndex < tabs.size(); tabIndex++) {
             final SettingsSnapshot.Tab tab = tabs.get(tabIndex);
-            tabbedPane.addTab(tab.title(), renderTabScrollPane(owner, pluginId, tabIndex, tab, saves, indexedSettings));
+            tabbedPane.addTab(
+                    tab.title(),
+                    renderTabScrollPane(owner, pluginId, tabIndex, tab, saves, indexedSettings, onDirtyStateChanged));
         }
         if (pluginId != null && !pluginId.isBlank()) {
             tabbedPanes.put(pluginId, tabbedPane);
@@ -857,7 +921,8 @@ final class PluginSettingsWindow {
             final int tabIndex,
             final SettingsSnapshot.Tab tab,
             final List<SaveBinding> saves,
-            final List<IndexedSetting> indexedSettings) {
+            final List<IndexedSetting> indexedSettings,
+            final Runnable onDirtyStateChanged) {
         final JPanel outer = form();
         JPanel content = outer;
         PendingSection activeSection = null;
@@ -873,7 +938,9 @@ final class PluginSettingsWindow {
             } else {
                 final int beforeCount = content.getComponentCount();
                 saves.add(new SaveBinding(
-                        pluginId, tabIndex, controlRenderer.renderWithFocus(owner, content, row++, control)));
+                        pluginId,
+                        tabIndex,
+                        controlRenderer.renderWithFocus(owner, content, row++, control, onDirtyStateChanged)));
                 if (indexedSettings != null) {
                     final List<JComponent> rowComponents = captureAddedComponents(content, beforeCount);
                     final List<String> optionLabels = extractOptionLabels(control);

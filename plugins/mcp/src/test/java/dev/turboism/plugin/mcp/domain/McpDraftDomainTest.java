@@ -51,6 +51,44 @@ import org.junit.jupiter.api.Test;
 final class McpDraftDomainTest {
 
     @Test
+    @SuppressWarnings("unchecked")
+    void previewAndPublishSchemasExposeSharedReceiptAndExecutedStepContracts() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, new McpDraftStore(), new McpAuthoringSnapshotStore());
+        final McpToolCatalog catalog = domain.tools(new dev.turboism.plugin.mcp.transport.McpExecutionBridge(
+                dev.turboism.test.ui.FakeDirectUiScheduler.immediateWithUnsupportedLater()));
+
+        final Map<String, Map<String, Object>> byName = catalog.definitions().stream()
+                .collect(java.util.stream.Collectors.toMap(def -> (String) def.get("name"), def -> def));
+
+        final Map<String, Object> previewOut =
+                (Map<String, Object>) byName.get(McpDraftDomain.DRAFT_PREVIEW).get("outputSchema");
+        assertEquals(List.of("ok"), previewOut.get("required"));
+        assertEquals(Boolean.FALSE, previewOut.get("additionalProperties"));
+        final Map<String, Object> previewProps = (Map<String, Object>) previewOut.get("properties");
+        assertEquals(McpTransactionDomain.receiptOutputSchema(), previewProps.get("receipt"));
+        assertEquals(
+                McpTransactionDomain.executedStepOutputSchema(),
+                ((Map<String, Object>) previewProps.get("stagedSteps")).get("items"));
+        assertEquals(
+                McpTransactionDomain.executedStepOutputSchema(),
+                ((Map<String, Object>) previewProps.get("readSteps")).get("items"));
+
+        final Map<String, Object> publishOut =
+                (Map<String, Object>) byName.get(McpDraftDomain.DRAFT_PUBLISH).get("outputSchema");
+        assertEquals(List.of("ok", "outcome", "steps"), publishOut.get("required"));
+        assertEquals(Boolean.FALSE, publishOut.get("additionalProperties"));
+        final Map<String, Object> publishProps = (Map<String, Object>) publishOut.get("properties");
+        assertEquals(McpTransactionDomain.receiptOutputSchema(), publishProps.get("receipt"));
+        assertEquals(
+                McpTransactionDomain.executedStepOutputSchema(),
+                ((Map<String, Object>) publishProps.get("steps")).get("items"));
+    }
+
+    @Test
     void multiTurnStagePreviewAndCancelRecordsZeroUndoEntries() {
         final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
         final FakeToolSource tools = new FakeToolSource();
