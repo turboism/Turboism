@@ -97,6 +97,12 @@ def write_fixture_build(
     policy = root / "gradle/module-boundaries.gradle.kts"
     policy.parent.mkdir()
     policy.write_bytes(BOUNDARY_SCRIPT.read_bytes())
+    boundaries_src = ROOT / "gradle/boundaries"
+    if boundaries_src.is_dir():
+        boundaries_dst = root / "gradle/boundaries"
+        boundaries_dst.mkdir()
+        for config in sorted(boundaries_src.glob("*.json")):
+            shutil.copy2(config, boundaries_dst / config.name)
     write_buildsrc(root)
     (root / "settings.gradle.kts").write_text(
         'rootProject.name = "boundary-fixture"\n'

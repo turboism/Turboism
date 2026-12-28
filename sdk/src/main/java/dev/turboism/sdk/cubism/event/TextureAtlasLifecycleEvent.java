@@ -20,6 +20,19 @@ import java.util.Optional;
  * <p>The contract exists so a subscriber refreshes on the actual atlas change instead of polling
  * the host editor session. {@link Operation#DATA_MODEL_CHANGED} reports a captured host data-model
  * object, which means the atlas contents may have changed without a runtime-invoked operation.</p>
+ *
+ * <p>Scope is strictly limited to texture-atlas layout, atlas page management
+ * ({@link Operation#ADD_TEXTURE_ATLAS}, {@link Operation#REMOVE_TEXTURE_ATLAS},
+ * {@link Operation#RESIZE_TEXTURE_ATLAS}, {@link Operation#APPEND_TEXTURE_ATLAS_PAGES}),
+ * model texture-input mode and preview reduction ratio
+ * ({@link Operation#SET_TEXTURE_INPUT_MODE}, {@link Operation#SET_PREVIEW_REDUCTION_RATIO}),
+ * headless atlas-to-raw-image restoration ({@link Operation#GENERATE_RAW_IMAGES_FROM_ATLAS}), and
+ * ArtMesh atlas-region rebinding ({@link Operation#REBIND_TEXTURE_ATLAS_REGION}). Model-image and
+ * raw-image library membership or model-image binding/input writes ({@code addModelImageGroup},
+ * {@code removeModelImage}, {@code removeRawImage}, {@code registerImageAndBind},
+ * {@code bindModelImage}, {@code rebindModelImage}, and model-image input writes such as
+ * {@code EditorTextureModelImageInputAccess}) are outside atlas-layout scope and do not emit this
+ * event family.</p>
  */
 @CubismEditor(from = "5.0.00")
 public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
@@ -50,7 +63,17 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
         /** The model texture preview reduction ratio was updated. */
         SET_PREVIEW_REDUCTION_RATIO,
         /** Raw layered images were headlessly restored from a locked cached texture atlas. */
-        GENERATE_RAW_IMAGES_FROM_ATLAS
+        GENERATE_RAW_IMAGES_FROM_ATLAS,
+        /** A new texture atlas page was added to the model. */
+        ADD_TEXTURE_ATLAS,
+        /** An existing texture atlas page was removed from the model. */
+        REMOVE_TEXTURE_ATLAS,
+        /** An existing texture atlas page was resized. */
+        RESIZE_TEXTURE_ATLAS,
+        /** One or more new texture atlas pages and placements were appended to the model. */
+        APPEND_TEXTURE_ATLAS_PAGES,
+        /** An ArtMesh texture-input extension was rebound to a texture atlas region. */
+        REBIND_TEXTURE_ATLAS_REGION
     }
 
     /**

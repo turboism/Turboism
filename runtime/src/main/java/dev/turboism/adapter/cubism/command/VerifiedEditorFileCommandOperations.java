@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEve
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -202,6 +203,8 @@ final class VerifiedEditorFileCommandOperations {
     static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
     static final String MOVIE_INFO_FPS = "cubism.editor-command.file.movie-info.fps";
     static final String MOVIE_INFO_DURATION = "cubism.editor-command.file.movie-info.duration";
+    static final String MOVIE_INFO_SET_BEZIER_RESTRICTED =
+            "cubism.editor-command.file.movie-info.set-bezier-restricted";
 
     static final String CREATE_SCENE_FROM_SOUNDS_INSTANCE =
             "cubism.editor-command.file.create-scene-from-sounds.instance";
@@ -725,6 +728,17 @@ final class VerifiedEditorFileCommandOperations {
 
     Object activeSceneDocument() {
         return sceneContext.activeSceneDocument();
+    }
+
+    Object activeSceneMovieInfo(final Object sceneDoc) {
+        if (sceneDoc == null) return null;
+        final Object animation = sceneContext.animation(sceneDoc);
+        if (animation == null) return null;
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            final Object scene = bundle.bind(ANIMATION_CURRENT_SCENE).invoke(animation);
+            if (scene == null) return null;
+            return bundle.bind(SCENE_MOVIE_INFO).invoke(scene);
+        }
     }
 
     Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {

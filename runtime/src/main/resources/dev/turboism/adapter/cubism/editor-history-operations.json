@@ -1415,6 +1415,30 @@
     "changeOperation": "REMOVE",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
+    "targetType": "EXTENDED_INTERPOLATION",
+    "changeOperation": "ADD",
+    "operation": "SET_PARAMETER_INTERPOLATION"
+  }, {
+    "targetType": "EXTENDED_INTERPOLATION",
+    "changeOperation": "REMOVE",
+    "operation": "SET_PARAMETER_INTERPOLATION"
+  }, {
+    "targetType": "ART_PATH_BINDING",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH_BINDING",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "WARP_BEZIER_EXTENSION",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_BEZIER_EXTENSION",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
     "targetType": "ANIMATION_PARAMETER_BOOKMARK",
     "changeOperation": "ADD",
     "operation": "CREATE_ANIMATION_PARAMETER_BOOKMARK"
