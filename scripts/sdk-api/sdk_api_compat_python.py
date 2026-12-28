@@ -1059,6 +1059,37 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
         py_data = _extract_module_ast(
             ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         )
+        if py_file.name == "_runtime.py":
+            sibling_submodules = sorted(py_file.parent.glob("_runtime_*.py"))
+            if sibling_submodules:
+                exported_names = set(py_data["exports"])
+                for sub_file in sibling_submodules:
+                    sub_data = _extract_module_ast(
+                        ast.parse(sub_file.read_text(encoding="utf-8"), filename=str(sub_file))
+                    )
+                    for const_name, const_info in sub_data["constants"].items():
+                        if (
+                            not exported_names or const_name in exported_names
+                        ) and const_name not in py_data["constants"]:
+                            py_data["constants"][const_name] = const_info
+                    for fn_name, fn_sigs in sub_data["functions"].items():
+                        if (
+                            not exported_names or fn_name in exported_names
+                        ) and fn_name not in py_data["functions"]:
+                            py_data["functions"][fn_name] = fn_sigs
+                    for cls_name, cls_info in sub_data["classes"].items():
+                        if (
+                            not exported_names or cls_name in exported_names
+                        ) and cls_name not in py_data["classes"]:
+                            py_data["classes"][cls_name] = cls_info
+                    for tv_name, tv_bound in sub_data.get("type_vars", {}).items():
+                        py_type_vars = py_data.setdefault("type_vars", {})
+                        if tv_name not in py_type_vars:
+                            py_type_vars[tv_name] = tv_bound
+                    if not exported_names:
+                        py_data["exports"] = sorted(
+                            set(py_data["exports"]) | set(sub_data["exports"])
+                        )
 
         pyi_file = py_file.with_suffix(".pyi")
         if pyi_file.is_file():

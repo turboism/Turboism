@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -240,49 +241,60 @@ def _resolve_string_expr(node: ast.AST | None, constants: dict[str, str]) -> str
     return None
 
 
-def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
-    """Extract wire-protocol facts from ``scripts/python_sdk_template/_runtime.py`` via AST."""
-    tree = ast.parse(runtime_source)
+def load_python_runtime_sources(runtime_path: Path) -> list[str]:
+    """Read ``_runtime.py`` and any sibling ``_runtime_*.py`` template submodules in deterministic order."""
+    sources = [runtime_path.read_text(encoding="utf-8")]
+    for sub_path in sorted(runtime_path.parent.glob("_runtime_*.py")):
+        if sub_path.is_file():
+            sources.append(sub_path.read_text(encoding="utf-8"))
+    return sources
+
+
+def extract_python_bridge_facts(runtime_source: str | Sequence[str]) -> dict[str, Any]:
+    """Extract wire-protocol facts from ``scripts/python_sdk_template/_runtime*.py`` via AST."""
+    sources = [runtime_source] if isinstance(runtime_source, str) else list(runtime_source)
+    trees = [ast.parse(src) for src in sources]
     int_constants: dict[str, int] = {}
     str_constants: dict[str, str] = {}
     reserved_wire_tags: list[str] = []
 
-    for node in tree.body:
-        target_name: str | None = None
-        value_node: ast.expr | None = None
-        if (
-            isinstance(node, ast.Assign)
-            and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)
-        ):
-            target_name = node.targets[0].id
-            value_node = node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            target_name = node.target.id
-            value_node = node.value
-        if target_name is None or value_node is None:
-            continue
-
-        int_val = _const_int(value_node)
-        if int_val is not None:
-            int_constants[target_name] = int_val
-        str_val = _const_str(value_node)
-        if str_val is not None:
-            str_constants[target_name] = str_val
-
-        if target_name == "_RESERVED_WIRE_TAGS":
+    for tree in trees:
+        for node in tree.body:
+            target_name: str | None = None
+            value_node: ast.expr | None = None
             if (
-                isinstance(value_node, ast.Call)
-                and isinstance(value_node.func, ast.Name)
-                and value_node.func.id in {"frozenset", "set"}
-                and len(value_node.args) == 1
-                and isinstance(value_node.args[0], (ast.Set, ast.List, ast.Tuple))
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
             ):
-                tags = [_const_str(elt) for elt in value_node.args[0].elts]
-                reserved_wire_tags = sorted(t for t in tags if t is not None)
-            elif isinstance(value_node, (ast.Set, ast.List, ast.Tuple)):
-                tags = [_const_str(elt) for elt in value_node.elts]
-                reserved_wire_tags = sorted(t for t in tags if t is not None)
+                target_name = node.targets[0].id
+                value_node = node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                target_name = node.target.id
+                value_node = node.value
+            if target_name is None or value_node is None:
+                continue
+
+            int_val = _const_int(value_node)
+            if int_val is not None:
+                int_constants[target_name] = int_val
+            str_val = _const_str(value_node)
+            if str_val is not None:
+                str_constants[target_name] = str_val
+
+            if target_name == "_RESERVED_WIRE_TAGS":
+                if (
+                    isinstance(value_node, ast.Call)
+                    and isinstance(value_node.func, ast.Name)
+                    and value_node.func.id in {"frozenset", "set"}
+                    and len(value_node.args) == 1
+                    and isinstance(value_node.args[0], (ast.Set, ast.List, ast.Tuple))
+                ):
+                    tags = [_const_str(elt) for elt in value_node.args[0].elts]
+                    reserved_wire_tags = sorted(t for t in tags if t is not None)
+                elif isinstance(value_node, (ast.Set, ast.List, ast.Tuple)):
+                    tags = [_const_str(elt) for elt in value_node.elts]
+                    reserved_wire_tags = sorted(t for t in tags if t is not None)
 
     hello_fields: list[str] = []
     sync_table_fields: list[str] = []
@@ -293,101 +305,102 @@ def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
     subscribe_descriptor_invoked = False
     subscribe_descriptor_capability_checked: set[str] = set()
 
-    for node in ast.walk(tree):
-        # Look for send_frame({"t": "HELLO", ...}) and send_frame({"t": "SYNC_TABLE", ...})
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "send_frame"
-            and len(node.args) >= 1
-            and isinstance(node.args[0], ast.Dict)
-        ):
-            frame_dict = node.args[0]
-            frame_type: str | None = None
-            for k, v in zip(frame_dict.keys, frame_dict.values):
-                if _const_str(k) == "t":
-                    frame_type = _const_str(v)
-                    break
-            if frame_type == "HELLO":
-                hello_fields = _extract_dict_string_keys(frame_dict)
-            elif frame_type == "SYNC_TABLE":
-                sync_table_fields = _extract_dict_string_keys(frame_dict)
+    for tree in trees:
+        for node in ast.walk(tree):
+            # Look for send_frame({"t": "HELLO", ...}) and send_frame({"t": "SYNC_TABLE", ...})
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "send_frame"
+                and len(node.args) >= 1
+                and isinstance(node.args[0], ast.Dict)
+            ):
+                frame_dict = node.args[0]
+                frame_type: str | None = None
+                for k, v in zip(frame_dict.keys, frame_dict.values):
+                    if _const_str(k) == "t":
+                        frame_type = _const_str(v)
+                        break
+                if frame_type == "HELLO":
+                    hello_fields = _extract_dict_string_keys(frame_dict)
+                elif frame_type == "SYNC_TABLE":
+                    sync_table_fields = _extract_dict_string_keys(frame_dict)
 
-        # Look for has_capability(...) calls
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "has_capability"
-            and len(node.args) == 1
-        ):
-            cap = _resolve_string_expr(node.args[0], str_constants)
-            if cap is not None:
-                queried_capabilities.add(cap)
+            # Look for has_capability(...) calls
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "has_capability"
+                and len(node.args) == 1
+            ):
+                cap = _resolve_string_expr(node.args[0], str_constants)
+                if cap is not None:
+                    queried_capabilities.add(cap)
 
-        # Look for handle_hello_ack(ack_frame)
-        if isinstance(node, ast.FunctionDef) and node.name == "handle_hello_ack":
-            for inner in ast.walk(node):
-                if (
-                    isinstance(inner, ast.Call)
-                    and isinstance(inner.func, ast.Attribute)
-                    and inner.func.attr == "get"
-                    and len(inner.args) >= 1
-                ):
-                    key = _const_str(inner.args[0])
-                    if key is not None:
-                        hello_ack_accessed_keys.add(key)
+            # Look for handle_hello_ack(ack_frame)
+            if isinstance(node, ast.FunctionDef) and node.name == "handle_hello_ack":
+                for inner in ast.walk(node):
+                    if (
+                        isinstance(inner, ast.Call)
+                        and isinstance(inner.func, ast.Attribute)
+                        and inner.func.attr == "get"
+                        and len(inner.args) >= 1
+                    ):
+                        key = _const_str(inner.args[0])
+                        if key is not None:
+                            hello_ack_accessed_keys.add(key)
 
-        # Look for register_event_subscribers(...)
-        if isinstance(node, ast.FunctionDef) and node.name == "register_event_subscribers":
-            for inner in ast.walk(node):
-                if (
-                    isinstance(inner, ast.Call)
-                    and isinstance(inner.func, ast.Attribute)
-                    and inner.func.attr == "has_capability"
-                    and len(inner.args) == 1
-                ):
-                    cap = _resolve_string_expr(inner.args[0], str_constants)
-                    if cap is not None:
-                        subscribe_descriptor_capability_checked.add(cap)
+            # Look for register_event_subscribers(...)
+            if isinstance(node, ast.FunctionDef) and node.name == "register_event_subscribers":
+                for inner in ast.walk(node):
+                    if (
+                        isinstance(inner, ast.Call)
+                        and isinstance(inner.func, ast.Attribute)
+                        and inner.func.attr == "has_capability"
+                        and len(inner.args) == 1
+                    ):
+                        cap = _resolve_string_expr(inner.args[0], str_constants)
+                        if cap is not None:
+                            subscribe_descriptor_capability_checked.add(cap)
 
-                if (
-                    isinstance(inner, ast.Call)
-                    and isinstance(inner.func, ast.Name)
-                    and inner.func.id == "_invoke_overload"
-                    and len(inner.args) >= 2
-                    and _const_str(inner.args[0]) == "dev.turboism.sdk.event.EventBus"
-                    and _const_str(inner.args[1]) == "subscribeDescriptor"
-                ):
-                    subscribe_descriptor_invoked = True
+                    if (
+                        isinstance(inner, ast.Call)
+                        and isinstance(inner.func, ast.Name)
+                        and inner.func.id == "_invoke_overload"
+                        and len(inner.args) >= 2
+                        and _const_str(inner.args[0]) == "dev.turboism.sdk.event.EventBus"
+                        and _const_str(inner.args[1]) == "subscribeDescriptor"
+                    ):
+                        subscribe_descriptor_invoked = True
 
-                # Initial dict literal assignment: descriptor_payload = {...}
-                if (
-                    isinstance(inner, ast.AnnAssign)
-                    and isinstance(inner.target, ast.Name)
-                    and inner.target.id == "descriptor_payload"
-                    and isinstance(inner.value, ast.Dict)
-                ):
-                    subscribe_descriptor_required.update(_extract_dict_string_keys(inner.value))
-                elif (
-                    isinstance(inner, ast.Assign)
-                    and len(inner.targets) == 1
-                    and isinstance(inner.targets[0], ast.Name)
-                    and inner.targets[0].id == "descriptor_payload"
-                    and isinstance(inner.value, ast.Dict)
-                ):
-                    subscribe_descriptor_required.update(_extract_dict_string_keys(inner.value))
+                    # Initial dict literal assignment: descriptor_payload = {...}
+                    if (
+                        isinstance(inner, ast.AnnAssign)
+                        and isinstance(inner.target, ast.Name)
+                        and inner.target.id == "descriptor_payload"
+                        and isinstance(inner.value, ast.Dict)
+                    ):
+                        subscribe_descriptor_required.update(_extract_dict_string_keys(inner.value))
+                    elif (
+                        isinstance(inner, ast.Assign)
+                        and len(inner.targets) == 1
+                        and isinstance(inner.targets[0], ast.Name)
+                        and inner.targets[0].id == "descriptor_payload"
+                        and isinstance(inner.value, ast.Dict)
+                    ):
+                        subscribe_descriptor_required.update(_extract_dict_string_keys(inner.value))
 
-                # Conditional subscript assignments: descriptor_payload["..."] = ...
-                if (
-                    isinstance(inner, ast.Assign)
-                    and len(inner.targets) == 1
-                    and isinstance(inner.targets[0], ast.Subscript)
-                    and isinstance(inner.targets[0].value, ast.Name)
-                    and inner.targets[0].value.id == "descriptor_payload"
-                ):
-                    sub_key = _const_str(inner.targets[0].slice)
-                    if sub_key is not None and sub_key not in subscribe_descriptor_required:
-                        subscribe_descriptor_optional.add(sub_key)
+                    # Conditional subscript assignments: descriptor_payload["..."] = ...
+                    if (
+                        isinstance(inner, ast.Assign)
+                        and len(inner.targets) == 1
+                        and isinstance(inner.targets[0], ast.Subscript)
+                        and isinstance(inner.targets[0].value, ast.Name)
+                        and inner.targets[0].value.id == "descriptor_payload"
+                    ):
+                        sub_key = _const_str(inner.targets[0].slice)
+                        if sub_key is not None and sub_key not in subscribe_descriptor_required:
+                            subscribe_descriptor_optional.add(sub_key)
 
     return {
         "protocol": {
@@ -521,7 +534,7 @@ def extract_java_gateway_facts(gateway_source: str) -> dict[str, Any]:
 def validate_bridge_wire_contract(
     contract: dict[str, Any],
     *,
-    runtime_source: str,
+    runtime_source: str | Sequence[str],
     host_manager_source: str,
     gateway_source: str,
 ) -> list[CompatibilityViolation]:

@@ -39,6 +39,7 @@ from sdk_api_compat_bridge import (
     BridgeContractError,
     check_bridge_wire_compatibility,
     load_bridge_contract,
+    load_python_runtime_sources,
     parse_bridge_contract,
     validate_bridge_wire_contract,
 )
@@ -601,7 +602,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             else:
                 consistency_violations = validate_bridge_wire_contract(
                     current_bridge,
-                    runtime_source=runtime_path.read_text(encoding="utf-8"),
+                    runtime_source=load_python_runtime_sources(runtime_path),
                     host_manager_source=host_manager_path.read_text(encoding="utf-8"),
                     gateway_source=gateway_path.read_text(encoding="utf-8"),
                 )

@@ -1756,34 +1756,37 @@ def _check_stale_doclint_relaxations(
 
 
 def check_python_runtime_docstrings(root: Path) -> list[str]:
-    """Require non-empty docstrings on every public class and non-underscore function/method in _runtime.py."""
+    """Require non-empty docstrings on every public class and non-underscore function/method in _runtime*.py."""
     runtime_file = root / PYTHON_RUNTIME_PATH
     if not runtime_file.is_file():
         return []
-    try:
-        source = runtime_file.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(runtime_file))
-    except (OSError, SyntaxError) as error:
-        raise QualityToolError(f"failed to parse {PYTHON_RUNTIME_PATH}: {error}") from error
-
+    runtime_files = [runtime_file, *sorted(runtime_file.parent.glob("_runtime_*.py"))]
     failures: list[str] = []
-    for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
-        if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
-            doc = ast.get_docstring(node)
-            if not doc or not doc.strip():
-                failures.append(
-                    f"undocumented public Python runtime class {node.name}: "
-                    f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
-                )
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith(
-            "_"
-        ):
-            doc = ast.get_docstring(node)
-            if not doc or not doc.strip():
-                failures.append(
-                    f"undocumented public Python runtime callable {node.name}: "
-                    f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
-                )
+    for candidate in runtime_files:
+        rel_path = candidate.relative_to(root).as_posix()
+        try:
+            source = candidate.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(candidate))
+        except (OSError, SyntaxError) as error:
+            raise QualityToolError(f"failed to parse {rel_path}: {error}") from error
+
+        for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
+            if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+                doc = ast.get_docstring(node)
+                if not doc or not doc.strip():
+                    failures.append(
+                        f"undocumented public Python runtime class {node.name}: "
+                        f"{rel_path}:{node.lineno}"
+                    )
+            elif isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef)
+            ) and not node.name.startswith("_"):
+                doc = ast.get_docstring(node)
+                if not doc or not doc.strip():
+                    failures.append(
+                        f"undocumented public Python runtime callable {node.name}: "
+                        f"{rel_path}:{node.lineno}"
+                    )
     return failures
 
 

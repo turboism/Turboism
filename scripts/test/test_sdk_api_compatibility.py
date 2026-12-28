@@ -25,6 +25,7 @@ from sdk_api_compat_bridge import (  # noqa: E402
     PYTHON_RUNTIME_REL,
     check_bridge_wire_compatibility,
     load_bridge_contract,
+    load_python_runtime_sources,
     validate_bridge_wire_contract,
 )
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
@@ -3835,9 +3836,9 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
 
 
 class BridgeWireContractCompatibilityTest(unittest.TestCase):
-    def _load_repo_bridge_inputs(self) -> tuple[dict, str, str, str]:
+    def _load_repo_bridge_inputs(self) -> tuple[dict, list[str], str, str]:
         contract = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
-        runtime_src = (ROOT / PYTHON_RUNTIME_REL).read_text(encoding="utf-8")
+        runtime_src = load_python_runtime_sources(ROOT / PYTHON_RUNTIME_REL)
         host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
         gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
         return contract, runtime_src, host_src, gateway_src
@@ -3889,8 +3890,8 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
     def test_bridge_contract_detects_wire_tag_and_payload_field_drift(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
 
-        # 1. Removing a wire tag in Python _runtime.py
-        mutated_py_tags = runtime_src.replace('"$cbm",', "")
+        # 1. Removing a wire tag in Python _runtime*.py
+        mutated_py_tags = [src.replace('"$cbm",', "") for src in runtime_src]
         py_tag_violations = validate_bridge_wire_contract(
             contract,
             runtime_source=mutated_py_tags,
@@ -3909,16 +3910,14 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         )
         self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", {v.code for v in java_tag_violations})
 
-        # 3. Renaming a subscribeDescriptor payload field in Python _runtime.py
-        mutated_py_payload = runtime_src.replace(
-            '"failureBoundary": entry["failure_boundary"]',
-            '"failureZone": entry["failure_boundary"]',
-        )
-        # Handle subscript assignment syntax in _runtime.py
-        mutated_py_payload = runtime_src.replace(
-            'descriptor_payload["failureBoundary"]',
-            'descriptor_payload["failureZone"]',
-        )
+        # 3. Renaming a subscribeDescriptor payload field in Python _runtime*.py
+        mutated_py_payload = [
+            src.replace(
+                'descriptor_payload["failureBoundary"]',
+                'descriptor_payload["failureZone"]',
+            )
+            for src in runtime_src
+        ]
         py_payload_violations = validate_bridge_wire_contract(
             contract,
             runtime_source=mutated_py_payload,
