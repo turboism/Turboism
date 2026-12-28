@@ -79,6 +79,27 @@ final class HistoryDecoderCallSites implements AutoCloseable {
     final VerifiedMethodCallSite morphTargetKeyformGuid;
     final VerifiedMethodCallSite morphTargetKeyValue;
     final VerifiedMethodCallSite morphTargetParameterSource;
+    final VerifiedMethodCallSite artMeshFormPositions;
+    final VerifiedMethodCallSite drawableFormOpacity;
+    final VerifiedMethodCallSite glueFormIntensity;
+    final VerifiedMethodCallSite partFormOpacity;
+    final VerifiedMethodCallSite aliasFormOpacity;
+    final VerifiedMethodCallSite deformerFormOpacity;
+    final VerifiedMethodCallSite warpFormPositions;
+    final VerifiedMethodCallSite rotationFormAngle;
+    final VerifiedMethodCallSite rotationFormOriginX;
+    final VerifiedMethodCallSite rotationFormOriginY;
+    final VerifiedMethodCallSite rotationFormScale;
+    final VerifiedMethodCallSite rotationFormReflectX;
+    final VerifiedMethodCallSite rotationFormReflectY;
+
+    // Prebound snapshot-decoder handles (bound once at open via bundle; closed on close()).
+    final VerifiedClassCheck liveTrackModelClass;
+    final VerifiedMethodCallSite liveTrackFormEdit;
+    final VerifiedMethodCallSite formEditApply;
+    final VerifiedMethodCallSite formEditLocal;
+    final VerifiedMethodCallSite formEditFlatten;
+    final VerifiedMethodCallSite parameterSourceParamType;
 
     private HistoryDecoderCallSites(
             final VerifiedMemberResolver resolver,
@@ -138,6 +159,28 @@ final class HistoryDecoderCallSites implements AutoCloseable {
             this.morphTargetKeyValue = bindOptional(bundle, resolver, "cubism.editor-model.morph-target.key-value");
             this.morphTargetParameterSource =
                     bindOptional(bundle, resolver, "cubism.editor-model.morph-target.parameter-source");
+            this.artMeshFormPositions = bindOptional(bundle, resolver, "cubism.editor-model.art-mesh-form.positions");
+            this.drawableFormOpacity = bindOptional(bundle, resolver, "cubism.editor-model.drawable-form.opacity");
+            this.glueFormIntensity = bindOptional(bundle, resolver, "cubism.editor-model.glue-form.intensity");
+            this.partFormOpacity = bindOptional(bundle, resolver, "cubism.editor-model.part-form.opacity");
+            this.aliasFormOpacity = bindOptional(bundle, resolver, "cubism.editor-model.alias-form.opacity");
+            this.deformerFormOpacity = bindOptional(bundle, resolver, "cubism.editor-model.deformer-form.opacity");
+            this.warpFormPositions = bindOptional(bundle, resolver, "cubism.editor-model.warp-form.positions");
+            this.rotationFormAngle = bindOptional(bundle, resolver, "cubism.editor-model.rotation-form.angle");
+            this.rotationFormOriginX = bindOptional(bundle, resolver, "cubism.editor-model.rotation-form.origin-x");
+            this.rotationFormOriginY = bindOptional(bundle, resolver, "cubism.editor-model.rotation-form.origin-y");
+            this.rotationFormScale = bindOptional(bundle, resolver, "cubism.editor-model.rotation-form.scale");
+            this.rotationFormReflectX = bindOptional(bundle, resolver, "cubism.editor-model.rotation-form.reflect-x");
+            this.rotationFormReflectY = bindOptional(bundle, resolver, "cubism.editor-model.rotation-form.reflect-y");
+            this.liveTrackModelClass = bindClassOptional(bundle, resolver, "cubism.editor-model.track-model.class");
+            this.liveTrackFormEdit = bindOptional(bundle, resolver, "cubism.editor-model.track-model.form-edit");
+            this.formEditApply =
+                    bindOptional(bundle, resolver, "cubism.editor-model.effect-form-edit.apply-edit-result");
+            this.formEditLocal =
+                    bindOptional(bundle, resolver, "cubism.editor-model.effect-form-edit.local-form-animation");
+            this.formEditFlatten = bindOptional(bundle, resolver, "cubism.editor-model.effect-form-edit.flatten-view");
+            this.parameterSourceParamType =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-source.param-type");
         } catch (final Throwable failure) {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
             bundle.closeOnFailure(failure);

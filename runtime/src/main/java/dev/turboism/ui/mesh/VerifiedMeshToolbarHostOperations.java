@@ -1,7 +1,9 @@
 package dev.turboism.ui.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -62,7 +64,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     private static final String MESH_BUTTON_PREFIX = "turboism:mesh:";
     private static final String MESH_TOOL_PANEL_PANEL = "cubism.ui-main-toolbar.mesh-tool-panel.panel";
     private static final String VBOX_CREATE = "cubism.ui-main-toolbar.vbox.create";
-    private static final String MIRROR_FOLDING_PANE = "mirrorEditFoldingPane";
+    private static final String MIRROR_FOLDING_PANE = hostSymbol("meshEditToolPanel.mirrorEditFoldingPaneField");
     private static final String SLIDER_ROW_SUFFIX = ":row";
     private static final int TITLE_INDEX = 0;
     private static final int SLIDER_INDEX = 1;
@@ -168,7 +170,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
         final Object toolPanel = resolveToolPanel();
         final Object panel = panelContainer(toolPanel);
         final List<?> children = children(panel);
-        final Object mirrorPane = ReflectAccess.readField(toolPanel, MIRROR_FOLDING_PANE);
+        final Object mirrorPane = HostHandleBinder.readField(toolPanel, MIRROR_FOLDING_PANE);
         final int mirrorIndex = identityIndexOf(children, mirrorPane);
         if (mirrorIndex < 0) throw new IllegalStateException("mesh-toolbar mirror section is unavailable");
         final String nativeId = MESH_SLIDER_PREFIX

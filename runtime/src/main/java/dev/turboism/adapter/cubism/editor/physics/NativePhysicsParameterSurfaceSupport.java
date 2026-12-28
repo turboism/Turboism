@@ -9,8 +9,9 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.newInstance;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readFloat;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.type;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.awt.AWTEvent;
 import java.awt.Color;
@@ -63,7 +64,7 @@ final class NativePhysicsParameterSurfaceSupport {
 
     static final String SELECTED_PHYSICS_SETTING_GETTER = "getSelectedPhysicsSetting";
     static final String GROUP_GUID_GETTER = "getGuid";
-    static final String GUID_UUID_GETTER = "getUuidString";
+    static final String GUID_UUID_GETTER = hostSymbol("guid.getUuidString");
     static final String OUTPUT_DESTINATION_GETTER = "getDestination";
     static final String ROW_VALUE_GETTER =
             ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowValueGetter");
@@ -74,7 +75,7 @@ final class NativePhysicsParameterSurfaceSupport {
             ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowPanesField");
     static final String ROW_DATA_FIELD =
             ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowDataField");
-    static final String PARAMETER_ROW_POPUP_GETTER = "getOnPopupEvent";
+    static final String PARAMETER_ROW_POPUP_GETTER = hostSymbol("paramRowPane.getOnPopupEvent");
     static final String PARAMETER_ROW_POPUP_SETTER = "setOnPopupEvent";
     static final String C_WIDGET_SET_OPAQUE = "setOpaque";
     static final String C_WIDGET_SET_BACKGROUND = "setBackgroundColor";
@@ -87,10 +88,10 @@ final class NativePhysicsParameterSurfaceSupport {
     static final String C_WIDGET_REVALIDATE = "revalidate";
     static final String C_CONTAINER_ADD = "unaryPlus";
     static final String C_CONTAINER_REMOVE_ALL = "removeAll";
-    static final String C_WIDGET_GET_COMPONENT = "getJComponent";
+    static final String C_WIDGET_GET_COMPONENT = hostSymbol("cWidget.getJComponent");
     static final String BORDER_PANE_GET_TOP = "getTop";
     static final String BORDER_PANE_SET_TOP = "setTop";
-    static final String PARAMETER_LABEL_GETTER = "getJLabel";
+    static final String PARAMETER_LABEL_GETTER = hostSymbol("cLabel.getJLabel");
     static final String DIAGNOSTIC_COMPONENT = "physics-editor";
     static final String EMPTY_TEXT = "";
 
@@ -123,7 +124,7 @@ final class NativePhysicsParameterSurfaceSupport {
     static Object findSimulatorOwner(final Object parameterPanel) {
         for (final Field field : parameterPanel.getClass().getDeclaredFields()) {
             try {
-                ReflectAccess.open(field);
+                HostHandleBinder.open(field);
                 final Object value = field.get(parameterPanel);
                 if (value != null
                         && SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(
@@ -141,14 +142,14 @@ final class NativePhysicsParameterSurfaceSupport {
         for (final Method method : type.getMethods()) {
             if (method.getParameterCount() == 0
                     && returnTypeName.equals(method.getReturnType().getName())) {
-                return ReflectAccess.open(method);
+                return HostHandleBinder.open(method);
             }
         }
         return null;
     }
 
     static List<Object> readFieldList(final Object target, final String name) throws Exception {
-        final Field field = ReflectAccess.findField(target.getClass(), name);
+        final Field field = HostHandleBinder.findField(target.getClass(), name);
         if (field == null) {
             return null;
         }
@@ -160,7 +161,7 @@ final class NativePhysicsParameterSurfaceSupport {
         if (rawGuid == null) {
             return EMPTY_TEXT;
         }
-        final Object value = ReflectAccess.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
+        final Object value = HostHandleBinder.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
         return value instanceof String text ? text : rawGuid.toString();
     }
 
@@ -213,7 +214,7 @@ final class NativePhysicsParameterSurfaceSupport {
             invoke(label, C_WIDGET_SET_TOOLTIP, tooltip);
         }
         invoke(label, C_WIDGET_SET_FONT_SIZE, Integer.valueOf(TITLE_FONT_SIZE));
-        final Object swingLabel = ReflectAccess.tryInvokeZeroArg(label, PARAMETER_LABEL_GETTER);
+        final Object swingLabel = HostHandleBinder.tryInvokeZeroArg(label, PARAMETER_LABEL_GETTER);
         if (swingLabel instanceof javax.swing.JLabel jLabel && jLabel.getFont() != null) {
             jLabel.setFont(jLabel.getFont().deriveFont(Font.BOLD, (float) TITLE_FONT_SIZE));
         }
@@ -259,7 +260,7 @@ final class NativePhysicsParameterSurfaceSupport {
     }
 
     static String sourceGenerationSignature(final Object parameterPanel) {
-        final Object value = ReflectAccess.readField(parameterPanel, ROW_PANES_FIELD);
+        final Object value = HostHandleBinder.readField(parameterPanel, ROW_PANES_FIELD);
         if (!(value instanceof List<?> panes)) {
             return SIGNATURE_NONE;
         }
@@ -326,12 +327,12 @@ final class NativePhysicsParameterSurfaceSupport {
             if (modelField == null) {
                 return null;
             }
-            ReflectAccess.open(modelField);
+            HostHandleBinder.open(modelField);
             final Object model = modelField.get(originalPane);
-            ReflectAccess.open(constructor);
-            final Object duplicate = constructor.newInstance(model);
+            HostHandleBinder.open(constructor);
+            final Object duplicate = HostHandleBinder.newInstance(constructor, model);
             invoke(duplicate, C_WIDGET_SET_OPAQUE, Boolean.FALSE);
-            final Object popup = ReflectAccess.tryInvokeZeroArg(originalPane, PARAMETER_ROW_POPUP_GETTER);
+            final Object popup = HostHandleBinder.tryInvokeZeroArg(originalPane, PARAMETER_ROW_POPUP_GETTER);
             if (popup != null) {
                 invoke(duplicate, PARAMETER_ROW_POPUP_SETTER, popup);
             }
@@ -432,9 +433,9 @@ final class NativePhysicsParameterSurfaceSupport {
         }
 
         void installOnEdt(final Object borderPane, final Object fallbackWidget, final Object parameterPanel) {
-            Object candidate = ReflectAccess.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
+            Object candidate = HostHandleBinder.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
             if (!(candidate instanceof Component) && fallbackWidget != null) {
-                candidate = ReflectAccess.tryInvokeZeroArg(fallbackWidget, C_WIDGET_GET_COMPONENT);
+                candidate = HostHandleBinder.tryInvokeZeroArg(fallbackWidget, C_WIDGET_GET_COMPONENT);
             }
             if (candidate instanceof Component swingComponent) {
                 observedComponent = swingComponent;
@@ -447,7 +448,7 @@ final class NativePhysicsParameterSurfaceSupport {
                 }
                 rebindWindowOnEdt();
             }
-            final Object rawPanelComponent = ReflectAccess.tryInvokeZeroArg(parameterPanel, C_WIDGET_GET_COMPONENT);
+            final Object rawPanelComponent = HostHandleBinder.tryInvokeZeroArg(parameterPanel, C_WIDGET_GET_COMPONENT);
             if (rawPanelComponent instanceof Container container) {
                 attachContainerListener(container);
             }

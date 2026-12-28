@@ -5,6 +5,7 @@ import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
@@ -100,7 +101,7 @@ final class ProtectedExportHostExportSurfaceOps {
         final String callbackBinaryName = callbackInternalName.replace('/', '.');
         final ClassLoader hostLoader = resolver.hostClassLoader();
         try {
-            final Class<?> callbackInterface = Class.forName(callbackBinaryName, false, hostLoader);
+            final Class<?> callbackInterface = HostClassCache.load(hostLoader, callbackBinaryName, false);
             if (!callbackInterface.isInterface()) {
                 throw new IllegalStateException("host export callback is not an interface: " + callbackBinaryName);
             }

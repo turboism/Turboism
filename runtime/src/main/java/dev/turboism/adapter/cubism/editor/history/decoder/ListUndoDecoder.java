@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -600,9 +601,10 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             if (rawGuid == null) {
                 return ContextProjection.degraded("history.form-scope-unresolved");
             }
-            final Object guidValue = handles.formGuidValue != null
-                    ? handles.formGuidValue.invoke(rawGuid)
-                    : handles.invoke("cubism.editor-model.form-guid.value", rawGuid);
+            if (handles.formGuidValue == null) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            final Object guidValue = handles.formGuidValue.invoke(rawGuid);
             final String candidateGuid = semanticString(guidValue);
             if (candidateGuid.isEmpty()) {
                 return ContextProjection.degraded("history.form-scope-unresolved");
@@ -630,17 +632,13 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (parameter == null) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        final Object parameterId = handles.parameterSourceId != null
-                ? handles.parameterSourceId.invoke(parameter)
-                : handles.invoke("cubism.editor-model.parameter-source.id", parameter);
-        final Object parameterIdValue = parameterId == null
-                ? null
-                : (handles.idValue != null
-                        ? handles.idValue.invoke(parameterId)
-                        : handles.invoke("cubism.editor-model.id.value", parameterId));
-        final Object parameterName = handles.parameterSourceName != null
-                ? handles.parameterSourceName.invoke(parameter)
-                : handles.invoke("cubism.editor-model.parameter-source.name", parameter);
+        if (handles.parameterSourceId == null || handles.idValue == null) {
+            return ContextProjection.degraded("history.form-scope-unresolved");
+        }
+        final Object parameterId = handles.parameterSourceId.invoke(parameter);
+        final Object parameterIdValue = parameterId == null ? null : handles.idValue.invoke(parameterId);
+        final Object parameterName =
+                handles.parameterSourceName != null ? handles.parameterSourceName.invoke(parameter) : null;
         final String id = semanticString(parameterIdValue);
         if (id.isEmpty()) {
             return ContextProjection.degraded("history.form-scope-unresolved");
@@ -661,43 +659,39 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final FormFamily family) {
         return switch (family) {
             case ART_MESH -> {
-                final Object rawPositions = handles.invoke("cubism.editor-model.art-mesh-form.positions", form);
+                final Object rawPositions =
+                        handles.artMeshFormPositions != null ? handles.artMeshFormPositions.invoke(form) : null;
                 if (rawPositions instanceof float[] positions && positions.length % POINT_DIMENSIONS == 0) {
                     yield Optional.of(HistoryVocabulary.encodeValueToken(
                             "POINTS_COUNT", Integer.toString(positions.length / POINT_DIMENSIONS)));
                 }
-                yield summarizeOpacityToken(handles, form, "cubism.editor-model.drawable-form.opacity");
+                yield summarizeOpacityToken(handles.drawableFormOpacity, form);
             }
             case WARP_DEFORMER -> summarizeWarpMorphForm(handles, form, referenceBaseForm);
             case ROTATION_DEFORMER -> summarizeRotationMorphForm(handles, form, referenceBaseForm);
-            case ART_PATH -> summarizeOpacityToken(handles, form, "cubism.editor-model.drawable-form.opacity");
+            case ART_PATH -> summarizeOpacityToken(handles.drawableFormOpacity, form);
             case GLUE -> {
-                final Object raw = handles.invoke("cubism.editor-model.glue-form.intensity", form);
+                final Object raw = handles.glueFormIntensity != null ? handles.glueFormIntensity.invoke(form) : null;
                 yield raw instanceof Number number && Float.isFinite(number.floatValue())
                         ? Optional.of(Float.toString(number.floatValue()))
                         : Optional.empty();
             }
-            case PART ->
-                handles.hasMethod("cubism.editor-model.part-form.opacity")
-                        ? summarizeOpacityToken(handles, form, "cubism.editor-model.part-form.opacity")
-                        : Optional.empty();
-            case ALIAS -> summarizeOpacityToken(handles, form, "cubism.editor-model.alias-form.opacity");
+            case PART -> summarizeOpacityToken(handles.partFormOpacity, form);
+            case ALIAS -> summarizeOpacityToken(handles.aliasFormOpacity, form);
         };
     }
 
     private static Optional<String> summarizeWarpMorphForm(
             final HistoryDecoderCallSites handles, final Object form, final Object referenceBaseForm) {
-        final Object rawOpacity = handles.invoke("cubism.editor-model.deformer-form.opacity", form);
-        final Object rawPositions = handles.invoke("cubism.editor-model.warp-form.positions", form);
+        final Object rawOpacity = handles.deformerFormOpacity != null ? handles.deformerFormOpacity.invoke(form) : null;
+        final Object rawPositions = handles.warpFormPositions != null ? handles.warpFormPositions.invoke(form) : null;
         if (referenceBaseForm != null
                 && rawOpacity instanceof Number afterOpacity
                 && Float.isFinite(afterOpacity.floatValue())
                 && rawPositions instanceof float[] afterPositions
                 && afterPositions.length % POINT_DIMENSIONS == 0) {
-            final Object baseOpacityRaw =
-                    handles.invoke("cubism.editor-model.deformer-form.opacity", referenceBaseForm);
-            final Object basePositionsRaw =
-                    handles.invoke("cubism.editor-model.warp-form.positions", referenceBaseForm);
+            final Object baseOpacityRaw = handles.deformerFormOpacity.invoke(referenceBaseForm);
+            final Object basePositionsRaw = handles.warpFormPositions.invoke(referenceBaseForm);
             if (baseOpacityRaw instanceof Number baseOpacity
                     && Float.isFinite(baseOpacity.floatValue())
                     && basePositionsRaw instanceof float[] basePositions
@@ -711,17 +705,16 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return Optional.of(HistoryVocabulary.encodeValueToken(
                     "POINTS_COUNT", Integer.toString(positions.length / POINT_DIMENSIONS)));
         }
-        return summarizeOpacityToken(handles, form, "cubism.editor-model.deformer-form.opacity");
+        return summarizeOpacityToken(handles.deformerFormOpacity, form);
     }
 
     private static Optional<String> summarizeRotationMorphForm(
             final HistoryDecoderCallSites handles, final Object form, final Object referenceBaseForm) {
-        final Object rawOpacity = handles.invoke("cubism.editor-model.deformer-form.opacity", form);
+        final Object rawOpacity = handles.deformerFormOpacity != null ? handles.deformerFormOpacity.invoke(form) : null;
         if (referenceBaseForm != null
                 && rawOpacity instanceof Number afterOpacity
                 && Float.isFinite(afterOpacity.floatValue())) {
-            final Object baseOpacityRaw =
-                    handles.invoke("cubism.editor-model.deformer-form.opacity", referenceBaseForm);
+            final Object baseOpacityRaw = handles.deformerFormOpacity.invoke(referenceBaseForm);
             if (baseOpacityRaw instanceof Number baseOpacity
                     && Float.isFinite(baseOpacity.floatValue())
                     && Float.compare(baseOpacity.floatValue(), afterOpacity.floatValue()) != 0
@@ -730,27 +723,30 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                         HistoryVocabulary.encodeValueToken("OPACITY_VALUE", Float.toString(afterOpacity.floatValue())));
             }
         }
-        final Object rawAngle = handles.invoke("cubism.editor-model.rotation-form.angle", form);
+        final Object rawAngle = handles.rotationFormAngle != null ? handles.rotationFormAngle.invoke(form) : null;
         if (rawAngle instanceof Number angle && Float.isFinite(angle.floatValue())) {
             return Optional.of(Float.toString(angle.floatValue()));
         }
-        return summarizeOpacityToken(handles, form, "cubism.editor-model.deformer-form.opacity");
+        return summarizeOpacityToken(handles.deformerFormOpacity, form);
     }
 
     private static boolean sameRotationTransform(
             final HistoryDecoderCallSites handles, final Object left, final Object right) {
-        return sameFiniteFloat(handles, left, right, "cubism.editor-model.rotation-form.angle")
-                && sameFiniteFloat(handles, left, right, "cubism.editor-model.rotation-form.origin-x")
-                && sameFiniteFloat(handles, left, right, "cubism.editor-model.rotation-form.origin-y")
-                && sameFiniteFloat(handles, left, right, "cubism.editor-model.rotation-form.scale")
-                && sameBoolean(handles, left, right, "cubism.editor-model.rotation-form.reflect-x")
-                && sameBoolean(handles, left, right, "cubism.editor-model.rotation-form.reflect-y");
+        return sameFiniteFloat(handles.rotationFormAngle, left, right)
+                && sameFiniteFloat(handles.rotationFormOriginX, left, right)
+                && sameFiniteFloat(handles.rotationFormOriginY, left, right)
+                && sameFiniteFloat(handles.rotationFormScale, left, right)
+                && sameBoolean(handles.rotationFormReflectX, left, right)
+                && sameBoolean(handles.rotationFormReflectY, left, right);
     }
 
     private static boolean sameFiniteFloat(
-            final HistoryDecoderCallSites handles, final Object left, final Object right, final String alias) {
-        final Object a = handles.invoke(alias, left);
-        final Object b = handles.invoke(alias, right);
+            final VerifiedMethodCallSite site, final Object left, final Object right) {
+        if (site == null) {
+            return false;
+        }
+        final Object a = site.invoke(left);
+        final Object b = site.invoke(right);
         return a instanceof Number na
                 && b instanceof Number nb
                 && Float.isFinite(na.floatValue())
@@ -758,16 +754,20 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 && Float.compare(na.floatValue(), nb.floatValue()) == 0;
     }
 
-    private static boolean sameBoolean(
-            final HistoryDecoderCallSites handles, final Object left, final Object right, final String alias) {
-        final Object a = handles.invoke(alias, left);
-        final Object b = handles.invoke(alias, right);
+    private static boolean sameBoolean(final VerifiedMethodCallSite site, final Object left, final Object right) {
+        if (site == null) {
+            return false;
+        }
+        final Object a = site.invoke(left);
+        final Object b = site.invoke(right);
         return a instanceof Boolean ba && b instanceof Boolean bb && ba.booleanValue() == bb.booleanValue();
     }
 
-    private static Optional<String> summarizeOpacityToken(
-            final HistoryDecoderCallSites handles, final Object form, final String alias) {
-        final Object raw = handles.invoke(alias, form);
+    private static Optional<String> summarizeOpacityToken(final VerifiedMethodCallSite site, final Object form) {
+        if (site == null) {
+            return Optional.empty();
+        }
+        final Object raw = site.invoke(form);
         if (raw instanceof Number number && Float.isFinite(number.floatValue())) {
             return Optional.of(
                     HistoryVocabulary.encodeValueToken("OPACITY_VALUE", Float.toString(number.floatValue())));

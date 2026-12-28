@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -143,7 +144,7 @@ final class HookManifest {
             throws HookManifestException {
         final Class<?> type;
         try {
-            type = Class.forName(className, false, loader);
+            type = HostClassCache.load(loader, className, false);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new HookManifestException("hook contributor class is unavailable: " + className, failure);
@@ -153,7 +154,7 @@ final class HookManifest {
         }
         final Constructor<?> constructor;
         try {
-            constructor = ReflectAccess.declaredConstructor(type);
+            constructor = HostHandleBinder.declaredConstructorMember(type);
         } catch (NoSuchMethodException failure) {
             throw new HookManifestException("hook contributor lacks a no-arg constructor: " + className, failure);
         } catch (Throwable failure) {
@@ -161,7 +162,7 @@ final class HookManifest {
             throw new HookManifestException("hook contributor could not be instantiated: " + className, failure);
         }
         try {
-            return (HookContributor) constructor.newInstance();
+            return (HookContributor) HostHandleBinder.newInstance(constructor);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new HookManifestException("hook contributor could not be instantiated: " + className, failure);

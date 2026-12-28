@@ -1,7 +1,7 @@
 package dev.turboism.ui.overlay;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
 import dev.turboism.mapping.verification.UiBoundingBoxOverlayAliases;
@@ -281,8 +281,8 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
 
     private static Object invokeNoArg(final Object target, final String name) {
         try {
-            final Method method = ReflectAccess.publicMethod(target.getClass(), name);
-            return method.invoke(target);
+            final Method method = HostHandleBinder.publicMethod(target.getClass(), name);
+            return HostHandleBinder.invokeMethod(method, target);
         } catch (ReflectiveOperationException | LinkageError failure) {
             return null;
         }
@@ -290,8 +290,8 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
 
     private static float floatGetter(final Object target, final String name) {
         try {
-            final Method method = ReflectAccess.publicMethod(target.getClass(), name);
-            return ((Number) method.invoke(target)).floatValue();
+            final Method method = HostHandleBinder.publicMethod(target.getClass(), name);
+            return ((Number) HostHandleBinder.invokeMethod(method, target)).floatValue();
         } catch (ReflectiveOperationException | LinkageError failure) {
             return Float.NaN;
         }

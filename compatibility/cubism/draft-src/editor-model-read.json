@@ -1531,6 +1531,30 @@
         "template": 6
       }
     ],
+    "cubism.editor-history.semantic.art-mesh-topology.culling": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-topology.uvs": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.affecter.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.deformer.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.basic-data.art-mesh.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -12248,6 +12272,12 @@
       }
     ],
     "cubism.editor-history.semantic.track-form-animation.original": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.track-form-animation.form-edit-effect": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 6
