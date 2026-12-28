@@ -253,6 +253,8 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.config.plugin.write",
         "turboism.cubism.project.read",
         "turboism.cubism.project.intercept",
+        "turboism.cubism.archive.read",
+        "turboism.cubism.archive.write",
         "turboism.cubism.editor.intercept",
         "turboism.cubism.model.read",
         "turboism.cubism.model.write",
