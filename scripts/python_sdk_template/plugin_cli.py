@@ -71,7 +71,16 @@ EXCLUDED_DIR_NAMES = frozenset(
     }
 )
 
-MISPLACED_JAVA_CUBISM_SIDECAR_PATH: str = "META-INF/turboism/cubism-versions.json"
+# Deprecated public constants retained solely for Python SDK API backward
+# compatibility; contract loading strictly requires every key from
+# _plugin_cli_data / publish-contract.json and never falls back to these.
+DEFAULT_MAX_SIDECAR_VERSIONS: int = 100
+DEFAULT_MAX_COMPRESSION_RATIO: float = 100.0
+DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH: str = "META-INF/turboism/cubism-versions.json"
+DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset({".pyc", ".pyo", ".whl", ".egg"})
+DEFAULT_NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = (".so", ".pyd", ".dll", ".dylib")
+
+_MISPLACED_JAVA_CUBISM_SIDECAR_PATH: str = "META-INF/turboism/cubism-versions.json"
 
 JAVA_MAX_INT = 2_147_483_647
 PLUGIN_CUSTOM_EVENT_TYPE = "dev.turboism.sdk.event.PluginCustomEvent"
@@ -1819,16 +1828,16 @@ def _validate_optional_cubism_sidecar(
     sidecar_bytes = relative_files.get(CUBISM_SIDECAR_FILE)
     if sidecar_bytes is None:
         if (
-            MISPLACED_JAVA_CUBISM_SIDECAR_PATH in relative_files
-            or MISPLACED_JAVA_CUBISM_SIDECAR_PATH in relative_dirs
+            _MISPLACED_JAVA_CUBISM_SIDECAR_PATH in relative_files
+            or _MISPLACED_JAVA_CUBISM_SIDECAR_PATH in relative_dirs
         ):
             return [
                 ValidationIssue(
                     "CUBISM_SIDECAR_MISPLACED",
-                    MISPLACED_JAVA_CUBISM_SIDECAR_PATH,
+                    _MISPLACED_JAVA_CUBISM_SIDECAR_PATH,
                     f"Python plugins must place {CUBISM_SIDECAR_FILE} at the plugin root "
-                    f"({CUBISM_SIDECAR_FILE}), not {MISPLACED_JAVA_CUBISM_SIDECAR_PATH}; "
-                    f"move {MISPLACED_JAVA_CUBISM_SIDECAR_PATH} to {CUBISM_SIDECAR_FILE}",
+                    f"({CUBISM_SIDECAR_FILE}), not {_MISPLACED_JAVA_CUBISM_SIDECAR_PATH}; "
+                    f"move {_MISPLACED_JAVA_CUBISM_SIDECAR_PATH} to {CUBISM_SIDECAR_FILE}",
                 )
             ]
         if requires_cubism:

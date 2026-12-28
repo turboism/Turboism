@@ -3737,11 +3737,23 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertEqual(cli.MAX_COMPRESSION_RATIO, float(contract_py["maxCompressionRatio"]))
             self.assertEqual(cli.MAX_COMPRESSION_RATIO, 100.0)
             self.assertFalse(hasattr(cli, "CUBISM_SIDECAR_FALLBACK_PATH"))
-            self.assertFalse(hasattr(cli, "DEFAULT_MAX_SIDECAR_VERSIONS"))
-            self.assertFalse(hasattr(cli, "DEFAULT_MAX_COMPRESSION_RATIO"))
-            self.assertFalse(hasattr(cli, "DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH"))
-            self.assertFalse(hasattr(cli, "DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS"))
-            self.assertFalse(hasattr(cli, "DEFAULT_NATIVE_EXTENSION_SUFFIXES"))
+            # Deprecated DEFAULT_* constants remain exported for Python SDK API backward
+            # compatibility, while runtime values come strictly from publish-contract.json.
+            self.assertEqual(cli.DEFAULT_MAX_SIDECAR_VERSIONS, 100)
+            self.assertEqual(cli.DEFAULT_MAX_COMPRESSION_RATIO, 100.0)
+            self.assertEqual(
+                cli.DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH,
+                "META-INF/turboism/cubism-versions.json",
+            )
+            self.assertEqual(
+                cli.DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS,
+                frozenset({".pyc", ".pyo", ".whl", ".egg"}),
+            )
+            self.assertEqual(
+                cli.DEFAULT_NATIVE_EXTENSION_SUFFIXES,
+                (".so", ".pyd", ".dll", ".dylib"),
+            )
+            self.assertNotEqual(cli.MAX_SIDECAR_VERSIONS, cli.DEFAULT_MAX_SIDECAR_VERSIONS)
             self.assertNotIn("cubismSidecarFallbackPath", contract_py)
             self.assertEqual(
                 cli.DISALLOWED_ARCHIVE_EXTENSIONS,
