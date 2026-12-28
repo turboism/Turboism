@@ -2678,6 +2678,53 @@ def self_test_affected_selector() -> None:
     )
     assert check_workflows.audit_workflow_text(good_writer_yaml, ".github/workflows/ci.yml") == []
 
+    # Audit rule check: reviewedCubismArtifactTest exclusions must match the controlled allowlist.
+    assert check_workflows.audit_reviewed_cubism_artifact_exclusions(ROOT) == []
+    runtime_gradle_text = (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8")
+    anchor = '"dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest"'
+    assert anchor in runtime_gradle_text
+    unregistered_exclude_gradle = runtime_gradle_text.replace(
+        f"includeTestsMatching(\n                {anchor}\n            )",
+        f"includeTestsMatching(\n                {anchor}\n            )\n"
+        '            excludeTestsMatching("dev.turboism.fake.UnapprovedTest.skippedMethod")',
+        1,
+    )
+    unregistered_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
+        ROOT,
+        build_file_overrides={"runtime/build.gradle.kts": unregistered_exclude_gradle},
+    )
+    assert any(
+        "unregistered excludeTestsMatching('dev.turboism.fake.UnapprovedTest.skippedMethod')" in v
+        for v in unregistered_violations
+    ), unregistered_violations
+
+    silent_comment_gradle = runtime_gradle_text.replace(
+        f"includeTestsMatching(\n                {anchor}\n            )",
+        "// FooTest has a pre-existing Condy assertion mismatch on main.\n"
+        f"            includeTestsMatching(\n                {anchor}\n            )",
+        1,
+    )
+    silent_comment_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
+        ROOT,
+        build_file_overrides={"runtime/build.gradle.kts": silent_comment_gradle},
+    )
+    assert any("unapproved silent exclusion comment" in v for v in silent_comment_violations), (
+        silent_comment_violations
+    )
+
+    missing_restored_class_gradle = runtime_gradle_text.replace(
+        '"dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest"',
+        '"dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest.onlyOneMethod"',
+        1,
+    )
+    missing_restored_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
+        ROOT,
+        build_file_overrides={"runtime/build.gradle.kts": missing_restored_class_gradle},
+    )
+    assert any("ParameterRowRepaintArtifactTest" in v for v in missing_restored_violations), (
+        missing_restored_violations
+    )
+
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
     runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
     assert "pythonRuntimeTests" in runtime_bodies, (
