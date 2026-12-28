@@ -790,7 +790,11 @@ public final class AutoMeshSelectorRow {
         }
 
         /**
-         * Builds the trailing-aligned label column of one parameter row using plugin-localized text and tooltip.
+         * Builds the label column of one parameter row.
+         *
+         * <p>The label carries the name the plugin declared, aligned to the trailing edge, and the
+         * declared description as its tooltip. The plugin localizes both, so the runtime never invents
+         * wording for a parameter it does not own.</p>
          */
         private Object buildParameterLabel(final AutoMeshParameterModel.Row row) throws ReflectiveOperationException {
             final Object label = instantiate(type(LABEL_TYPE), TEXT_PARAMETER, row.label());
@@ -1207,9 +1211,9 @@ public final class AutoMeshSelectorRow {
      */
     private Object build(final Object container) throws ReflectiveOperationException {
         final ClassLoader loader = container.getClass().getClassLoader();
-        final Class<?> unitType = HostClassCache.load(loader, UNIT_TYPE, false);
-        final Object unit =
-                HostHandleBinder.publicField(unitType, UNIT_INSTANCE_FIELD).get(null);
+        final Object unit = HostHandleBinder.publicField(
+                        HostClassCache.load(loader, UNIT_TYPE, false), UNIT_INSTANCE_FIELD)
+                .get(null);
         final Class<?> function1 = HostClassCache.load(loader, FUNCTION1_TYPE, false);
         final Class<?> widgetType = HostClassCache.load(loader, WIDGET_TYPE, false);
         final Class<?>[] widgetParameter = {widgetType};
