@@ -21,6 +21,7 @@ import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
 import dev.turboism.plugin.mcp.domain.keyform.McpBlendShapeDomain;
 import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpRotationChainDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpArtMeshGeometryDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpArtPathDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomain;

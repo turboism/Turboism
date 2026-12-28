@@ -1,7 +1,13 @@
-package dev.turboism.plugin.mcp.domain;
+package dev.turboism.plugin.mcp.domain.keyform;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDraftDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDraftStore;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;

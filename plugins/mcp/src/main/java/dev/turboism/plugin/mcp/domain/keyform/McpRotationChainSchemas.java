@@ -1,4 +1,4 @@
-package dev.turboism.plugin.mcp.domain;
+package dev.turboism.plugin.mcp.domain.keyform;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 

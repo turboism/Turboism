@@ -1,7 +1,12 @@
-package dev.turboism.plugin.mcp.domain;
+package dev.turboism.plugin.mcp.domain.keyform;
 
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -31,13 +36,16 @@ import java.util.function.Supplier;
  * and atomic single-Undo commit ({@value #APPLY_POSE}).
  *
  * <p>Integrates with {@link McpAuthoringSnapshotStore} compare-and-set verification,
- * {@link McpDraftDomain} staged draft preview/publish via {@link McpTransactionDomain},
+ * {@code McpDraftDomain} staged draft preview/publish via {@link McpTransactionDomain},
  * and {@link ReviewedVersions#since(String)} ("5.0.00") version gating.</p>
  */
-final class McpRotationChainDomain {
+public final class McpRotationChainDomain {
 
-    static final String SOLVE_PREVIEW = "turboism.rig.rotation_chain.solve_preview";
-    static final String APPLY_POSE = "turboism.rig.rotation_chain.apply_pose";
+    /** Tool name for dry-run 2D rotation chain IK/FK pose preview. */
+    public static final String SOLVE_PREVIEW = "turboism.rig.rotation_chain.solve_preview";
+
+    /** Tool name for atomic 2D rotation chain IK/FK pose commit. */
+    public static final String APPLY_POSE = "turboism.rig.rotation_chain.apply_pose";
 
     private static final int MAX_ID_LENGTH = 4096;
     private static final int MAX_CHAIN_LENGTH = 64;
@@ -88,7 +96,16 @@ final class McpRotationChainDomain {
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
 
-    McpRotationChainDomain(
+    /**
+     * Creates a new {@code McpRotationChainDomain} instance.
+     *
+     * @param cubism Cubism editor facade
+     * @param hierarchyQuery hierarchy query service (may be {@code null})
+     * @param snapshots authoring snapshot store for CAS verification
+     * @param execution MCP execution bridge
+     * @param contextSupplier supplier for the active authoring context
+     */
+    public McpRotationChainDomain(
             final CubismFacade cubism,
             final ModelHierarchyQueryService hierarchyQuery,
             final McpAuthoringSnapshotStore snapshots,
@@ -101,7 +118,12 @@ final class McpRotationChainDomain {
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
     }
 
-    McpToolCatalog tools() {
+    /**
+     * Returns the MCP tool catalog registered by this domain.
+     *
+     * @return rotation chain IK/FK tool catalog
+     */
+    public McpToolCatalog tools() {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
