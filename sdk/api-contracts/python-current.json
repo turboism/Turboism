@@ -100601,8 +100601,7 @@
           "value": "plugin.json"
         },
         "MAX_PERMISSIONS": {
-          "annotation": null,
-          "value": 64
+          "annotation": "int"
         },
         "MAX_PROPERTIES_BYTES": {
           "annotation": null,
