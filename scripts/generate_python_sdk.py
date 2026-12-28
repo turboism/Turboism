@@ -70,7 +70,7 @@ LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset(
 # wrapper and GeneratedSdkDispatcher.java still dispatch only admitted overloads.
 LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
     ("dev/turboism/sdk/cubism/model/CubismModel", "bake_motion_sync"): (
-        "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+        "def bake_motion_sync(self, request: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
     ),
 }
 # Zero-component Java records originally emitted as non-dataclass proxy classes
@@ -3181,6 +3181,21 @@ def deduplicate_overloads(
     return [by_param_types[k] for k in seen_order]
 
 
+def _build_overload_bind_metadata(
+    deduped: list[tuple[list[tuple[str, str]], str, list[AdmittedMember]]],
+) -> tuple[tuple[tuple[str, ...], int], ...]:
+    """Build deterministic deduplicated ``(param_names, required_count)`` metadata for runtime kwargs binding."""
+    seen: set[tuple[tuple[str, ...], int]] = set()
+    entries: list[tuple[tuple[str, ...], int]] = []
+    for typed_param_list, _ret, _sources in deduped:
+        pnames = tuple(pn for pn, _ in typed_param_list)
+        entry = (pnames, len(pnames))
+        if entry not in seen:
+            seen.add(entry)
+            entries.append(entry)
+    return tuple(entries)
+
+
 _PRIMITIVE_TYPE_HINTS: dict[str, str] = {
     "V": "None",
     "Z": "bool",
@@ -5003,17 +5018,24 @@ def render_class_def(
                     overloads, admitted_by_name, javadoc_catalog
                 )
                 warn_call = _overloaded_deprecation_call(overloads, cls_py_qual)
-                py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
+                deduped = deduplicate_overloads(
+                    overloads, sdk_type_index, current_mod_key, pyi_imports
+                )
+                ov_meta = _build_overload_bind_metadata(deduped)
+                py_lines.append(
+                    f"{indent}    def __init__(self, *args: Any, **kwargs: Any) -> None:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.__init__", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
                     f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})'
                 )
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
-                deduped = deduplicate_overloads(
-                    overloads, sdk_type_index, current_mod_key, pyi_imports
-                )
                 for typed_param_list, _ret, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -5189,10 +5211,17 @@ def render_class_def(
                 overloads, admitted_by_name, javadoc_catalog
             )
             warn_call = _overloaded_deprecation_call(overloads, f"{cls_py_qual}.{emitted_name}")
+            ov_meta = _build_overload_bind_metadata(deduped)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
-                py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
+                py_lines.append(
+                    f"{indent}    def {emitted_name}(*args: Any, **kwargs: Any) -> Any:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.{emitted_name}", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
@@ -5220,8 +5249,14 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    @staticmethod")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
-                py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
+                py_lines.append(
+                    f"{indent}    def {emitted_name}(self, *args: Any, **kwargs: Any) -> Any:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.{emitted_name}", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
@@ -5499,6 +5534,9 @@ def render_module_files(
         for tv_name, bound_expr in sorted(pyi_type_vars.items()):
             pyi_lines.append(f'{tv_name} = TypeVar("{tv_name}", bound="{bound_expr}")')
 
+    if any("_bind_overload_args(" in line for line in body_py_lines):
+        idx = py_lines.index("    _extract_handle,")
+        py_lines.insert(idx, "    _bind_overload_args,")
     if any("_SdkDeprecatedConstant(" in line for line in body_py_lines):
         idx = py_lines.index("    register_generated_class,")
         py_lines.insert(idx, "    _SdkDeprecatedConstant,")
@@ -5697,6 +5735,140 @@ def build_pure_python_wheel(
     return wheel_path
 
 
+def _validate_python_ast_rules_document(data: object, source_path: Path) -> None:
+    """Validate top-level and nested schema/types of python-ast-rules.json before embedding."""
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): root must be object"
+        )
+    if data.get("format") != "turboism.python.ast-rules" or data.get("schemaVersion") != 1:
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): unexpected format/schemaVersion"
+        )
+    quotas = data.get("quotas")
+    capabilities = data.get("capabilities")
+    rules = data.get("rules")
+    if (
+        not isinstance(quotas, dict)
+        or not isinstance(capabilities, dict)
+        or not isinstance(rules, dict)
+    ):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): missing quotas/capabilities/rules"
+        )
+
+    def _is_pos_int(val: object) -> bool:
+        return isinstance(val, int) and not isinstance(val, bool) and val > 0
+
+    def _is_str_list(val: object, *, non_empty: bool = False) -> bool:
+        return (
+            isinstance(val, list)
+            and (not non_empty or len(val) > 0)
+            and all(isinstance(item, str) and bool(item) for item in val)
+        )
+
+    for key in (
+        "maxPythonFileBytes",
+        "maxTotalPythonBytes",
+        "maxPythonFiles",
+        "maxVendoredPythonFiles",
+        "maxTotalVendoredPythonBytes",
+        "maxAstDepth",
+    ):
+        if key not in quotas or not _is_pos_int(quotas[key]):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): invalid quotas.{key}"
+            )
+    if (
+        not isinstance(quotas.get("defaultVendorDir"), str)
+        or not quotas["defaultVendorDir"].strip()
+    ):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid quotas.defaultVendorDir"
+        )
+    if not _is_str_list(quotas.get("pythonSourceExtensions"), non_empty=True):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid quotas.pythonSourceExtensions"
+        )
+
+    nested_str_dicts: tuple[tuple[str, tuple[str, ...]], ...] = (
+        (
+            "categories",
+            (
+                "processExecution",
+                "networkIo",
+                "filesystemIo",
+                "nativeOrUnsafe",
+                "dynamicLoadingOrReflection",
+            ),
+        ),
+        ("riskLevels", ("low", "medium", "high")),
+        ("permissions", ("processRun", "networkFetch", "fileRead", "fileWrite", "hostUnsafe")),
+    )
+    for section_key, required_subkeys in nested_str_dicts:
+        section = capabilities.get(section_key)
+        if not isinstance(section, dict):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): missing capabilities.{section_key}"
+            )
+        for subkey in required_subkeys:
+            if not isinstance(section.get(subkey), str) or not section[subkey]:
+                raise ValueError(
+                    f"Malformed Python AST rules document ({source_path}): invalid capabilities.{section_key}.{subkey}"
+                )
+    if not _is_str_list(capabilities.get("highRiskCategories")):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.highRiskCategories"
+        )
+    if not _is_str_list(capabilities.get("undeclaredHighRiskCategories")):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.undeclaredHighRiskCategories"
+        )
+    if not _is_pos_int(capabilities.get("undeclaredHighRiskCountThreshold")):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.undeclaredHighRiskCountThreshold"
+        )
+    rec_perms = capabilities.get("recommendedPermissionsByCategory")
+    if not isinstance(rec_perms, dict) or any(
+        not isinstance(k, str) or not _is_str_list(v) for k, v in rec_perms.items()
+    ):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.recommendedPermissionsByCategory"
+        )
+
+    for key in (
+        "processModules",
+        "osLikeModules",
+        "ioLikeModules",
+        "ioOpenAttrs",
+        "asyncioProcessAttrs",
+        "tempfileWriteAttrs",
+        "osProcessAttrs",
+        "networkModules",
+        "nativeUnsafeModules",
+        "dynamicModules",
+        "dynamicBuiltins",
+        "reflectionBuiltins",
+        "sensitiveDunderAttrs",
+        "extraSensitiveBuiltins",
+        "osWriteAttrs",
+        "osReadAttrs",
+        "shutilWriteAttrs",
+        "pathlibWriteMethods",
+        "pathlibReadMethods",
+        "sensitiveWildcardExtraModules",
+    ):
+        if key not in rules or not _is_str_list(rules[key]):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): invalid rules.{key}"
+            )
+    for key in ("maxAliasPasses", "maxAliasHops"):
+        if key not in rules or not _is_pos_int(rules[key]):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): invalid rules.{key}"
+            )
+
+
 def render_pyproject_dist(
     dist_dir: Path,
     package_source_dir: Path,
@@ -5806,6 +5978,13 @@ def render_pyproject_dist(
     if "nativeExtensionSuffixes" in python_contract:
         native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
         cli_data_lines.append(f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}")
+
+    ast_rules_path = ROOT / "scripts/python_sdk_template/python-ast-rules.json"
+    if not ast_rules_path.is_file():
+        raise FileNotFoundError(f"Missing shared Python AST rules: {ast_rules_path}")
+    ast_rules_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
+    _validate_python_ast_rules_document(ast_rules_doc, ast_rules_path)
+    cli_data_lines.append(f"PYTHON_AST_RULES: dict[str, object] = {ast_rules_doc!r}")
     cli_data_lines.append("")
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
 

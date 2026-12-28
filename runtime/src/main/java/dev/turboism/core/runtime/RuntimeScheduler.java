@@ -319,6 +319,30 @@ public final class RuntimeScheduler {
     }
 
     /**
+     * Registers callbacks notified when a plugin's completion lane releases a queue slot or closes.
+     *
+     * <p>If this scheduler is already closed, {@code onLaneClosed} is invoked immediately and a
+     * no-op unsubscribe handle is returned.
+     *
+     * @param pluginId plugin whose completion lane should be observed; non-blank
+     * @param onSlotReleased callback invoked when a completion-lane queue slot becomes available
+     * @param onLaneClosed callback invoked when the completion lane or scheduler closes
+     * @return an idempotent unsubscribe callback
+     * @throws NullPointerException if any argument is {@code null}
+     * @throws IllegalArgumentException if {@code pluginId} is blank
+     */
+    public Runnable onCompletionLaneActivity(String pluginId, Runnable onSlotReleased, Runnable onLaneClosed) {
+        Requirements.text(pluginId, "pluginId");
+        Objects.requireNonNull(onSlotReleased, "onSlotReleased");
+        Objects.requireNonNull(onLaneClosed, "onLaneClosed");
+        if (closed.get()) {
+            onLaneClosed.run();
+            return () -> {};
+        }
+        return executorRegistry.onCompletionLaneActivity(pluginId, onSlotReleased, onLaneClosed);
+    }
+
+    /**
      * Registers a one-shot deadline callback to run once after {@code delay} on the shared timer
      * thread.
      *

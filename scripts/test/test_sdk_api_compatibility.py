@@ -23,9 +23,12 @@ from sdk_api_compat_bridge import (  # noqa: E402
     PYTHON_GATEWAY_SESSION_REL,
     PYTHON_HOST_MANAGER_REL,
     PYTHON_RUNTIME_REL,
+    BridgeContractError,
     check_bridge_wire_compatibility,
     load_bridge_contract,
+    load_java_package_sources,
     load_python_runtime_sources,
+    parse_bridge_contract,
     validate_bridge_wire_contract,
 )
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
@@ -3498,11 +3501,12 @@ public sealed interface OpenCommand permits OpenCommand.Beta {
                 "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent"
             )
         )
-        self.assertTrue(
+        self.assertFalse(
             repo_policy.is_python_stub_exception(
                 "turboism.cubism.model.CubismModel.bake_motion_sync"
             )
         )
+        self.assertEqual(repo_policy.python_stub_exceptions, ())
         self.assertFalse(
             repo_policy.is_extensible_sealed_type(
                 "dev.turboism.sdk.action.ActionInvocationEvent$Family"
@@ -3839,9 +3843,26 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
     def _load_repo_bridge_inputs(self) -> tuple[dict, list[str], str, str]:
         contract = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
         runtime_src = load_python_runtime_sources(ROOT / PYTHON_RUNTIME_REL)
-        host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
-        gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
+        host_src = load_java_package_sources(ROOT / PYTHON_HOST_MANAGER_REL)
+        gateway_src = load_java_package_sources(ROOT / PYTHON_GATEWAY_SESSION_REL)
         return contract, runtime_src, host_src, gateway_src
+
+    @staticmethod
+    def _replace_runtime_source(
+        runtime_sources: list[str], old: str, new: str, count: int = -1
+    ) -> list[str]:
+        if count < 0:
+            return [src.replace(old, new) for src in runtime_sources]
+        remaining = count
+        out: list[str] = []
+        for src in runtime_sources:
+            if remaining > 0 and old in src:
+                replaced = src.replace(old, new, remaining)
+                remaining -= src.count(old)
+                out.append(replaced)
+            else:
+                out.append(src)
+        return out
 
     def test_repo_bridge_wire_contract_matches_live_sources(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
@@ -3871,7 +3892,9 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
 
     def test_bridge_contract_tolerates_non_object_handle_overload_return_type(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
-        sig_pattern = re.compile(r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\(")
+        sig_pattern = re.compile(
+            r"(?:\b(?:private|public|protected)\s+)?[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\("
+        )
         for return_type in ("InvokeResponse", "Object"):
             mutated_gateway_src, count = sig_pattern.subn(
                 f"private {return_type} handleOverloadInternal(",
@@ -3890,8 +3913,8 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
     def test_bridge_contract_detects_wire_tag_and_payload_field_drift(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
 
-        # 1. Removing a wire tag in Python _runtime*.py
-        mutated_py_tags = [src.replace('"$cbm",', "") for src in runtime_src]
+        # 1. Removing a wire tag in Python _runtime.py
+        mutated_py_tags = self._replace_runtime_source(runtime_src, '"$cbm",', "")
         py_tag_violations = validate_bridge_wire_contract(
             contract,
             runtime_source=mutated_py_tags,
@@ -3910,14 +3933,12 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         )
         self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", {v.code for v in java_tag_violations})
 
-        # 3. Renaming a subscribeDescriptor payload field in Python _runtime*.py
-        mutated_py_payload = [
-            src.replace(
-                'descriptor_payload["failureBoundary"]',
-                'descriptor_payload["failureZone"]',
-            )
-            for src in runtime_src
-        ]
+        # 3. Renaming a subscribeDescriptor payload field in Python _runtime.py
+        mutated_py_payload = self._replace_runtime_source(
+            runtime_src,
+            'descriptor_payload["failureBoundary"]',
+            'descriptor_payload["failureZone"]',
+        )
         py_payload_violations = validate_bridge_wire_contract(
             contract,
             runtime_source=mutated_py_payload,
@@ -3983,21 +4004,31 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
 
     def test_cli_blocks_mutated_bridge_runtime_source(self) -> None:
         contract_text = (ROOT / PYTHON_BRIDGE_CONTRACT_REL).read_text(encoding="utf-8")
-        runtime_src = (ROOT / PYTHON_RUNTIME_REL).read_text(encoding="utf-8")
-        host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
-        gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
+        runtime_dir = (ROOT / PYTHON_RUNTIME_REL).parent
+        java_dirs = (
+            (ROOT / PYTHON_HOST_MANAGER_REL).parent,
+            (ROOT / PYTHON_GATEWAY_SESSION_REL).parent,
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
-            for rel, content in (
-                (PYTHON_BRIDGE_CONTRACT_REL, contract_text),
-                (PYTHON_RUNTIME_REL, runtime_src.replace('"$cbm",', "")),
-                (PYTHON_HOST_MANAGER_REL, host_src),
-                (PYTHON_GATEWAY_SESSION_REL, gateway_src),
-            ):
-                p = tmp_root / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(content, encoding="utf-8")
+            contract_dest = tmp_root / PYTHON_BRIDGE_CONTRACT_REL
+            contract_dest.parent.mkdir(parents=True, exist_ok=True)
+            contract_dest.write_text(contract_text, encoding="utf-8")
+
+            for py_file in sorted(runtime_dir.glob("_runtime*.py")):
+                rel = py_file.relative_to(ROOT)
+                dest = tmp_root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                content = py_file.read_text(encoding="utf-8").replace('"$cbm",', "")
+                dest.write_text(content, encoding="utf-8")
+
+            for java_dir in java_dirs:
+                for java_file in sorted(java_dir.glob("*.java")):
+                    rel = java_file.relative_to(ROOT)
+                    dest = tmp_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(java_file.read_text(encoding="utf-8"), encoding="utf-8")
 
             out = io.StringIO()
             err = io.StringIO()
@@ -4014,6 +4045,442 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
                 )
             self.assertNotEqual(rc, 0)
             self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", err.getvalue())
+
+    def test_bridge_contract_declares_all_runtime_frames_envelopes_and_exceptions(self) -> None:
+        contract, _runtime_src, _host_src, _gateway_src = self._load_repo_bridge_inputs()
+        self.assertEqual(contract["schema_version"], 2)
+        expected_frames = {
+            "INV",
+            "OVL",
+            "TXB",
+            "RES",
+            "FUT_CANCEL",
+            "FUT_DONE",
+            "STREAM_READ",
+            "STREAM_CLOSE",
+            "CB",
+            "CBR",
+            "CB_RELEASE",
+            "CB_DIAG",
+            "RUN",
+            "CANCEL",
+            "DONE",
+            "PL_RUN_INIT",
+            "PL_ENABLE",
+            "PL_DISABLE",
+            "PL_SHUTDOWN",
+            "PL_RES",
+            "SHUTDOWN",
+            "PL_INIT",
+            "PL_LOAD",
+            "PING",
+            "PONG",
+            "BYE",
+        }
+        self.assertEqual(set(contract["runtime_frames"].keys()), expected_frames)
+        self.assertEqual(
+            set(contract["envelope_fields"]["python_to_host"]),
+            {"owner", "ctx", "cbReq", "shmAck", "rel"},
+        )
+        self.assertEqual(
+            set(contract["envelope_fields"]["host_to_python"]),
+            {"relCbs", "err"},
+        )
+        self.assertEqual(
+            set(contract["exception_fields"].keys()),
+            {
+                "CubismServiceException",
+                "EditCancelledException",
+                "ModelObjectOperationException",
+                "ConfigRegistrationException",
+                "ConfigSchemaValidationException",
+                "CubismEditorApiUnavailableException",
+                "TextureAtlasPackingException",
+                "PluginServiceUnavailableException",
+            },
+        )
+
+    def test_bridge_contract_detects_runtime_frame_envelope_and_exception_drift(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+
+        # 1. Renaming a runtime frame in Python _runtime.py
+        mutated_py_frame = self._replace_runtime_source(
+            runtime_src, 'self.request("STREAM_READ",', 'self.request("STREAM_FETCH",'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_frame,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. Renaming a runtime frame in Java PythonHostManager.java
+        mutated_java_frame = host_src.replace(
+            'frame.put("t", "PL_RUN_INIT");', 'frame.put("t", "PL_START");'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_frame,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 3. Removing a required field from a runtime frame in Python _runtime.py
+        mutated_py_field = self._replace_runtime_source(
+            runtime_src, '"elapsedNs": max(0, int(elapsed_ns)),', ""
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_field,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 4. Renaming a field on a runtime frame in Java PythonHostManager.java
+        mutated_java_field = host_src.replace('frame.put("vendorDir",', 'frame.put("depsDir",')
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_field,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 5. Drifting an envelope key in Python _runtime.py
+        mutated_py_env = self._replace_runtime_source(
+            runtime_src, 'frame["shmAck"] = shm_ack', 'frame["shmSeq"] = shm_ack'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_env,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 6. Drifting an envelope key in Java PythonHostManager.java
+        mutated_java_env = host_src.replace('frame.get("cbReq")', 'frame.get("cbId")')
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_env,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 7. Drifting a snake_case exception field in Java PythonSdkGatewaySession.java
+        mutated_java_exc = gateway_src.replace(
+            'fields.put("committed_reference", session.toWire(ex.committedReference()));',
+            'fields.put("committedRef", session.toWire(ex.committedReference()));',
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=mutated_java_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 8. Removing a nested exception subclass branch (EditCancelledException)
+        mutated_java_exc_type = gateway_src.replace(
+            "if (failure instanceof EditCancelledException cancelled) {\n"
+            '                    fields.put("source", session.toWire(cancelled.source()));\n'
+            "                }",
+            "",
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=mutated_java_exc_type,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+    def test_bridge_baseline_compatibility_runtime_envelope_and_exceptions(self) -> None:
+        baseline = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
+
+        # Additive changes: new runtime frame, new optional field, new envelope key, new exception field -> OK
+        additive = json.loads(json.dumps(baseline))
+        additive["runtime_frames"]["HEARTBEAT"] = {
+            "direction": "host_to_python",
+            "sides": ["host", "python"],
+            "fields": {"required": ["t"], "optional": ["seq"]},
+        }
+        additive["runtime_frames"]["INV"]["fields"]["optional"].append("traceId")
+        additive["runtime_frames"]["PING"]["sides"].append("host")
+        additive["runtime_frames"]["PING"].pop("legacy_receive_only", None)
+        additive["envelope_fields"]["python_to_host"].append("traceId")
+        additive["envelope_fields"]["err_payload_fields"]["optional"].append("causeChain")
+        additive["exception_fields"]["TextureAtlasPackingException"].append("atlas_index")
+        additive["exception_fields"]["NewSdkException"] = ["detail_code"]
+        self.assertEqual(
+            check_bridge_wire_compatibility(baseline, parse_bridge_contract(additive)), []
+        )
+
+        # Breaking changes across runtime_frames, envelope_fields, and exception_fields
+        breaking = json.loads(json.dumps(baseline))
+        del breaking["runtime_frames"]["TXB"]
+        breaking["runtime_frames"]["DONE"]["direction"] = "host_to_python"
+        breaking["runtime_frames"]["CB_DIAG"]["sides"].remove("host")
+        breaking["runtime_frames"]["INV"]["fields"]["required"].remove("m")
+        breaking["runtime_frames"]["PL_LOAD"]["fields"]["optional"].remove("vendorDir")
+        breaking["runtime_frames"]["RES"]["fields"]["optional"].remove("v")
+        breaking["runtime_frames"]["RES"]["fields"]["required"].append("v")
+        breaking["envelope_fields"]["python_to_host"].remove("shmAck")
+        breaking["envelope_fields"]["err_payload_fields"]["required"].append("stackTrace")
+        del breaking["exception_fields"]["EditCancelledException"]
+        breaking["exception_fields"]["ModelObjectOperationException"].remove("committed_reference")
+
+        codes = {
+            v.code
+            for v in check_bridge_wire_compatibility(baseline, parse_bridge_contract(breaking))
+        }
+        self.assertIn("BRIDGE_RUNTIME_FRAME_REMOVED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_DIRECTION_CHANGED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_SIDE_REMOVED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELD_REMOVED", codes)
+        self.assertIn("BRIDGE_RUNTIME_FRAME_REQUIRED_FIELD_ADDED", codes)
+        self.assertIn("BRIDGE_ENVELOPE_FIELD_REMOVED", codes)
+        self.assertIn("BRIDGE_ENVELOPE_REQUIRED_FIELD_ADDED", codes)
+        self.assertIn("BRIDGE_EXCEPTION_TYPE_REMOVED", codes)
+        self.assertIn("BRIDGE_EXCEPTION_FIELD_REMOVED", codes)
+
+    def test_bridge_legacy_schema_v1_baseline_compatibility(self) -> None:
+        current_v2 = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
+
+        # Build a historical schema_version 1 baseline (no runtime_frames / envelope_fields / exception_fields)
+        legacy_v1_raw = {
+            "format": current_v2["format"],
+            "schema_version": 1,
+            "protocol": current_v2["protocol"],
+            "handshake": current_v2["handshake"],
+            "capabilities": current_v2["capabilities"],
+            "reserved_wire_tags": current_v2["reserved_wire_tags"],
+            "synthetic_overloads": current_v2["synthetic_overloads"],
+        }
+        legacy_v1 = parse_bridge_contract(legacy_v1_raw)
+        self.assertEqual(legacy_v1["schema_version"], 1)
+        self.assertNotIn("runtime_frames", legacy_v1)
+        self.assertNotIn("envelope_fields", legacy_v1)
+        self.assertNotIn("exception_fields", legacy_v1)
+
+        # Comparing v1 baseline against expanded v2 contract must have zero false positives
+        self.assertEqual(check_bridge_wire_compatibility(legacy_v1, current_v2), [])
+
+        # Downgrading schema_version (2 -> 1) must be rejected
+        downgrade_codes = {v.code for v in check_bridge_wire_compatibility(current_v2, legacy_v1)}
+        self.assertIn("BRIDGE_SCHEMA_VERSION_DOWNGRADED", downgrade_codes)
+
+        # Real breaking changes in v1-covered sections must still be caught against v1 baseline
+        broken_v2 = json.loads(json.dumps(current_v2))
+        broken_v2["reserved_wire_tags"].remove("$fut")
+        broken_v2["handshake"]["hello_fields"].remove("tok")
+        codes = {v.code for v in check_bridge_wire_compatibility(legacy_v1, broken_v2)}
+        self.assertIn("BRIDGE_WIRE_TAG_REMOVED", codes)
+        self.assertIn("BRIDGE_HANDSHAKE_FIELD_REMOVED", codes)
+
+        # Schema v2 parser must reject missing new sections, non-snake_case exception keys,
+        # or receive-only frames that omit legacy_receive_only
+        missing_section = json.loads(json.dumps(current_v2))
+        del missing_section["runtime_frames"]
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(missing_section)
+
+        bad_case_exc = json.loads(json.dumps(current_v2))
+        bad_case_exc["exception_fields"]["ModelObjectOperationException"] = ["committedRef"]
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(bad_case_exc)
+
+        missing_legacy_flag = json.loads(json.dumps(current_v2))
+        missing_legacy_flag["runtime_frames"]["PING"].pop("legacy_receive_only", None)
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(missing_legacy_flag)
+
+        misused_legacy_flag = json.loads(json.dumps(current_v2))
+        misused_legacy_flag["runtime_frames"]["INV"]["legacy_receive_only"] = True
+        with self.assertRaises(BridgeContractError):
+            parse_bridge_contract(misused_legacy_flag)
+
+    def test_bridge_contract_fail_closed_java_map_of_and_send_frame(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'active.worker().sendFrame(Map.of("t", "CANCEL", "execId", id.value()));'
+        self.assertIn(anchor, host_src)
+
+        # 1. Reordered Map.of("execId", "x", "t", "SNEAK") must be detected as undeclared frame
+        reordered_host = host_src.replace(
+            anchor,
+            anchor
+            + '\n                    active.worker().sendFrame(Map.of("execId", "x", "t", "SNEAK"));',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=reordered_host,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. Map.of with nested call/commas and undeclared field must be caught
+        nested_comma_host = host_src.replace(
+            anchor,
+            'active.worker().sendFrame(Map.of("execId", String.join(",", "a", "b"), "t", "CANCEL", "extra", "1"));',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=nested_comma_host,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 3. Unclassified dynamic sendFrame(...) / Map.of(...) must fail closed
+        for injected in (
+            'active.worker().sendFrame(Map.of("t", dynamicType));',
+            "active.worker().sendFrame(buildSneakFrame());",
+            "active.worker().sendFrame(unknownMapVar);",
+        ):
+            mutated_host = host_src.replace(anchor, anchor + "\n" + injected, 1)
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=mutated_host,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for: {injected}",
+            )
+
+    def test_bridge_contract_fail_closed_python_non_literal_sends(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'self.send_frame({"t": "BYE"})'
+        self.assertTrue(any(anchor in src for src in runtime_src))
+
+        for injected in (
+            'sneak = {}\n                    sneak["t"] = "SNEAK"\n                    self.send_frame(sneak)',
+            'sneak = {}\n                    sneak.update({"t": "SNEAK"})\n                    self.send_frame(sneak)',
+            "sneak = {}\n                    sneak.update(dynamic_payload)\n                    self.send_frame(sneak)",
+            "self.send_frame(build_sneak_frame())",
+            'self.request(dynamic_op, {"x": 1})',
+            'self.request("INV", build_inv_body())',
+        ):
+            mutated_py = self._replace_runtime_source(
+                runtime_src, anchor, anchor + "\n                    " + injected, 1
+            )
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=mutated_py,
+                host_manager_source=host_src,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for Python injection: {injected}",
+            )
+
+    def test_bridge_contract_fail_closed_java_receiver_type_comparisons(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = 'if ("CB_DIAG".equals(type)) {'
+        self.assertIn(anchor, host_src)
+
+        # 1. Reversed type.equals("SNEAK") branch reading frame.get("zzz")
+        reversed_eq = host_src.replace(
+            anchor,
+            'if (type.equals("SNEAK")) {\n            frame.get("zzz");\n            return;\n        }\n        '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=reversed_eq,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
+
+        # 2. switch (type) colon and arrow case labels
+        for switch_snippet in (
+            'switch (type) { case "SNEAK": frame.get("zzz"); return; default: break; }',
+            'switch (type) { case "SNEAK" -> { frame.get("zzz"); return; } default -> {} }',
+            "switch (type) { case DYNAMIC_TYPE: return; default: break; }",
+            "if (type.equals(dynamicType)) { return; }",
+            'if (type.startsWith("SNEAK")) { return; }',
+        ):
+            mutated_host = host_src.replace(anchor, switch_snippet + "\n        " + anchor, 1)
+            v = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=mutated_host,
+                gateway_source=gateway_src,
+            )
+            self.assertIn(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                {item.code for item in v},
+                f"Expected fail-closed violation for Java receiver snippet: {switch_snippet}",
+            )
+
+    def test_bridge_contract_fail_closed_java_exception_fields(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        anchor = "if (failure instanceof EditCancelledException cancelled) {"
+        self.assertIn(anchor, gateway_src)
+
+        # 1. Unbound instanceof introducing an undeclared exception class
+        unbound_exc = gateway_src.replace(
+            anchor,
+            'if (failure instanceof SneakException) {\n                    fields.put("sneak_code", "x");\n                }\n                '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=unbound_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 2. Unbraced instanceof branch must fail closed
+        unbraced_exc = gateway_src.replace(
+            anchor,
+            'if (failure instanceof SneakException sneak) fields.put("sneak_code", sneak.code());\n                '
+            + anchor,
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=unbraced_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 3. Trailing else branch in encodeExceptionFields must fail closed
+        else_target = (
+            "if (failure instanceof EditCancelledException cancelled) {\n"
+            '                    fields.put("source", session.toWire(cancelled.source()));\n'
+            "                }"
+        )
+        self.assertIn(else_target, gateway_src)
+        else_exc = gateway_src.replace(
+            else_target,
+            else_target
+            + ' else {\n                    fields.put("fallback", "x");\n                }',
+            1,
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=else_exc,
+        )
+        self.assertIn("BRIDGE_EXCEPTION_FIELDS_MISMATCH", {item.code for item in v})
 
     def test_python_transitive_base_class_and_narrowing_exceptions(self) -> None:
         baseline = {

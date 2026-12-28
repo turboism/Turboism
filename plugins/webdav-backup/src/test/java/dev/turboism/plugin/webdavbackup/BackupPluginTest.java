@@ -19,19 +19,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Headless-safe coverage of the target rebuild path: the init/enable race
- * (refreshTarget before the async registerSchema completes) must retry with
- * backoff and eventually build the target, and disable() must cancel the
- * pending retries. The retry-exhaustion sequence (five backoffs, ~15.5s) is
- * covered by the interactive session, not here.
+ * Headless-safe coverage of the event-driven target rebuild path: enabling
+ * before the async registerSchema completes must build the target once
+ * {@code binding.init()} finishes without timer retries, {@code disable()} must
+ * prevent late callbacks from rebuilding targets or leaving worker threads
+ * alive, and concurrent {@code enable()}/{@code completeSchema()} must
+ * initialize the target exactly once.
  */
 final class BackupPluginTest {
 
     // Allow bounded headroom for async upload workers under parallel CI load.
     private static final Duration ASYNC_LOG_WAIT = Duration.ofSeconds(10);
     private static final long HISTORY_POLL_INTERVAL_MS = 20L;
-    private static final long SHORT_RETRY_BACKOFF_MS = 50L;
-    private static final long RETRY_SETTLE_WAIT_MS = 180L;
 
     private final List<BackupPlugin> plugins = new ArrayList<>();
 
@@ -156,45 +155,47 @@ final class BackupPluginTest {
     }
 
     @Test
-    void refreshTargetRetriesUntilTheBindingInitializes() throws Exception {
+    void bindingInitCompletionBuildsTargetEventDrivenWithoutRetries() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable(); // registerSchema is still pending: read() yields null
-        assertTrue(
-                context.awaitLog("WEBDAV_TARGET_RETRY attempt=1", Duration.ofSeconds(2)),
-                "a not-yet-initialized binding must schedule a bounded retry");
+        assertFalse(
+                context.hasLog("WEBDAV_TARGET_RETRY"),
+                "a not-yet-initialized binding must rely on event-driven init completion, not timer retries");
+        assertFalse(
+                context.hasLog("WEBDAV_TARGET_READY"),
+                "target must stay unavailable until schema registration completes");
         context.registry.completeSchema();
         assertTrue(
                 context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(4)),
-                "the retry (or the init completion) must build the target once the schema is registered");
+                "binding.init() completion must event-drivenly build the target once the schema is registered");
         assertTrue(context.awaitLog("WebDAV backup sync binding initialized", Duration.ofSeconds(1)));
+        assertFalse(context.hasLog("WEBDAV_TARGET_RETRY"));
     }
 
     @Test
-    void disableCancelsPendingTargetRetries() throws Exception {
+    void disablePreventsLateBindingInitFromRebuildingTarget() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofHours(1), Duration.ofHours(2))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        assertTrue(context.awaitLog("WEBDAV_TARGET_RETRY attempt=1", Duration.ofSeconds(2)));
-        plugin.disable(); // clears the retry state; binding is disabled
+        plugin.disable(); // disables binding and drains workers before schema completes
         context.registry.completeSchema();
         awaitWorkerThreadExit();
-        assertEquals(0, liveWorkerThreads(), "disable drains all retry workers before returning");
-        assertFalse(context.hasLog("WEBDAV_TARGET_READY"), "a cancelled retry must never build the target");
-        assertFalse(context.hasLog("WEBDAV_TARGET_RETRY attempt=2"), "disable must stop the retry chain");
+        assertEquals(0, liveWorkerThreads(), "disable drains all worker threads before returning");
+        assertFalse(
+                context.hasLog("WEBDAV_TARGET_READY"),
+                "a late binding init callback after disable() must never build the target");
+        assertFalse(context.hasLog("WEBDAV_TARGET_RETRY"), "no timer retries should ever be scheduled");
     }
 
     @Test
     void enableAfterInitBuildsTheTargetWithoutRetries() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         context.registry.completeSchema();
@@ -204,6 +205,177 @@ final class BackupPluginTest {
                 context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)),
                 "an initialized binding must build the target on enable");
         assertFalse(context.hasLog("WEBDAV_TARGET_RETRY"));
+    }
+
+    @Test
+    void concurrentEnableAndSchemaCompletionInitializesTargetExactlyOnce() throws Exception {
+        final java.util.concurrent.ExecutorService racers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int iteration = 0; iteration < 25; iteration++) {
+                final FakeContext context = new FakeContext();
+                final BackupPlugin plugin = new BackupPlugin();
+                plugins.add(plugin);
+                plugin.init(context);
+
+                final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
+                final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+                final java.util.concurrent.Future<?> enableFuture = racers.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    plugin.enable();
+                });
+                final java.util.concurrent.Future<?> schemaFuture = racers.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    context.registry.completeSchema();
+                });
+
+                assertTrue(ready.await(2, java.util.concurrent.TimeUnit.SECONDS));
+                start.countDown();
+                enableFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                schemaFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+                assertTrue(
+                        context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)),
+                        "iteration " + iteration + ": concurrent enable() and completeSchema() must build target");
+                final long readyCount = context.logger.messages().stream()
+                        .filter(line -> line.startsWith("WEBDAV_TARGET_READY"))
+                        .count();
+                assertEquals(
+                        1L,
+                        readyCount,
+                        "iteration " + iteration
+                                + ": concurrent enable() and completeSchema() must initialize target exactly once");
+                assertTrue(
+                        plugin.hasActiveTarget(),
+                        "iteration " + iteration
+                                + ": target must remain active after concurrent enable() and completeSchema()");
+                assertFalse(context.hasLog("WEBDAV_TARGET_RETRY"));
+                plugin.shutdown();
+                plugins.remove(plugin);
+            }
+        } finally {
+            racers.shutdownNow();
+            racers.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void staleNullRefreshCompletionDoesNotWipeNewerTargetOrStallAutoBackupSync() throws Exception {
+        final FakeContext context = new FakeContext();
+        final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-stale-null-");
+        context.hostBackupDir = backupDir;
+        final BackupPlugin plugin = new BackupPlugin();
+        plugins.add(plugin);
+        plugin.init(context);
+
+        final dev.turboism.plugin.webdavbackup.webdav.WebDavConfig config = autoConfig();
+        context.registry.set(dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.ENABLED, config.enabled());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.URL,
+                config.url().toString());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.USERNAME, config.username());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.PASSWORD, config.password());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.REMOTE_PATH, config.remotePath());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.VERIFY_TLS, config.verifyTls());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.RETRY_MAX, config.retryMax());
+        context.registry.set(dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.RETRY_BASE_DELAY_MS, (int)
+                config.retryBaseDelayMs());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.TIMEOUT_SECONDS,
+                config.timeoutSeconds());
+        context.registry.set(
+                dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema.REMOTE_TRIGGER,
+                config.remoteTrigger().name());
+
+        final java.util.concurrent.CountDownLatch staleNullEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseStaleNull = new java.util.concurrent.CountDownLatch(1);
+        plugin.refreshCallbackHook = () -> {
+            plugin.refreshCallbackHook = null;
+            staleNullEntered.countDown();
+            try {
+                releaseStaleNull.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        final java.util.concurrent.ExecutorService racer = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            final java.util.concurrent.Future<?> enableFuture = racer.submit(plugin::enable);
+            assertTrue(
+                    staleNullEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "enable() refreshTarget() must enter its null completion callback before schema completion");
+
+            // Schema completes while enable()'s stale null callback is paused: target is built and installed.
+            context.registry.completeSchema();
+            assertTrue(
+                    context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)),
+                    "schema completion must build the target while the stale null callback is paused");
+            assertTrue(
+                    context.awaitLog("WEBDAV_TRIGGER_MODE mode=AUTO_BACKUP_SYNC", Duration.ofSeconds(2)),
+                    "AUTO_BACKUP_SYNC trigger mode must be activated");
+            assertTrue(plugin.hasActiveTarget(), "target must be active before releasing stale null callback");
+
+            // Release the stale null callback from enable() and confirm it neither wipes target nor stalls scans.
+            releaseStaleNull.countDown();
+            enableFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertTrue(
+                    plugin.hasActiveTarget(),
+                    "stale null refreshTarget() completion must not wipe a newer active target");
+            assertFalse(
+                    context.hasLog("WEBDAV_TARGET_UNAVAILABLE"),
+                    "stale null completion must not emit a spurious unavailable warning");
+
+            java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120099.cmo3"), "host-artifact");
+            context.bus.publish(completedEvent());
+            assertTrue(
+                    context.awaitLog(
+                            "WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120099.cmo3", Duration.ofSeconds(3)),
+                    "AUTO_BACKUP_SYNC scanOnce() must remain active and upload after stale null completion");
+            assertFalse(
+                    context.hasLog("WEBDAV_TARGET_LAZY_REBUILT"),
+                    "target should never have been wiped or needed lazy rebuild");
+        } finally {
+            releaseStaleNull.countDown();
+            racer.shutdownNow();
+            racer.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void initializedBindingLogsTargetUnavailableWhenConfigReadsNull() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin = new BackupPlugin();
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        assertFalse(
+                context.hasLog("WEBDAV_TARGET_UNAVAILABLE"),
+                "pending schema registration must stay quiet instead of logging target unavailable");
+
+        context.registry.failReads = true;
+        context.registry.completeSchema();
+        assertTrue(
+                context.awaitLog("WEBDAV_TARGET_UNAVAILABLE reason=invalid-or-unavailable", Duration.ofSeconds(2)),
+                "an initialized binding that reads null config must log WEBDAV_TARGET_UNAVAILABLE");
+        assertFalse(plugin.hasActiveTarget(), "target must stay null when config is invalid or unavailable");
     }
 
     @Test
@@ -499,23 +671,29 @@ final class BackupPluginTest {
     }
 
     @Test
-    void successfulRefreshTargetCancelsPendingRetryBeforeDedupReset() throws Exception {
+    void repeatedRefreshTargetWithUnchangedConfigDoesNotRebuildTarget() throws Exception {
         final FakeContext context = new FakeContext();
-        final BackupPlugin plugin = new BackupPlugin(
-                new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(SHORT_RETRY_BACKOFF_MS), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        assertTrue(context.awaitLog("WEBDAV_TARGET_RETRY attempt=1", Duration.ofSeconds(2)));
+        assertFalse(context.hasLog("WEBDAV_TARGET_RETRY"));
 
-        context.seed(autoConfig());
-        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
-        Thread.sleep(RETRY_SETTLE_WAIT_MS);
-
-        final long readyCount = context.logger.messages().stream()
+        applyConfig(context, plugin, autoConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY url=http://127.0.0.1:" + serverPort, Duration.ofSeconds(2)));
+        final long readyCountBeforeRepeat = context.logger.messages().stream()
                 .filter(line -> line.startsWith("WEBDAV_TARGET_READY"))
                 .count();
-        assertEquals(1L, readyCount, "a succeeded refreshTarget must cancel any queued retry timer");
+
+        plugin.refreshTarget();
+
+        final long readyCountAfterRepeat = context.logger.messages().stream()
+                .filter(line -> line.startsWith("WEBDAV_TARGET_READY"))
+                .count();
+        assertEquals(
+                readyCountBeforeRepeat,
+                readyCountAfterRepeat,
+                "repeating refreshTarget for an unchanged config must not rebuild the target");
     }
 
     @Test

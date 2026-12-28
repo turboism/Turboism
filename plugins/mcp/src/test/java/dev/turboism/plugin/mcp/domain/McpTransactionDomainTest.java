@@ -29,6 +29,44 @@ import org.junit.jupiter.api.Test;
 final class McpTransactionDomainTest {
 
     @Test
+    void transactionToolDefinitionExposesExpectedInputAndSharedOutputSchemas() {
+        final McpToolCatalog attached = McpTransactionDomain.attach(
+                new McpToolCatalog(List.of(), (name, arguments) -> envelope(Map.of("ok", true))),
+                AuthoringTransactionService.unavailable(),
+                new McpExecutionBridge(immediateScheduler()),
+                catalog -> catalog);
+        final Map<String, Object> definition = attached.definitions().stream()
+                .filter(def -> McpTransactionDomain.TRANSACTION_EXECUTE.equals(def.get("name")))
+                .findFirst()
+                .orElseThrow();
+
+        final Map<String, Object> input = object(definition.get("inputSchema"));
+        assertEquals(List.of("label", "steps"), input.get("required"));
+        assertEquals(Boolean.FALSE, input.get("additionalProperties"));
+
+        final Map<String, Object> output = object(definition.get("outputSchema"));
+        assertEquals(List.of("ok", "outcome", "steps"), output.get("required"));
+        assertEquals(Boolean.FALSE, output.get("additionalProperties"));
+        final Map<String, Object> properties = object(output.get("properties"));
+        assertEquals(List.of("ok", "outcome", "steps", "receipt", "diagnosticId"), List.copyOf(properties.keySet()));
+        assertEquals(
+                List.of(
+                        "COMMITTED",
+                        "NO_CHANGE",
+                        "ROLLED_BACK",
+                        "REJECTED_STALE",
+                        "REJECTED_SCOPE",
+                        "UNAVAILABLE",
+                        "RECOVERY_FAILED",
+                        "REJECTED_REQUEST"),
+                object(properties.get("outcome")).get("enum"));
+        assertEquals(
+                McpTransactionDomain.executedStepOutputSchema(),
+                object(properties.get("steps")).get("items"));
+        assertEquals(McpTransactionDomain.receiptOutputSchema(), properties.get("receipt"));
+    }
+
+    @Test
     void attachDecoratesTheCombinedCatalogOnceAndPublishesTheTransactionTool() {
         final AtomicInteger decorations = new AtomicInteger();
         final McpToolCatalog base = new McpToolCatalog(
