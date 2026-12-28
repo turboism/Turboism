@@ -715,5 +715,15 @@
   }, {
     "symbol": "turboism.ui.settings.SettingsControl.label",
     "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  } ],
+  "python_narrowing_exceptions": [ {
+    "symbol": "turboism._runtime.SdkObject.__enter__",
+    "rationale": "Moved context-manager protocol from SdkObject to ClosableSdkObject(SdkObject) so only AutoCloseable/Closeable handles enter with-blocks and retain exact subclass static types."
+  }, {
+    "symbol": "turboism._runtime.SdkObject.__exit__",
+    "rationale": "Moved context-manager protocol from SdkObject to ClosableSdkObject(SdkObject) so only AutoCloseable/Closeable handles participate in with-blocks and propagate close() exceptions."
+  }, {
+    "symbol": "turboism._runtime.SdkObject.close",
+    "rationale": "Moved close() from SdkObject to ClosableSdkObject(SdkObject) so non-AutoCloseable proxies (e.g. CubismModel, PluginContext, EventBus) do not expose an invalid close() method."
   } ]
 }

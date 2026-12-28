@@ -1848,7 +1848,14 @@ def find_record_interface_method_collisions(
 
     def _resolve_base(mod_name: str, cls_name: str, raw_base: str) -> tuple[str, str] | None:
         base = raw_base.split("[", 1)[0].strip()
-        if not base or base in ("SdkRecord", "SdkObject", "SdkEnum", "SdkException", "Generic"):
+        if not base or base in (
+            "SdkRecord",
+            "SdkObject",
+            "ClosableSdkObject",
+            "SdkEnum",
+            "SdkException",
+            "Generic",
+        ):
             return None
         mod_classes = modules.get(mod_name, {}).get("classes", {})
         if "." in cls_name:
@@ -1915,13 +1922,45 @@ def find_record_interface_method_collisions(
     return sorted(collisions)
 
 
+def _resolve_transitive_bases(
+    mod_name: str,
+    cls_name: str,
+    modules: dict[str, dict[str, Any]],
+) -> set[str]:
+    """Collect direct and transitive base class names for ``mod_name.cls_name``."""
+    resolved: set[str] = set()
+    visited_keys: set[tuple[str, str]] = {(mod_name, cls_name)}
+    queue: list[tuple[str, str]] = [(mod_name, cls_name)]
+    runtime_classes = modules.get("turboism._runtime", {}).get("classes", {})
+    while queue:
+        cur_mod, cur_cls = queue.pop()
+        cls_record = modules.get(cur_mod, {}).get("classes", {}).get(cur_cls)
+        if not isinstance(cls_record, dict):
+            continue
+        for base in cls_record.get("bases", []):
+            resolved.add(base)
+            # Strip generic arguments if any (e.g. Generic[T] -> Generic)
+            base_head = base.split("[", 1)[0].strip()
+            candidates: list[tuple[str, str]] = [(cur_mod, base_head)]
+            if base_head in runtime_classes:
+                candidates.append(("turboism._runtime", base_head))
+            for cand_mod, cand_cls in candidates:
+                key = (cand_mod, cand_cls)
+                if key not in visited_keys and cand_cls in modules.get(cand_mod, {}).get(
+                    "classes", {}
+                ):
+                    visited_keys.add(key)
+                    queue.append(key)
+    return resolved
+
+
 def validate_python_compat_policy(
     policy: CompatPolicy,
     current: dict[str, Any],
     *,
     policy_path_label: str = "sdk/api-contracts/compat-policy.json",
 ) -> list[CompatibilityViolation]:
-    """Validate Python compatibility policy entries against the current Python SDK surface."""
+    """Validate Python exception entries in ``compat-policy.json`` against the current surface."""
     violations: list[CompatibilityViolation] = []
     active_divergence_symbols = {
         div["symbol"] for div in current.get("stub_divergences", []) if "symbol" in div
@@ -1944,8 +1983,9 @@ def validate_python_compat_policy(
                 )
             )
 
+    current_modules: dict[str, dict[str, Any]] = current.get("modules", {})
     active_property_symbols: set[str] = set()
-    for mod_name, mod_info in current.get("modules", {}).items():
+    for mod_name, mod_info in current_modules.items():
         for cls_name, cls_info in mod_info.get("classes", {}).items():
             for mname, sigs in cls_info.get("methods", {}).items():
                 if any(sig.get("kind") == "property" for sig in sigs):
@@ -1964,6 +2004,55 @@ def validate_python_compat_policy(
                     remediation=(
                         f"Remove the stale '{entry.symbol}' entry from "
                         f"python_property_promotion_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
+
+    for entry in policy.python_narrowing_exceptions:
+        matched_class: dict[str, Any] | None = None
+        member_name: str | None = None
+        for mod_name, mod_data in current_modules.items():
+            prefix = f"{mod_name}."
+            if not entry.symbol.startswith(prefix):
+                continue
+            rest = entry.symbol[len(prefix) :]
+            if "." not in rest:
+                continue
+            cls_part, meth_part = rest.rsplit(".", 1)
+            cls_rec = mod_data.get("classes", {}).get(cls_part)
+            if isinstance(cls_rec, dict):
+                matched_class = cls_rec
+                member_name = meth_part
+                break
+        if matched_class is None or member_name is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "python_narrowing_exceptions entry does not refer to a known class in "
+                        "the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove or correct '{entry.symbol}' in python_narrowing_exceptions in "
+                        f"{policy_path_label}."
+                    ),
+                )
+            )
+        elif member_name in matched_class.get("methods", {}):
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "python_narrowing_exceptions entry still exists on the target class in "
+                        "the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry from "
+                        f"python_narrowing_exceptions in {policy_path_label}."
                     ),
                 )
             )
@@ -2169,7 +2258,7 @@ def check_python_compatibility(
                             )
                         )
 
-            new_bases = set(new_cls.get("bases", []))
+            new_bases = _resolve_transitive_bases(mod_name, cls_name, new_modules)
             for base in old_cls.get("bases", []):
                 if base not in new_bases:
                     violations.append(
@@ -2357,6 +2446,12 @@ def check_python_compatibility(
                         }
                     ]
                 member_symbol = f"{cls_symbol}.{mname}"
+                if (
+                    target_new_sigs is None
+                    and compat_policy is not None
+                    and compat_policy.is_python_narrowing_exception(member_symbol)
+                ):
+                    continue
                 _check_callable_overloads(
                     symbol=member_symbol,
                     code_removed="PY_METHOD_REMOVED",
