@@ -65,7 +65,11 @@ public final class DeformerTreeCustomObjectHookInstaller implements AutoCloseabl
         this.transformer = new DeformerTreeCustomObjectTransformer(hostLoader, profile);
     }
 
-    /** Installs the bridge slots and retransforms the Deformer palette targets. */
+    /**
+     * Installs the bridge slots and retransforms the Deformer palette targets.
+     *
+     * @throws Exception when bridge slot installation or class retransformation fails
+     */
     public synchronized void install() throws Exception {
         if (installed) {
             return;
