@@ -9,16 +9,11 @@
           "rationale": "Compares live patched vs unpatched host outputs across earliest and latest hosts, requiring Cubism app/lib runtime dependencies absent from the pure 21-JAR archive."
         }
       },
-      "trackedCommentExclusions": {},
-      "requiredWholeClassIncludes": [
-        "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest",
-        "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest",
-        "dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest",
-        "dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest"
-      ]
+      "trackedCommentExclusions": { },
+      "requiredWholeClassIncludes": [ "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest", "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest", "dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest", "dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest" ]
     },
     "bootstrap/build.gradle.kts": {
-      "excludeTestsMatching": {},
+      "excludeTestsMatching": { },
       "trackedCommentExclusions": {
         "VerifiedPhysicsViewerInstallerTest.admitsAvailableReviewedCubismArtifacts": {
           "category": "tracked-bootstrap-admission",
@@ -26,7 +21,7 @@
           "rationale": "Pre-existing 5.0.00 bootstrap admission mismatch tracked separately from runtime 21-JAR static suite restoration."
         }
       },
-      "requiredWholeClassIncludes": []
+      "requiredWholeClassIncludes": [ ]
     }
   }
 }
