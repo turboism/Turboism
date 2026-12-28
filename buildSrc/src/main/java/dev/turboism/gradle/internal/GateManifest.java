@@ -60,6 +60,8 @@ public final class GateManifest {
     /**
      * Loads a manifest that binds no {@code @token}, so any member naming one fails the load.
      *
+     * @param file path to the gate manifest file
+     * @return the parsed immutable gate manifest
      * @throws GateManifestException listing every malformed line
      */
     public static GateManifest load(Path file) {
@@ -70,7 +72,9 @@ public final class GateManifest {
      * Loads the manifest, failing closed in both directions: a {@code @token} member the caller did
      * not bind, and a bound token no member names, are both malformed.
      *
+     * @param file path to the gate manifest file
      * @param boundTokens the token names the caller can resolve to a task collection
+     * @return the parsed immutable gate manifest
      * @throws GateManifestException listing every malformed line
      */
     public static GateManifest load(Path file, Set<String> boundTokens) {
@@ -336,14 +340,20 @@ public final class GateManifest {
         return words;
     }
 
-    /** Declared aggregate names, in declaration order: the only names a script may register. */
+    /**
+     * Returns declared aggregate names, in declaration order: the only names a script may register.
+     *
+     * @return immutable list of aggregate names in declaration order
+     */
     public List<String> aggregateNames() {
         return aggregateNames;
     }
 
     /**
-     * The aggregate called {@code name}.
+     * Returns the aggregate called {@code name}.
      *
+     * @param name aggregate gate name
+     * @return the declared aggregate definition
      * @throws IllegalArgumentException when the name is not declared, never a partial aggregate
      */
     public Aggregate aggregate(String name) {
@@ -355,12 +365,21 @@ public final class GateManifest {
         return aggregate;
     }
 
-    /** Non-member gates and their route, in file order. */
+    /**
+     * Returns non-member gates and their route, in file order.
+     *
+     * @return immutable list of non-member gate routes
+     */
     public List<Route> routes() {
         return routes;
     }
 
-    /** True when {@code taskName} carries a manual, opt-in or orphan route. */
+    /**
+     * Returns {@code true} when {@code taskName} carries a manual, opt-in or orphan route.
+     *
+     * @param taskName task name to check
+     * @return {@code true} if the task is explicitly routed
+     */
     public boolean isRouted(String taskName) {
         return routes.stream().anyMatch(route -> route.taskName().equals(taskName));
     }
@@ -371,6 +390,15 @@ public final class GateManifest {
      * <p>{@code owner} is the workflow and line that launches it, or {@code via:<aggregate>} for an
      * aggregate reached only through another one; {@code harm} is never blank because the manifest
      * refuses to load without it, and {@code members} is declaration order.
+     *
+     * @param name aggregate task name
+     * @param group Gradle task group
+     * @param description human-readable task description
+     * @param members ordered list of member task names and {@code @token} placeholders
+     * @param owner workflow reference or {@code via:<aggregate>} launcher declaration
+     * @param releaseFlags whether the aggregate requires release-flag execution
+     * @param requireXvfb whether the aggregate requires an Xvfb display
+     * @param harm concrete user-harm mode prevented by this aggregate
      */
     public record Aggregate(
             String name,
@@ -382,7 +410,14 @@ public final class GateManifest {
             boolean requireXvfb,
             String harm) {}
 
-    /** A gate deliberately outside the aggregate graph, and why. */
+    /**
+     * A gate deliberately outside the aggregate graph, and why.
+     *
+     * @param taskName routed task name
+     * @param kind classification of the non-aggregate route
+     * @param reason explanation of why the task is routed instead of an aggregate member
+     * @param documentation optional documentation path and line reference, or empty string
+     */
     public record Route(String taskName, Kind kind, String reason, String documentation) {}
 
     /** Why a gate is not an aggregate member. */

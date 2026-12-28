@@ -185,6 +185,85 @@ except ImportError:  # pragma: no cover - optional scientific runtime
 # Pure-Python MessagePack v5 Encoder / Decoder (zero third-party dependency)
 # ---------------------------------------------------------------------------
 
+_PACK_INTO_U32 = struct.Struct(">I").pack_into
+_UNPACK_U32 = struct.Struct(">I").unpack
+_PACK_BB = struct.Struct(">BB").pack
+_PACK_BH = struct.Struct(">BH").pack
+_PACK_BI = struct.Struct(">BI").pack
+_PACK_Bb = struct.Struct(">Bb").pack
+_PACK_Bh = struct.Struct(">Bh").pack
+_PACK_Bi = struct.Struct(">Bi").pack
+_PACK_Bq = struct.Struct(">Bq").pack
+_PACK_Bd = struct.Struct(">Bd").pack
+
+_UNPACK_FROM_H = struct.Struct(">H").unpack_from
+_UNPACK_FROM_I = struct.Struct(">I").unpack_from
+_UNPACK_FROM_Q = struct.Struct(">Q").unpack_from
+_UNPACK_FROM_b = struct.Struct(">b").unpack_from
+_UNPACK_FROM_h = struct.Struct(">h").unpack_from
+_UNPACK_FROM_i = struct.Struct(">i").unpack_from
+_UNPACK_FROM_q = struct.Struct(">q").unpack_from
+_UNPACK_FROM_f = struct.Struct(">f").unpack_from
+_UNPACK_FROM_d = struct.Struct(">d").unpack_from
+
+_MAX_REUSABLE_SEND_BUF_BYTES = 64 * 1024
+
+_PREENCODED_STR: dict[str, bytes] = {
+    s: bytes((0xA0 | len(b),)) + b
+    for s in (
+        "t",
+        "id",
+        "ok",
+        "v",
+        "RES",
+        "INV",
+        "OVL",
+        "TXB",
+        "relCbs",
+        "err",
+        "m",
+        "h",
+        "a",
+        "o",
+        "n",
+        "rel",
+        "owner",
+        "ctx",
+        "cbReq",
+        "shmAck",
+        "label",
+        "ops",
+        "kind",
+        "code",
+        "msg",
+        "type",
+        "fields",
+        "$h",
+        "$r",
+        "$e",
+        "$cb",
+        "$cbm",
+        "$cls",
+        "$shm",
+        "$fut",
+        "$stream",
+        "$arr",
+        "$map",
+        "$p",
+        "$t",
+        "$err",
+        "$tx_ref",
+        "PING",
+        "PONG",
+        "BYE",
+        "CBR",
+        "FUT_CANCEL",
+        "STREAM_READ",
+        "STREAM_CLOSE",
+    )
+    for b in (s.encode("utf-8"),)
+}
+
 
 def msgpack_encode(obj: Any) -> bytes:
     """Encode a Python value into a MessagePack byte frame bounded by ``MAX_FRAME_BYTES``."""
@@ -200,74 +279,84 @@ def _pack(buf: bytearray, val: Any, depth: int) -> None:
         raise ValueError("MessagePack max nesting depth exceeded")
     if val is None:
         buf.append(0xC0)
-    elif val is True:
+        return
+    if val is True:
         buf.append(0xC3)
-    elif val is False:
+        return
+    if val is False:
         buf.append(0xC2)
-    elif isinstance(val, int):
-        if 0 <= val <= 0x7F:
-            buf.append(val)
-        elif -32 <= val < 0:
-            buf.append(val & 0xFF)
-        elif 0 <= val <= 0xFF:
-            buf.extend(struct.pack(">BB", 0xCC, val))
-        elif 0 <= val <= 0xFFFF:
-            buf.extend(struct.pack(">BH", 0xCD, val))
-        elif 0 <= val <= 0xFFFFFFFF:
-            buf.extend(struct.pack(">BI", 0xCE, val))
-        elif -128 <= val <= 127:
-            buf.extend(struct.pack(">Bb", 0xD0, val))
-        elif -32768 <= val <= 32767:
-            buf.extend(struct.pack(">Bh", 0xD1, val))
-        elif -2147483648 <= val <= 2147483647:
-            buf.extend(struct.pack(">Bi", 0xD2, val))
-        else:
-            buf.extend(struct.pack(">Bq", 0xD3, val))
-    elif isinstance(val, float):
-        buf.extend(struct.pack(">Bd", 0xCB, val))
-    elif isinstance(val, str):
+        return
+    val_type = type(val)
+    if val_type is str or isinstance(val, str):
+        cached = _PREENCODED_STR.get(val)
+        if cached is not None:
+            buf.extend(cached)
+            return
         raw = val.encode("utf-8")
         n = len(raw)
         if n <= 31:
             buf.append(0xA0 | n)
         elif n <= 0xFF:
-            buf.extend(struct.pack(">BB", 0xD9, n))
+            buf.extend(_PACK_BB(0xD9, n))
         elif n <= 0xFFFF:
-            buf.extend(struct.pack(">BH", 0xDA, n))
+            buf.extend(_PACK_BH(0xDA, n))
         else:
-            buf.extend(struct.pack(">BI", 0xDB, n))
+            buf.extend(_PACK_BI(0xDB, n))
         buf.extend(raw)
-    elif isinstance(val, (bytes, bytearray, memoryview)):
-        raw_b = bytes(val)
-        n = len(raw_b)
-        if n <= 0xFF:
-            buf.extend(struct.pack(">BB", 0xC4, n))
-        elif n <= 0xFFFF:
-            buf.extend(struct.pack(">BH", 0xC5, n))
+    elif val_type is int or isinstance(val, int):
+        if 0 <= val <= 0x7F:
+            buf.append(val)
+        elif -32 <= val < 0:
+            buf.append(val & 0xFF)
+        elif 0 <= val <= 0xFF:
+            buf.extend(_PACK_BB(0xCC, val))
+        elif 0 <= val <= 0xFFFF:
+            buf.extend(_PACK_BH(0xCD, val))
+        elif 0 <= val <= 0xFFFFFFFF:
+            buf.extend(_PACK_BI(0xCE, val))
+        elif -128 <= val <= 127:
+            buf.extend(_PACK_Bb(0xD0, val))
+        elif -32768 <= val <= 32767:
+            buf.extend(_PACK_Bh(0xD1, val))
+        elif -2147483648 <= val <= 2147483647:
+            buf.extend(_PACK_Bi(0xD2, val))
         else:
-            buf.extend(struct.pack(">BI", 0xC6, n))
-        buf.extend(raw_b)
-    elif isinstance(val, (list, tuple)):
+            buf.extend(_PACK_Bq(0xD3, val))
+    elif val_type is float or isinstance(val, float):
+        buf.extend(_PACK_Bd(0xCB, val))
+    elif val_type is list or val_type is tuple or isinstance(val, (list, tuple)):
         n = len(val)
         if n <= 15:
             buf.append(0x90 | n)
         elif n <= 0xFFFF:
-            buf.extend(struct.pack(">BH", 0xDC, n))
+            buf.extend(_PACK_BH(0xDC, n))
         else:
-            buf.extend(struct.pack(">BI", 0xDD, n))
+            buf.extend(_PACK_BI(0xDD, n))
+        next_depth = depth + 1
         for item in val:
-            _pack(buf, item, depth + 1)
-    elif isinstance(val, dict):
+            _pack(buf, item, next_depth)
+    elif val_type is dict or isinstance(val, dict):
         n = len(val)
         if n <= 15:
             buf.append(0x80 | n)
         elif n <= 0xFFFF:
-            buf.extend(struct.pack(">BH", 0xDE, n))
+            buf.extend(_PACK_BH(0xDE, n))
         else:
-            buf.extend(struct.pack(">BI", 0xDF, n))
+            buf.extend(_PACK_BI(0xDF, n))
+        next_depth = depth + 1
         for k, v in val.items():
-            _pack(buf, k, depth + 1)
-            _pack(buf, v, depth + 1)
+            _pack(buf, k, next_depth)
+            _pack(buf, v, next_depth)
+    elif isinstance(val, (bytes, bytearray, memoryview)):
+        raw_b = val if isinstance(val, (bytes, bytearray)) else bytes(val)
+        n = len(raw_b)
+        if n <= 0xFF:
+            buf.extend(_PACK_BB(0xC4, n))
+        elif n <= 0xFFFF:
+            buf.extend(_PACK_BH(0xC5, n))
+        else:
+            buf.extend(_PACK_BI(0xC6, n))
+        buf.extend(raw_b)
     else:
         raise TypeError(f"Unsupported MessagePack type: {type(val)!r}")
 
@@ -310,65 +399,65 @@ def _unpack(mv: memoryview, pos: int, depth: int) -> tuple[Any, int]:
         pos += 1
         return bytes(mv[pos : pos + n]), pos + n
     if b == 0xC5:
-        (n,) = struct.unpack_from(">H", mv, pos)
+        (n,) = _UNPACK_FROM_H(mv, pos)
         pos += 2
         return bytes(mv[pos : pos + n]), pos + n
     if b == 0xC6:
-        (n,) = struct.unpack_from(">I", mv, pos)
+        (n,) = _UNPACK_FROM_I(mv, pos)
         pos += 4
         return bytes(mv[pos : pos + n]), pos + n
     if b == 0xCA:
-        (v,) = struct.unpack_from(">f", mv, pos)
+        (v,) = _UNPACK_FROM_f(mv, pos)
         return float(v), pos + 4
     if b == 0xCB:
-        (v,) = struct.unpack_from(">d", mv, pos)
+        (v,) = _UNPACK_FROM_d(mv, pos)
         return float(v), pos + 8
     if b == 0xCC:
         return mv[pos], pos + 1
     if b == 0xCD:
-        (v,) = struct.unpack_from(">H", mv, pos)
+        (v,) = _UNPACK_FROM_H(mv, pos)
         return v, pos + 2
     if b == 0xCE:
-        (v,) = struct.unpack_from(">I", mv, pos)
+        (v,) = _UNPACK_FROM_I(mv, pos)
         return v, pos + 4
     if b == 0xCF:
-        (v,) = struct.unpack_from(">Q", mv, pos)
+        (v,) = _UNPACK_FROM_Q(mv, pos)
         return v, pos + 8
     if b == 0xD0:
-        (v,) = struct.unpack_from(">b", mv, pos)
+        (v,) = _UNPACK_FROM_b(mv, pos)
         return v, pos + 1
     if b == 0xD1:
-        (v,) = struct.unpack_from(">h", mv, pos)
+        (v,) = _UNPACK_FROM_h(mv, pos)
         return v, pos + 2
     if b == 0xD2:
-        (v,) = struct.unpack_from(">i", mv, pos)
+        (v,) = _UNPACK_FROM_i(mv, pos)
         return v, pos + 4
     if b == 0xD3:
-        (v,) = struct.unpack_from(">q", mv, pos)
+        (v,) = _UNPACK_FROM_q(mv, pos)
         return v, pos + 8
     if b == 0xD9:
         n = mv[pos]
         pos += 1
         return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b == 0xDA:
-        (n,) = struct.unpack_from(">H", mv, pos)
+        (n,) = _UNPACK_FROM_H(mv, pos)
         pos += 2
         return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b == 0xDB:
-        (n,) = struct.unpack_from(">I", mv, pos)
+        (n,) = _UNPACK_FROM_I(mv, pos)
         pos += 4
         return bytes(mv[pos : pos + n]).decode("utf-8"), pos + n
     if b == 0xDC:
-        (n,) = struct.unpack_from(">H", mv, pos)
+        (n,) = _UNPACK_FROM_H(mv, pos)
         return _unpack_array(mv, pos + 2, n, depth + 1)
     if b == 0xDD:
-        (n,) = struct.unpack_from(">I", mv, pos)
+        (n,) = _UNPACK_FROM_I(mv, pos)
         return _unpack_array(mv, pos + 4, n, depth + 1)
     if b == 0xDE:
-        (n,) = struct.unpack_from(">H", mv, pos)
+        (n,) = _UNPACK_FROM_H(mv, pos)
         return _unpack_map(mv, pos + 2, n, depth + 1)
     if b == 0xDF:
-        (n,) = struct.unpack_from(">I", mv, pos)
+        (n,) = _UNPACK_FROM_I(mv, pos)
         return _unpack_map(mv, pos + 4, n, depth + 1)
     raise ValueError(f"Unsupported MessagePack tag 0x{b:02X}")
 

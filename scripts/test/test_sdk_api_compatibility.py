@@ -41,6 +41,7 @@ from sdk_api_compat_java import (  # noqa: E402
     ExtensibleSealedTypeEntry,
     JavaApiSurface,
     JavaClassRecord,
+    PythonPropertyPromotionExceptionEntry,
     PythonStubExceptionEntry,
     RetirementManifest,
     RetirementManifestError,
@@ -62,6 +63,7 @@ from sdk_api_compat_python import (  # noqa: E402
     check_python_compatibility,
     extract_python_module_from_source,
     extract_python_package_surface,
+    find_record_interface_method_collisions,
     serialize_python_surface,
     validate_python_compat_policy,
 )
@@ -4047,6 +4049,126 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", err.getvalue())
 
+    def test_python_property_promotion_exceptions_and_collision_audit(self) -> None:
+        base_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    def kind(self) -> str: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        promoted_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    @property
+    def kind(self) -> str: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        broken_ret_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    @property
+    def kind(self) -> int: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        base_surface = extract_python_module_from_source("turboism.demo", base_src)
+        promoted_surface = extract_python_module_from_source("turboism.demo", promoted_src)
+        broken_ret_surface = extract_python_module_from_source("turboism.demo", broken_ret_src)
+
+        # 1. Collision audit detects record-field vs interface-method collision before promotion,
+        #    and returns empty once promoted to @property.
+        self.assertEqual(
+            find_record_interface_method_collisions(base_surface),
+            [("turboism.demo.EventBefore", "turboism.demo.Event", "kind")],
+        )
+        self.assertEqual(find_record_interface_method_collisions(promoted_surface), [])
+
+        # 2. Unlisted method -> property promotion is rejected.
+        unlisted_violations = check_python_compatibility(base_surface, promoted_surface)
+        self.assertEqual([v.code for v in unlisted_violations], ["PY_METHOD_SIGNATURE_CHANGED"])
+
+        # 3. Audited zero-arg method -> property promotion is allowed, and validates cleanly.
+        policy = CompatPolicy(
+            python_property_promotion_exceptions=(
+                PythonPropertyPromotionExceptionEntry(
+                    symbol="turboism.demo.Event.kind",
+                    rationale="Unified zero-arg accessor with record field.",
+                ),
+            )
+        )
+        self.assertEqual(
+            check_python_compatibility(base_surface, promoted_surface, compat_policy=policy),
+            [],
+        )
+        self.assertEqual(validate_python_compat_policy(policy, promoted_surface), [])
+
+        # 4. Incompatible return type is still rejected even when listed.
+        broken_ret_violations = check_python_compatibility(
+            base_surface, broken_ret_surface, compat_policy=policy
+        )
+        self.assertEqual([v.code for v in broken_ret_violations], ["PY_METHOD_SIGNATURE_CHANGED"])
+
+        # 5. Stale policy entry (symbol is still a regular method) is rejected.
+        stale_violations = validate_python_compat_policy(policy, base_surface)
+        self.assertEqual([v.code for v in stale_violations], ["PY_COMPAT_POLICY_INVALID"])
+
+        # 6. Malformed policy JSON entries are rejected by parse_compat_policy.
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "python_property_promotion_exceptions": [
+                        {"symbol": "turboism.demo.Event.kind", "rationale": ""}
+                    ],
+                }
+            )
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "python_property_promotion_exceptions": [
+                        {"symbol": "turboism.demo.Event.kind", "rationale": "a"},
+                        {"symbol": "turboism.demo.Event.kind", "rationale": "b"},
+                    ],
+                }
+            )
+
     def test_bridge_contract_declares_all_runtime_frames_envelopes_and_exceptions(self) -> None:
         contract, _runtime_src, _host_src, _gateway_src = self._load_repo_bridge_inputs()
         self.assertEqual(contract["schema_version"], 2)
@@ -4171,6 +4293,23 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
             gateway_source=gateway_src,
         )
         self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 6b. Drifting direct-write RES envelope key in Java MessagePackCodec.java
+        codec_src = (
+            ROOT / "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
+        ).read_text(encoding="utf-8")
+        mutated_codec = codec_src.replace(
+            'preencodeFixStr("relCbs")', 'preencodeFixStr("relCallbacks")'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+            codec_source=mutated_codec,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
 
         # 7. Drifting a snake_case exception field in Java PythonSdkGatewaySession.java
         mutated_java_exc = gateway_src.replace(

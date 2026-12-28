@@ -51,6 +51,21 @@ final class GatewayInvocationPermissions {
         return activeCapabilityScope.get();
     }
 
+    Runnable capabilityScopeMutationObserver() {
+        return capabilityScopeMutationObserver;
+    }
+
+    void setActiveCapabilityScope(final HandleCapabilityScope scope, final Runnable observer) {
+        if (scope == null) {
+            activeCapabilityScope.remove();
+        } else {
+            activeCapabilityScope.set(scope);
+        }
+        if (observer != null) {
+            observer.run();
+        }
+    }
+
     void clearCapabilityScope() {
         activeCapabilityScope.remove();
     }

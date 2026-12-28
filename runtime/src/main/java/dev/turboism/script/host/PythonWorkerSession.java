@@ -168,6 +168,13 @@ class PythonWorkerSession {
         }
     }
 
+    void sendResponseFrame(final long reqId, final Object wireResult, final List<Integer> releasedCallbackIds)
+            throws IOException {
+        synchronized (writeMonitor) {
+            MessagePackCodec.writeResponseFrame(out, reqId, wireResult, releasedCallbackIds);
+        }
+    }
+
     private Future<?> submitToWriterLane(
             final Runnable task, final String droppedDiagnostic, final boolean waitOnSaturation) {
         try {

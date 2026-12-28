@@ -1882,6 +1882,125 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void formAnimationReadObjectSnapshotsUsesSingleEdtDispatchAndSingleInterpolationPerTrack() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var rootTrack =
+                (GroupTrack) sceneDocument(fixture, 0).sceneSource().rootTrack();
+        final var formAnimSet = ((ModelTrack) rootTrack.childTracks().get(0)).formAnimationSet();
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.02"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final var formAnim = scene.tracks().get(0).formAnimation().orElseThrow();
+
+        final int globalCount = 5;
+        final int localCount = 3;
+        for (int i = 0; i < globalCount; i++) {
+            final String guid = String.format("00000000-0000-0000-0000-0000000010%02d", i);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
+            formAnim.updateKeyframePoints(
+                    guid,
+                    dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                    10,
+                    List.of(
+                            new dev.turboism.sdk.cubism.model.AnimationFormPoint(10.0 + i, 20.0 + i),
+                            new dev.turboism.sdk.cubism.model.AnimationFormPoint(30.0 + i, 40.0 + i)));
+        }
+        for (int i = 0; i < localCount; i++) {
+            final String guid = String.format("00000000-0000-0000-0000-0000000020%02d", i);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 0, false);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 10, false);
+        }
+
+        // Reset counters before batch snapshot read from a non-EDT thread
+        formAnimSet.formMapCalls = 0;
+        formAnimSet.formMapOnEdtCalls = 0;
+        formAnimSet.globalFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+        formAnimSet.localFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+
+        final var snapshots = formAnim.readObjectSnapshots(
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.of(5));
+        assertEquals(globalCount + localCount, snapshots.size());
+        // Single pass per scope (1 GLOBAL + 1 LOCAL), zero O(N^2) findKeyForms rescans, all on EDT
+        assertEquals(2, formAnimSet.formMapCalls);
+        assertEquals(2, formAnimSet.formMapOnEdtCalls);
+        for (FormKeyForms keyForms : formAnimSet.globalFormMap.values()) {
+            assertEquals(1, keyForms.interpolatedFormCalls);
+        }
+        for (FormKeyForms keyForms : formAnimSet.localFormMap.values()) {
+            assertEquals(1, keyForms.interpolatedFormCalls);
+        }
+        for (var snapshot : snapshots) {
+            assertTrue(snapshot.timeRemappingAttribute().isPresent());
+            assertTrue(snapshot.interpolatedFormState().isPresent());
+            assertEquals(
+                    2, snapshot.interpolatedFormState().orElseThrow().points().size());
+        }
+
+        // Scope + objectGuid filter touches only the requested scope map once and interpolates only the matched track
+        formAnimSet.formMapCalls = 0;
+        formAnimSet.formMapOnEdtCalls = 0;
+        formAnimSet.globalFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+        formAnimSet.localFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+
+        final String targetGuid = "00000000-0000-0000-0000-000000001002";
+        final var filtered = formAnim.readObjectSnapshots(
+                java.util.Optional.of(dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL),
+                java.util.Optional.of(targetGuid),
+                java.util.Optional.of(5));
+        assertEquals(1, filtered.size());
+        assertEquals(targetGuid, filtered.get(0).track().objectGuid());
+        assertEquals(1, formAnimSet.formMapCalls);
+        assertEquals(1, formAnimSet.formMapOnEdtCalls);
+        assertEquals(
+                1,
+                formAnimSet.globalFormMap.values().stream()
+                        .mapToInt(kf -> kf.interpolatedFormCalls)
+                        .sum());
+        assertEquals(
+                0,
+                formAnimSet.localFormMap.values().stream()
+                        .mapToInt(kf -> kf.interpolatedFormCalls)
+                        .sum());
+        // Midpoint at frame 5 between (0, 0) and (12, 22) is (6, 11)
+        assertEquals(
+                6.0,
+                filtered.get(0)
+                        .interpolatedFormState()
+                        .orElseThrow()
+                        .points()
+                        .get(0)
+                        .x(),
+                1e-4);
+        assertEquals(
+                11.0,
+                filtered.get(0)
+                        .interpolatedFormState()
+                        .orElseThrow()
+                        .points()
+                        .get(0)
+                        .y(),
+                1e-4);
+
+        // Without sampleFrame, zero interpolations occur
+        formAnimSet.formMapCalls = 0;
+        formAnimSet.globalFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+        final var noSample = formAnim.readObjectSnapshots(
+                java.util.Optional.of(dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL),
+                java.util.Optional.empty(),
+                java.util.Optional.empty());
+        assertEquals(globalCount, noSample.size());
+        assertEquals(1, formAnimSet.formMapCalls);
+        assertEquals(
+                0,
+                formAnimSet.globalFormMap.values().stream()
+                        .mapToInt(kf -> kf.interpolatedFormCalls)
+                        .sum());
+        assertTrue(noSample.stream().allMatch(s -> s.interpolatedFormState().isEmpty()));
+    }
+
+    @Test
     void clampUnitIfNearBoundaryBehavior() {
         final float eps =
                 dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.UNIT_CLAMP_EPSILON;
@@ -2597,6 +2716,153 @@ class EditorDocumentReadAccessTest {
         assertThrows(UnsupportedOperationException.class, () -> pre52Scene.setLoopMotionEditAssist(true));
         // 5.0+ controls still work on pre-5.2
         assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveType.BEZIER, pre52Scene.defaultPartCurveType());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.3.00", "5.3.05"})
+    void readsAndWritesAnimationMetadataWithUndoAndGatesDurationLock(final String version) {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var access = new EditorBackedCubismModelAccess(writeResolver(version), "session-meta");
+        final var animDoc = access.active().animationDocuments().get(0);
+        final var scene = animDoc.scenes().get(0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+
+        // Initial defaults
+        assertEquals(500, scene.fadeInMillis());
+        assertEquals(500, scene.fadeOutMillis());
+        assertTrue(scene.bezierRestricted());
+        assertEquals(0.2F, scene.background().red(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(0.4F, scene.background().green(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(0.6F, scene.background().blue(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(1.0F, scene.background().alpha(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationFrameIndexType.ZERO_INDEX, scene.frameIndexType());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_SDK, scene.targetVersion());
+        assertFalse(scene.durationLock());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_SDK, animDoc.targetVersion());
+        assertFalse(animDoc.smoothCurveLegacyMode());
+
+        // 1. fadeInMillis / fadeOutMillis
+        scene.setFadeInMillis(1200);
+        assertEquals(1200, scene.fadeInMillis());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(500, scene.fadeInMillis());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(1200, scene.fadeInMillis());
+
+        scene.setFadeOutMillis(0);
+        assertEquals(0, scene.fadeOutMillis());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(500, scene.fadeOutMillis());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(0, scene.fadeOutMillis());
+
+        // 2. bezierRestricted
+        scene.setBezierRestricted(false);
+        assertFalse(scene.bezierRestricted());
+        document.currentEditMode().lastCommitted.undo();
+        assertTrue(scene.bezierRestricted());
+        document.currentEditMode().lastCommitted.redo();
+        assertFalse(scene.bezierRestricted());
+
+        // 3. background (including 8-bit channel quantization tolerance)
+        final var newBg = new dev.turboism.sdk.cubism.model.Color(0.33F, 0.66F, 0.99F, 0.5F);
+        scene.setBackground(newBg);
+        assertEquals(0.33F, scene.background().red(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(0.66F, scene.background().green(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(0.99F, scene.background().blue(), 1.0F / 255.0F + 1e-4F);
+        assertEquals(0.5F, scene.background().alpha(), 1.0F / 255.0F + 1e-4F);
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(0.2F, scene.background().red(), 1.0F / 255.0F + 1e-4F);
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(0.33F, scene.background().red(), 1.0F / 255.0F + 1e-4F);
+
+        // 4. frameIndexType
+        scene.setFrameIndexType(dev.turboism.sdk.cubism.model.AnimationFrameIndexType.ONE_INDEX);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationFrameIndexType.ONE_INDEX, scene.frameIndexType());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationFrameIndexType.ZERO_INDEX, scene.frameIndexType());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationFrameIndexType.ONE_INDEX, scene.frameIndexType());
+
+        // 5. scene.targetVersion
+        scene.setTargetVersion(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_MOVIE);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_MOVIE, scene.targetVersion());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_SDK, scene.targetVersion());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_MOVIE, scene.targetVersion());
+
+        // 6. durationLock (5.3.00+)
+        scene.setDurationLock(true);
+        assertTrue(scene.durationLock());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(scene.durationLock());
+        document.currentEditMode().lastCommitted.redo();
+        assertTrue(scene.durationLock());
+
+        // 7. AnimationDocument targetVersion & smoothCurveLegacyMode
+        animDoc.setTargetVersion(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_UNITY_SDK);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_UNITY_SDK, animDoc.targetVersion());
+        document.currentEditMode().lastCommitted.undo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_SDK, animDoc.targetVersion());
+        document.currentEditMode().lastCommitted.redo();
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_UNITY_SDK, animDoc.targetVersion());
+
+        animDoc.setSmoothCurveLegacyMode(true);
+        assertTrue(animDoc.smoothCurveLegacyMode());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(animDoc.smoothCurveLegacyMode());
+        document.currentEditMode().lastCommitted.redo();
+        assertTrue(animDoc.smoothCurveLegacyMode());
+
+        // Validation guards
+        assertThrows(IllegalArgumentException.class, () -> scene.setFadeInMillis(-1));
+        assertThrows(IllegalArgumentException.class, () -> scene.setFadeOutMillis(-10));
+        assertThrows(NullPointerException.class, () -> scene.setBackground(null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.setBackground(new dev.turboism.sdk.cubism.model.Color(-0.1F, 0.0F, 0.0F, 1.0F)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.setBackground(new dev.turboism.sdk.cubism.model.Color(0.0F, 1.1F, 0.0F, 1.0F)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.setBackground(new dev.turboism.sdk.cubism.model.Color(Float.NaN, 0.0F, 0.0F, 1.0F)));
+        assertThrows(NullPointerException.class, () -> scene.setFrameIndexType(null));
+        assertThrows(NullPointerException.class, () -> scene.setTargetVersion(null));
+        assertThrows(NullPointerException.class, () -> animDoc.setTargetVersion(null));
+
+        // Pre-5.3 host without duration-lock selectors fails closed for durationLock while keeping 5.0+ metadata
+        // working
+        final List<StaticSelector> pre53Selectors = selectors().stream()
+                .filter(s -> !s.alias().contains("duration-lock"))
+                .toList();
+        final java.util.HashSet<String> capabilities = new java.util.HashSet<>();
+        capabilities.add(EditorAnimationReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
+        capabilities.add(EditorAnimationSceneOperationSelectorContract.PLAYBACK_CAPABILITY_ID);
+        capabilities.add(EditorAnimationSceneOperationSelectorContract.SCENE_EDIT_CAPABILITY_ID);
+        final VerifiedMemberResolver pre53Resolver = TestVerifiedResolvers.create(
+                "5.2.03",
+                EditorPhysicsReadSelectorContract.ADAPTER_SLICE_ID,
+                capabilities,
+                pre53Selectors,
+                Host.class.getClassLoader());
+        final var pre53Access = new EditorBackedCubismModelAccess(pre53Resolver, "session-pre53");
+        final var pre53Doc = pre53Access.active().animationDocuments().get(0);
+        final var pre53Scene = pre53Doc.scenes().get(0);
+        assertThrows(UnsupportedOperationException.class, pre53Scene::durationLock);
+        assertThrows(UnsupportedOperationException.class, () -> pre53Scene.setDurationLock(true));
+        // 5.0+ metadata still works on pre-5.3
+        assertEquals(1200, pre53Scene.fadeInMillis());
+        assertEquals(0, pre53Scene.fadeOutMillis());
+        assertFalse(pre53Scene.bezierRestricted());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationFrameIndexType.ONE_INDEX, pre53Scene.frameIndexType());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_MOVIE, pre53Scene.targetVersion());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTargetVersion.FOR_UNITY_SDK, pre53Doc.targetVersion());
+        assertTrue(pre53Doc.smoothCurveLegacyMode());
     }
 
     @ParameterizedTest
@@ -4006,6 +4272,127 @@ class EditorDocumentReadAccessTest {
                 SceneSource.class,
                 "setLoopMotionEditAssist",
                 "(Z)V"));
+        values.add(method("cubism.editor-model.movie-info.fade-in-msec", MovieInfo.class, "fadeInMsec", "()I"));
+        values.add(method("cubism.editor-model.movie-info.set-fade-in-msec", MovieInfo.class, "setFadeInMsec", "(I)V"));
+        values.add(method("cubism.editor-model.movie-info.fade-out-msec", MovieInfo.class, "fadeOutMsec", "()I"));
+        values.add(
+                method("cubism.editor-model.movie-info.set-fade-out-msec", MovieInfo.class, "setFadeOutMsec", "(I)V"));
+        values.add(method(
+                "cubism.editor-model.movie-info.bezier-restricted", MovieInfo.class, "isBezierRestricted", "()Z"));
+        values.add(method(
+                "cubism.editor-model.movie-info.set-bezier-restricted",
+                MovieInfo.class,
+                "setBezierRestricted",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.movie-info.background",
+                MovieInfo.class,
+                "backgroundColor",
+                "()L" + internal(HostColor.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.movie-info.set-background",
+                MovieInfo.class,
+                "setBackgroundColor",
+                "(L" + internal(HostColor.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.movie-info.frame-index-type",
+                MovieInfo.class,
+                "frameIndexType",
+                "()L" + internal(HostFrameIndexType.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.movie-info.set-frame-index-type",
+                MovieInfo.class,
+                "setFrameIndexType",
+                "(L" + internal(HostFrameIndexType.class) + ";)V"));
+        values.add(method("cubism.editor-model.movie-info.duration-lock", MovieInfo.class, "isDurationLock", "()Z"));
+        values.add(
+                method("cubism.editor-model.movie-info.set-duration-lock", MovieInfo.class, "setDurationLock", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.scene-source.target-version",
+                SceneSource.class,
+                "targetVersion",
+                "()L" + internal(HostAnimTargetVersion.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-target-version",
+                SceneSource.class,
+                "setTargetVersion",
+                "(L" + internal(HostAnimTargetVersion.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.animation.target-version",
+                Animation.class,
+                "targetVersion",
+                "()L" + internal(HostAnimTargetVersion.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.animation.set-target-version",
+                Animation.class,
+                "setTargetVersion",
+                "(L" + internal(HostAnimTargetVersion.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.animation.smooth-curve-legacy-mode",
+                Animation.class,
+                "isSmoothCurveLegacyMode",
+                "()Z"));
+        values.add(method(
+                "cubism.editor-model.animation.set-smooth-curve-legacy-mode",
+                Animation.class,
+                "setSmoothCurveLegacyMode",
+                "(Z)V"));
+        values.add(StaticSelector.classSelector("cubism.editor-model.color.class", internal(HostColor.class)));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.color.create",
+                internal(HostColor.class),
+                "(FFFF)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method("cubism.editor-model.color.red", HostColor.class, "getRed", "()F"));
+        values.add(method("cubism.editor-model.color.green", HostColor.class, "getGreen", "()F"));
+        values.add(method("cubism.editor-model.color.blue", HostColor.class, "getBlue", "()F"));
+        values.add(method("cubism.editor-model.color.alpha", HostColor.class, "getAlpha", "()F"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.anim-target-version.class", internal(HostAnimTargetVersion.class)));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.anim-target-version.unselected",
+                internal(HostAnimTargetVersion.class),
+                "UNSELECTED",
+                "L" + internal(HostAnimTargetVersion.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.anim-target-version.for-movie",
+                internal(HostAnimTargetVersion.class),
+                "FOR_MOVIE",
+                "L" + internal(HostAnimTargetVersion.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.anim-target-version.for-unity-sdk",
+                internal(HostAnimTargetVersion.class),
+                "FOR_UNITY_SDK",
+                "L" + internal(HostAnimTargetVersion.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.anim-target-version.for-sdk",
+                internal(HostAnimTargetVersion.class),
+                "FOR_SDK",
+                "L" + internal(HostAnimTargetVersion.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.anim-target-version.for-ae-plugin",
+                internal(HostAnimTargetVersion.class),
+                "FOR_AE_PLUGIN",
+                "L" + internal(HostAnimTargetVersion.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.frame-index-type.class", internal(HostFrameIndexType.class)));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.frame-index-type.zero-index",
+                internal(HostFrameIndexType.class),
+                "ZERO_INDEX",
+                "L" + internal(HostFrameIndexType.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        values.add(StaticSelector.field(
+                "cubism.editor-model.frame-index-type.one-index",
+                internal(HostFrameIndexType.class),
+                "ONE_INDEX",
+                "L" + internal(HostFrameIndexType.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
         values.add(method(
                 "cubism.editor-model.movie-info.center",
                 MovieInfo.class,

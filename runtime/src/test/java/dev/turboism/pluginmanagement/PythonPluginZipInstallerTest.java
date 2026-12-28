@@ -567,6 +567,104 @@ final class PythonPluginZipInstallerTest {
         assertTrue(absentInspected.valid(), absentInspected.message());
         assertInstanceOf(
                 CubismVersionSidecar.Read.Absent.class, absentInspected.value().cubismSidecar());
+
+        // 5. Root ZIP with only META-INF/turboism/cubism-versions.json -> cubismSidecar is Absent
+        final Path metaInfOnlyZip = tempDir.resolve("metainf-sidecar.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(metaInfOnlyZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            writeEntry(zos, "META-INF/turboism/cubism-versions.json", validSidecar);
+        }
+        final PythonPluginZipInstaller.InspectionResult metaInfInspected =
+                PythonPluginZipInstaller.inspectZip(metaInfOnlyZip);
+        assertTrue(metaInfInspected.valid(), metaInfInspected.message());
+        assertInstanceOf(
+                CubismVersionSidecar.Read.Absent.class, metaInfInspected.value().cubismSidecar());
+
+        // 6. Version count boundary: 256 versions declared, 257 versions malformed
+        final StringBuilder versions256 = new StringBuilder();
+        for (int i = 0; i < 256; i++) {
+            if (i > 0) {
+                versions256.append(',');
+            }
+            versions256.append(String.format(Locale.ROOT, "\"5.%d.%02d\"", i / 100, i % 100));
+        }
+        final Path zip256 = tempDir.resolve("sidecar-256.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zip256), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            writeEntry(
+                    zos,
+                    "cubism-versions.json",
+                    "{\"format\":\"turboism.plugin-cubism-versions/v1\",\"plugin\":\""
+                            + pluginId
+                            + "\",\"supportedVersions\":["
+                            + versions256
+                            + "]}");
+        }
+        final PythonPluginZipInstaller.InspectionResult inspected256 = PythonPluginZipInstaller.inspectZip(zip256);
+        assertTrue(inspected256.valid(), inspected256.message());
+        final CubismVersionSidecar.Read.Declared declared256 = assertInstanceOf(
+                CubismVersionSidecar.Read.Declared.class, inspected256.value().cubismSidecar());
+        assertEquals(256, declared256.declaration().supportedVersions().size());
+
+        final Path zip257 = tempDir.resolve("sidecar-257.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zip257), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            writeEntry(
+                    zos,
+                    "cubism-versions.json",
+                    "{\"format\":\"turboism.plugin-cubism-versions/v1\",\"plugin\":\""
+                            + pluginId
+                            + "\",\"supportedVersions\":["
+                            + versions256
+                            + ",\"5.2.56\"]}");
+        }
+        final PythonPluginZipInstaller.InspectionResult inspected257 = PythonPluginZipInstaller.inspectZip(zip257);
+        assertTrue(inspected257.valid(), inspected257.message());
+        assertInstanceOf(
+                CubismVersionSidecar.Read.Malformed.class, inspected257.value().cubismSidecar());
+    }
+
+    @Test
+    void rejectsZipEntryExceeding100To1CompressionRatio() throws Exception {
+        final Path bombZip = tempDir.resolve("ratio-over-100.zip");
+        final String manifest = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.ratio-py",
+                  "name": "Ratio Python Plugin",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py"
+                }
+                """;
+        // Construct a payload whose deflate ratio is strictly between 100:1 and 200:1 (~150:1)
+        // so this test catches regressions back to the legacy 200:1 threshold as well.
+        final byte[] repeating = new byte[120 * 1024];
+        java.util.Arrays.fill(repeating, (byte) 'A');
+        final java.util.Random rng = new java.util.Random(12345L);
+        for (int i = 0; i < 950; i++) {
+            repeating[i] = (byte) ('a' + rng.nextInt(26));
+        }
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(bombZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            zos.putNextEntry(new ZipEntry("payload.txt"));
+            zos.write(repeating);
+            zos.closeEntry();
+        }
+        try (ZipFile zf = new ZipFile(bombZip.toFile())) {
+            final ZipEntry entry = zf.getEntry("payload.txt");
+            assertNotNull(entry);
+            final double ratio = (double) entry.getSize() / entry.getCompressedSize();
+            assertTrue(ratio > 100.0 && ratio < 200.0, "Expected ratio in (100, 200), got " + ratio);
+        }
+
+        final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(bombZip);
+        assertFalse(inspected.valid(), "Expected compression ratio > 100:1 to be rejected");
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", inspected.code());
     }
 
     @Test

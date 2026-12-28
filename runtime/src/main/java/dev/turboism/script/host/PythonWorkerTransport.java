@@ -460,6 +460,8 @@ final class PythonWorkerTransport {
      */
     static final class FullDuplexChannelInputStream extends InputStream {
         private final SocketChannel channel;
+        private final byte[] singleReadBuf = new byte[1];
+        private final ByteBuffer singleReadByteBuf = ByteBuffer.wrap(singleReadBuf);
 
         FullDuplexChannelInputStream(final SocketChannel channel) {
             this.channel = channel;
@@ -467,9 +469,12 @@ final class PythonWorkerTransport {
 
         @Override
         public int read() throws IOException {
-            final byte[] single = new byte[1];
-            final int n = read(single, 0, 1);
-            return n == -1 ? -1 : (single[0] & 0xFF);
+            singleReadByteBuf.clear();
+            int n;
+            do {
+                n = channel.read(singleReadByteBuf);
+            } while (n == 0);
+            return n == -1 ? -1 : (singleReadBuf[0] & 0xFF);
         }
 
         @Override
@@ -494,6 +499,7 @@ final class PythonWorkerTransport {
      */
     static final class FullDuplexChannelOutputStream extends OutputStream {
         private final SocketChannel channel;
+        private final byte[] singleWriteBuf = new byte[1];
 
         FullDuplexChannelOutputStream(final SocketChannel channel) {
             this.channel = channel;
@@ -501,7 +507,8 @@ final class PythonWorkerTransport {
 
         @Override
         public void write(final int b) throws IOException {
-            write(new byte[] {(byte) b}, 0, 1);
+            singleWriteBuf[0] = (byte) b;
+            write(singleWriteBuf, 0, 1);
         }
 
         @Override

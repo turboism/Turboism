@@ -757,7 +757,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 invocationDispatcher.resolveWireReceiverWithScope(wireReceiver);
         final Object[] args = toArgArray(wireArgs);
         final GatewayCallbackLifecycle.LazyCallbackIds overloadCallbackIds =
-                args.length == 0 ? null : new GatewayCallbackLifecycle.LazyCallbackIds(args);
+                GatewayInvocationDispatcher.mayContainWireCallback(args)
+                        ? new GatewayCallbackLifecycle.LazyCallbackIds(args)
+                        : null;
         try {
             return invocationDispatcher.handleOverloadInternal(
                     ownerBinaryName,

@@ -358,15 +358,7 @@ final class PythonWorkerFrameRouter {
             if (worker.sharedMemory.writeSequence() != shmSeqBefore) {
                 worker.lastShmWriteReqId.accumulateAndGet(reqId, Math::max);
             }
-            final Map<String, Object> response = new LinkedHashMap<>(6);
-            response.put("t", "RES");
-            response.put("id", reqId);
-            response.put("ok", Boolean.TRUE);
-            response.put("v", wireResult);
-            if (!releasedCallbackIds.isEmpty()) {
-                response.put("relCbs", releasedCallbackIds);
-            }
-            worker.sendFrame(response);
+            worker.sendResponseFrame(reqId, wireResult, releasedCallbackIds);
         } catch (CubismPermissionException denied) {
             sendRpcError(
                     worker,

@@ -6,7 +6,6 @@ import contextlib
 import functools
 import inspect
 import io
-import struct
 import sys
 import threading
 import time
@@ -53,13 +52,16 @@ from ._runtime_streams_tx import (
     SharedArrayView,
 )
 from ._runtime_wire import (
+    _MAX_REUSABLE_SEND_BUF_BYTES,
+    _PACK_INTO_U32,
     _RESERVED_WIRE_TAGS,
+    _UNPACK_U32,
     MAX_FRAME_BYTES,
     _HostPathStr,
+    _pack,
     _WireClassRef,
     _WireValue,
     msgpack_decode,
-    msgpack_encode,
 )
 
 
@@ -379,23 +381,39 @@ class BridgeConnection:
         return method_map
 
     def send_frame(self, frame: dict[str, Any]) -> None:
-        """Serialize and write a length-prefixed MessagePack frame to the host bridge."""
+        """Serialize and write a length-prefixed MessagePack frame in a single write call."""
         releases = self._drain_releases()
         if releases:
             frame["rel"] = releases
-        payload = msgpack_encode(frame)
-        header = struct.pack(">I", len(payload))
-        with self._write_lock:
-            self._writer.write(header)
-            self._writer.write(payload)
-            self._writer.flush()
+        buf = getattr(_THREAD_STATE, "send_buf", None)
+        if buf is not None:
+            _THREAD_STATE.send_buf = None
+            buf[:] = b"\x00\x00\x00\x00"
+        else:
+            buf = bytearray(4)
+        try:
+            _pack(buf, frame, 0)
+            payload_len = len(buf) - 4
+            if payload_len > MAX_FRAME_BYTES:
+                raise ValueError(
+                    f"MessagePack frame exceeds {MAX_FRAME_BYTES} bytes: {payload_len}"
+                )
+            _PACK_INTO_U32(buf, 0, payload_len)
+            with self._write_lock:
+                with memoryview(buf) as mv:
+                    self._writer.write(mv)
+                self._writer.flush()
+        finally:
+            if len(buf) <= _MAX_REUSABLE_SEND_BUF_BYTES:
+                buf.clear()
+                _THREAD_STATE.send_buf = buf
 
     def read_frame(self) -> dict[str, Any] | None:
         """Read and decode the next length-prefixed MessagePack frame, or ``None`` on EOF."""
         header = self._read_exact(4)
         if not header:
             return None
-        (length,) = struct.unpack(">I", header)
+        (length,) = _UNPACK_U32(header)
         if length <= 0 or length > MAX_FRAME_BYTES:
             raise ValueError(f"Invalid frame length: {length}")
         payload = self._read_exact(length)
@@ -407,57 +425,85 @@ class BridgeConnection:
         return decoded
 
     def _read_exact(self, n: int) -> bytes:
-        chunks = bytearray()
+        first = self._reader.read(n)
+        if not first:
+            return b""
+        if len(first) == n:
+            return first
+        chunks = bytearray(first)
         while len(chunks) < n:
             chunk = self._reader.read(n - len(chunks))
             if not chunk:
-                if not chunks:
-                    return b""
                 raise EOFError("Unexpected EOF reading frame")
             chunks.extend(chunk)
         return bytes(chunks)
 
     def request(self, op: str, body: dict[str, Any]) -> Any:
         """Send a synchronous bridge request frame and block until the matching host reply arrives."""
-        evt = threading.Event()
-        box: list[dict[str, Any]] = []
+        waiter = getattr(_THREAD_STATE, "rpc_waiter", None)
+        if waiter is not None:
+            _THREAD_STATE.rpc_waiter = None
+            evt, box = waiter
+            evt.clear()
+            box.clear()
+        else:
+            evt = threading.Event()
+            box = []
         exec_id = getattr(_THREAD_STATE, "exec_id", None)
-        with self._pending_lock:
-            if self._closed:
-                raise SdkException("Bridge connection is closed", code="BRIDGE_CLOSED")
-            req_id = self._next_req_id
-            self._next_req_id += 1
-            self._pending[req_id] = (evt, box, exec_id)
-        frame = {"t": op, "id": req_id, **body}
-        owner_id = getattr(_THREAD_STATE, "owner_id", None)
-        request_owner = owner_id if isinstance(owner_id, str) and owner_id else None
-        if request_owner is not None:
-            frame["owner"] = request_owner
-        ctx_obj = getattr(_THREAD_STATE, "context", None)
-        if _is_handle_proxy(ctx_obj):
-            frame["ctx"] = ctx_obj._handle_id
-        if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
-            sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
-            if isinstance(sync_cb_stack, list) and sync_cb_stack:
-                frame["cbReq"] = sync_cb_stack[-1]
-        with self._shm_ack_lock:
+        reusable = False
+        try:
+            with self._pending_lock:
+                if self._closed:
+                    reusable = True
+                    raise SdkException("Bridge connection is closed", code="BRIDGE_CLOSED")
+                req_id = self._next_req_id
+                self._next_req_id += 1
+                self._pending[req_id] = (evt, box, exec_id)
+            frame = body.copy()
+            frame["t"] = op
+            frame["id"] = req_id
+            owner_id = getattr(_THREAD_STATE, "owner_id", None)
+            request_owner = owner_id if isinstance(owner_id, str) and owner_id else None
+            if request_owner is not None:
+                frame["owner"] = request_owner
+            ctx_obj = getattr(_THREAD_STATE, "context", None)
+            if _is_handle_proxy(ctx_obj):
+                frame["ctx"] = ctx_obj._handle_id
+            if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
+                sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+                if isinstance(sync_cb_stack, list) and sync_cb_stack:
+                    frame["cbReq"] = sync_cb_stack[-1]
             shm_ack = self._last_shm_acked_req_id
-        if shm_ack > 0:
-            frame["shmAck"] = shm_ack
-        self.send_frame(frame)
-        evt.wait()
-        if not box:
-            raise SdkException(
-                "Bridge connection closed while awaiting response", code="BRIDGE_EOF"
-            )
-        resp = box[0]
+            if shm_ack > 0:
+                frame["shmAck"] = shm_ack
+            try:
+                self.send_frame(frame)
+                evt.wait()
+                reusable = True
+            except BaseException:
+                with self._pending_lock:
+                    removed = self._pending.pop(req_id, None)
+                if removed is not None:
+                    reusable = True
+                raise
+            if not box:
+                raise SdkException(
+                    "Bridge connection closed while awaiting response", code="BRIDGE_EOF"
+                )
+            resp = box[0]
+        finally:
+            if reusable:
+                box.clear()
+                _THREAD_STATE.rpc_waiter = (evt, box)
         raw_rel_cbs = resp.get("relCbs")
         if isinstance(raw_rel_cbs, list) and raw_rel_cbs:
             self._release_callbacks(raw_rel_cbs, expected_owner=request_owner, enforce_owner=True)
         if resp.get("ok"):
             decoded = self.from_wire(resp.get("v"))
-            with self._shm_ack_lock:
-                self._last_shm_acked_req_id = max(self._last_shm_acked_req_id, req_id)
+            if req_id > self._last_shm_acked_req_id:
+                with self._shm_ack_lock:
+                    if req_id > self._last_shm_acked_req_id:
+                        self._last_shm_acked_req_id = req_id
             return decoded
         err = resp.get("err") or {}
         code = str(err.get("code", "SDK_ERROR"))
@@ -492,6 +538,8 @@ class BridgeConnection:
             evt.set()
 
     def _encode_call_args(self, args: tuple[Any, ...]) -> tuple[list[Any], list[int]]:
+        if not args:
+            return [], []
         allocated: list[int] = []
         prev_sink = getattr(_THREAD_STATE, "call_cb_sink", None)
         _THREAD_STATE.call_cb_sink = allocated

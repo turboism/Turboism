@@ -6,6 +6,7 @@ import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.ProgressDialogHandle;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -160,6 +161,69 @@ final class GatewayInvocationDispatcher {
         return handleFallbackCloseOrUnregister(ownerBinaryName, memberName, receiver, receiverScope, args);
     }
 
+    static boolean mayContainWireCallback(final Object[] args) {
+        if (args == null || args.length == 0) {
+            return false;
+        }
+        for (Object arg : args) {
+            if (arg == null
+                    || arg instanceof Number
+                    || arg instanceof Boolean
+                    || arg instanceof String
+                    || arg instanceof byte[]) {
+                continue;
+            }
+            if (arg instanceof LinkedHashMap<?, ?> map) {
+                final int size = map.size();
+                if (size == 0) {
+                    continue;
+                }
+                if (size == 1
+                        && (map.get("$h") instanceof Number
+                                || map.get("$cls") instanceof String
+                                || map.get("$fut") instanceof Number
+                                || map.get("$stream") instanceof Number)) {
+                    continue;
+                }
+                if (size == 2 && map.get("$e") instanceof String && map.get("v") instanceof String) {
+                    continue;
+                }
+                return true;
+            }
+            if (arg instanceof Map<?, ?> map) {
+                if (map.isEmpty()) {
+                    continue;
+                }
+                return true;
+            }
+            if (arg instanceof List<?> list) {
+                final int size = list.size();
+                if (size == 0) {
+                    continue;
+                }
+                if (size <= 16 && isScalarOnlyList(list)) {
+                    continue;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isScalarOnlyList(final List<?> list) {
+        for (int i = 0, size = list.size(); i < size; i++) {
+            final Object item = list.get(i);
+            if (!(item == null
+                    || item instanceof Boolean
+                    || item instanceof Number
+                    || item instanceof String
+                    || item instanceof byte[])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     PythonSdkGatewaySession.InvokeResponse invokeWithResolvedReceiver(
             final int methodId,
             final Object receiver,
@@ -171,14 +235,16 @@ final class GatewayInvocationDispatcher {
         final String ownerBinaryName = dispatcher.ownerBinaryName(methodId);
         final GatewayCallbackLifecycle.LazyCallbackIds lazyCallbackIds = sharedCallbackIds != null
                 ? sharedCallbackIds
-                : (args.length == 0 ? null : new GatewayCallbackLifecycle.LazyCallbackIds(args));
+                : (mayContainWireCallback(args) ? new GatewayCallbackLifecycle.LazyCallbackIds(args) : null);
         final boolean callScopedOneShot = lazyCallbackIds != null
                 && GatewayCallbackLifecycle.isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
         final GatewayCallbackLifecycle.CallCallbackContext callbackContext = lazyCallbackIds == null
                 ? null
                 : new GatewayCallbackLifecycle.CallCallbackContext(lazyCallbackIds, callScopedOneShot);
         try {
-            return callbackLifecycle.withCallCallbackContext(callbackContext, () -> {
+            final GatewayCallbackLifecycle.CallCallbackContext previousCallbackContext =
+                    callbackContext != null ? callbackLifecycle.pushContext(callbackContext) : null;
+            try {
                 final HandleCapabilityScope callScope = receiver == null
                         ? invocationPermissions.checkStaticCallPermissions(
                                 ownerBinaryName, member, args, dispatcher.isStaticCall(methodId))
@@ -192,13 +258,24 @@ final class GatewayInvocationDispatcher {
                         eventBusBridge.enforceEventBusSubscribeType(args[0]);
                     }
                     if ("publishCustom".equals(member) && args.length == 2) {
-                        return invocationPermissions.withCapabilityScope(callScope, () -> {
+                        final HandleCapabilityScope previousScope = invocationPermissions.currentCapabilityScope();
+                        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+                        final Runnable scopeObserver =
+                                scopeChanged ? invocationPermissions.capabilityScopeMutationObserver() : null;
+                        if (scopeChanged) {
+                            invocationPermissions.setActiveCapabilityScope(callScope, scopeObserver);
+                        }
+                        try {
                             final String eventId = wireCodec.fromWire(args[0], String.class);
                             final Map<String, ?> payload = GatewayHostPathAndCustomEventCodec.decodeCustomEventPayload(
                                     args[1], reservedWireTags);
                             bus.publishCustom(eventId, payload);
                             return new PythonSdkGatewaySession.InvokeResponse(null, List.of());
-                        });
+                        } finally {
+                            if (scopeChanged) {
+                                invocationPermissions.setActiveCapabilityScope(previousScope, scopeObserver);
+                            }
+                        }
                     }
                 }
                 final GatewaySyncCallbackCoordinator.SyncCallbackTurn scopedTurn =
@@ -209,16 +286,12 @@ final class GatewayInvocationDispatcher {
                                     callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, session)),
                             callbackTimeout);
                     sessionRegistrations.untrackIfExplicitClose(receiver, member);
-                    return invocationPermissions.withCapabilityScope(
-                            callScope, () -> finalizeInvokeResponse(raw, callbackContext));
+                    return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
                 }
                 if (dispatcher.forbidsUiThread(methodId)) {
                     syncCoordinator.rejectIfUiThreadActiveForOffEdtMethod(member);
-                    return invocationPermissions.withCapabilityScope(callScope, () -> {
-                        final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, session);
-                        sessionRegistrations.untrackIfExplicitClose(receiver, member);
-                        return finalizeInvokeResponse(raw, callbackContext);
-                    });
+                    return invokeDirectInScope(
+                            methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
                 }
                 if (dispatcher.requiresUiThread(methodId) && !syncCoordinator.isActiveUiTurn()) {
                     final Callable<Object> call = () -> invocationPermissions.withCapabilityScope(
@@ -241,15 +314,15 @@ final class GatewayInvocationDispatcher {
                         raw = syncCoordinator.runOnUiThread(receiver, call);
                     }
                     sessionRegistrations.untrackIfExplicitClose(receiver, member);
-                    return invocationPermissions.withCapabilityScope(
-                            callScope, () -> finalizeInvokeResponse(raw, callbackContext));
+                    return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
                 }
-                return invocationPermissions.withCapabilityScope(callScope, () -> {
-                    final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, session);
-                    sessionRegistrations.untrackIfExplicitClose(receiver, member);
-                    return finalizeInvokeResponse(raw, callbackContext);
-                });
-            });
+                return invokeDirectInScope(
+                        methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
+            } finally {
+                if (callbackContext != null) {
+                    callbackLifecycle.restoreContext(previousCallbackContext);
+                }
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             if (callbackContext != null) {
@@ -259,6 +332,52 @@ final class GatewayInvocationDispatcher {
                 sessionRegistrations.notifyReleaseCallbacks(lazyCallbackIds.resolve());
             }
             throw failure;
+        }
+    }
+
+    private PythonSdkGatewaySession.InvokeResponse invokeDirectInScope(
+            final int methodId,
+            final Object receiver,
+            final Object effectiveReceiver,
+            final String member,
+            final Object[] args,
+            final GatewayCallbackLifecycle.CallCallbackContext callbackContext,
+            final HandleCapabilityScope callScope)
+            throws Exception {
+        final HandleCapabilityScope previousScope = invocationPermissions.currentCapabilityScope();
+        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+        final Runnable scopeObserver = scopeChanged ? invocationPermissions.capabilityScopeMutationObserver() : null;
+        if (scopeChanged) {
+            invocationPermissions.setActiveCapabilityScope(callScope, scopeObserver);
+        }
+        try {
+            final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, session);
+            sessionRegistrations.untrackIfExplicitClose(receiver, member);
+            return finalizeInvokeResponse(raw, callbackContext);
+        } finally {
+            if (scopeChanged) {
+                invocationPermissions.setActiveCapabilityScope(previousScope, scopeObserver);
+            }
+        }
+    }
+
+    private PythonSdkGatewaySession.InvokeResponse finalizeInvokeResponseInScope(
+            final Object raw,
+            final GatewayCallbackLifecycle.CallCallbackContext callbackContext,
+            final HandleCapabilityScope callScope)
+            throws Exception {
+        final HandleCapabilityScope previousScope = invocationPermissions.currentCapabilityScope();
+        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+        final Runnable scopeObserver = scopeChanged ? invocationPermissions.capabilityScopeMutationObserver() : null;
+        if (scopeChanged) {
+            invocationPermissions.setActiveCapabilityScope(callScope, scopeObserver);
+        }
+        try {
+            return finalizeInvokeResponse(raw, callbackContext);
+        } finally {
+            if (scopeChanged) {
+                invocationPermissions.setActiveCapabilityScope(previousScope, scopeObserver);
+            }
         }
     }
 

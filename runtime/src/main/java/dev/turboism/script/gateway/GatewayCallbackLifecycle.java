@@ -67,6 +67,20 @@ final class GatewayCallbackLifecycle {
         return activeCallCallbackContext.get();
     }
 
+    CallCallbackContext pushContext(final CallCallbackContext context) {
+        final CallCallbackContext previous = activeCallCallbackContext.get();
+        activeCallCallbackContext.set(context);
+        return previous;
+    }
+
+    void restoreContext(final CallCallbackContext previous) {
+        if (previous == null) {
+            activeCallCallbackContext.remove();
+        } else {
+            activeCallCallbackContext.set(previous);
+        }
+    }
+
     <T> T withCallCallbackContext(final CallCallbackContext context, final Callable<T> action) throws Exception {
         if (context == null) {
             return action.call();
