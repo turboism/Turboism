@@ -120,7 +120,7 @@ class Attributes:
     visible_type_annotations: list[TypeAnnotation] = field(default_factory=list)
     invisible_type_annotations: list[TypeAnnotation] = field(default_factory=list)
     annotation_default: str | None = None
-    record_components: list["RecordComponent"] = field(default_factory=list)
+    record_components: list[RecordComponent] = field(default_factory=list)
     permitted_subclasses: list[str] = field(default_factory=list)
     inner_classes: list[tuple[str | None, str | None, str | None, int]] = field(
         default_factory=list

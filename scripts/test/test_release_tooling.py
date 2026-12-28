@@ -3,21 +3,20 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib.util
 import io
 import json
-import hashlib
-import base64
 import os
-import stat
-import sys
-import subprocess
 import re
+import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,7 +31,6 @@ def load(name: str, path: Path):
 
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from turboism_release import framework_update
-
 
 notes = load("extract_release_notes", ROOT / "scripts/release/extract-release-notes.py")
 release = load("verify_release", ROOT / "scripts/release/verify-release.py")

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import copy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from compat_matrix.extract import load_commands, load_contract_gates
 from generate_reviewed_releases import ENV, HOST, TABLE, TEMPLATE, check, render
 from preview.reviewed_host_artifacts import (
     SOURCE_RELATIVE,
@@ -15,12 +18,11 @@ from preview.reviewed_host_artifacts import (
     load_dependencies,
     load_releases,
 )
-from scripts.test.reviewed_releases_fixture import table
-from unittest.mock import patch
-from scripts import check_reviewed_releases as gate
-from compat_matrix.extract import load_commands, load_contract_gates
 from turboism_dev.versions import reviewed_range_versions
+
+from scripts import check_reviewed_releases as gate
 from scripts import generate_compatibility_matrix as matrix_generator
+from scripts.test.reviewed_releases_fixture import table
 
 ROOT = Path(__file__).resolve().parents[2]
 

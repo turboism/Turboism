@@ -5,8 +5,8 @@ import struct
 import subprocess
 import sys
 import tempfile
-import zipfile
 import unittest
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]

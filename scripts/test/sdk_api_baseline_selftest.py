@@ -11,7 +11,6 @@ from pathlib import Path
 
 from sdk_api_baseline_selftest_fixtures import compile_fixture
 
-
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 VARIANTS = (
     "baseline",

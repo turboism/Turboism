@@ -1,10 +1,10 @@
 """Queue-only standalone official Core execution; never loads Editor/Agent/plugins."""
 
 from __future__ import annotations
+
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import runpy
 import select
@@ -12,12 +12,14 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
+
 from host_validation_queue import (
     QueueError,
     atomic_json,
     file_digest,
-    tree_inventory,
     runtime_digest,
+    tree_inventory,
     validate_admission,
 )
 
@@ -67,7 +69,7 @@ def options(argv, runtime=False):
     result = {}
     require(argv[:2] == ["--name", "official-core"], "standalone dispatch must be first")
     require(len(argv) % 2 == 0, "canonical value options required")
-    for k, v in zip(argv[::2], argv[1::2]):
+    for k, v in zip(argv[::2], argv[1::2], strict=False):
         require(
             k in allowed and k not in result and isinstance(v, str) and v and "\0" not in v,
             "unknown/duplicate option",
@@ -173,7 +175,7 @@ def bundle(root):
             and len(set(axes)) == 3
             and all(
                 re.fullmatch("Param3D" + label + "[0-9a-f]{12}", axis)
-                for label, axis in zip(("Yaw", "Pitch", "Roll"), axes)
+                for label, axis in zip(("Yaw", "Pitch", "Roll"), axes, strict=False)
             )
             and len({axis[-12:] for axis in axes}) == 1,
             "explicit complete XYZ axes",

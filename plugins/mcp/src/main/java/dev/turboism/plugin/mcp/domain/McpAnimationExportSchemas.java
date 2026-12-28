@@ -216,17 +216,30 @@ final class McpAnimationExportSchemas {
         }
         final Map<String, Object> success;
         if (plan) {
-            success = object(Map.of(
-                    "ok",
+            final var exactLoopSchema = object(Map.of(
+                    "enabled",
                     Map.of("const", true),
-                    "snapshotId",
-                    text(128),
-                    "mediaKind",
-                    Map.of("enum", List.of("VIDEO", "ANIMATED_GIF", "PNG_SEQUENCE")),
-                    "source",
-                    Map.of("type", "object"),
-                    "sourceHash",
-                    text(64),
+                    "loopStartFrame",
+                    integer(0, Integer.MAX_VALUE),
+                    "loopEndFrame",
+                    integer(1, Integer.MAX_VALUE),
+                    "exportStartFrame",
+                    integer(0, Integer.MAX_VALUE),
+                    "exportEndFrame",
+                    integer(0, Integer.MAX_VALUE),
+                    "sceneFps",
+                    Map.of("type", "number"),
+                    "exportFps",
+                    Map.of("type", "number"),
+                    "exportFrameCount",
+                    integer(1, Integer.MAX_VALUE)));
+            final var planProps = new LinkedHashMap<String, Object>();
+            planProps.put("ok", Map.of("const", true));
+            planProps.put("snapshotId", text(128));
+            planProps.put("mediaKind", Map.of("enum", List.of("VIDEO", "ANIMATED_GIF", "PNG_SEQUENCE")));
+            planProps.put("source", Map.of("type", "object"));
+            planProps.put("sourceHash", text(64));
+            planProps.put(
                     "executeRequest",
                     object(Map.of(
                             "operationId",
@@ -236,9 +249,19 @@ final class McpAnimationExportSchemas {
                             "grantId",
                             text(128),
                             "overwritePolicy",
-                            Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING")))),
-                    "writeAdmission",
-                    Map.of("const", "NOT_CHECKED")));
+                            Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING")))));
+            planProps.put("writeAdmission", Map.of("const", "NOT_CHECKED"));
+            planProps.put("exactLoop", exactLoopSchema);
+            success = object(
+                    planProps,
+                    List.of(
+                            "ok",
+                            "snapshotId",
+                            "mediaKind",
+                            "source",
+                            "sourceHash",
+                            "executeRequest",
+                            "writeAdmission"));
         } else {
             final var output = new LinkedHashMap<String, Object>();
             output.put("ok", Map.of("type", "boolean"));
@@ -261,6 +284,10 @@ final class McpAnimationExportSchemas {
             }
             success = object(output);
         }
+        final var errorProps = new LinkedHashMap<String, Object>();
+        errorProps.put("ok", Map.of("const", false));
+        errorProps.put("error", text(128));
+        errorProps.put("details", Map.of("type", "object"));
         return Map.of(
                 "name",
                 name,
@@ -271,11 +298,11 @@ final class McpAnimationExportSchemas {
                                 ? "Export active scene as video, animated GIF, or PNG sequence"
                                 : cancel ? "Request scene media export cancellation" : "Read scene media export result",
                 "description",
-                "Plans, executes, polls, or cancels native Cubism animation scene media exports (video, animated GIF, or PNG sequence) using a same-session WRITE grant.",
+                "Plans, executes, polls, or cancels native Cubism animation scene media exports (video, animated GIF, or PNG sequence) using a same-session WRITE grant. Set options.exactLoop=true for half-open [loopStartFrame, loopEndFrame) seamless loop export trimming.",
                 "inputSchema",
                 object(input, requiredInput),
                 "outputSchema",
-                Map.of("oneOf", List.of(success, object(Map.of("ok", Map.of("const", false), "error", text(128))))),
+                Map.of("oneOf", List.of(success, object(errorProps, List.of("ok", "error")))),
                 "annotations",
                 Map.of(
                         "readOnlyHint",
@@ -301,6 +328,9 @@ final class McpAnimationExportSchemas {
         props.put("format", Map.of("enum", List.of("MP4", "MOV", "WEBM")));
         props.put("loop", Map.of("type", "boolean"));
         props.put("zeroPadDigits", integer(1, 8));
+        props.put("exactLoop", Map.of("type", "boolean"));
+        props.put("loopStartFrame", integer(0, Integer.MAX_VALUE));
+        props.put("loopEndFrame", integer(1, Integer.MAX_VALUE));
         return object(props, List.of());
     }
 

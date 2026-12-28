@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import multiprocessing
 import os
-from pathlib import Path
 import select
 import socket
 import sqlite3
 import stat
 import time
+from pathlib import Path
 from typing import Any
 
 from .common import (
@@ -57,7 +57,9 @@ class Worker:
                     terminate_process(process)
                 else:
                     terminate_xvfb(xvfb_pid, job["display"])
-                retry_transient_lock(lambda: self.store.release_display(job["job_id"]))
+                retry_transient_lock(
+                    lambda job_id=job["job_id"]: self.store.release_display(job_id)
+                )
             if job["state"] not in RUNNING | {"quarantined"}:
                 continue
             if (
@@ -72,7 +74,9 @@ class Worker:
                     terminate_process(process)
                 else:
                     terminate_xvfb(xvfb_pid, job["display"])
-                retry_transient_lock(lambda: self.store.release_display(job["job_id"]))
+                retry_transient_lock(
+                    lambda job_id=job["job_id"]: self.store.release_display(job_id)
+                )
             directory = self.store.root / "jobs" / job["job_id"]
             if (
                 job["state"] != "quarantined"
@@ -164,7 +168,9 @@ class Worker:
                         )
                         host = retry_transient_lock(self.store.host)
                         if host["state"] in {"idle", "external-busy"}:
-                            retry_transient_lock(lambda: self.store.external_busy(foreign))
+                            retry_transient_lock(
+                                lambda foreign=foreign: self.store.external_busy(foreign)
+                            )
                             host = retry_transient_lock(self.store.host)
                         if (
                             host["state"] in {"idle", "owned"}
@@ -203,7 +209,9 @@ class Worker:
                                         except BaseException as failure:
                                             reason = f"attempt interrupted: {failure}"
                                             retry_transient_lock(
-                                                lambda: self.store.quarantine(job["job_id"], reason)
+                                                lambda job_id=job["job_id"], reason=reason: (
+                                                    self.store.quarantine(job_id, reason)
+                                                )
                                             )
                                             break
                                         running[attempt["process"].pid] = attempt

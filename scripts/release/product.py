@@ -2,6 +2,7 @@
 """Local product entry: preview identity, inspect a package, or dispatch verified CI candidates."""
 
 from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -24,16 +25,20 @@ from turboism_release.beta_promotion import (
     parse_beta_source_args,
     verify_source_beta_run,
 )
+from turboism_release.channels import CHANNELS, resolve_version
+from turboism_release.contracts import ReleaseError
 from turboism_release.plugin_publication import (
     candidate_command as plugin_candidate_command,
+)
+from turboism_release.plugin_publication import (
     find_staged_candidate,
-    publication_command as plugin_publication_command,
     wait_for_publication,
 )
-from turboism_release.channels import CHANNELS, resolve_version
-from turboism_release.versions import framework_version
+from turboism_release.plugin_publication import (
+    publication_command as plugin_publication_command,
+)
 from turboism_release.promotion import GitHub, validate_run
-from turboism_release.contracts import ReleaseError
+from turboism_release.versions import framework_version
 
 FRAMEWORK_PUBLISH_MODES = ("admit", "initialize", "none")
 DEFAULT_FRAMEWORK_PUBLISH = "admit"
