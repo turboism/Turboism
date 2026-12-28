@@ -99,9 +99,7 @@ public final class TextureAtlasVerificationManifest {
     }
 
     private static boolean exactTask(final String hostVersion, final String runId) {
-        return (VALIDATION_HOST_VERSION.equals(hostVersion)
-                        || "5304".equals(hostVersion)
-                        || "5305".equals(hostVersion))
+        return (VALIDATION_HOST_VERSION.equals(hostVersion) || "5304".equals(hostVersion) || "5305".equals(hostVersion))
                 && runId != null
                 && !runId.isBlank();
     }
