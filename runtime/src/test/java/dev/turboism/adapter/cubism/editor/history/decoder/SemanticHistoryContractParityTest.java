@@ -1302,6 +1302,7 @@ class SemanticHistoryContractParityTest {
         assertMapped("ART_PATH", "curveType", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_CURVE_TYPE);
         assertMapped(
                 "ART_PATH", "lineAlignment", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_LINE_ALIGNMENT);
+        assertMapped("ART_PATH", "divNum", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_DIV_NUM);
         assertMapped(
                 "ART_PATH", "multiplyColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_MULTIPLY_COLOR);
         assertMapped("ART_PATH", "screenColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_SCREEN_COLOR);

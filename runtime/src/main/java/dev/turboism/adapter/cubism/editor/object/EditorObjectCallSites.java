@@ -200,6 +200,10 @@ public final class EditorObjectCallSites implements AutoCloseable {
         return requireClassCheck(alias).isExactInstance(value);
     }
 
+    VerifiedMethodCallSite artPathSourceSetDivNum() {
+        return requireMethod("cubism.editor-model.art-path-source.set-div-num");
+    }
+
     private VerifiedMethodCallSite requireMethod(final String alias) {
         final VerifiedMethodCallSite existing = methods.get(alias);
         if (existing != null) {
