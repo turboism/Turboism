@@ -205,6 +205,18 @@ class CorePluginManagementTest {
         management.close();
     }
 
+    @Test
+    void batchOperationsDefaultToUnavailable() {
+        final CorePluginManagement management = new Stub(List.of());
+        final OperationResult enableBatch = management.setEnabledBatch(List.of("a.plugin", "b.plugin"), true);
+        assertFalse(enableBatch.accepted());
+        assertEquals("PLUGIN_OPERATION_UNAVAILABLE", enableBatch.code());
+
+        final OperationResult uninstallBatch = management.uninstallBatch(List.of("a.plugin", "b.plugin"));
+        assertFalse(uninstallBatch.accepted());
+        assertEquals("PLUGIN_OPERATION_UNAVAILABLE", uninstallBatch.code());
+    }
+
     private static final class Stub implements CorePluginManagement {
         private final List<PluginInfo> plugins;
         private final OperationResult installResult = OperationResult.accepted("INSTALLED", "ok");

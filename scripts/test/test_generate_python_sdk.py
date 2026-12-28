@@ -3751,23 +3751,43 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
             self.assertEqual(cli.MAX_PERMISSIONS, contract_py["maxPermissions"])
             self.assertEqual(cli.MAX_PERMISSIONS, 100)
-            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 100)
+            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, contract_py["maxCubismVersions"])
+            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 256)
             self.assertEqual(cli.MAX_ZIP_BYTES, contract_py["maxCompressedBytes"])
             self.assertEqual(cli.MAX_UNCOMPRESSED_BYTES, contract_py["maxUncompressedBytes"])
             self.assertEqual(cli.MAX_ENTRIES, contract_py["maxEntries"])
+            self.assertEqual(cli.MAX_COMPRESSION_RATIO, float(contract_py["maxCompressionRatio"]))
             self.assertEqual(cli.MAX_COMPRESSION_RATIO, 100.0)
+            self.assertFalse(hasattr(cli, "CUBISM_SIDECAR_FALLBACK_PATH"))
+            # Deprecated DEFAULT_* constants remain exported for Python SDK API backward
+            # compatibility, while runtime values come strictly from publish-contract.json.
+            self.assertEqual(cli.DEFAULT_MAX_SIDECAR_VERSIONS, 100)
+            self.assertEqual(cli.DEFAULT_MAX_COMPRESSION_RATIO, 100.0)
             self.assertEqual(
-                cli.CUBISM_SIDECAR_FALLBACK_PATH, "META-INF/turboism/cubism-versions.json"
+                cli.DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH,
+                "META-INF/turboism/cubism-versions.json",
             )
             self.assertEqual(
-                cli.DISALLOWED_ARCHIVE_EXTENSIONS,
+                cli.DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS,
                 frozenset({".pyc", ".pyo", ".whl", ".egg"}),
+            )
+            self.assertEqual(
+                cli.DEFAULT_NATIVE_EXTENSION_SUFFIXES,
+                (".so", ".pyd", ".dll", ".dylib"),
+            )
+            self.assertNotEqual(cli.MAX_SIDECAR_VERSIONS, cli.DEFAULT_MAX_SIDECAR_VERSIONS)
+            self.assertNotIn("cubismSidecarFallbackPath", contract_py)
+            self.assertEqual(
+                cli.DISALLOWED_ARCHIVE_EXTENSIONS,
+                frozenset(contract_py["disallowedArchiveExtensions"]),
             )
             self.assertEqual(
                 cli.EXCLUDED_FILE_SUFFIXES,
                 frozenset({".pyc", ".pyo", ".whl", ".egg"}),
             )
-            self.assertEqual(cli.NATIVE_EXTENSION_SUFFIXES, (".so", ".pyd", ".dll", ".dylib"))
+            self.assertEqual(
+                cli.NATIVE_EXTENSION_SUFFIXES, tuple(contract_py["nativeExtensionSuffixes"])
+            )
             self.assertEqual(
                 cli.ALLOWED_SCHEMA_VERSIONS, frozenset(contract_py["admittedSchemaVersions"])
             )
@@ -3788,15 +3808,21 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing artifacts.python keys"):
                     cli._load_python_publish_contract(incomplete_json)
 
-                # Omitting maxPermissions specifically must fail closed (no silent fallback).
-                missing_max_perms = dict(contract_py)
-                missing_max_perms.pop("maxPermissions", None)
-                no_perms_json = Path(bad_tmp) / "no_max_permissions.json"
-                no_perms_json.write_text(
-                    json.dumps({"artifacts": {"python": missing_max_perms}}), encoding="utf-8"
-                )
-                with self.assertRaisesRegex(ValueError, "maxPermissions"):
-                    cli._load_python_publish_contract(no_perms_json)
+                for required_key in (
+                    "maxPermissions",
+                    "maxCubismVersions",
+                    "maxCompressionRatio",
+                    "disallowedArchiveExtensions",
+                    "nativeExtensionSuffixes",
+                ):
+                    partial_py = dict(contract_py)
+                    partial_py.pop(required_key, None)
+                    partial_json = Path(bad_tmp) / f"missing-{required_key}.json"
+                    partial_json.write_text(
+                        json.dumps({"artifacts": {"python": partial_py}}), encoding="utf-8"
+                    )
+                    with self.assertRaisesRegex(ValueError, required_key):
+                        cli._load_python_publish_contract(partial_json)
 
             # Fallback permission table and direct-source loader must both match permission-ids.txt 100%.
             self.assertEqual(cli._FALLBACK_PERMISSION_IDS, expected_perms)
@@ -3847,6 +3873,18 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertEqual(ns["MAX_ZIP_BYTES"], contract_py["maxCompressedBytes"])
                 self.assertEqual(ns["MAX_UNCOMPRESSED_BYTES"], contract_py["maxUncompressedBytes"])
                 self.assertEqual(ns["MAX_ENTRIES"], contract_py["maxEntries"])
+                self.assertEqual(ns["MAX_SIDECAR_VERSIONS"], contract_py["maxCubismVersions"])
+                self.assertEqual(
+                    ns["MAX_COMPRESSION_RATIO"], float(contract_py["maxCompressionRatio"])
+                )
+                self.assertEqual(
+                    ns["DISALLOWED_ARCHIVE_EXTENSIONS"],
+                    tuple(contract_py["disallowedArchiveExtensions"]),
+                )
+                self.assertEqual(
+                    ns["NATIVE_EXTENSION_SUFFIXES"], tuple(contract_py["nativeExtensionSuffixes"])
+                )
+                self.assertNotIn("CUBISM_SIDECAR_FALLBACK_PATH", ns)
                 self.assertEqual(
                     ns["ALLOWED_SCHEMA_VERSIONS"], tuple(contract_py["admittedSchemaVersions"])
                 )
@@ -4123,11 +4161,17 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 zip_codes = {i.code for i in cli.validate_zip(missing_zip)}
                 self.assertIn("CUBISM_SIDECAR_MISSING", zip_codes)
 
-                # Providing META-INF/turboism/cubism-versions.json fallback passes both dir and zip.
+                # Providing META-INF/turboism/cubism-versions.json without root cubism-versions.json
+                # must be rejected with an actionable migration error in both dir and zip.
                 fallback_path = plugin_dir / "META-INF" / "turboism" / "cubism-versions.json"
                 fallback_path.parent.mkdir(parents=True, exist_ok=True)
                 fallback_path.write_bytes(sidecar_bytes)
-                self.assertEqual(cli.validate_directory(plugin_dir), [])
+                dir_issues = cli.validate_directory(plugin_dir)
+                self.assertIn("CUBISM_SIDECAR_MISPLACED", {i.code for i in dir_issues})
+                self.assertTrue(
+                    any("cubism-versions.json" in i.message for i in dir_issues),
+                    dir_issues,
+                )
 
                 fallback_zip = tmp_path / "fallback-sidecar.zip"
                 with zipfile.ZipFile(fallback_zip, "w") as zf:
@@ -4135,30 +4179,51 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     zf.writestr("main.py", (plugin_dir / "main.py").read_bytes())
                     zf.writestr("vendor/", b"")
                     zf.writestr("META-INF/turboism/cubism-versions.json", sidecar_bytes)
-                self.assertEqual(cli.validate_zip(fallback_zip), [])
+                zip_issues = cli.validate_zip(fallback_zip)
+                self.assertIn("CUBISM_SIDECAR_MISPLACED", {i.code for i in zip_issues})
+                self.assertTrue(
+                    any("cubism-versions.json" in i.message for i in zip_issues),
+                    zip_issues,
+                )
 
-                # Boundary: 100 versions passes, 101 versions fails.
-                ok_100 = json.dumps(
+                # Clean up misplaced sidecar and restore root cubism-versions.json for boundary tests.
+                fallback_path.unlink()
+                root_sidecar = plugin_dir / "cubism-versions.json"
+
+                # Boundary: 256 versions passes, 257 versions fails.
+                ok_256 = json.dumps(
                     {
                         "format": "turboism.plugin-cubism-versions/v1",
                         "plugin": "com.example.cubism-req",
-                        "supportedVersions": [f"5.{i}.00" for i in range(100)],
+                        "supportedVersions": [f"5.{i // 100}.{i % 100:02d}" for i in range(256)],
                     }
                 ).encode("utf-8")
-                fallback_path.write_bytes(ok_100)
+                root_sidecar.write_bytes(ok_256)
                 self.assertEqual(cli.validate_directory(plugin_dir), [])
 
-                bad_101 = json.dumps(
+                bad_257 = json.dumps(
                     {
                         "format": "turboism.plugin-cubism-versions/v1",
                         "plugin": "com.example.cubism-req",
-                        "supportedVersions": [f"5.{i}.00" for i in range(101)],
+                        "supportedVersions": [f"5.{i // 100}.{i % 100:02d}" for i in range(257)],
                     }
                 ).encode("utf-8")
-                fallback_path.write_bytes(bad_101)
+                root_sidecar.write_bytes(bad_257)
                 self.assertIn(
                     "CUBISM_SIDECAR_TOO_MANY_VERSIONS",
                     {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # Boundary: compression ratio > 100:1 is rejected by validate_zip.
+                bomb_zip = tmp_path / "ratio-bomb.zip"
+                with zipfile.ZipFile(bomb_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr("plugin.json", (plugin_dir / "plugin.json").read_bytes())
+                    zf.writestr("main.py", (plugin_dir / "main.py").read_bytes())
+                    zf.writestr("cubism-versions.json", sidecar_bytes)
+                    zf.writestr("bomb.txt", b"A" * (256 * 1024))
+                self.assertIn(
+                    "ARCHIVE_COMPRESSION_RATIO",
+                    {i.code for i in cli.validate_zip(bomb_zip)},
                 )
         finally:
             sys.modules.pop(spec.name, None)

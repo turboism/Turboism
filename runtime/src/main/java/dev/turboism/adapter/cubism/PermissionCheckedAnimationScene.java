@@ -2,14 +2,17 @@ package dev.turboism.adapter.cubism;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.List;
 import java.util.Map;
@@ -241,6 +244,105 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.setLoopMotionEditAssist(loopMotionEditAssist));
+    }
+
+    @Override
+    public int fadeInMillis() {
+        facade.requireModelRead("model.animationScene.fadeInMillis");
+        return delegate.fadeInMillis();
+    }
+
+    @Override
+    public void setFadeInMillis(final int fadeInMillis) {
+        facade.requireModelWrite("model.animationScene.setFadeInMillis");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setFadeInMillis(fadeInMillis));
+    }
+
+    @Override
+    public int fadeOutMillis() {
+        facade.requireModelRead("model.animationScene.fadeOutMillis");
+        return delegate.fadeOutMillis();
+    }
+
+    @Override
+    public void setFadeOutMillis(final int fadeOutMillis) {
+        facade.requireModelWrite("model.animationScene.setFadeOutMillis");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setFadeOutMillis(fadeOutMillis));
+    }
+
+    @Override
+    public boolean bezierRestricted() {
+        facade.requireModelRead("model.animationScene.bezierRestricted");
+        return delegate.bezierRestricted();
+    }
+
+    @Override
+    public void setBezierRestricted(final boolean bezierRestricted) {
+        facade.requireModelWrite("model.animationScene.setBezierRestricted");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setBezierRestricted(bezierRestricted));
+    }
+
+    @Override
+    public Color background() {
+        facade.requireModelRead("model.animationScene.background");
+        return delegate.background();
+    }
+
+    @Override
+    public void setBackground(final Color background) {
+        facade.requireModelWrite("model.animationScene.setBackground");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setBackground(background));
+    }
+
+    @Override
+    public AnimationFrameIndexType frameIndexType() {
+        facade.requireModelRead("model.animationScene.frameIndexType");
+        return delegate.frameIndexType();
+    }
+
+    @Override
+    public void setFrameIndexType(final AnimationFrameIndexType frameIndexType) {
+        facade.requireModelWrite("model.animationScene.setFrameIndexType");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setFrameIndexType(frameIndexType));
+    }
+
+    @Override
+    public AnimationTargetVersion targetVersion() {
+        facade.requireModelRead("model.animationScene.targetVersion");
+        return delegate.targetVersion();
+    }
+
+    @Override
+    public void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        facade.requireModelWrite("model.animationScene.setTargetVersion");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.setTargetVersion(targetVersion));
+    }
+
+    @Override
+    public boolean durationLock() {
+        facade.requireModelRead("model.animationScene.durationLock");
+        return delegate.durationLock();
+    }
+
+    @Override
+    public void setDurationLock(final boolean durationLock) {
+        facade.requireModelWrite("model.animationScene.setDurationLock");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_SCENE, delegate.guid(), () -> delegate.setDurationLock(durationLock));
     }
 
     @Override
