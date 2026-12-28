@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import importlib.util
+import io
+import struct
 import sys
 import threading
 import types
@@ -1828,6 +1830,112 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             self.assertEqual(target_reply.get("v"), "sync-target-ok")
         finally:
             conn._shutdown_callback_executors()
+
+    def test_send_frame_writes_header_and_payload_in_single_call_and_matches_wire_bytes(
+        self,
+    ) -> None:
+        class CountingWriter:
+            def __init__(self) -> None:
+                self.write_calls: list[bytes] = []
+                self.flushes = 0
+
+            def write(self, data: bytes | bytearray | memoryview) -> int:
+                chunk = bytes(data)
+                self.write_calls.append(chunk)
+                return len(chunk)
+
+            def flush(self) -> None:
+                self.flushes += 1
+
+        writer = CountingWriter()
+        conn = RT.BridgeConnection(io.BytesIO(), writer)  # type: ignore[arg-type]
+        frame = {
+            "t": "INV",
+            "id": 42,
+            "m": 7,
+            "h": 1001,
+            "a": ["ParamAngleX", 0.5, True, None, {"utf8": "日本語🚀"}, b"\x00\xff"],
+            "owner": "plugin:bench",
+            "ctx": 1,
+        }
+        conn.send_frame(frame)
+        self.assertEqual(
+            len(writer.write_calls), 1, "send_frame must perform a single writer.write call"
+        )
+        self.assertEqual(writer.flushes, 1)
+
+        wire = writer.write_calls[0]
+        expected_payload = RT.msgpack_encode(frame)
+        expected_wire = struct.pack(">I", len(expected_payload)) + expected_payload
+        self.assertEqual(wire, expected_wire)
+
+        # Round-trip decode via read_frame
+        reader_conn = RT.BridgeConnection(io.BytesIO(wire), io.BytesIO())  # type: ignore[arg-type]
+        decoded = reader_conn.read_frame()
+        self.assertEqual(decoded, frame)
+        self.assertIsNone(reader_conn.read_frame())
+
+        # Large frame (> 64 KiB) must not retain oversized buffer in _THREAD_STATE.send_buf
+        large_frame = {"t": "INV", "id": 43, "a": ["x" * (RT._MAX_REUSABLE_SEND_BUF_BYTES + 2048)]}
+        conn.send_frame(large_frame)
+        self.assertEqual(len(writer.write_calls), 2)
+        self.assertIsNone(getattr(RT._THREAD_STATE, "send_buf", None))
+
+    def test_request_reuses_thread_local_waiter_and_handles_cancel_eof_and_send_errors(
+        self,
+    ) -> None:
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())  # type: ignore[arg-type]
+
+        seen_waiters: list[int] = []
+
+        def auto_reply(frame: dict[str, Any]) -> None:
+            req_id = int(frame["id"])
+            with conn._pending_lock:
+                entry = conn._pending.pop(req_id, None)
+            assert entry is not None
+            evt, box, _eid = entry
+            seen_waiters.append(id(evt))
+            box.append({"t": "RES", "id": req_id, "ok": True, "v": req_id * 10})
+            evt.set()
+
+        conn.send_frame = auto_reply  # type: ignore[method-assign]
+        RT._THREAD_STATE.rpc_waiter = None
+        try:
+            self.assertEqual(conn.request("INV", {"m": 1, "h": 2, "a": []}), 10)
+            self.assertEqual(conn.request("INV", {"m": 1, "h": 2, "a": []}), 20)
+            self.assertEqual(conn.request("INV", {"m": 1, "h": 2, "a": []}), 30)
+            self.assertEqual(
+                len(set(seen_waiters)), 1, "sequential requests must reuse thread-local Event"
+            )
+
+            # Cancellation via cancel_pending_for_execution
+            def trigger_cancel(_frame: dict[str, Any]) -> None:
+                conn.cancel_pending_for_execution("exec-cancel-1")
+
+            conn.send_frame = trigger_cancel  # type: ignore[method-assign]
+            prev_exec = getattr(RT._THREAD_STATE, "exec_id", None)
+            RT._THREAD_STATE.exec_id = "exec-cancel-1"
+            try:
+                with self.assertRaises(RT.SdkException) as ctx:
+                    conn.request("INV", {"m": 1, "h": 2, "a": []})
+                self.assertEqual(ctx.exception.code, "SCRIPT_CANCELLED")
+            finally:
+                RT._THREAD_STATE.exec_id = prev_exec
+
+            # send_frame failure cleans up pending entry and preserves usability for subsequent requests
+            def fail_send(_frame: dict[str, Any]) -> None:
+                raise OSError("broken pipe")
+
+            conn.send_frame = fail_send  # type: ignore[method-assign]
+            with self.assertRaises(OSError):
+                conn.request("INV", {"m": 1, "h": 2, "a": []})
+            self.assertEqual(conn._pending, {})
+
+            conn.send_frame = auto_reply  # type: ignore[method-assign]
+            res_after = conn.request("INV", {"m": 1, "h": 2, "a": []})
+            self.assertGreater(res_after, 30)
+        finally:
+            RT._THREAD_STATE.rpc_waiter = None
 
 
 if __name__ == "__main__":
