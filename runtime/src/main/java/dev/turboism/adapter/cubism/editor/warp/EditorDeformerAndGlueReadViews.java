@@ -521,16 +521,16 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public Point2 transformLocalToCanvas(final Point2 localPoint) {
             Objects.requireNonNull(localPoint, "localPoint");
-            return transformPoint("cubism.editor-model.deformer.transform-local-to-canvas", localPoint);
+            return transformPoint("cubism.editor-model.deformer.transform-local-to-canvas", true, localPoint);
         }
 
         @Override
         public Point2 transformCanvasToLocal(final Point2 canvasPoint) {
             Objects.requireNonNull(canvasPoint, "canvasPoint");
-            return transformPoint("cubism.editor-model.deformer.transform-canvas-to-local", canvasPoint);
+            return transformPoint("cubism.editor-model.deformer.transform-canvas-to-local", false, canvasPoint);
         }
 
-        private Point2 transformPoint(final String alias, final Point2 input) {
+        private Point2 transformPoint(final String alias, final boolean localToCanvas, final Point2 input) {
             if (!Float.isFinite(input.x()) || !Float.isFinite(input.y())) {
                 throw new IllegalArgumentException("Transform input coordinates must be finite");
             }
@@ -556,7 +556,7 @@ public final class EditorDeformerAndGlueReadViews {
                 final DeformerRef value = current();
                 final float[] src = new float[] {input.x(), input.y()};
                 final float[] dst = new float[2];
-                resolver.invoke(alias, value.instance(), src, dst, 1, 0, 2);
+                core.transformDeformerPoint(value.instance(), localToCanvas, src, dst);
                 if (!Float.isFinite(dst[0]) || !Float.isFinite(dst[1])) {
                     throw new IllegalStateException("Deformer transform produced non-finite coordinates");
                 }
