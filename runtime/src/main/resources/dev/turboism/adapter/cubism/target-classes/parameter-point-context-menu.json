@@ -4,10 +4,10 @@
   "default": [ "@cubism.view.palette.parameter.ui.pointContextMenuOwner" ],
   "values": {
     "default": {
-      "owner": "com/live2d/cubism/view/palette/parameter/ui/ac",
-      "owner5000To5203": "com/live2d/cubism/view/palette/parameter/ui/Q",
-      "owner5300To5302": "com/live2d/cubism/view/palette/parameter/ui/ab",
-      "owner5303To5305": "com/live2d/cubism/view/palette/parameter/ui/ac",
+      "owner": "@cubism.view.palette.parameter.ui.ac",
+      "owner5000To5203": "@cubism.view.palette.parameter.ui.Q",
+      "owner5300To5302": "@cubism.view.palette.parameter.ui.ab",
+      "owner5303To5305": "@cubism.view.palette.parameter.ui.ac",
       "contextSuffix": "$b",
       "primaryMethod": "a",
       "primaryMenuGetter": "i",
@@ -17,12 +17,12 @@
     },
     "overrides": {
       "5.0.00..5.2.03": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "owner": "@cubism.view.palette.parameter.ui.Q",
         "owner5300To5302": null,
         "owner5303To5305": null
       },
       "5.3.00..5.3.02": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab",
+        "owner": "@cubism.view.palette.parameter.ui.ab",
         "owner5000To5203": null,
         "owner5303To5305": null
       },

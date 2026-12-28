@@ -112,7 +112,7 @@ public record ModelUpdateSkipTarget(
     private static final String AS = "com.live2d.cubism.setting.AppSetting";
     private static final String DS = "com.live2d.cubism.setting.AppSetting$DrawSetting";
     private static final String GS = "com.live2d.cubism.setting.AppSetting$GuiSetting";
-    private static final String WARN = "com.live2d.cubism.setting.AppSetting$Warning";
+    private static final String WARN = OptimizationModelHostNames.appSettingWarningClassDefault();
     private static final String CS = "com.live2d.cubism.setting.AppSetting$CanvasSetting";
     private static final String DEVSET = "com.live2d.cubism.setting.AppSetting$DeveloperSetting";
     private static final String FT = OptimizationModelHostNames.MODEL_UPDATE_SKIP_FT2;
@@ -255,7 +255,7 @@ public record ModelUpdateSkipTarget(
         deps.add(new Dep(DEVSET, "getHighLightDeformerChild", "()Z"));
         if (appearanceAuxSettings()) {
             deps.add(new Dep(AS, "getGui", "()Lcom/live2d/cubism/setting/AppSetting$GuiSetting;"));
-            deps.add(new Dep(GS, "getWarning", "()Lcom/live2d/cubism/setting/AppSetting$Warning;"));
+            deps.add(new Dep(GS, "getWarning", OptimizationModelHostNames.appSettingWarningGetterDescriptorDefault()));
             deps.add(new Dep(WARN, "isVisibleMaskWarning", "()Z"));
             deps.add(new Dep(WARN, "isBlendModeAppearanceWarning", "()Z"));
             deps.add(new Dep(AS, "getCanvas", "()Lcom/live2d/cubism/setting/AppSetting$CanvasSetting;"));

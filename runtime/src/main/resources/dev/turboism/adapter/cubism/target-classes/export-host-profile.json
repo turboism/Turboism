@@ -1,14 +1,14 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.doc.model.exporter.e", "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData", "com/live2d/cubism/doc/model/CModelSource", "@ui.window.y", "@cubism.doc.model.exporter.b" ],
+  "default": [ "@cubism.doc.model.exporter.e", "@cubism.doc.model.exporter.CModelExportSettingDialogData", "@cubism.doc.model.CModelSource", "@ui.window.y", "@cubism.doc.model.exporter.b" ],
   "values": {
     "default": {
-      "settingsDialogOwner": "com/live2d/cubism/doc/model/exporter/e",
+      "settingsDialogOwner": "@cubism.doc.model.exporter.e",
       "settingsDialogSettingData": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
       "settingsModelSource": "com/live2d/cubism/doc/model/CModelSource",
-      "settingsWindowBase": "com/live2d/ui/window/y",
-      "chooserExporter": "com/live2d/cubism/doc/model/exporter/b",
+      "settingsWindowBase": "@ui.window.y.2",
+      "chooserExporter": "@cubism.doc.model.exporter.b",
       "standardTextureInputExtension": "com.live2d.cubism.doc.model.extension.textureInput.CTextureInputExtension",
       "standardEditableMeshExtension": "com.live2d.cubism.doc.model.extension.editableMesh.CEditableMeshExtension",
       "standardMeshGeneratorExtension": "com.live2d.cubism.doc.model.extension.meshGenerator.CMeshGeneratorExtension",
@@ -29,7 +29,7 @@
     },
     "overrides": {
       "5.0.00..5.0.02": {
-        "settingsWindowBase": "com/live2d/ui/window/z",
+        "settingsWindowBase": "@ui.window.z",
         "standardDeformerOriginalShapeExtension": null
       },
       "5.0.03..5.1.03": {

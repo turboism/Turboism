@@ -5,26 +5,26 @@
   "default": [ "@graphics3d.rendering.renderSystem" ],
   "values": {
     "default": {
-      "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
-      "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
-      "shaderHelperOwner": "com/live2d/graphics3d/shader/w",
+      "renderSystemOwner": "@graphics3d.rendering.d",
+      "renderImplDescriptor": "(L@{graphics3d.a};Lcom/live2d/type/CRect;Z)V",
+      "shaderHelperOwner": "@graphics3d.shader.w",
       "hasRecursiveTraverseMethod": "false",
       "hasIgnoreGroupRenderer": "false",
       "hasPartRelativeDrawOrder": "false",
       "hasAliasRelativeDrawOrder": "false",
       "matrixValuesMethod": "a",
       "matrixValuesDescriptor": "()[F",
-      "sortingLayerType": "Lcom/live2d/graphics3d/component/a/c;",
+      "sortingLayerType": "L@{graphics3d.component.a.c};",
       "expectedSites": "8"
     },
     "overrides": {
       "5.2.00..5.2.03": {
-        "shaderHelperOwner": "com/live2d/graphics3d/shader/y"
+        "shaderHelperOwner": "@graphics3d.shader.y"
       },
       "5.3.00..5.3.05": {
-        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
-        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
-        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "renderSystemOwner": "@graphics3d.rendering.e",
+        "renderImplDescriptor": "(L@{graphics3d.a};Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "@graphics3d.shader.A",
         "hasRecursiveTraverseMethod": "true",
         "hasIgnoreGroupRenderer": "true",
         "hasPartRelativeDrawOrder": "true",
