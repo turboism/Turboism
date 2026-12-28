@@ -250,6 +250,7 @@ final class McpSdkCoverageGuardTest {
                         Map.entry(McpShapeCopyPasteTools.TOOL_MAPPED_PASTE, Set.of("mapped_paste")),
                         Map.entry(McpShapeCopyPasteTools.TOOL_CONSTRAINT_PASTE, Set.of("constraint_paste")),
                         Map.entry(McpKeyformWriteDomain.WRITE, Set.of("ordinary_stored_batch")),
+                        Map.entry(McpRotationChainDomain.APPLY_POSE, Set.of("apply_pose")),
                         Map.entry(McpMaskDomain.WRITE, Set.of("clip_mask_batch")),
                         Map.entry(McpSourcePropertiesDomain.WRITE, Set.of("source_properties_batch")),
                         Map.entry(McpImageBindingDomain.BIND, Set.of("existing_model_image_binding")),

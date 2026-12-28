@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.41` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 220 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 222 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -294,6 +294,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | ネイティブ Undo 対応で子の変形を維持しながら Warp Deformer のベジェ/変換分割グリッドを再構成します。 |
 | `turboism.deformer.original_shape` | ネイティブ Undo 対応でデフォーマの未変形オリジナル形状をリセットまたは復元します。 |
 | `turboism.deformer.add_rotation_parameter` | ネイティブ Undo 対応で回転パラメーターを作成して Rotation Deformer にバインドします。 |
+| `turboism.rig.rotation_chain.solve_preview` | 2D Rotation Deformer チェーンの IK（1 ボーン／2 ボーン）または親優先 FK ポーズを Undo 汚染なしのドライランで評価し、解かれた角度・キャンバス座標・残差を返します。 |
+| `turboism.rig.rotation_chain.apply_pose` | 2D Rotation Deformer チェーンの IK/FK ポーズを単一のネイティブ Undo グループ（または進行中のトランザクション／ドラフト参加）でアトミックに適用し、任意の CAS スナップショット検証を行います。 |
 | `turboism.deformer.validate_containment` | 子 ArtMesh および子デフォーマが親 Warp Deformer の境界内に収まっているかを検査します。 |
 | `turboism.deformer.delete_and_reflect` | 1 つのネイティブ Undo ステップで現在の変形を子オブジェクトへ反映しながらデフォーマを削除します。 |
 | `turboism.draft.reset_from_baseline` | Cubism 状態や Undo 履歴を変更せずに、開いているセッション所有ドラフトの全ステージ済みステップを固定済み `baseState` へクリアまたはアトミック置換します。 |
@@ -443,7 +445,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 220 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 222 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -629,4 +631,4 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 - **クリッピングマスクとソース属性:** `turboism.authoring.masks.read` / `turboism.authoring.masks.write` および `turboism.authoring.properties.read` / `turboism.authoring.properties.write` は、アクティブモデルの ArtMesh・デフォーマ・Cubism 5.3 Part に対する検証済みの読み書きと単一 SDK トランザクションを提供します。
 - **セッションファイル許可とドキュメント操作:** `turboism.files.request_grant`（`READ`/`WRITE`、複数ファイル出力向け `bundleScoped: true`）、`turboism.files.grant_status`、`turboism.files.revoke_grant` により、生のファイルパスを公開せずに 1 回限りのユーザー承認済みハンドルを発行します。`turboism.documents.open`、`turboism.documents.save`、`turboism.documents.save_as`、`turboism.documents.file_result`、および各種インポート/エクスポートツールは、このセッショングラントモデルを使用してネイティブファイル操作を実行します。
 - **テクスチャアトラスと MOC3 エクスポート:** `turboism.atlas.read` / `turboism.atlas.plan` / `turboism.atlas.apply` / `turboism.atlas.result` / `turboism.atlas.cancel` / `turboism.atlas.window` は有界スナップショットとネイティブ Undo 対応の完全アトラス配置（`transactionEligible: true`）を提供し、`turboism.export.moc.plan` / `turboism.export.moc.execute` / `turboism.export.moc.result` / `turboism.export.moc.cancel` は公式 MOC/Core 検証と承認済みアトミック書き込みによるパッケージ出力を提供します。
-- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 220 ツールを取得してください。
+- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 222 ツールを取得してください。

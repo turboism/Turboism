@@ -517,6 +517,52 @@ public final class EditorDeformerAndGlueReadViews {
                                 boundParameters);
                     });
         }
+
+        @Override
+        public Point2 transformLocalToCanvas(final Point2 localPoint) {
+            Objects.requireNonNull(localPoint, "localPoint");
+            return transformPoint("cubism.editor-model.deformer.transform-local-to-canvas", localPoint);
+        }
+
+        @Override
+        public Point2 transformCanvasToLocal(final Point2 canvasPoint) {
+            Objects.requireNonNull(canvasPoint, "canvasPoint");
+            return transformPoint("cubism.editor-model.deformer.transform-canvas-to-local", canvasPoint);
+        }
+
+        private Point2 transformPoint(final String alias, final Point2 input) {
+            if (!Float.isFinite(input.x()) || !Float.isFinite(input.y())) {
+                throw new IllegalArgumentException("Transform input coordinates must be finite");
+            }
+            return EditorHostThread.dispatch("Deformer canvas transform", () -> {
+                final java.util.Set<String> required = java.util.Set.of(alias);
+                final boolean authorized = EditorReviewedGeneration.admits(resolver)
+                        && (resolver.authorizesFeature(
+                                        dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract
+                                                .ADAPTER_SLICE_ID,
+                                        dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract
+                                                .CAPABILITY_ID,
+                                        required)
+                                || resolver.authorizesFeature(
+                                        dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract
+                                                .ADAPTER_SLICE_ID,
+                                        dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract
+                                                .WRITE_CAPABILITY_ID,
+                                        required));
+                if (!authorized) {
+                    throw new UnsupportedOperationException(
+                            "Verified Deformer canvas transform is unavailable for alias: " + alias);
+                }
+                final DeformerRef value = current();
+                final float[] src = new float[] {input.x(), input.y()};
+                final float[] dst = new float[2];
+                resolver.invoke(alias, value.instance(), src, dst, 1, 0, 2);
+                if (!Float.isFinite(dst[0]) || !Float.isFinite(dst[1])) {
+                    throw new IllegalStateException("Deformer transform produced non-finite coordinates");
+                }
+                return new Point2(dst[0], dst[1]);
+            });
+        }
     }
 
     private final class EditorWarp extends DeformerView implements WarpDeformer {

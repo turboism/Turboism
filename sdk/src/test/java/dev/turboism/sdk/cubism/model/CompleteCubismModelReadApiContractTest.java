@@ -324,6 +324,8 @@ class CompleteCubismModelReadApiContractTest {
                 "setScreenColor",
                 "setTargetDeformer",
                 "setVisible",
+                "transformCanvasToLocal",
+                "transformLocalToCanvas",
                 "ui",
                 "updateOriginalShape",
                 "visible",

@@ -281,6 +281,20 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
         return facade.runSemanticWithOutcome(
                 CubismOperation.MANAGE_DEFORMERS, delegate.id().value(), delegate::deleteAndReflectToChildren);
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.Point2 transformLocalToCanvas(
+            final dev.turboism.sdk.cubism.model.Point2 localPoint) {
+        facade.requireModelRead("deformer.transformLocalToCanvas");
+        return delegate.transformLocalToCanvas(localPoint);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.Point2 transformCanvasToLocal(
+            final dev.turboism.sdk.cubism.model.Point2 canvasPoint) {
+        facade.requireModelRead("deformer.transformCanvasToLocal");
+        return delegate.transformCanvasToLocal(canvasPoint);
+    }
 }
 
 final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer

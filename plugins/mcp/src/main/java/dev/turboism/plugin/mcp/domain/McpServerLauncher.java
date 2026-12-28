@@ -355,6 +355,8 @@ public final class McpServerLauncher {
                 checked.cubism(), checked.objectMirror(), checked.artMeshMirror(), execution, storedAuthoring::context);
         final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
+        final McpRotationChainDomain rotationChains = new McpRotationChainDomain(
+                checked.cubism(), checked.hierarchyQuery(), authoringSnapshots, execution, storedAuthoring::context);
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
@@ -427,6 +429,7 @@ public final class McpServerLauncher {
                         deformPaths.tools(),
                         templates.tools(),
                         keyforms.tools(),
+                        rotationChains.tools(),
                         masks.tools(),
                         mirror.tools(),
                         properties.tools(),

@@ -453,6 +453,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the 2D Rotation Deformer chain IK/FK pose solving and validation service for the
+     * active modeling document.
+     *
+     * @return the rotation chain pose service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.model.RotationChainPoseService rotationChainPose() {
+        return dev.turboism.sdk.cubism.model.RotationChainPoseService.unavailable();
+    }
+
+    /**
      * Returns whether a project is currently open.
      *
      * @return {@code true} if has active project, otherwise {@code false}

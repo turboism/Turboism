@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.41` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 220 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 222 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -294,6 +294,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | 네이티브 Undo와 함께 자식 변형을 보존하면서 Warp 디포머의 베지어/변환 분할 그리드를 재구성합니다. |
 | `turboism.deformer.original_shape` | 네이티브 Undo와 함께 디포머의 원래 변형 전 형태로 초기화하거나 복원합니다. |
 | `turboism.deformer.add_rotation_parameter` | 네이티브 Undo와 함께 Rotation 디포머에 회전 파라미터를 생성하고 바인딩합니다. |
+| `turboism.rig.rotation_chain.solve_preview` | 2D Rotation 디포머 체인의 IK(1본/2본) 또는 부모 우선 FK 포즈를 Undo 오염 없는 드라이런으로 평가하고 계산된 각도, 캔버스 위치, 잔차를 반환합니다. |
+| `turboism.rig.rotation_chain.apply_pose` | 2D Rotation 디포머 체인의 IK/FK 포즈를 단일 네이티브 Undo 그룹(또는 진행 중인 트랜잭션/드래프트 참여)으로 원자적으로 적용하며 선택적 CAS 스냅샷 검증을 지원합니다. |
 | `turboism.deformer.validate_containment` | 자식 ArtMesh와 디포머가 부모 Warp 디포머 경계 내부에 있는지 검사합니다. |
 | `turboism.deformer.delete_and_reflect` | 단일 네이티브 Undo 단계에서 현재 변형을 자식 객체에 반영하면서 디포머를 삭제합니다. |
 | `turboism.draft.reset_from_baseline` | Cubism 상태나 Undo 히스토리를 변경하지 않고 열린 세션 소유 드래프트의 스테이징 단계를 고정된 `baseState` 기준으로 초기화하거나 원자적으로 교체합니다. |
@@ -483,7 +485,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 220개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 222개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
