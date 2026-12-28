@@ -11,15 +11,19 @@ import importlib.util
 import inspect
 import io
 import json
+import os
 import pkgutil
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import types
 import unittest
+import warnings
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -273,6 +277,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
 
                 from turboism._runtime import (
                     _GENERATED_CLASSES,
+                    ClosableSdkObject,
                     SdkEnum,
                     SdkException,
                     SdkObject,
@@ -312,8 +317,16 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertTrue(issubclass(RotationDeformer, Deformer))
                 self.assertTrue(issubclass(Part, PartAppearanceAccess))
                 self.assertTrue(issubclass(CanvasHintHandle, Registration))
+                self.assertTrue(issubclass(Registration, ClosableSdkObject))
+                self.assertTrue(issubclass(CanvasHintHandle, ClosableSdkObject))
+                self.assertTrue(issubclass(ClosableSdkObject, SdkObject))
                 self.assertIs(CanvasHintHandle.close, Registration.close)
-                self.assertIsNot(CanvasHintHandle.close, SdkObject.close)
+                self.assertIsNot(CanvasHintHandle.close, ClosableSdkObject.close)
+                self.assertFalse(hasattr(SdkObject, "close"))
+                self.assertFalse(hasattr(SdkObject, "__enter__"))
+                self.assertFalse(hasattr(SdkObject, "__exit__"))
+                self.assertFalse(issubclass(Deformer, ClosableSdkObject))
+                self.assertFalse(issubclass(Part, ClosableSdkObject))
                 self.assertTrue(issubclass(EditSessionException, CubismServiceException))
                 self.assertTrue(issubclass(EditCancelledException, EditSessionException))
                 self.assertTrue(issubclass(EditCancelledException, CubismServiceException))
@@ -897,6 +910,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
             stub_runtime.SdkEnumValue = lambda t, n: (t, n)
             stub_runtime.SdkException = type("SdkException", (Exception,), {})
             stub_runtime.SdkObject = type("SdkObject", (), {})
+            stub_runtime.ClosableSdkObject = type(
+                "ClosableSdkObject", (stub_runtime.SdkObject,), {}
+            )
             stub_runtime.SdkRecord = type("SdkRecord", (), {})
             stub_runtime._extract_handle = lambda h: h
             stub_runtime._invoke_overload = lambda *a, **_kw: a
@@ -5712,6 +5728,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         )
 
         expected_public_symbols = {
+            "ClosableSdkObject",
             "DeferredAuthoringTransaction",
             "SdkEnum",
             "SdkEnumValue",
@@ -5755,13 +5772,361 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self.assertTrue(set(py_all).isdisjoint(excluded_internal_symbols))
         self.assertNotIn("DemoPlugin", py_all)
 
-        # Root __init__.pyi must explicitly re-export all 14 public symbols with `X as X`.
+        # Root __init__.pyi must explicitly re-export all public symbols with `X as X`.
         for symbol in sorted(expected_public_symbols):
             self.assertIn(f"    {symbol} as {symbol},", pyi_code)
 
         # Existing `from turboism import <SubmoduleSymbol>` compatibility remains intact.
         self.assertIn("from turboism.plugin import *", py_code)
         self.assertIn("import turboism.plugin as plugin", py_code)
+
+
+class ClosableSdkObjectTest(unittest.TestCase):
+    """Tests for ClosableSdkObject hierarchy, context-manager typing, and close() error handling."""
+
+    @staticmethod
+    def _load_runtime_module() -> types.ModuleType:
+        runtime_path = ROOT / "scripts" / "python_sdk_template" / "_runtime.py"
+        spec = importlib.util.spec_from_file_location("test_closable_runtime", runtime_path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["test_closable_runtime"] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_runtime_closable_context_manager_and_exception_propagation(self) -> None:
+        rt = self._load_runtime_module()
+
+        self.assertTrue(issubclass(rt.ClosableSdkObject, rt.SdkObject))
+        self.assertFalse(hasattr(rt.SdkObject, "close"))
+        self.assertFalse(hasattr(rt.SdkObject, "__enter__"))
+        self.assertFalse(hasattr(rt.SdkObject, "__exit__"))
+
+        class _NonClosableModel(rt.SdkObject):
+            __turboism_type__ = "dev.turboism.sdk.cubism.model.CubismModel"
+
+        class _FakeConn:
+            def __init__(self) -> None:
+                self.closed_calls: list[tuple[str, str, int, tuple[Any, ...]]] = []
+                self.close_error: Exception | None = None
+                self.released: list[int] = []
+
+            def enqueue_release(self, handle_id: int) -> None:
+                self.released.append(handle_id)
+
+            def invoke_overload(
+                self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
+            ) -> Any:
+                self.closed_calls.append((owner, member, handle_id, args))
+                if member == "close" and self.close_error is not None:
+                    raise self.close_error
+                return None
+
+        class _ClosableRegistration(rt.ClosableSdkObject):
+            __turboism_type__ = "dev.turboism.sdk.plugin.Registration"
+
+        conn = _FakeConn()
+
+        # Non-closable SdkObject must not be usable as a context manager.
+        model = _NonClosableModel(1, conn)
+        with self.assertRaises(TypeError):
+            with model:  # type: ignore[attr-defined]
+                pass
+
+        # ClosableSdkObject __enter__ returns the exact concrete subclass instance and closes on exit.
+        reg = _ClosableRegistration(2, conn)
+        with reg as entered:
+            self.assertIs(entered, reg)
+            self.assertIsInstance(entered, _ClosableRegistration)
+        self.assertEqual(
+            conn.closed_calls,
+            [("dev.turboism.sdk.plugin.Registration", "close", 2, ())],
+        )
+
+        # Normal exit: close() exception must propagate instead of being silently suppressed.
+        conn.close_error = RuntimeError("host close failed")
+        reg_fail = _ClosableRegistration(3, conn)
+        with self.assertRaisesRegex(RuntimeError, "host close failed"):
+            with reg_fail:
+                pass
+
+        # Abnormal exit: original body exception must propagate while preserving close failure info.
+        reg_both = _ClosableRegistration(4, conn)
+        with self.assertRaises(ValueError) as ctx_err:
+            with reg_both:
+                raise ValueError("body failure")
+        self.assertEqual(str(ctx_err.exception), "body failure")
+        if hasattr(ctx_err.exception, "__notes__"):
+            self.assertTrue(
+                any("host close failed" in note for note in ctx_err.exception.__notes__),
+                f"Expected close error note in {ctx_err.exception.__notes__!r}",
+            )
+
+        # Fallback path when exc has no add_note (Python 3.10 compatibility): emits ResourceWarning.
+        reg_warn = _ClosableRegistration(5, conn)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            reg_warn.__exit__(ValueError, object(), None)
+        self.assertTrue(
+            any(
+                issubclass(w.category, ResourceWarning) and "host close failed" in str(w.message)
+                for w in caught
+            ),
+            f"Expected ResourceWarning with close failure details, got {caught!r}",
+        )
+
+    def test_uncommitted_tx_handle_close_preserved_on_closable_sdk_object(self) -> None:
+        rt = self._load_runtime_module()
+
+        class _ClosableHandle(rt.ClosableSdkObject):
+            __turboism_type__ = "dev.turboism.sdk.plugin.Registration"
+
+        recorded: list[dict[str, Any]] = []
+
+        class _FakeRecorder:
+            _conn = None
+
+            def record_overload(
+                self,
+                *,
+                owner: str,
+                member: str,
+                handle_id: Any,
+                args: tuple[Any, ...],
+                return_type: str = "",
+            ) -> None:
+                recorded.append(
+                    {
+                        "owner": owner,
+                        "member": member,
+                        "handle_id": handle_id,
+                        "args": args,
+                        "return_type": return_type,
+                    }
+                )
+
+        recorder = _FakeRecorder()
+        pending = _ClosableHandle._create_pending(7, recorder)
+
+        # Outside its authoring_transaction block, closing must raise UNCOMMITTED_TX_HANDLE.
+        with self.assertRaises(rt.SdkException) as err_ctx:
+            pending.close()
+        self.assertEqual(err_ctx.exception.code, "UNCOMMITTED_TX_HANDLE")
+
+        # Inside its authoring_transaction block, closing records the overload with $tx_ref.
+        prev = getattr(rt._THREAD_STATE, "tx_recorder", None)
+        rt._THREAD_STATE.tx_recorder = recorder
+        try:
+            with pending as entered:
+                self.assertIs(entered, pending)
+        finally:
+            rt._THREAD_STATE.tx_recorder = prev
+
+        self.assertEqual(
+            recorded,
+            [
+                {
+                    "owner": "dev.turboism.sdk.plugin.Registration",
+                    "member": "close",
+                    "handle_id": {"$tx_ref": 7},
+                    "args": (),
+                    "return_type": "",
+                }
+            ],
+        )
+
+    def test_generator_emits_closable_base_mro_and_mypy_preserves_subclass_types(self) -> None:
+        non_closable = _make_class(
+            name="dev/turboism/sdk/plugin/PlainService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="serviceName",
+                    descriptor="()Ljava/lang/String;",
+                    attributes=Attributes(),
+                )
+            ],
+        )
+        closable_root = _make_class(
+            name="dev/turboism/sdk/plugin/DemoHandle",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            interfaces=["java/lang/AutoCloseable"],
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="token",
+                    descriptor="()Ljava/lang/String;",
+                    attributes=Attributes(),
+                ),
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="close",
+                    descriptor="()V",
+                    attributes=Attributes(),
+                ),
+            ],
+        )
+        closable_child = _make_class(
+            name="dev/turboism/sdk/plugin/SpecialHandle",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            interfaces=["dev/turboism/sdk/plugin/DemoHandle"],
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="specialId",
+                    descriptor="()I",
+                    attributes=Attributes(),
+                ),
+            ],
+        )
+        closable_mixed = _make_class(
+            name="dev/turboism/sdk/plugin/ClosableService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            interfaces=["dev/turboism/sdk/plugin/PlainService", "java/io/Closeable"],
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="close",
+                    descriptor="()V",
+                    attributes=Attributes(),
+                ),
+            ],
+        )
+
+        admitted = [non_closable, closable_root, closable_child, closable_mixed]
+
+        def _make_member(
+            method_id: int,
+            owner: str,
+            name: str,
+            snake_name: str,
+            ret_desc: str,
+            *,
+            is_read_only: bool,
+        ) -> gen.AdmittedMember:
+            bname = owner.replace("/", ".")
+            return gen.AdmittedMember(
+                method_id=method_id,
+                owner_internal=owner,
+                owner_binary=bname,
+                owner_java=bname,
+                owner_is_interface=True,
+                name=name,
+                snake_name=snake_name,
+                descriptor=f"(){ret_desc}",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=gen.parse_type(ret_desc, 0)[0],
+                requires_ui_thread=False,
+                is_read_only=is_read_only,
+            )
+
+        members = [
+            _make_member(
+                1,
+                non_closable.name,
+                "serviceName",
+                "service_name",
+                "Ljava/lang/String;",
+                is_read_only=True,
+            ),
+            _make_member(
+                2,
+                closable_root.name,
+                "token",
+                "token",
+                "Ljava/lang/String;",
+                is_read_only=True,
+            ),
+            _make_member(3, closable_root.name, "close", "close", "V", is_read_only=False),
+            _make_member(4, closable_child.name, "specialId", "special_id", "I", is_read_only=True),
+            _make_member(5, closable_mixed.name, "close", "close", "V", is_read_only=False),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, {}, pkg_out)
+
+            plugin_py = (pkg_out / "turboism" / "plugin" / "__init__.py").read_text(
+                encoding="utf-8"
+            )
+            plugin_pyi = (pkg_out / "turboism" / "plugin" / "__init__.pyi").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("class PlainService(SdkObject):", plugin_py)
+            self.assertIn("class DemoHandle(ClosableSdkObject):", plugin_py)
+            self.assertIn("class SpecialHandle(DemoHandle):", plugin_py)
+            self.assertIn("class ClosableService(PlainService, ClosableSdkObject):", plugin_py)
+            self.assertIn("class PlainService(SdkObject):", plugin_pyi)
+            self.assertIn("class DemoHandle(ClosableSdkObject):", plugin_pyi)
+            self.assertIn("class SpecialHandle(DemoHandle):", plugin_pyi)
+            self.assertIn("class ClosableService(PlainService, ClosableSdkObject):", plugin_pyi)
+
+            # Verify runtime import & MRO in an isolated subprocess.
+            mro_check = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        f"import sys; sys.path.insert(0, {str(pkg_out)!r}); "
+                        "from turboism import ClosableSdkObject, SdkObject; "
+                        "from turboism.plugin import PlainService, DemoHandle, SpecialHandle, ClosableService; "
+                        "assert not issubclass(PlainService, ClosableSdkObject); "
+                        "assert issubclass(DemoHandle, ClosableSdkObject) and issubclass(DemoHandle, SdkObject); "
+                        "assert issubclass(SpecialHandle, ClosableSdkObject) and issubclass(SpecialHandle, DemoHandle); "
+                        "assert issubclass(ClosableService, PlainService) and issubclass(ClosableService, ClosableSdkObject)"
+                    ),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(mro_check.returncode, 0, mro_check.stderr)
+
+            mypy_bin = shutil.which("mypy")
+            if mypy_bin is None:
+                self.skipTest("mypy is not installed in this environment")
+
+            check_file = Path(tmp) / "type_check.py"
+            check_file.write_text(
+                "from turboism.plugin import ClosableService, DemoHandle, PlainService, SpecialHandle\n"
+                "\n"
+                "def check_valid(h: DemoHandle, s: SpecialHandle, cs: ClosableService) -> None:\n"
+                "    with h as entered_h:\n"
+                "        reveal_type(entered_h)\n"
+                "        entered_h.token()\n"
+                "        entered_h.nonexistent_method()\n"
+                "    with s as entered_s:\n"
+                "        reveal_type(entered_s)\n"
+                "        entered_s.special_id()\n"
+                "    with cs as entered_cs:\n"
+                "        reveal_type(entered_cs)\n"
+                "        entered_cs.service_name()\n"
+                "\n"
+                "def check_invalid(p: PlainService) -> None:\n"
+                "    with p:\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["MYPYPATH"] = str(pkg_out)
+            res = subprocess.run(
+                [mypy_bin, "--no-error-summary", "--follow-imports=silent", str(check_file)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            out = res.stdout + "\n" + res.stderr
+            self.assertIn('Revealed type is "turboism.plugin.DemoHandle"', out)
+            self.assertIn('Revealed type is "turboism.plugin.SpecialHandle"', out)
+            self.assertIn('Revealed type is "turboism.plugin.ClosableService"', out)
+            self.assertIn('"DemoHandle" has no attribute "nonexistent_method"', out)
+            self.assertIn('"PlainService" has no attribute "__enter__"', out)
+            self.assertIn('"PlainService" has no attribute "__exit__"', out)
 
 
 if __name__ == "__main__":
