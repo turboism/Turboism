@@ -210,6 +210,16 @@ private val runtimePackageRules =
                 (runtimeInfra - runtimeLeafPackages),
             "leaf runtime/internal packages must not reach into core, feature, or surface layers",
         ),
+        RuntimePackageRule(
+            setOf("pluginmanagement"),
+            setOf("shell", "exportsettings"),
+            "pluginmanagement must not reach into shell or exportsettings",
+        ),
+        RuntimePackageRule(
+            setOf("shell"),
+            setOf("exportsettings"),
+            "shell must not reach into exportsettings",
+        ),
     )
 
 /**
@@ -688,6 +698,9 @@ private fun checkModuleBoundaries(project: Project) {
     checkCubismSubPackageLineRatchet(project, state)
     checkBootstrapRootPackageRatchet(project, state)
     checkScriptPackageRatchet(project, state)
+    checkShellPackageRatchet(project, state)
+    checkExportSettingsPackageRatchet(project, state)
+    checkPluginManagementPackageRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -1461,6 +1474,107 @@ private fun checkScriptPackageRatchet(root: Project, state: BoundaryState) {
             }
         }
 }
+
+private val runtimeClassifiedShellSubPackages =
+    setOf("service", "market", "management", "settings", "updates", "shared")
+private val maxShellRootFiles = 40
+private val maxShellFileLines = 1500
+
+private val runtimeClassifiedExportSettingsSubPackages =
+    setOf("orchestration", "moc3", "watermark", "host", "dialog")
+private val maxExportSettingsRootFiles = 40
+private val maxExportSettingsFileLines = 1700
+
+private val runtimeClassifiedPluginManagementSubPackages =
+    setOf("lifecycle", "install", "catalog", "update")
+private val maxPluginManagementRootFiles = 23
+private val maxPluginManagementFileLines = 1900
+
+private fun checkRuntimeDomainPackageRatchet(
+    root: Project,
+    state: BoundaryState,
+    packageName: String,
+    label: String,
+    classifiedSubPackages: Set<String>,
+    maxRootFiles: Int,
+    maxFileLines: Int,
+) {
+    val pkgRoot = root.file("runtime/src/main/java/dev/turboism/$packageName")
+    if (!pkgRoot.isDirectory) return
+    val subPackages =
+        pkgRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }?.toSortedSet().orEmpty()
+    subPackages
+        .filterNot { it in classifiedSubPackages }
+        .forEach { subPkg ->
+            state.reject(
+                "Unclassified :runtime $packageName sub-package dev.turboism.$packageName.$subPkg: " +
+                    "classify it in gradle/module-boundaries.gradle.kts"
+            )
+        }
+    val directJavaFiles =
+        pkgRoot
+            .listFiles()
+            ?.filter { it.isFile && it.extension == "java" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    if (directJavaFiles.size > maxRootFiles) {
+        state.reject(
+            "$label root package file-count ratchet exceeded: " +
+                "runtime/src/main/java/dev/turboism/$packageName contains " +
+                "${directJavaFiles.size} direct .java files (limit: $maxRootFiles); " +
+                "place new collaborators in a classified $packageName sub-package"
+        )
+    }
+    pkgRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .sortedBy { it.relativeTo(pkgRoot).invariantSeparatorsPath }
+        .forEach { file ->
+            val lineCount = file.readLines().size
+            if (lineCount > maxFileLines) {
+                val relative = file.relativeTo(pkgRoot).invariantSeparatorsPath
+                state.reject(
+                    "$label package line-count ratchet exceeded: " +
+                        "runtime/src/main/java/dev/turboism/$packageName/$relative has " +
+                        "$lineCount lines (limit: $maxFileLines); " +
+                        "decompose collaborators instead of growing $packageName monoliths"
+                )
+            }
+        }
+}
+
+private fun checkShellPackageRatchet(root: Project, state: BoundaryState) =
+    checkRuntimeDomainPackageRatchet(
+        root = root,
+        state = state,
+        packageName = "shell",
+        label = "Shell",
+        classifiedSubPackages = runtimeClassifiedShellSubPackages,
+        maxRootFiles = maxShellRootFiles,
+        maxFileLines = maxShellFileLines,
+    )
+
+private fun checkExportSettingsPackageRatchet(root: Project, state: BoundaryState) =
+    checkRuntimeDomainPackageRatchet(
+        root = root,
+        state = state,
+        packageName = "exportsettings",
+        label = "ExportSettings",
+        classifiedSubPackages = runtimeClassifiedExportSettingsSubPackages,
+        maxRootFiles = maxExportSettingsRootFiles,
+        maxFileLines = maxExportSettingsFileLines,
+    )
+
+private fun checkPluginManagementPackageRatchet(root: Project, state: BoundaryState) =
+    checkRuntimeDomainPackageRatchet(
+        root = root,
+        state = state,
+        packageName = "pluginmanagement",
+        label = "PluginManagement",
+        classifiedSubPackages = runtimeClassifiedPluginManagementSubPackages,
+        maxRootFiles = maxPluginManagementRootFiles,
+        maxFileLines = maxPluginManagementFileLines,
+    )
 
 private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "installer", "startup")
 

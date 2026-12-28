@@ -1,7 +1,7 @@
 """Canonical release layouts; previously published full/thin files stay readable."""
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 PRODUCT_PRIMARY = (
     "TurboismInstaller-{version}.exe",

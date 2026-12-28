@@ -187,7 +187,7 @@ jobs:
       - name: Install the pinned scripts lint tool
         run: |
           python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
-          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'ruff==0.16.9' 'PyYAML==6.0.3'
+          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'ruff==0.16.9' 'PyYAML==6.0.3' 'mypy==2.4.1'
           printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
 
       - name: Install the pinned AST architecture tool

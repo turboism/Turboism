@@ -467,4 +467,76 @@ class BytecodeContractTableTest {
                 List.of(new BytecodeContractTable.CalleeReference("com/live2d/cubism/CalleeOwner", "b", "()V")),
                 resolved.referencedCallees());
     }
+
+    @Test
+    void parsesExpectedShapeSha256OverridesMatchesObservedTokensAndRejectsTampering() {
+        final List<String> baseTokens = List.of("access:1", "op:5", "op:172");
+        final List<String> legacyTokens = List.of("access:1", "op:4", "op:172");
+        final List<String> tamperedTokens = List.of("access:1", "op:6", "op:172");
+        final String baseDigest = BytecodeContractTable.digestShape(baseTokens);
+        final String legacyDigest = BytecodeContractTable.digestShape(legacyTokens);
+
+        final String json = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-table-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.0-5.3",
+                  "methods": {
+                    "compute": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "compute",
+                      "descriptor": "()I",
+                      "expectedShapeSha256": "%s",
+                      "overrides": {
+                        "5.0.00..5.0.06": {
+                          "expectedShapeSha256": "%s"
+                        }
+                      }
+                    }
+                  }
+                }
+                """.formatted(baseDigest, legacyDigest);
+
+        final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.parse(json, "digest-table-test");
+        final BytecodeContractTable.MethodContract base = contract.method("compute");
+        assertTrue(base.hasExpectedShape());
+        assertTrue(base.expectedShape().isEmpty());
+        assertEquals(baseDigest, base.expectedShapeSha256());
+        assertEquals(baseDigest, base.effectiveExpectedShapeSha256());
+        assertTrue(base.matchesExpectedShape(baseTokens));
+        assertFalse(base.matchesExpectedShape(legacyTokens));
+        assertTrue(base.matchesDeclaredExpectedShape("com/live2d/cubism/Target", "compute", "()I", baseTokens));
+        assertTrue(base.matchesDeclaredExpectedShape("com/live2d/cubism/Target", "compute", "()I", legacyTokens));
+        assertFalse(base.matchesDeclaredExpectedShape("com/live2d/cubism/Target", "compute", "()I", tamperedTokens));
+
+        final BytecodeContractTable.MethodContract legacy = base.forVersion("5.0.03");
+        assertTrue(legacy.hasExpectedShape());
+        assertEquals(legacyDigest, legacy.effectiveExpectedShapeSha256());
+        assertTrue(legacy.matchesExpectedShape(legacyTokens));
+        assertFalse(legacy.matchesExpectedShape(baseTokens));
+
+        final String inconsistentJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-mismatch-test",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "compute": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "compute",
+                      "descriptor": "()I",
+                      "expectedShape": ["access:1", "op:5", "op:172"],
+                      "expectedShapeSha256": "%s"
+                    }
+                  }
+                }
+                """.formatted(legacyDigest);
+        assertThrows(
+                IllegalStateException.class,
+                () -> BytecodeContractTable.parse(inconsistentJson, "digest-mismatch-test"));
+    }
 }

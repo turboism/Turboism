@@ -11,10 +11,10 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 

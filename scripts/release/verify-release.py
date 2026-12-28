@@ -14,7 +14,6 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 FORBIDDEN_CUBISM_JAR_LIST = (
     Path(__file__).resolve().parents[2] / "packaging" / "forbidden-cubism-jars.txt"

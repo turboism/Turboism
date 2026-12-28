@@ -130,11 +130,113 @@ class McpAnimationExportDomainTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void exactLoopMediaPlanTrimsEndFrameAndRejectsInexactLoopFps() {
+        final var f = new Fixture();
+
+        // 1. VIDEO exactLoop: scene [0, 60) at 30fps -> native export range [0, 59], 60 frames
+        final String videoGrant = f.grantFor(List.of("mp4"));
+        final Map<String, Object> videoPlan = f.call(
+                McpAnimationExportDomain.MEDIA_PLAN,
+                Map.of(
+                        "operationId",
+                        "media-video-loop",
+                        "grantId",
+                        videoGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING",
+                        "mediaKind",
+                        "VIDEO",
+                        "options",
+                        Map.of("exactLoop", true, "fps", 30.0)));
+        assertEquals(true, videoPlan.get("ok"), videoPlan.toString());
+        final Map<String, Object> videoExact = (Map<String, Object>) videoPlan.get("exactLoop");
+        assertNotNull(videoExact);
+        assertEquals(0, ((Number) videoExact.get("exportStartFrame")).intValue());
+        assertEquals(59, ((Number) videoExact.get("exportEndFrame")).intValue());
+        assertEquals(60, ((Number) videoExact.get("exportFrameCount")).intValue());
+
+        // Execute VIDEO plan and verify native EditorVideoExportOptions has endFrame == 59
+        f.call(McpAnimationExportDomain.MEDIA_EXECUTE, (Map<String, Object>) videoPlan.get("executeRequest"));
+        f.worker.runNext();
+        assertNotNull(f.lastCommandRequest);
+        final var videoOpts = (dev.turboism.sdk.cubism.command.EditorVideoExportOptions)
+                f.lastCommandRequest.options().orElseThrow();
+        assertEquals(0, videoOpts.startFrame());
+        assertEquals(59, videoOpts.endFrame());
+
+        // 2. ANIMATED_GIF exactLoop with custom [10, 40) at 15fps -> native [10, 39], 15 frames
+        final String gifGrant = f.grantFor(List.of("gif"));
+        final Map<String, Object> gifPlan = f.call(
+                McpAnimationExportDomain.MEDIA_PLAN,
+                Map.of(
+                        "operationId",
+                        "media-gif-loop",
+                        "grantId",
+                        gifGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING",
+                        "mediaKind",
+                        "ANIMATED_GIF",
+                        "options",
+                        Map.of("exactLoop", true, "loopStartFrame", 10, "loopEndFrame", 40, "fps", 15.0)));
+        assertEquals(true, gifPlan.get("ok"), gifPlan.toString());
+        final Map<String, Object> gifExact = (Map<String, Object>) gifPlan.get("exactLoop");
+        assertEquals(10, ((Number) gifExact.get("exportStartFrame")).intValue());
+        assertEquals(39, ((Number) gifExact.get("exportEndFrame")).intValue());
+        assertEquals(15, ((Number) gifExact.get("exportFrameCount")).intValue());
+
+        // 3. PNG_SEQUENCE exactLoop: [0, 60) -> native [0, 59]
+        final String pngGrant = f.grantFor(List.of("png"));
+        final Map<String, Object> pngPlan = f.call(
+                McpAnimationExportDomain.MEDIA_PLAN,
+                Map.of(
+                        "operationId",
+                        "media-png-loop",
+                        "grantId",
+                        pngGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING",
+                        "mediaKind",
+                        "PNG_SEQUENCE",
+                        "options",
+                        Map.of("exactLoop", true)));
+        assertEquals(true, pngPlan.get("ok"), pngPlan.toString());
+        final Map<String, Object> pngExact = (Map<String, Object>) pngPlan.get("exactLoop");
+        assertEquals(59, ((Number) pngExact.get("exportEndFrame")).intValue());
+
+        // 4. INEXACT_LOOP when export FPS does not divide loop period into integer frames
+        // [0, 10) at 30fps exported at 25fps => 10 * 25 / 30 = 8.333...
+        final Map<String, Object> inexact = f.call(
+                McpAnimationExportDomain.MEDIA_PLAN,
+                Map.of(
+                        "operationId",
+                        "media-inexact-loop",
+                        "grantId",
+                        videoGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING",
+                        "mediaKind",
+                        "VIDEO",
+                        "options",
+                        Map.of("exactLoop", true, "loopStartFrame", 0, "loopEndFrame", 10, "fps", 25.0)));
+        assertEquals(false, inexact.get("ok"), inexact.toString());
+        assertEquals("INEXACT_LOOP", inexact.get("error"));
+        final Map<String, Object> details = (Map<String, Object>) inexact.get("details");
+        assertNotNull(details);
+        final List<Number> recommended = (List<Number>) details.get("recommendedFps");
+        assertNotNull(recommended);
+        assertFalse(recommended.isEmpty());
+        assertTrue(recommended.stream().anyMatch(n -> Math.abs(n.doubleValue() - 30.0) < 1e-6));
+    }
+
     private static final class Fixture {
         int durationFrames = 60;
         int writes = 0;
         int grantCount = 0;
         byte[] written;
+        dev.turboism.sdk.cubism.command.EditorFileCommandRequest lastCommandRequest;
         CompletableFuture<UserFileWriteResult> pendingWrite;
         McpFileGrantDomainTest.Handle handle;
         final McpFileGrantDomainTest.Fixture grants = new McpFileGrantDomainTest.Fixture();
@@ -495,7 +597,23 @@ class McpAnimationExportDomainTest {
                         case "owHitAreas" -> dev.turboism.sdk.cubism.owhitarea.OwHitAreaService.unavailable();
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
-            this.domain = new McpAnimationExportDomain(cubism, files, grants.domain, execution, () -> now, worker);
+            final dev.turboism.sdk.cubism.command.EditorCommandService commands =
+                    (dev.turboism.sdk.cubism.command.EditorCommandService) Proxy.newProxyInstance(
+                            dev.turboism.sdk.cubism.command.EditorCommandService.class.getClassLoader(),
+                            new Class<?>[] {dev.turboism.sdk.cubism.command.EditorCommandService.class},
+                            (proxy, method, args) -> switch (method.getName()) {
+                                case "isAvailable" -> true;
+                                case "execute" -> {
+                                    final var req = (dev.turboism.sdk.cubism.command.EditorFileCommandRequest) args[0];
+                                    lastCommandRequest = req;
+                                    yield new dev.turboism.sdk.cubism.command.EditorCommandResult(
+                                            dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,
+                                            req.command().id());
+                                }
+                                default -> throw new UnsupportedOperationException(method.getName());
+                            });
+            this.domain =
+                    new McpAnimationExportDomain(cubism, files, grants.domain, execution, commands, () -> now, worker);
             this.catalog = domain.tools();
         }
 
@@ -549,6 +667,18 @@ class McpAnimationExportDomainTest {
 
         Map<String, Object> cancel(final String operationId) {
             return call(McpAnimationExportDomain.CANCEL, Map.of("operationId", operationId));
+        }
+
+        public String grantFor(final List<String> extensions) {
+            final String id = "grant" + grantCount++;
+            final var args = new LinkedHashMap<>(grants.args(id));
+            args.put("mode", "WRITE");
+            args.put("allowedExtensions", extensions);
+            grants.call(McpFileGrantDomain.REQUEST, args);
+            handle = new McpFileGrantDomainTest.Handle();
+            handle.mode = UserFileMode.WRITE;
+            grants.grant(handle);
+            return (String) grants.status(id).get("grantId");
         }
 
         void complete(final boolean writtenOk) {

@@ -6,10 +6,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import re
 import struct
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 COORDINATE = "org.ow2.asm:asm:9.7.1"
 JAR_SHA = "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281"

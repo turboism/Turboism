@@ -4,25 +4,25 @@
   "supportedSince": "5.0.00",
   "classes": {
     "warpDeformer": {
-      "default": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer"
+      "default": "@cubism.doc.model.deformer.warp.CWarpDeformer"
     },
     "keyformGridSource": {
-      "default": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource"
+      "default": "@cubism.doc.model.interpolator.KeyformGridSource"
     },
     "keyformBindingSource": {
-      "default": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource"
+      "default": "@cubism.doc.model.interpolator.KeyformBindingSource"
     },
     "paramSource": {
-      "default": "com/live2d/cubism/doc/model/param/CParameterSource"
+      "default": "@cubism.doc.model.param.CParameterSource"
     },
     "paramSet": {
-      "default": "com/live2d/cubism/doc/model/param/CParameterSet"
+      "default": "@cubism.doc.model.param.CParameterSet"
     },
     "param": {
-      "default": "com/live2d/cubism/doc/model/param/CParameter"
+      "default": "@cubism.doc.model.param.CParameter"
     },
     "paramGuid": {
-      "default": "com/live2d/type/CParameterGuid"
+      "default": "@type.CParameterGuid"
     }
   },
   "bindings": {

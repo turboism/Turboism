@@ -11,9 +11,9 @@ records SKIPPED, and only for contract rows the standard run owes.
 Runs without a host, SDK jar or network.
 """
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PBT_SOURCE = ROOT / (

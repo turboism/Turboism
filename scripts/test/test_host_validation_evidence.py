@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Post-containment evidence tests use synthetic files, never a Cubism installation."""
 
-from pathlib import Path
 import copy
 import json
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preview"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_cubism_host_validation_result as runner_tests
 import host_validation_evidence as evidence
 import reviewed_host_artifacts
+import test_cubism_host_validation_result as runner_tests
 from host_validation_queue import QueueError, file_digest
 
 

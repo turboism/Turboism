@@ -2,6 +2,7 @@
 """Summarize a completed resource-accounted uniform suite; never modify evidence."""
 
 from __future__ import annotations
+
 import argparse
 import ast
 import json
@@ -67,8 +68,8 @@ def summarize(text: str) -> dict:
         flat = sorted(n for _, _, values, _ in legs for n in values)
         frames = sum(count for _, _, _, count in legs)
 
-        def ints(suffix):
-            return [int(data[p + suffix]) for _, p, _, _ in legs]
+        def ints(suffix, _legs=legs):
+            return [int(data[p + suffix]) for _, p, _, _ in _legs]
 
         def total(suffix):
             ns = ints(suffix)
@@ -82,7 +83,7 @@ def summarize(text: str) -> dict:
             ns = ints("resources." + suffix)
             weights = ints("resources." + counts)
             return (
-                sum(n * w for n, w in zip(ns, weights)) / sum(weights) / MIB
+                sum(n * w for n, w in zip(ns, weights, strict=False)) / sum(weights) / MIB
                 if all(n >= 0 for n in ns) and sum(weights) > 0
                 else None
             )

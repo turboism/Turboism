@@ -4,35 +4,35 @@
   "supportedSince": "5.0.00",
   "classes": {
     "editLayer": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage"
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage"
     },
     "layerUpdateEvent": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a"
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.b.a.a"
     },
     "camera": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.H",
       "overrides": {
         "5.0.00..5.0.04": {
-          "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D"
+          "default": "@cubism.doc.modeling.ui.atlasEditor.impl.D"
         },
         "5.0.05..5.1.03": {
-          "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+          "default": "@cubism.doc.modeling.ui.atlasEditor.impl.F"
         }
       }
     },
     "viewportCanvas": {
-      "default": "jp/noids/graphics/f/w"
+      "default": "@jp.noids.graphics.f.w"
     },
     "dataModel": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel",
       "supportedSince": "5.0.05"
     },
     "dataModelCompanion": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$a",
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel.a",
       "supportedSince": "5.0.05"
     },
     "color": {
-      "default": "com/live2d/type/CColor"
+      "default": "@type.CColor"
     }
   },
   "bindings": {

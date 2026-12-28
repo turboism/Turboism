@@ -164,6 +164,16 @@ public interface ArtPath {
     }
 
     /**
+     * Returns this ArtPath's curve subdivision density ({@code divNum}) in {@code [1, 200]}.
+     *
+     * @return current curve subdivision density
+     */
+    @CubismEditor(from = "5.0.00")
+    default int divNum() {
+        throw unavailable("ArtPath divNum");
+    }
+
+    /**
      * Returns the clipping-mask ArtMesh IDs currently applied to this ArtPath.
      *
      * @return immutable list of clipping-mask ArtMesh IDs
@@ -358,6 +368,17 @@ public interface ArtPath {
     @CubismEditor(from = "5.0.00")
     default void setLineAlignment(final ArtPathLineAlignment alignment) {
         throw unavailable("ArtPath line alignment editing");
+    }
+
+    /**
+     * Sets this ArtPath's curve subdivision density ({@code divNum}) in {@code [1, 200]} inside
+     * the native Undo envelope.
+     *
+     * @param divNum new curve subdivision density in {@code [1, 200]}
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setDivNum(final int divNum) {
+        throw unavailable("ArtPath divNum editing");
     }
 
     /**

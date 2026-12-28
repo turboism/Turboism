@@ -7,7 +7,6 @@ import argparse
 import re
 from pathlib import Path
 
-
 HEADING = re.compile(r"^## \[([^]]+)](?: - .+)?$")
 
 

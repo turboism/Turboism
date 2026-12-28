@@ -654,6 +654,56 @@
       "valueToken": "DOMAIN_SOUND_TRACK_ID",
       "alias": "cubism.editor-model.motion-sync-track-ids.sound-track-id"
     } ]
+  }, {
+    "targetType": "WARP_BEZIER_EXTENSION",
+    "classAlias": "cubism.editor-model.warp-bezier-extension.class",
+    "featureGroup": "WARP_BEZIER_EXTENSION",
+    "idStrategy": "OWNER_CONTROLLABLE",
+    "ownerAlias": "cubism.editor-model.editable-mesh-extension.owner",
+    "fallbackId": "warp-bezier-extension",
+    "defaultProperty": "bezierDivision",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_EDIT_LEVEL",
+      "alias": "cubism.editor-model.warp-bezier-extension.edit-level"
+    }, {
+      "valueToken": "DOMAIN_BEZIER_COL",
+      "alias": "cubism.editor-model.warp-bezier-extension.bezier-col"
+    }, {
+      "valueToken": "DOMAIN_BEZIER_ROW",
+      "alias": "cubism.editor-model.warp-bezier-extension.bezier-row"
+    } ]
+  }, {
+    "targetType": "MESH_GENERATE_SETTING",
+    "classAlias": "cubism.editor-model.mesh-generate-setting.class",
+    "featureGroup": "MESH_GENERATE_SETTING",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "mesh-generate-setting",
+    "defaultProperty": "meshGenerateSetting",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_OUTER_DENSITY",
+      "alias": "cubism.editor-model.mesh-generate-setting.outer-density"
+    }, {
+      "valueToken": "DOMAIN_INNER_DENSITY",
+      "alias": "cubism.editor-model.mesh-generate-setting.inner-density"
+    }, {
+      "valueToken": "DOMAIN_MARGIN",
+      "alias": "cubism.editor-model.mesh-generate-setting.margin"
+    }, {
+      "valueToken": "DOMAIN_THRESHOLD_ALPHA",
+      "alias": "cubism.editor-model.mesh-generate-setting.threshold-alpha"
+    }, {
+      "valueToken": "DOMAIN_DENSITY_SCALE",
+      "alias": "cubism.editor-model.mesh-generate-setting.density-scale"
+    }, {
+      "valueToken": "DOMAIN_INNER_MARGIN",
+      "alias": "cubism.editor-model.mesh-generate-setting.inner-margin"
+    }, {
+      "valueToken": "DOMAIN_MIN_MARGIN",
+      "alias": "cubism.editor-model.mesh-generate-setting.min-margin"
+    }, {
+      "valueToken": "DOMAIN_MIN_BOUNDS_PT",
+      "alias": "cubism.editor-model.mesh-generate-setting.min-bounds-pt"
+    } ]
   } ],
   "listTargets": [ {
     "targetType": "MODELING_GUIDE",
@@ -721,7 +771,7 @@
     "targetType": "DEFORM_PATH",
     "property": "controller",
     "valueKind": "TEXT",
-    "operation": "UPDATE_DEFORMER_PROPERTIES"
+    "operation": "UPDATE_DEFORM_PATH"
   }, {
     "targetType": "BLEND_SHAPE_BINDING",
     "property": "binding",
@@ -752,6 +802,11 @@
     "property": "scene",
     "valueKind": "TEXT",
     "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "ANIMATION_SCENE",
+    "property": "parameterBookmark",
+    "valueKind": "TEXT",
+    "operation": "CREATE_ANIMATION_PARAMETER_BOOKMARK"
   }, {
     "targetType": "ANIMATION_TRACK",
     "property": "track",
@@ -902,6 +957,16 @@
     "property": "motionSyncTrackIds",
     "valueKind": "TEXT",
     "operation": "REPLACE_MOTION_SYNC_SETTINGS"
+  }, {
+    "targetType": "WARP_BEZIER_EXTENSION",
+    "property": "bezierDivision",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "MESH_GENERATE_SETTING",
+    "property": "meshGenerateSetting",
+    "valueKind": "TEXT",
+    "operation": "AUTO_GENERATE_DRAWABLE_MESH"
   } ],
   "propertyAliases": {
     "settings": "settings",

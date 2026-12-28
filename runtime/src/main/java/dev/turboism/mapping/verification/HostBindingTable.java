@@ -850,7 +850,17 @@ public final class HostBindingTable {
             final String symbolId = expr.substring(1);
             return ReviewedResourceTable.catalogClass(symbolId, version).orElse(null);
         }
-        return expr.replace('.', '/');
+        final String internalName = expr.replace('.', '/');
+        if (HostClassNameRules.requiresCatalogSymbol(internalName)) {
+            throw new IllegalStateException("raw host/obfuscated class '"
+                    + internalName
+                    + "' in "
+                    + context
+                    + " of "
+                    + source
+                    + " must be referenced via a canonical @symbolId in host-class-catalog.json");
+        }
+        return internalName;
     }
 
     private static Map<String, Object> expandOverrides(

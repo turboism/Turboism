@@ -9,8 +9,8 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
-from scripts.test.reviewed_releases_fixture import table
 
+from scripts.test.reviewed_releases_fixture import table
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/generate_compatibility_matrix.py"

@@ -4,16 +4,16 @@
   "supportedSince": "5.0.00",
   "classes": {
     "pool": {
-      "default": "jp/noids/util/UtCache"
+      "default": "@jp.noids.util.UtCache"
     },
     "raster": {
-      "default": "jp/noids/graphics/f"
+      "default": "@jp.noids.graphics.f"
     },
     "edge": {
-      "default": "jp/noids/graphics/h"
+      "default": "@jp.noids.graphics.h"
     },
     "hints": {
-      "default": "jp/noids/graphics/i"
+      "default": "@jp.noids.graphics.i"
     }
   },
   "bindings": {
