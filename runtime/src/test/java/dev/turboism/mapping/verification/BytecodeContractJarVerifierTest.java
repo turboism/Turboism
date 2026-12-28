@@ -1018,10 +1018,11 @@ final class BytecodeContractJarVerifierTest {
             }
         };
 
-        // Materialize expectedShape from the original JAR
-        BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, originalJars, resolver);
-        final var passResult =
-                BytecodeContractJarVerifier.verifyInventories(originalJars, List.of(contractFile), Set.of(), resolver);
+        // Materialize expectedShapeSha256 + separated test shape fixture from the original JAR
+        final Path shapesDir = tempDir.resolve("tamper-shapes");
+        BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, shapesDir, originalJars, resolver);
+        final var passResult = BytecodeContractJarVerifier.verifyInventories(
+                originalJars, List.of(contractFile), shapesDir, Set.of(), resolver);
         assertTrue(passResult.isSuccess(), passResult.formatFailureSummary());
 
         // Verify tampered JAR (identical signature, IADD -> ISUB at instruction index 3) fails with exact token diff
@@ -1029,14 +1030,25 @@ final class BytecodeContractJarVerifierTest {
                 "5.3.05",
                 HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
                         Set.of(owner), Map.of(owner, tamperedCw.toByteArray())));
-        final var failResult =
-                BytecodeContractJarVerifier.verifyInventories(tamperedJars, List.of(contractFile), Set.of(), resolver);
+        final var failResult = BytecodeContractJarVerifier.verifyInventories(
+                tamperedJars, List.of(contractFile), shapesDir, Set.of(), resolver);
         assertFalse(failResult.isSuccess());
         final String summary = failResult.formatFailureSummary();
         assertTrue(
                 summary.contains("com/live2d/cubism/TamperTarget.calc(II)I expectedShape mismatch at index 3"),
                 summary);
         assertTrue(summary.contains("expected=op:96, observed=op:100"), summary);
+
+        // Verify drifted test shape fixture (fixture tokens disagree with runtime expectedShapeSha256) is rejected
+        final Path fixtureFile = shapesDir.resolve("tamper-sample.json");
+        final String driftedFixture = Files.readString(fixtureFile).replace("\"op:96\"", "\"op:100\"");
+        Files.writeString(fixtureFile, driftedFixture);
+        final var driftResult = BytecodeContractJarVerifier.verifyInventories(
+                originalJars, List.of(contractFile), shapesDir, Set.of(), resolver);
+        assertFalse(driftResult.isSuccess(), "Expected drifted shape fixture to fail verification");
+        assertTrue(
+                driftResult.formatFailureSummary().contains("expectedShapeSha256 drift"),
+                driftResult.formatFailureSummary());
     }
 
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {

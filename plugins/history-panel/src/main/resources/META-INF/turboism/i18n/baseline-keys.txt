@@ -266,6 +266,7 @@ history.property.origin
 history.property.original-shape
 history.property.param-type
 history.property.parameter
+history.property.parameter-bookmark
 history.property.parameter-set
 history.property.parent-group-guid
 history.property.parts-edit-color
@@ -374,6 +375,7 @@ history.target.deformer
 history.target.design-layer
 history.target.document
 history.target.drawable
+history.target.drawable-morph-target
 history.target.editable-mesh
 history.target.editor-object
 history.target.effect-parameter-groups
@@ -419,6 +421,7 @@ history.target.raw-image
 history.target.raw-image-wrapper
 history.target.rotate3d
 history.target.rotation-deformer
+history.target.rotation-morph-target
 history.target.scene
 history.target.scene-blending-settings
 history.target.step-frame
@@ -447,6 +450,7 @@ history.target.texture-atlas
 history.target.track
 history.target.warp-bezier-extension
 history.target.warp-deformer
+history.target.warp-morph-target
 history.value.array-summary
 history.value.auto-yure.enabled
 history.value.auto-yure.entries

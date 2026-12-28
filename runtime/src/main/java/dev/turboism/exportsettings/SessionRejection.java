@@ -1,5 +1,7 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.exportsettings.orchestration.OrchestrationRejection;
+
 /**
  * Bounded rejection carrying a stable failure identity for one armed protected-export
  * session: the {@code protected-export.*} key the terminal report publishes plus an
@@ -11,7 +13,7 @@ package dev.turboism.exportsettings;
  * which thread observed the fault first. The stack trace is deliberately unused;
  * only the key and the detail are published.</p>
  */
-final class SessionRejection extends RuntimeException {
+final class SessionRejection extends OrchestrationRejection {
 
     final String failureKey;
     final String detail;
@@ -21,7 +23,7 @@ final class SessionRejection extends RuntimeException {
     }
 
     SessionRejection(final String failureKey, final String detail) {
-        super(failureKey);
+        super(failureKey, detail);
         this.failureKey = failureKey;
         this.detail = detail;
     }

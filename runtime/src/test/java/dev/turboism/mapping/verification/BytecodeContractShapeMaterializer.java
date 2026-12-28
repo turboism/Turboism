@@ -1,13 +1,11 @@
 package dev.turboism.mapping.verification;
 
-import com.fasterxml.jackson.core.util.DefaultIndenter;
-import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -23,14 +21,14 @@ import java.util.stream.Stream;
 
 /**
  * Offline materializer that extracts canonical {@link ReviewedMethodShape#read} bytecode shapes
- * across reviewed Cubism host JARs and writes minimal {@code expectedShape} + contiguous
- * version-range {@code overrides} into {@code bytecode-contracts/*.json}.
+ * across reviewed Cubism host JARs, writes minimal {@code expectedShapeSha256} digests + contiguous
+ * version-range {@code overrides} into runtime {@code bytecode-contracts/*.json}, and atomically
+ * writes full {@code expectedShape} token arrays into test-only {@code bytecode-contract-shapes/*.json}.
  */
 public final class BytecodeContractShapeMaterializer {
 
     private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
-    private static final DefaultPrettyPrinter PRETTY_PRINTER = createPrettyPrinter();
 
     private BytecodeContractShapeMaterializer() {}
 
@@ -42,25 +40,28 @@ public final class BytecodeContractShapeMaterializer {
             int methodsSkipped) {}
 
     /**
-     * CLI entry point: materializes {@code expectedShape} across all reviewed Cubism JARs.
+     * CLI entry point: materializes {@code expectedShapeSha256} into runtime contracts and full
+     * {@code expectedShape} arrays into test shape fixtures across all reviewed Cubism JARs.
      *
-     * <p>Args: {@code [cubismRefRoot] [contractsDir]}. Defaults to {@code TURBOISM_CUBISM_REF_ROOT}
-     * / {@code TURBOISM_CUBISM_REF} and
-     * {@code runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts}.
+     * <p>Args: {@code [cubismRefRoot] [contractsDir] [shapesDir]}. Defaults to
+     * {@code TURBOISM_CUBISM_REF_ROOT} / {@code TURBOISM_CUBISM_REF},
+     * {@code runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts}, and
+     * {@code runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes}.</p>
      */
     public static void main(final String[] args) throws IOException {
         final Path refRoot = args.length >= 1 ? Path.of(args[0]) : resolveDefaultRefRoot();
         final Path contractsDir = args.length >= 2
                 ? Path.of(args[1])
                 : Path.of("runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts");
+        final Path shapesDir = args.length >= 3 ? Path.of(args[2]) : BytecodeContractShapeFixtures.DEFAULT_SHAPES_DIR;
 
         final Map<String, HostTableJarVerifier.JarInventory> inventories = loadReviewedInventories(refRoot);
         try {
             final MaterializationReport report =
-                    materializeDirectory(contractsDir, inventories, BytecodeContractTable.DEFAULT_RESOLVER);
+                    materializeDirectory(contractsDir, shapesDir, inventories, BytecodeContractTable.DEFAULT_RESOLVER);
             System.out.printf(
-                    "Materialized expectedShape across %d versions: contractsProcessed=%d, contractsUpdated=%d, "
-                            + "methodsMaterialized=%d, shapeOverridesEmitted=%d, methodsSkipped=%d%n",
+                    "Materialized expectedShapeSha256 + test shape fixtures across %d versions: contractsProcessed=%d, "
+                            + "contractsUpdated=%d, methodsMaterialized=%d, shapeOverridesEmitted=%d, methodsSkipped=%d%n",
                     inventories.size(),
                     report.contractsProcessed(),
                     report.contractsUpdated(),
@@ -76,6 +77,7 @@ public final class BytecodeContractShapeMaterializer {
 
     static MaterializationReport materializeDirectory(
             final Path contractsDir,
+            final Path shapesDir,
             final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion,
             final BytecodeContractTable.ReferenceResolver resolver)
             throws IOException {
@@ -93,7 +95,7 @@ public final class BytecodeContractShapeMaterializer {
         int methodsSkipped = 0;
 
         for (final Path contractPath : contractFiles) {
-            final FileStats stats = materializeContractFile(contractPath, inventoriesByVersion, resolver);
+            final FileStats stats = materializeContractFile(contractPath, shapesDir, inventoriesByVersion, resolver);
             contractsProcessed++;
             if (stats.updated()) {
                 contractsUpdated++;
@@ -111,6 +113,7 @@ public final class BytecodeContractShapeMaterializer {
 
     static FileStats materializeContractFile(
             final Path contractPath,
+            final Path shapesDir,
             final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion,
             final BytecodeContractTable.ReferenceResolver resolver)
             throws IOException {
@@ -127,10 +130,11 @@ public final class BytecodeContractShapeMaterializer {
         }
 
         final List<String> orderedVersions = List.copyOf(inventoriesByVersion.keySet());
+        final ObjectNode fixtureMethodsObj = MAPPER.createObjectNode();
         int methodsMaterialized = 0;
         int shapeOverridesEmitted = 0;
         int methodsSkipped = 0;
-        boolean modified = false;
+        boolean runtimeModified = false;
 
         for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
                 contract.methods().entrySet()) {
@@ -188,9 +192,11 @@ public final class BytecodeContractShapeMaterializer {
             }
 
             final List<String> baseShape = selectBaseShape(shapeByVersion, orderedVersions);
+            final String baseShapeSha256 = ReviewedMethodShape.digest(baseShape);
             final ObjectNode existingOverrides = methodObj.get("overrides") instanceof ObjectNode ov ? ov : null;
 
             final Map<String, JsonNode> desiredPerVersion = new LinkedHashMap<>();
+            final Map<String, JsonNode> desiredFixturePerVersion = new LinkedHashMap<>();
             for (final String version : orderedVersions) {
                 final JsonNode existing = resolveExistingOverrideNode(existingOverrides, version);
                 if (existing instanceof NullNode) {
@@ -198,10 +204,13 @@ public final class BytecodeContractShapeMaterializer {
                     continue;
                 }
                 final ObjectNode merged =
-                        existing instanceof ObjectNode obj ? stripExpectedShape(obj) : MAPPER.createObjectNode();
+                        existing instanceof ObjectNode obj ? stripExpectedShapeFields(obj) : MAPPER.createObjectNode();
                 final List<String> versionShape = shapeByVersion.get(version);
                 if (versionShape != null && !versionShape.equals(baseShape)) {
-                    merged.set("expectedShape", toArrayNode(versionShape));
+                    merged.put("expectedShapeSha256", ReviewedMethodShape.digest(versionShape));
+                    final ObjectNode fixtureOv = MAPPER.createObjectNode();
+                    fixtureOv.set("expectedShape", BytecodeContractShapeFixtures.toArrayNode(versionShape));
+                    desiredFixturePerVersion.put(version, fixtureOv);
                 }
                 if (!merged.isEmpty()) {
                     desiredPerVersion.put(version, merged);
@@ -211,33 +220,51 @@ public final class BytecodeContractShapeMaterializer {
             final ObjectNode compressedOverrides = compressOverrides(orderedVersions, desiredPerVersion);
             for (final Iterator<Map.Entry<String, JsonNode>> it = compressedOverrides.fields(); it.hasNext(); ) {
                 final JsonNode val = it.next().getValue();
-                if (val instanceof ObjectNode obj && obj.has("expectedShape")) {
+                if (val instanceof ObjectNode obj && obj.has("expectedShapeSha256")) {
                     shapeOverridesEmitted++;
                 }
             }
 
-            final ArrayNode newBaseShapeNode = toArrayNode(baseShape);
+            final ObjectNode compressedFixtureOverrides = compressOverrides(orderedVersions, desiredFixturePerVersion);
+            final ObjectNode fixtureMethodNode = MAPPER.createObjectNode();
+            fixtureMethodNode.set("expectedShape", BytecodeContractShapeFixtures.toArrayNode(baseShape));
+            if (!compressedFixtureOverrides.isEmpty()) {
+                fixtureMethodNode.set("overrides", compressedFixtureOverrides);
+            }
+            fixtureMethodsObj.set(methodKey, fixtureMethodNode);
+
             final JsonNode prevBaseShape = methodObj.get("expectedShape");
+            final JsonNode prevBaseSha256 = methodObj.get("expectedShapeSha256");
             final JsonNode prevOverrides = methodObj.get("overrides");
             final JsonNode nextOverrides = compressedOverrides.isEmpty() ? null : compressedOverrides;
 
-            if (!Objects.equals(prevBaseShape, newBaseShapeNode) || !Objects.equals(prevOverrides, nextOverrides)) {
-                methodObj.set("expectedShape", newBaseShapeNode);
+            if (prevBaseShape != null
+                    || !Objects.equals(prevBaseSha256, TextNode.valueOf(baseShapeSha256))
+                    || !Objects.equals(prevOverrides, nextOverrides)) {
+                methodObj.remove("expectedShape");
+                methodObj.put("expectedShapeSha256", baseShapeSha256);
                 if (nextOverrides == null) {
                     methodObj.remove("overrides");
                 } else {
                     methodObj.set("overrides", nextOverrides);
                 }
-                modified = true;
+                runtimeModified = true;
             }
             methodsMaterialized++;
         }
 
-        if (modified) {
-            final String updatedJson = MAPPER.writer(PRETTY_PRINTER).writeValueAsString(rootObj) + "\n";
-            Files.writeString(contractPath, updatedJson, StandardCharsets.UTF_8);
+        boolean fixtureModified = false;
+        if (!fixtureMethodsObj.isEmpty()) {
+            final Path fixturePath = shapesDir.resolve(contract.contractId() + ".json");
+            final ObjectNode fixtureRoot =
+                    BytecodeContractShapeFixtures.buildFixtureDocument(contract.contractId(), fixtureMethodsObj);
+            fixtureModified = BytecodeContractShapeFixtures.writeJsonAtomicallyIfChanged(fixturePath, fixtureRoot);
         }
-        return new FileStats(modified, methodsMaterialized, shapeOverridesEmitted, methodsSkipped);
+        if (runtimeModified) {
+            BytecodeContractShapeFixtures.writeJsonAtomicallyIfChanged(contractPath, rootObj);
+        }
+        return new FileStats(
+                runtimeModified || fixtureModified, methodsMaterialized, shapeOverridesEmitted, methodsSkipped);
     }
 
     /**
@@ -324,9 +351,10 @@ public final class BytecodeContractShapeMaterializer {
         }
     }
 
-    private static ObjectNode stripExpectedShape(final ObjectNode source) {
+    private static ObjectNode stripExpectedShapeFields(final ObjectNode source) {
         final ObjectNode copy = source.deepCopy();
         copy.remove("expectedShape");
+        copy.remove("expectedShapeSha256");
         return copy;
     }
 
@@ -351,14 +379,6 @@ public final class BytecodeContractShapeMaterializer {
             i = j + 1;
         }
         return out;
-    }
-
-    private static ArrayNode toArrayNode(final List<String> tokens) {
-        final ArrayNode array = MAPPER.createArrayNode();
-        for (final String token : tokens) {
-            array.add(token);
-        }
-        return array;
     }
 
     private static boolean isHostOwner(final String owner) {
@@ -407,12 +427,5 @@ public final class BytecodeContractShapeMaterializer {
             }
             throw failure;
         }
-    }
-
-    private static DefaultPrettyPrinter createPrettyPrinter() {
-        final DefaultPrettyPrinter printer = new DefaultPrettyPrinter();
-        printer.indentObjectsWith(new DefaultIndenter("  ", "\n"));
-        printer.indentArraysWith(DefaultPrettyPrinter.FixedSpaceIndenter.instance);
-        return printer;
     }
 }

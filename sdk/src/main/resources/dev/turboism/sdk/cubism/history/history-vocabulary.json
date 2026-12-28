@@ -77,6 +77,21 @@
     "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.morph-target"
   }, {
+    "type": "DRAWABLE_MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.drawable-morph-target"
+  }, {
+    "type": "WARP_MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.warp-morph-target"
+  }, {
+    "type": "ROTATION_MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.rotation-morph-target"
+  }, {
     "type": "FORM_ANIMATION",
     "category": "CORE",
     "operations": [ "SET" ],
@@ -119,7 +134,7 @@
   }, {
     "type": "DEFORM_PATH",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.deform-path"
   }, {
     "type": "BLEND_SHAPE_BINDING",
@@ -952,6 +967,11 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.keyform"
+  }, {
+    "name": "parameterBookmark",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parameter-bookmark"
   }, {
     "name": "rotate3d",
     "category": "DOMAIN",
@@ -3080,7 +3100,7 @@
   }, {
     "domain": "BLEND_SHAPE",
     "i18nKey": "history.sub-editor.blend-shape",
-    "targetTypes": [ "BLEND_SHAPE_BINDING", "BLEND_SHAPE_KEYFORM", "MORPH_TARGET" ]
+    "targetTypes": [ "BLEND_SHAPE_BINDING", "BLEND_SHAPE_KEYFORM", "MORPH_TARGET", "DRAWABLE_MORPH_TARGET", "WARP_MORPH_TARGET", "ROTATION_MORPH_TARGET" ]
   }, {
     "domain": "AUTO_YURE",
     "i18nKey": "history.target.auto-yure",

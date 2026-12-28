@@ -97,6 +97,23 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     /**
+     * Transforms a single 2D point through the prebound deformer coordinate transform handle.
+     *
+     * @param deformerInstance live host deformer instance
+     * @param localToCanvas {@code true} for local-to-canvas, {@code false} for canvas-to-local
+     * @param src two-element source coordinate array
+     * @param dst two-element destination coordinate array
+     */
+    public void transformDeformerPoint(
+            final Object deformerInstance, final boolean localToCanvas, final float[] src, final float[] dst) {
+        if (localToCanvas) {
+            handles().deformerTransformLocalToCanvas().invoke(deformerInstance, src, dst, 1, 0, 2);
+        } else {
+            handles().deformerTransformCanvasToLocal().invoke(deformerInstance, src, dst, 1, 0, 2);
+        }
+    }
+
+    /**
      * Opens a thread-confined read-snapshot scope for synchronous read projections on the calling
      * thread. Nested scopes stack and close independently; any write invalidates cached snapshots
      * immediately.

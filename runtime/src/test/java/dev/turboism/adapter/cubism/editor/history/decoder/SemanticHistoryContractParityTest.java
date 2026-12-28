@@ -1520,13 +1520,42 @@ class SemanticHistoryContractParityTest {
         assertMapped("MODEL_IMAGE_INPUT", "item", HistoryChange.Operation.ADD, CubismOperation.BIND_MODEL_IMAGE);
         assertMapped(
                 "MODEL_IMAGE_INPUT", "item", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped("DEFORM_PATH", "controller", HistoryChange.Operation.ADD, CubismOperation.CREATE_DEFORM_PATH);
+        assertMapped("DEFORM_PATH", "controller", HistoryChange.Operation.REMOVE, CubismOperation.DELETE_DEFORM_PATH);
+        assertMapped("DEFORM_PATH", "controller", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORM_PATH);
         assertMapped(
-                "DEFORM_PATH", "controller", HistoryChange.Operation.ADD, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+                "ANIMATION_SCENE",
+                "parameterBookmark",
+                HistoryChange.Operation.SET,
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK);
+        assertMapped("ANIMATION_SCENE", "scene", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_SCENE);
         assertMapped(
-                "DEFORM_PATH",
-                "controller",
+                "DRAWABLE_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.ADD,
+                CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM);
+        assertMapped(
+                "DRAWABLE_MORPH_TARGET",
+                "item",
                 HistoryChange.Operation.REMOVE,
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "WARP_MORPH_TARGET", "item", HistoryChange.Operation.ADD, CubismOperation.CREATE_WARP_MORPH_KEYFORM);
+        assertMapped(
+                "WARP_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "ROTATION_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.ADD,
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM);
+        assertMapped(
+                "ROTATION_MORPH_TARGET",
+                "item",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
 
         // Previously omitted 15 core properties
         assertMapped("ART_MESH", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
@@ -1634,6 +1663,10 @@ class SemanticHistoryContractParityTest {
                 Set.copyOf(
                         vocabulary.target("BLEND_SHAPE_BINDING").orElseThrow().operations()),
                 "BLEND_SHAPE_BINDING operations must match editor-history-operations.json");
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.target("DEFORM_PATH").orElseThrow().operations()),
+                "DEFORM_PATH operations must match editor-history-operations.json");
     }
 
     @Test
