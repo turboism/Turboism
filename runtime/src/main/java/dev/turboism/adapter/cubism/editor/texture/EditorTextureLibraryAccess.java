@@ -6,9 +6,11 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
@@ -23,6 +25,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -74,6 +77,7 @@ final class EditorTextureLibraryAccess {
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
+    private volatile TextureAtlasLifecycleEvents lifecycleEvents;
 
     EditorTextureLibraryAccess(
             final VerifiedMemberResolver resolver,
@@ -92,6 +96,10 @@ final class EditorTextureLibraryAccess {
         this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
+    }
+
+    void bindLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        this.lifecycleEvents = events;
     }
 
     List<RawTexture> rawImages(final String identity, final Object source, final Object model) {
@@ -313,17 +321,35 @@ final class EditorTextureLibraryAccess {
             throw new IllegalArgumentException("atlas dimensions must be positive");
         }
         modelGuard.requireCurrent(identity, model);
-        final Object atlas = callSites.construct(ATLAS_CREATE, source, value, widthPixels, heightPixels);
-        final int index =
-                list(TEXTURE_ATLASES, textureManager(source), "texture atlas").size();
-        envelope(
-                "Turboism: Add Texture Atlas",
-                source,
-                edit -> callSites.invoke(ADD_TEXTURE_ATLAS, handler(source), atlas, index),
-                () -> list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
-                        .contains(atlas));
-        final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
-        return new TextureAtlasId(guidValue(guid, "texture atlas"));
+        final TextureAtlasLifecycleEvent.Operation operation = TextureAtlasLifecycleEvent.Operation.ADD_TEXTURE_ATLAS;
+        vetoOrThrow(operation, "Add Texture Atlas");
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            final Object atlas = callSites.construct(ATLAS_CREATE, source, value, widthPixels, heightPixels);
+            final int index = list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                    .size();
+            envelope(
+                    "Turboism: Add Texture Atlas",
+                    source,
+                    edit -> callSites.invoke(ADD_TEXTURE_ATLAS, handler(source), atlas, index),
+                    () -> list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                            .contains(atlas));
+            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
+            final TextureAtlasId result = new TextureAtlasId(guidValue(guid, "texture atlas"));
+            if (events != null) {
+                events.on(operation);
+            }
+            succeeded = true;
+            return result;
+        } finally {
+            if (events != null) {
+                events.after(operation, succeeded, Optional.empty());
+            }
+        }
     }
 
     void removeTextureAtlas(final String identity, final Object source, final Object model, final TextureAtlasId id) {
@@ -339,12 +365,41 @@ final class EditorTextureLibraryAccess {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object atlas = findTextureAtlas(source, id);
-        envelope(
-                "Turboism: Remove Texture Atlas",
-                source,
-                edit -> callSites.invoke(REMOVE_TEXTURE_ATLAS, handler(source), atlas),
-                () -> !list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
-                        .contains(atlas));
+        final TextureAtlasLifecycleEvent.Operation operation =
+                TextureAtlasLifecycleEvent.Operation.REMOVE_TEXTURE_ATLAS;
+        vetoOrThrow(operation, "Remove Texture Atlas");
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            envelope(
+                    "Turboism: Remove Texture Atlas",
+                    source,
+                    edit -> callSites.invoke(REMOVE_TEXTURE_ATLAS, handler(source), atlas),
+                    () -> !list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                            .contains(atlas));
+            if (events != null) {
+                events.on(operation);
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, succeeded, Optional.empty());
+            }
+        }
+    }
+
+    private void vetoOrThrow(final TextureAtlasLifecycleEvent.Operation operation, final String label) {
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events == null) {
+            return;
+        }
+        final Optional<String> vetoReason = events.veto(operation, Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
     }
 
     void removeRawImage(final String identity, final Object source, final Object model, final RawImageId id) {
