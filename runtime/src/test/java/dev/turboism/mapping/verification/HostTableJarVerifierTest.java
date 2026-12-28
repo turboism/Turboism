@@ -1169,7 +1169,7 @@ final class HostTableJarVerifierTest {
                   "tables": {
                     "host-symbols.json": {},
                     "class-suffix-table.json": {
-                      "contextSuffix": { "kind": "class_suffix", "base": "@value:owner" },
+                      "contextSuffix": { "kind": "class_suffix", "base": "@cubism.ui.owner" },
                       "highlightSuffix": { "kind": "class_suffix", "base": "@cubism.param.owner" },
                       "relPath": { "kind": "class_suffix", "base": "com/live2d/cubism/atlas/" },
                       "hostSymSuffix": { "kind": "class_suffix", "base": "@hostSymbol:baseHost" }
@@ -1207,9 +1207,23 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.param.owner": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "field", "name": "id", "descriptor": "I" }
+                      ]
+                    },
+                    "cubism.ui.owner": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "field", "name": "id", "descriptor": "I" }
+                      ]
+                    }
+                  },
                   "tables": {
                     "class-suffix-tampered.json": {
-                      "contextSuffix": { "kind": "class_suffix", "base": "@value:owner" },
+                      "contextSuffix": { "kind": "class_suffix", "base": "@cubism.ui.owner" },
                       "relPath": { "kind": "class_suffix", "base": "com/live2d/cubism/atlas/" }
                     }
                   }
@@ -1258,24 +1272,27 @@ final class HostTableJarVerifierTest {
 
         final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
                 "5.3.05",
-                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
                         Set.of(
                                 "com/live2d/cubism/GraphEditor",
                                 "com/live2d/graphics3d/tri/k",
                                 "com/live2d/cubism/ui/ac"),
                         Map.of(
                                 "com/live2d/cubism/GraphEditor",
-                                HostTableJarVerifier.parseClassMembers(graphBytes),
+                                graphBytes,
                                 "com/live2d/graphics3d/tri/k",
-                                HostTableJarVerifier.parseClassMembers(collectionBytes),
+                                collectionBytes,
                                 "com/live2d/cubism/ui/ac",
-                                HostTableJarVerifier.parseClassMembers(menuBytes))));
+                                menuBytes)));
 
         final Path catalog = writeFile("frag-catalog.json", """
                 {
                   "format": "turboism.host-class-catalog/v1",
                   "schemaVersion": 1,
-                  "symbols": {}
+                  "symbols": {
+                    "graphics3d.tri.k": { "default": "com/live2d/graphics3d/tri/k" },
+                    "cubism.ui.ac": { "default": "com/live2d/cubism/ui/ac" }
+                  }
                 }
                 """);
         final Path table = writeFile("frag-table.json", """
@@ -1299,6 +1316,20 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "graphics3d.tri.k": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a" }
+                      ]
+                    },
+                    "cubism.ui.ac": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a" }
+                      ]
+                    }
+                  },
                   "tables": {
                     "frag-table.json": {
                       "companionDescSuffix": {
@@ -1308,17 +1339,17 @@ final class HostTableJarVerifierTest {
                       },
                       "appendCall": {
                         "kind": "descriptor_fragment",
-                        "owner": "@value:collection",
+                        "owner": "@graphics3d.tri.k",
                         "memberKind": "method"
                       },
                       "initCall": {
                         "kind": "descriptor_fragment",
-                        "owner": "@value:collection",
+                        "owner": "@graphics3d.tri.k",
                         "memberKind": "method"
                       },
                       "methodDescSuffix": {
                         "kind": "descriptor_fragment",
-                        "owner": "@value:menuOwner",
+                        "owner": "@cubism.ui.ac",
                         "memberKind": "method"
                       }
                     }
@@ -1352,6 +1383,20 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "graphics3d.tri.k": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a" }
+                      ]
+                    },
+                    "cubism.ui.ac": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a" }
+                      ]
+                    }
+                  },
                   "tables": {
                     "frag-tampered.json": {
                       "companionDescSuffix": {
@@ -1361,7 +1406,7 @@ final class HostTableJarVerifierTest {
                       },
                       "appendCall": {
                         "kind": "descriptor_fragment",
-                        "owner": "@value:collection",
+                        "owner": "@graphics3d.tri.k",
                         "memberKind": "method"
                       }
                     }
@@ -1484,17 +1529,19 @@ final class HostTableJarVerifierTest {
                 Map.of());
         final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
                 "5.3.05",
-                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
                         Set.of("com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b"),
-                        Map.of(
-                                "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b",
-                                HostTableJarVerifier.parseClassMembers(panelBytes))));
+                        Map.of("com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b", panelBytes)));
 
         final Path catalog = writeFile("glj-catalog.json", """
                 {
                   "format": "turboism.host-class-catalog/v1",
                   "schemaVersion": 1,
-                  "symbols": {}
+                  "symbols": {
+                    "graphics3d.view.glWrapper.GLJPanelWrapper.b": {
+                      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b"
+                    }
+                  }
                 }
                 """);
         final Path hostSymbols = writeFile("host-symbols-glj.json", """
@@ -1514,10 +1561,22 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "graphics3d.view.glWrapper.GLJPanelWrapper.b": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        {
+                          "memberKind": "field",
+                          "name": "b",
+                          "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
+                        }
+                      ]
+                    }
+                  },
                   "tables": {
                     "host-symbols-glj.json": {
                       "sharedDrawable.wrapper": {
-                        "owner": "@value:sharedDrawable.panelClass",
+                        "owner": "@graphics3d.view.glWrapper.GLJPanelWrapper.b",
                         "memberKind": "field",
                         "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
@@ -1581,6 +1640,9 @@ final class HostTableJarVerifierTest {
                   "symbols": {
                     "ui.window.y": {
                       "default": "com/live2d/ui/window/y"
+                    },
+                    "cubism.appCtrlImpl.ar": {
+                      "default": "com/live2d/cubism/appCtrlImpl/ar"
                     }
                   }
                 }
@@ -1616,6 +1678,17 @@ final class HostTableJarVerifierTest {
                           "descriptor": "()Ljavax/swing/JDialog;"
                         }
                       ]
+                    },
+                    "cubism.appCtrlImpl.ar": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredConstructors": ["()V"],
+                      "requiredMembers": [
+                        {
+                          "memberKind": "method",
+                          "name": "aA",
+                          "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V"
+                        }
+                      ]
                     }
                   },
                   "tables": {
@@ -1644,7 +1717,7 @@ final class HostTableJarVerifierTest {
                         ]
                       },
                       "appControllerSingletonField": {
-                        "owner": "@value:appControllerClass",
+                        "owner": "@cubism.appCtrlImpl.ar",
                         "memberKind": "field",
                         "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ar;"
                       },
@@ -2496,6 +2569,304 @@ final class HostTableJarVerifierTest {
                 .toList();
         assertEquals(1, missingDescEntries.size());
         assertEquals(List.of("5.3.05"), missingDescEntries.get(0).missingVersions());
+    }
+
+    @Test
+    void verifySidecarBindingRejectsRawObfuscatedOwnerAndBaseAndRequiresCatalogContract() throws Exception {
+        final Path catalog = writeFile("sidecar-gate-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "util.f.g": { "default": "com/live2d/util/f/g" },
+                    "util.uncontracted": { "default": "com/live2d/util/h" }
+                  }
+                }
+                """);
+        final Path table = writeFile("sidecar-gate-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/ui/CanonicalPanel"],
+                  "values": {
+                    "default": {
+                      "canonicalMethod": "render",
+                      "catalogMethod": "a",
+                      "rawObfMember": "a",
+                      "rawObfDescriptor": "Lcom/live2d/util/f/g;",
+                      "rawObfSuffix": "$a",
+                      "uncontractedCatalogMember": "b"
+                    }
+                  }
+                }
+                """);
+        final Path rejectedSidecar = writeFile("sidecar-gate-rejected.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "util.f.g": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    }
+                  },
+                  "tables": {
+                    "sidecar-gate-table.json": {
+                      "canonicalMethod": {
+                        "owner": "com/live2d/cubism/ui/CanonicalPanel",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "catalogMethod": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfMember": {
+                        "owner": "com/live2d/util/f/g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfDescriptor": {
+                        "kind": "descriptor_fragment",
+                        "owner": "com/live2d/util/f/g",
+                        "memberKind": "field"
+                      },
+                      "rawObfSuffix": {
+                        "kind": "class_suffix",
+                        "base": "com/live2d/util/f/g"
+                      },
+                      "uncontractedCatalogMember": {
+                        "owner": "@util.uncontracted",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/cubism/ui/CanonicalPanel",
+                generateClassBytes("com/live2d/cubism/ui/CanonicalPanel", Map.of(), Map.of("render", "()V")),
+                "com/live2d/util/f/g",
+                generateClassBytes("com/live2d/util/f/g", Map.of("self", "Lcom/live2d/util/f/g;"), Map.of("a", "()V")),
+                "com/live2d/util/f/g$a",
+                generateClassBytes("com/live2d/util/f/g$a", Map.of(), Map.of()),
+                "com/live2d/util/h",
+                generateClassBytes("com/live2d/util/h", Map.of(), Map.of("b", "()V")));
+        final var inventories =
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode));
+
+        final var failed =
+                HostTableJarVerifier.verifyInventories(inventories, catalog, null, List.of(table), rejectedSidecar);
+        assertFalse(failed.isSuccess(), "Expected raw obfuscated sidecar owners/bases to be rejected");
+        final String summary = failed.formatFailureSummary();
+        assertTrue(
+                summary.contains("values.rawObfMember")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(summary.contains("values.rawObfDescriptor"), summary);
+        assertTrue(
+                summary.contains("values.rawObfSuffix")
+                        && summary.contains("raw obfuscated sidecar base must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.uncontractedCatalogMember")
+                        && summary.contains("missing ClassIdentityContract for catalog symbol '@util.uncontracted'"),
+                summary);
+        assertFalse(summary.contains("values.canonicalMethod"), summary);
+        assertFalse(summary.contains("values.catalogMethod"), summary);
+
+        // Now verify that converting all entries to @symbolId with strong contracts passes cleanly.
+        final Path validSidecar = writeFile("sidecar-gate-valid.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "util.f.g": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    },
+                    "util.uncontracted": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "b", "descriptor": "()V" }
+                      ]
+                    }
+                  },
+                  "tables": {
+                    "sidecar-gate-table.json": {
+                      "canonicalMethod": {
+                        "owner": "com/live2d/cubism/ui/CanonicalPanel",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "catalogMethod": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfMember": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfDescriptor": {
+                        "kind": "descriptor_fragment",
+                        "owner": "@util.f.g",
+                        "memberKind": "field"
+                      },
+                      "rawObfSuffix": {
+                        "kind": "class_suffix",
+                        "base": "@util.f.g"
+                      },
+                      "uncontractedCatalogMember": {
+                        "owner": "@util.uncontracted",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+        final var passed =
+                HostTableJarVerifier.verifyInventories(inventories, catalog, null, List.of(table), validSidecar);
+        assertTrue(passed.isSuccess(), passed.formatFailureSummary());
+    }
+
+    @Test
+    void verifySidecarBindingRejectsObfuscatedIndirectionCyclicCatalogTargetAndWeakContract() throws Exception {
+        final Path catalog = writeFile("sidecar-indirection-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cycle.a": { "default": "@cycle.b" },
+                    "cycle.b": { "default": "@cycle.a" },
+                    "weak.sym": { "default": "com/live2d/util/f/w" }
+                  }
+                }
+                """);
+        final Path hostSymbols = writeFile("sidecar-indirection-host-symbols.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "obfHostOwner": "com/live2d/cubism/appCtrlImpl/a"
+                    }
+                  }
+                }
+                """);
+        final Path table = writeFile("sidecar-indirection-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "obfValueOwner": "com/live2d/cubism/appCtrlImpl/a",
+                      "viaValueMethod": "a",
+                      "viaHostSymbolMethod": "a",
+                      "viaUnknownSymbolMethod": "a",
+                      "viaCyclicSymbolMethod": "a",
+                      "viaWeakContractMethod": "w"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("sidecar-indirection-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "cycle.a": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    },
+                    "cycle.b": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    },
+                    "weak.sym": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
+                  "tables": {
+                    "sidecar-indirection-host-symbols.json": {},
+                    "sidecar-indirection-table.json": {
+                      "viaValueMethod": {
+                        "owner": "@value:obfValueOwner",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "viaHostSymbolMethod": {
+                        "owner": "@hostSymbol:obfHostOwner",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "viaUnknownSymbolMethod": {
+                        "owner": "@missing.sym",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "viaCyclicSymbolMethod": {
+                        "owner": "@cycle.a",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "viaWeakContractMethod": {
+                        "owner": "@weak.sym",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/cubism/appCtrlImpl/a",
+                generateClassBytes("com/live2d/cubism/appCtrlImpl/a", Map.of(), Map.of("a", "()V")),
+                "com/live2d/util/f/w",
+                generateClassBytes("com/live2d/util/f/w", Map.of(), Map.of("w", "()V")));
+        final var inventories =
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode));
+
+        final var failed =
+                HostTableJarVerifier.verifyInventories(inventories, catalog, hostSymbols, List.of(table), sidecar);
+        assertFalse(
+                failed.isSuccess(),
+                "Expected obfuscated indirection, cyclic target, unknown symbol, and weak contract to fail");
+        final String summary = failed.formatFailureSummary();
+        assertTrue(
+                summary.contains("values.viaValueMethod")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.viaHostSymbolMethod")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.viaUnknownSymbolMethod")
+                        && summary.contains("<unresolved sidecar owner '@missing.sym'>"),
+                summary);
+        assertTrue(
+                summary.contains("values.viaCyclicSymbolMethod")
+                        && summary.contains("<invalid catalog symbol target '@cycle/b' for '@cycle.a'>"),
+                summary);
+        assertTrue(
+                summary.contains("values.viaWeakContractMethod")
+                        && summary.contains("weak ClassIdentityContract for catalog symbol '@weak.sym'"),
+                summary);
     }
 
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {

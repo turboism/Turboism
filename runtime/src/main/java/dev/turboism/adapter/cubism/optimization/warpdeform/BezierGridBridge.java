@@ -9,10 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -83,18 +79,12 @@ public final class BezierGridBridge implements AutoCloseable {
             ThreadLocal.withInitial(() -> new double[COORD_STRIDE]);
     private static final ThreadLocal<float[]> FLOAT2_SCRATCH = ThreadLocal.withInitial(() -> new float[COORD_STRIDE]);
 
-    private static final AtomicLong PREF_EPOCH = new AtomicLong();
-    private static final CopyOnWriteArraySet<BezierGridBridge> LIVE_BRIDGES = new CopyOnWriteArraySet<>();
-    private static volatile boolean configuredDefault = true;
+    private static final WarpDeformBridgePreference PREFERENCE =
+            new WarpDeformBridgePreference(ENABLE_PROPERTY, WarpDeformEditTarget.ENABLE_PROPERTY);
 
     private final Handles h;
     private final ExtensionBezierSupport extensionBezierSupport;
-
-    private volatile boolean preferenceEnabled;
-    private volatile long lastObservedPrefEpoch = -1L;
-    private final AtomicBoolean active = new AtomicBoolean();
-    private final Map<String, Object> publishedSlots;
-    private Properties installedProperties;
+    private final WarpDeformBridgeLifecycle lifecycle;
 
     private final LongAdder formIsInsideCalls = new LongAdder();
     private final LongAdder canvasToLocalCalls = new LongAdder();
@@ -110,24 +100,12 @@ public final class BezierGridBridge implements AutoCloseable {
 
     /** Updates the default enable state used when explicit system properties are unset. */
     public static void setConfiguredDefault(final boolean enabled) {
-        configuredDefault = enabled;
-        PREF_EPOCH.incrementAndGet();
-        for (final BezierGridBridge bridge : LIVE_BRIDGES) {
-            bridge.isOperational();
-        }
+        PREFERENCE.setConfiguredDefault(enabled);
     }
 
     /** Returns whether Bezier and grid acceleration is enabled by explicit property or configured default. */
     public static boolean enabledByPreference() {
-        final String own = System.getProperty(ENABLE_PROPERTY);
-        if (own != null) {
-            return Boolean.parseBoolean(own);
-        }
-        final String umbrella = System.getProperty(WarpDeformEditTarget.ENABLE_PROPERTY);
-        if (umbrella != null) {
-            return Boolean.parseBoolean(umbrella);
-        }
-        return configuredDefault;
+        return PREFERENCE.isEnabled();
     }
 
     /**
@@ -251,33 +229,32 @@ public final class BezierGridBridge implements AutoCloseable {
                 bezierPtGetCw,
                 bezierPtGetCe);
         this.extensionBezierSupport = ExtensionBezierSupport.tryCreate(loader, vec2Class, vec2GetX, vec2GetY);
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle =
+                new WarpDeformBridgeLifecycle(PREFERENCE, SLOT_PREFIX, ALREADY_INSTALLED_MESSAGE, buildSlotMap());
     }
 
     BezierGridBridge(final Handles handles, final ExtensionBezierSupport extensionBezierSupport)
             throws ReflectiveOperationException {
+        this(handles, extensionBezierSupport, null);
+    }
+
+    BezierGridBridge(
+            final Handles handles, final ExtensionBezierSupport extensionBezierSupport, final Runnable beforeActivate)
+            throws ReflectiveOperationException {
         this.h = Objects.requireNonNull(handles, "handles");
         this.extensionBezierSupport = extensionBezierSupport;
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle = new WarpDeformBridgeLifecycle(
+                PREFERENCE, SLOT_PREFIX, ALREADY_INSTALLED_MESSAGE, buildSlotMap(), beforeActivate, null);
     }
 
     /** Atomically publishes Bezier and grid callback slots into {@link System#getProperties()}. */
     public synchronized void install() {
-        if (active.get()) {
-            throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
-        }
-        installedProperties = WarpDeformSlotPublication.publish(publishedSlots, SLOT_PREFIX);
-        activate();
+        lifecycle.install();
     }
 
     @Override
     public synchronized void close() {
-        deactivate();
-        WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
-        installedProperties = null;
-        clearCaches();
+        lifecycle.close(this::clearCaches);
     }
 
     /** Returns immutable telemetry counters for Bezier and grid fast paths. */
@@ -311,18 +288,15 @@ public final class BezierGridBridge implements AutoCloseable {
     }
 
     Map<String, Object> slots() {
-        return publishedSlots;
+        return lifecycle.slots();
     }
 
     void activate() {
-        refreshPreferenceEnabled();
-        active.set(true);
-        LIVE_BRIDGES.add(this);
+        lifecycle.activate();
     }
 
     void deactivate() {
-        LIVE_BRIDGES.remove(this);
-        active.set(false);
+        lifecycle.deactivate();
     }
 
     void clearCaches() {
@@ -334,15 +308,7 @@ public final class BezierGridBridge implements AutoCloseable {
     }
 
     boolean isOperational() {
-        if (lastObservedPrefEpoch != PREF_EPOCH.get()) {
-            refreshPreferenceEnabled();
-        }
-        return active.get() && preferenceEnabled;
-    }
-
-    private void refreshPreferenceEnabled() {
-        lastObservedPrefEpoch = PREF_EPOCH.get();
-        preferenceEnabled = enabledByPreference();
+        return lifecycle.isOperational();
     }
 
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {

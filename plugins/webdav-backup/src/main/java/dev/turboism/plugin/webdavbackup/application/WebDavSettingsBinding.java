@@ -18,9 +18,9 @@ import java.util.concurrent.CompletionStage;
  */
 public final class WebDavSettingsBinding {
 
-    private PluginConfigRegistry registry;
-    private boolean initialized;
-    private boolean enabled;
+    private volatile PluginConfigRegistry registry;
+    private volatile boolean initialized;
+    private volatile boolean enabled;
 
     /**
      * Binds this plugin to the runtime config registry and registers the WebDAV settings schema. The
@@ -33,15 +33,18 @@ public final class WebDavSettingsBinding {
      * @throws NullPointerException when {@code value} is null
      */
     public CompletionStage<ConfigBindingResult> init(final PluginConfigRegistry value) {
-        registry = Objects.requireNonNull(value, "value");
+        final PluginConfigRegistry activeRegistry = Objects.requireNonNull(value, "value");
+        registry = activeRegistry;
         try {
-            return registry.registerSchema(WebDavConfigSchema.SCHEMA, List.of()).handle((ignored, failure) -> {
-                if (failure == null) {
-                    initialized = true;
-                    return ConfigBindingResult.APPLIED;
-                }
-                return registration(unwrap(failure));
-            });
+            return activeRegistry
+                    .registerSchema(WebDavConfigSchema.SCHEMA, List.of())
+                    .handle((ignored, failure) -> {
+                        if (failure == null) {
+                            initialized = true;
+                            return ConfigBindingResult.APPLIED;
+                        }
+                        return registration(unwrap(failure));
+                    });
         } catch (RuntimeException failure) {
             return completedResult(registration(failure));
         }
@@ -52,29 +55,30 @@ public final class WebDavSettingsBinding {
      * disabled) on any read/parse/validation error. Never logs the password.
      */
     public CompletionStage<WebDavConfig> read() {
-        if (!initialized || registry == null || !enabled) {
+        final PluginConfigRegistry activeRegistry = registry;
+        if (!initialized || activeRegistry == null || !enabled) {
             return completedConfig(null);
         }
         final CompletableFuture<ConfigReadResult<Boolean>> enabledRead =
-                registry.read(WebDavConfigSchema.ENABLED).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.ENABLED).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<String>> urlRead =
-                registry.read(WebDavConfigSchema.URL).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.URL).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<String>> usernameRead =
-                registry.read(WebDavConfigSchema.USERNAME).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.USERNAME).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<String>> passwordRead =
-                registry.read(WebDavConfigSchema.PASSWORD).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.PASSWORD).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<String>> remotePathRead =
-                registry.read(WebDavConfigSchema.REMOTE_PATH).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.REMOTE_PATH).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<Boolean>> verifyTlsRead =
-                registry.read(WebDavConfigSchema.VERIFY_TLS).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.VERIFY_TLS).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<Integer>> retryMaxRead =
-                registry.read(WebDavConfigSchema.RETRY_MAX).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.RETRY_MAX).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<Integer>> retryBaseRead =
-                registry.read(WebDavConfigSchema.RETRY_BASE_DELAY_MS).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.RETRY_BASE_DELAY_MS).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<Integer>> timeoutRead =
-                registry.read(WebDavConfigSchema.TIMEOUT_SECONDS).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.TIMEOUT_SECONDS).toCompletableFuture();
         final CompletableFuture<ConfigReadResult<String>> remoteTriggerRead =
-                registry.read(WebDavConfigSchema.REMOTE_TRIGGER).toCompletableFuture();
+                activeRegistry.read(WebDavConfigSchema.REMOTE_TRIGGER).toCompletableFuture();
 
         return CompletableFuture.allOf(
                         enabledRead,
@@ -99,6 +103,16 @@ public final class WebDavSettingsBinding {
                         timeoutRead.join(),
                         remoteTriggerRead.join()))
                 .exceptionally(failure -> null);
+    }
+
+    /**
+     * Reports whether schema registration has completed and the binding is ready to read config.
+     *
+     * @return {@code true} once {@link #init(PluginConfigRegistry)} has applied the schema and
+     *     before {@link #shutdown()}
+     */
+    public boolean isInitialized() {
+        return initialized;
     }
 
     /** Permits configuration reads. Until this is called {@code read()} fails closed with no config. */

@@ -4,23 +4,23 @@ import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
-import java.awt.AWTEvent;
+import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.HeadlessException;
 import java.awt.Rectangle;
-import java.awt.Toolkit;
 import java.awt.Window;
-import java.awt.event.AWTEventListener;
 import java.awt.event.HierarchyListener;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
@@ -76,6 +76,25 @@ final class ViewportPanelInstaller {
             final EmbeddedPanelContributionDescriptor descriptor,
             final BooleanSupplier documentOpen,
             final Function<EmbeddedPanelContributionDescriptor, JComponent> contentBuilder) {
+        return install(resolver, descriptor, documentOpen, contentBuilder, null);
+    }
+
+    /**
+     * Installs one viewport panel wired to project-file lifecycle completions.
+     *
+     * @param resolver verified panel resolver used to reach the main frame
+     * @param descriptor the viewport contribution
+     * @param documentOpen reports whether a document is open; while true the panel hides
+     * @param contentBuilder builds the rendered content for the current descriptor
+     * @param projectFileLifecycle optional project-file completion source driving document-state re-sync
+     * @return the installed panel handle
+     */
+    static EmbeddedPanelHostOperations.PanelHandle install(
+            final VerifiedMemberResolver resolver,
+            final EmbeddedPanelContributionDescriptor descriptor,
+            final BooleanSupplier documentOpen,
+            final Function<EmbeddedPanelContributionDescriptor, JComponent> contentBuilder,
+            final ProjectFileCompletionSource projectFileLifecycle) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(documentOpen, "documentOpen");
@@ -96,7 +115,8 @@ final class ViewportPanelInstaller {
                 layeredPane,
                 descriptor,
                 () -> readDocumentOpen(resolver, documentOpen),
-                contentBuilder);
+                contentBuilder,
+                projectFileLifecycle);
     }
 
     static EmbeddedPanelHostOperations.PanelHandle install(
@@ -106,6 +126,17 @@ final class ViewportPanelInstaller {
             final EmbeddedPanelContributionDescriptor descriptor,
             final BooleanSupplier documentOpen,
             final Function<EmbeddedPanelContributionDescriptor, JComponent> contentBuilder) {
+        return install(frame, viewport, layeredPane, descriptor, documentOpen, contentBuilder, null);
+    }
+
+    static EmbeddedPanelHostOperations.PanelHandle install(
+            final Container frame,
+            final Component viewport,
+            final JLayeredPane layeredPane,
+            final EmbeddedPanelContributionDescriptor descriptor,
+            final BooleanSupplier documentOpen,
+            final Function<EmbeddedPanelContributionDescriptor, JComponent> contentBuilder,
+            final ProjectFileCompletionSource projectFileLifecycle) {
         final AtomicReference<EmbeddedPanelContributionDescriptor> currentDescriptor =
                 new AtomicReference<>(descriptor);
         final AtomicBoolean closed = new AtomicBoolean();
@@ -181,16 +212,20 @@ final class ViewportPanelInstaller {
         viewport.addHierarchyListener(hierarchyListener);
         frame.addHierarchyListener(hierarchyListener);
         layeredPane.addHierarchyListener(hierarchyListener);
-        final AWTEventListener awtListener = event -> scheduleSync.run();
-        boolean awtListenerRegistered = false;
-        try {
-            Toolkit.getDefaultToolkit()
-                    .addAWTEventListener(awtListener, AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
-            awtListenerRegistered = true;
-        } catch (HeadlessException ignored) {
-            // Headless unit tests without an AWT toolkit rely on HierarchyListener + OverlayLayoutBinding.
+        final Consumer<ProjectFileOperationResult> lifecycleListener = result -> {
+            if (result == null || closed.get()) {
+                return;
+            }
+            final ProjectFileOperationType op = result.request().operation();
+            if (op == ProjectFileOperationType.OPEN
+                    || op == ProjectFileOperationType.CREATE
+                    || op == ProjectFileOperationType.CLOSE) {
+                scheduleSync.run();
+            }
+        };
+        if (projectFileLifecycle != null) {
+            projectFileLifecycle.registerCompletionListener(lifecycleListener);
         }
-        final boolean detachAwtListener = awtListenerRegistered;
         scheduleSync.run();
 
         return new EmbeddedPanelHostOperations.PanelHandle() {
@@ -226,10 +261,10 @@ final class ViewportPanelInstaller {
                     return;
                 }
                 handleClosed = true;
+                if (projectFileLifecycle != null) {
+                    projectFileLifecycle.unregisterCompletionListener(lifecycleListener);
+                }
                 VerifiedEmbeddedPanelHostOperations.runOnEdtLater(() -> {
-                    if (detachAwtListener) {
-                        Toolkit.getDefaultToolkit().removeAWTEventListener(awtListener);
-                    }
                     viewport.removeHierarchyListener(hierarchyListener);
                     frame.removeHierarchyListener(hierarchyListener);
                     layeredPane.removeHierarchyListener(hierarchyListener);

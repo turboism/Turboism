@@ -46,6 +46,8 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -250,6 +252,153 @@ final class PythonSdkEndToEndIntegrationTest {
     }
 
     @Test
+    void bindsKeywordAndMixedArgumentsOnOverloadedSdkMethodsEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final FakeParameter paramAngleX = new FakeParameter("ParamAngleX", "Angle X", 0.0f, -30.0f, 30.0f, 0.0f);
+        final FakeParameter paramEyeL = new FakeParameter("ParamEyeLOpen", "Eye L Open", 1.0f, 0.0f, 1.0f, 1.0f);
+        final FakeCubismModel fakeModel = new FakeCubismModel(List.of(paramAngleX, paramEyeL), List.of());
+        final CubismFacade facade = new FakeCubismFacade(fakeModel, null);
+        final List<String> customSubscriptions = new CopyOnWriteArrayList<>();
+        final EventBus eventBus = new dev.turboism.test.event.RecordingEventBus() {
+            @Override
+            public Registration subscribeCustom(
+                    final String providerId,
+                    final String eventId,
+                    final EventPriority priority,
+                    final Consumer<PluginCustomEvent> listener) {
+                customSubscriptions.add(providerId + ":" + eventId + ":" + priority.name());
+                return () -> {};
+            }
+        };
+        final List<String> registeredActions = new CopyOnWriteArrayList<>();
+        final RecordingActionRegistry actions = new RecordingActionRegistry() {
+            @Override
+            public Registration register(final String id, final Action action) {
+                registeredActions.add(id + ":" + action.label() + ":"
+                        + action.defaultShortcut().orElse(""));
+                return super.register(id, action);
+            }
+        };
+        final List<String> permissions = List.of(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_PARAMETER_READ,
+                PermissionIds.TURBOISM_ACTION_REGISTER,
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
+
+        final DisposableScope pluginScope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facade)
+                .eventBus(eventBus)
+                .actions(actions)
+                .disposableScope(pluginScope)
+                .permissions(permissions.stream()
+                        .map(PythonSdkEndToEndIntegrationTest::perm)
+                        .toList())
+                .build();
+
+        writeScript("overload-kwargs-suite", "overload.kwargs", permissions, """
+                from turboism import active_context
+                from turboism.action import Action
+                from turboism.cubism.id import ParameterId
+                from turboism.event import EventPriority, EventThreadAffinity
+                from turboism.runtime import PluginLifecycleEvent
+
+                ctx = active_context()
+                params = ctx.cubism().model().active().parameters()
+
+                # 1. Same-arity same-name overloads disambiguated by runtime argument type on Java gateway
+                p_str = params.find_by_id(id="ParamAngleX")
+                assert p_str is not None and p_str.name() == "Angle X"
+                p_id = params.find_by_id(id=ParameterId("ParamEyeLOpen"))
+                assert p_id is not None and p_id.name() == "Eye L Open"
+
+                # 2. Overloaded static method (Action.of): pure keyword and mixed positional + keyword
+                a_kw = Action.of(handler=lambda act_ctx: None, label="Kw Action", id="py.kw.action")
+                ctx.actions().register("py.kw.action", a_kw)
+                a_mix = Action.of(
+                    "py.mix.action",
+                    "Mix Action",
+                    handler=lambda act_ctx: None,
+                    default_shortcut="Ctrl+Shift+K",
+                )
+                ctx.actions().register("py.mix.action", a_mix)
+
+                # 3. Overloaded instance methods (EventBus.subscribe & subscribe_custom)
+                bus = ctx.event_bus()
+                r1 = bus.subscribe(listener=lambda ev: None, type=PluginLifecycleEvent.On)
+                r2 = bus.subscribe(
+                    PluginLifecycleEvent.On,
+                    priority=EventPriority.HIGH,
+                    listener=lambda ev: None,
+                )
+                r3 = bus.subscribe(
+                    PluginLifecycleEvent.On,
+                    EventPriority.LOW,
+                    listener=lambda ev: None,
+                )
+                r4 = bus.subscribe(
+                    type=PluginLifecycleEvent.On,
+                    thread_affinity=EventThreadAffinity.ASYNC,
+                    listener=lambda ev: None,
+                )
+                r5 = bus.subscribe_custom(
+                    listener=lambda ev: None,
+                    event_id="ping",
+                    provider_id="py.test",
+                )
+                r6 = bus.subscribe_custom(
+                    "py.test",
+                    "ping",
+                    priority=EventPriority.LOW,
+                    listener=lambda ev: None,
+                )
+                for reg in (r1, r2, r3, r4, r5, r6):
+                    reg.close()
+
+                # 4. Diagnostic TypeError checks on invalid / duplicate / unmatched keyword arguments
+                for bad_call, expected_fragment in [
+                    (lambda: bus.subscribe(type=PluginLifecycleEvent.On, bogus=1), "unexpected keyword argument"),
+                    (
+                        lambda: bus.subscribe(PluginLifecycleEvent.On, type=PluginLifecycleEvent.On, listener=lambda ev: None),
+                        "multiple values for argument",
+                    ),
+                    (lambda: bus.subscribe(type=PluginLifecycleEvent.On), "no matching overload"),
+                ]:
+                    try:
+                        bad_call()
+                        raise AssertionError(f"Expected TypeError containing {expected_fragment!r}")
+                    except TypeError as exc:
+                        assert expected_fragment in str(exc), f"Unexpected TypeError: {exc}"
+
+                print("OVERLOAD_KWARGS_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, context, pluginScope, host, ignored -> {});
+            final ScriptRunHandle handle = service.run(new ScriptRunRequest(new ScriptId("overload.kwargs"), Map.of()));
+            final ScriptRunResult result =
+                    handle.completion().toCompletableFuture().get(20, TimeUnit.SECONDS);
+
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Script failed: " + result.failure() + " / output=" + result.output());
+            assertTrue(result.output().contains("OVERLOAD_KWARGS_OK"), result.output());
+            assertEquals(
+                    List.of("py.kw.action:Kw Action:", "py.mix.action:Mix Action:Ctrl+Shift+K"), registeredActions);
+            assertEquals(List.of("py.test:ping:NORMAL", "py.test:ping:LOW"), customSubscriptions);
+            assertEquals(
+                    0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
+        } finally {
+            pluginScope.close();
+        }
+    }
+
+    @Test
     void bridgesValueTypeReceiversTypedEnumsAndHydratedExceptionsEndToEnd() throws Exception {
         final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
         assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
@@ -384,6 +533,83 @@ final class PythonSdkEndToEndIntegrationTest {
                     result.status(),
                     () -> "Script failed: " + result.failure() + " / output=" + result.output());
             assertTrue(result.output().contains("VALUE_TYPES_OK"), result.output());
+            assertEquals(
+                    0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
+        } finally {
+            pluginScope.close();
+        }
+    }
+
+    @Test
+    void marshalsBigDecimalNumbersAndOutputStreamWritePngEndToEnd() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final FakeCubismModel fakeModel = new FakeCubismModel(List.of(), List.of());
+        final CubismFacade facade = new FakeCubismFacade(fakeModel, AuthoringTransactionService.unavailable());
+        final DisposableScope pluginScope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(pluginScope)
+                .permissions(List.of())
+                .build();
+
+        writeScript("bigdecimal-outputstream-e2e", "bigdecimal.outputstream.e2e", List.of(), """
+                import io
+                from turboism.cubism.model import CubismExportTexture
+                from turboism.json import Json
+
+                # 1. Json.parse_object / parse_array return native Python int/float for BigDecimal numbers
+                parsed = Json.parse_object(
+                    '{"i": 42, "f1": 1.0, "pi": 3.14159, "neg0": -0.0, "sci": 1.5e-4, "huge": 1e25}'
+                )
+                assert type(parsed["i"]) is int and parsed["i"] == 42
+                assert type(parsed["f1"]) is float and parsed["f1"] == 1.0
+                assert type(parsed["pi"]) is float and abs(parsed["pi"] - 3.14159) < 1e-12
+                assert type(parsed["neg0"]) is float and parsed["neg0"] == 0.0
+                assert type(parsed["sci"]) is float and abs(parsed["sci"] - 1.5e-4) < 1e-15
+                assert type(parsed["huge"]) is float and abs(parsed["huge"] - 1e25) < 1e13
+
+                arr = Json.parse_array("[1, 2.5, -0.0, 99999999999999999999999999]")
+                assert type(arr[0]) is int and arr[0] == 1
+                assert type(arr[1]) is float and arr[1] == 2.5
+                assert type(arr[2]) is float and arr[2] == 0.0
+                assert type(arr[3]) is float and abs(arr[3] - 1e26) < 1e14
+
+                # 2. CubismExportTexture.write_png(io.BytesIO()) streams valid PNG and leaves buffer open
+                width, height = 4, 4
+                pixels = [0xFFFF0000 if (i % 2 == 0) else 0xFF00FF00 for i in range(width * height)]
+                tex = CubismExportTexture(width, height, pixels)
+                expected_png = tex.encode_png(False)
+
+                buf1 = io.BytesIO()
+                tex.write_png(buf1)
+                assert not buf1.closed, "write_png(output) must not close caller BytesIO"
+                png1 = buf1.getvalue()
+                assert png1.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+                assert len(png1) > 24
+
+                buf2 = io.BytesIO()
+                tex.write_png(buf2, False)
+                assert not buf2.closed, "write_png(output, allow_parallel_strips) must not close caller BytesIO"
+                assert buf2.getvalue() == expected_png
+
+                print("BIGDECIMAL_OUTPUTSTREAM_E2E_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, context, pluginScope, host, ignored -> {});
+            final ScriptRunHandle handle =
+                    service.run(new ScriptRunRequest(new ScriptId("bigdecimal.outputstream.e2e"), Map.of()));
+            final ScriptRunResult result =
+                    handle.completion().toCompletableFuture().get(20, TimeUnit.SECONDS);
+
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Script failed: " + result.failure() + " / output=" + result.output());
+            assertTrue(result.output().contains("BIGDECIMAL_OUTPUTSTREAM_E2E_OK"), result.output());
             assertEquals(
                     0, host.handleRegistry().liveHandleCount(), "All execution handles must be released on completion");
         } finally {
