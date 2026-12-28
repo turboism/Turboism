@@ -645,6 +645,140 @@ final class AsmEmissionContractScannerTest {
                 report.unresolvableEmittedMembers().toString());
     }
 
+    @Test
+    void allowsExactInstructionReplayBufferPassthroughAndRejectsForgedRecordCalls() throws Exception {
+        final String replayBufferOwner = "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer";
+        final String entryDesc = "Ldev/turboism/adapter/cubism/optimization/InstructionReplayBuffer$Entry;";
+        final String recordMethodDesc = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)" + entryDesc;
+        final String recordFieldDesc = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)" + entryDesc;
+
+        // 1. Valid passthrough visitor: forwards exact incoming visitMethodInsn/visitFieldInsn args.
+        final String validCls = BASE_PKG + "ValidReplayBufferVisitor";
+        final ClassWriter validCw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        validCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, validCls, null, "org/objectweb/asm/MethodVisitor", null);
+        validCw.visitSource("ValidReplayBufferVisitor.java", null);
+        validCw.visitField(Opcodes.ACC_PRIVATE, "buf", "L" + replayBufferOwner + ";", null, null)
+                .visitEnd();
+        emitContractBindingInit(validCw, validCls, CONTRACT_ID);
+
+        final MethodVisitor vmi = validCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        vmi.visitCode();
+        vmi.visitVarInsn(Opcodes.ALOAD, 0);
+        vmi.visitFieldInsn(Opcodes.GETFIELD, validCls, "buf", "L" + replayBufferOwner + ";");
+        vmi.visitVarInsn(Opcodes.ILOAD, 1);
+        vmi.visitVarInsn(Opcodes.ALOAD, 2);
+        vmi.visitVarInsn(Opcodes.ALOAD, 3);
+        vmi.visitVarInsn(Opcodes.ALOAD, 4);
+        vmi.visitVarInsn(Opcodes.ILOAD, 5);
+        vmi.visitMethodInsn(Opcodes.INVOKEVIRTUAL, replayBufferOwner, "recordMethodInsn", recordMethodDesc, false);
+        vmi.visitInsn(Opcodes.POP);
+        vmi.visitInsn(Opcodes.RETURN);
+        vmi.visitMaxs(0, 0);
+        vmi.visitEnd();
+
+        final MethodVisitor vfi = validCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                null,
+                null);
+        vfi.visitCode();
+        vfi.visitVarInsn(Opcodes.ALOAD, 0);
+        vfi.visitFieldInsn(Opcodes.GETFIELD, validCls, "buf", "L" + replayBufferOwner + ";");
+        vfi.visitVarInsn(Opcodes.ILOAD, 1);
+        vfi.visitVarInsn(Opcodes.ALOAD, 2);
+        vfi.visitVarInsn(Opcodes.ALOAD, 3);
+        vfi.visitVarInsn(Opcodes.ALOAD, 4);
+        vfi.visitMethodInsn(Opcodes.INVOKEVIRTUAL, replayBufferOwner, "recordFieldInsn", recordFieldDesc, false);
+        vfi.visitInsn(Opcodes.POP);
+        vfi.visitInsn(Opcodes.RETURN);
+        vfi.visitMaxs(0, 0);
+        vfi.visitEnd();
+        validCw.visitEnd();
+        writeClass(validCls, validCw.toByteArray());
+
+        // 2. Forged visitor: (a) injects a constant host method outside visitMethodInsn, and
+        //    (b) mutates the owner inside visitMethodInsn before calling recordMethodInsn.
+        final String forgedCls = BASE_PKG + "ForgedReplayBufferVisitor";
+        final ClassWriter forgedCw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        forgedCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, forgedCls, null, "org/objectweb/asm/MethodVisitor", null);
+        forgedCw.visitSource("ForgedReplayBufferVisitor.java", null);
+        forgedCw.visitField(Opcodes.ACC_PRIVATE, "buf", "L" + replayBufferOwner + ";", null, null)
+                .visitEnd();
+        emitContractBindingInit(forgedCw, forgedCls, CONTRACT_ID);
+
+        final MethodVisitor inject = forgedCw.visitMethod(Opcodes.ACC_PUBLIC, "inject", "()V", null, null);
+        inject.visitCode();
+        inject.visitVarInsn(Opcodes.ALOAD, 0);
+        inject.visitFieldInsn(Opcodes.GETFIELD, forgedCls, "buf", "L" + replayBufferOwner + ";");
+        inject.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        inject.visitLdcInsn("com/live2d/cubism/ForgedHost");
+        inject.visitLdcInsn("sneak");
+        inject.visitLdcInsn("()V");
+        inject.visitInsn(Opcodes.ICONST_0);
+        inject.visitMethodInsn(Opcodes.INVOKEVIRTUAL, replayBufferOwner, "recordMethodInsn", recordMethodDesc, false);
+        inject.visitInsn(Opcodes.POP);
+        inject.visitInsn(Opcodes.RETURN);
+        inject.visitMaxs(0, 0);
+        inject.visitEnd();
+
+        final MethodVisitor tamperedVmi = forgedCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        tamperedVmi.visitCode();
+        tamperedVmi.visitVarInsn(Opcodes.ALOAD, 0);
+        tamperedVmi.visitFieldInsn(Opcodes.GETFIELD, forgedCls, "buf", "L" + replayBufferOwner + ";");
+        tamperedVmi.visitVarInsn(Opcodes.ILOAD, 1);
+        tamperedVmi.visitVarInsn(Opcodes.ALOAD, 2);
+        tamperedVmi.visitLdcInsn("tamperedName");
+        tamperedVmi.visitVarInsn(Opcodes.ALOAD, 4);
+        tamperedVmi.visitVarInsn(Opcodes.ILOAD, 5);
+        tamperedVmi.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, replayBufferOwner, "recordMethodInsn", recordMethodDesc, false);
+        tamperedVmi.visitInsn(Opcodes.POP);
+        tamperedVmi.visitInsn(Opcodes.RETURN);
+        tamperedVmi.visitMaxs(0, 0);
+        tamperedVmi.visitEnd();
+        forgedCw.visitEnd();
+        writeClass(forgedCls, forgedCw.toByteArray());
+
+        final var declarations = Map.of(CONTRACT_ID, AsmEmissionContractScanner.ContractMemberDeclarations.EMPTY);
+        final var report = AsmEmissionContractScanner.scan(
+                tempDir, Set.of(), Map.of(), Set.of(CONTRACT_ID), declarations, BytecodeContractTable.DEFAULT_RESOLVER);
+
+        // ValidReplayBufferVisitor must produce zero undeclared/unresolvable findings.
+        assertTrue(
+                report.undeclaredEmittedCallees().stream().noneMatch(s -> s.contains("ValidReplayBufferVisitor")),
+                report.undeclaredEmittedCallees().toString());
+        assertTrue(
+                report.unresolvableEmittedMembers().stream().noneMatch(s -> s.contains("ValidReplayBufferVisitor")),
+                report.unresolvableEmittedMembers().toString());
+        // Forged constant call is caught as an undeclared host callee.
+        assertEquals(
+                1,
+                report.undeclaredEmittedCallees().size(),
+                report.undeclaredEmittedCallees().toString());
+        assertTrue(
+                report.undeclaredEmittedCallees().iterator().next().contains("com/live2d/cubism/ForgedHost.sneak()V"),
+                report.undeclaredEmittedCallees().toString());
+        // Tampered visitMethodInsn passthrough is caught as unresolvable.
+        assertEquals(
+                1,
+                report.unresolvableEmittedMembers().size(),
+                report.unresolvableEmittedMembers().toString());
+        assertTrue(
+                report.unresolvableEmittedMembers().iterator().next().contains("tamperedName"),
+                report.unresolvableEmittedMembers().toString());
+    }
+
     private static void emitContractBindingInit(final ClassWriter cw, final String cls, final String contractId) {
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();

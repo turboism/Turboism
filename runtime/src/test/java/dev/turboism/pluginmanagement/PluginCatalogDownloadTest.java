@@ -1047,6 +1047,101 @@ class PluginCatalogDownloadTest {
                 .isEmpty());
     }
 
+    @Test
+    void fetchCatalogChangelogFallsBackFromLocalizedVariantsToEnglishAndFormats8DigitGeneration() throws Exception {
+        final List<URI> requested = new ArrayList<>();
+        final PluginCatalogClient client = client(uri -> {
+            requested.add(uri);
+            if (uri.getPath().endsWith("/CHANGELOG_zh.md")) {
+                return statusResponse(uri, 404, "");
+            }
+            if (uri.getPath().endsWith("/CHANGELOG.md")) {
+                return statusResponse(uri, 200, "## 1.2.3\n\n- Fixed crash on load.");
+            }
+            return statusResponse(uri, 404, "");
+        });
+
+        final Optional<String> result =
+                client.fetchCatalogChangelog(69L, "dev.turboism.sample", "1.2.3", Locale.SIMPLIFIED_CHINESE);
+
+        assertEquals(Optional.of("## 1.2.3\n\n- Fixed crash on load."), result);
+        assertEquals(2, requested.size());
+        assertEquals(
+                "/api/v2/generations/00000069/changelogs/dev.turboism.sample/1.2.3/CHANGELOG_zh.md",
+                requested.get(0).getPath());
+        assertEquals(
+                "/api/v2/generations/00000069/changelogs/dev.turboism.sample/1.2.3/CHANGELOG.md",
+                requested.get(1).getPath());
+
+        final PluginCatalogClient jaKoClient = client(uri -> {
+            if (uri.getPath().endsWith("/CHANGELOG_ja.md")) {
+                return statusResponse(uri, 200, "## 1.0.0\n\n- 日本語の変更点");
+            }
+            if (uri.getPath().endsWith("/CHANGELOG_ko.md")) {
+                return statusResponse(uri, 200, "## 1.0.0\n\n- 한국어 변경 로그");
+            }
+            return statusResponse(uri, 404, "");
+        });
+        assertEquals(
+                Optional.of("## 1.0.0\n\n- 日本語の変更点"),
+                jaKoClient.fetchCatalogChangelog(12L, "dev.turboism.sample", "1.0.0", Locale.JAPANESE));
+        assertEquals(
+                Optional.of("## 1.0.0\n\n- 한국어 변경 로그"),
+                jaKoClient.fetchCatalogChangelog(12L, "dev.turboism.sample", "1.0.0", Locale.KOREAN));
+    }
+
+    @Test
+    void fetchCatalogChangelogEnforcesSecurityBounds64KiBCapAndHtmlFallback() throws Exception {
+        final PluginCatalogClient missingClient = client(uri -> statusResponse(uri, 404, ""));
+        assertTrue(missingClient
+                .fetchCatalogChangelog(12L, "dev.turboism.sample", "1.0.0", Locale.ENGLISH)
+                .isEmpty());
+        assertTrue(missingClient
+                .fetchCatalogChangelog(0L, "dev.turboism.sample", "1.0.0", Locale.ENGLISH)
+                .isEmpty());
+
+        assertThrows(
+                IOException.class,
+                () -> missingClient.fetchCatalogChangelog(12L, "../escape", "1.0.0", Locale.ENGLISH));
+        assertThrows(
+                IOException.class,
+                () -> missingClient.fetchCatalogChangelog(12L, "dev.turboism.sample", "1.0/bad", Locale.ENGLISH));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PluginCatalogClient(
+                        URI.create("http://plugin.turboism.dev/api/v2/catalog.json"),
+                        PluginCatalogClient.SIGNATURE_URI,
+                        Duration.ofSeconds(5),
+                        uri -> statusResponse(uri, 200, "## Insecure")));
+
+        final String oversized = "a".repeat(PluginCatalogClient.MAX_CHANGELOG_BYTES + 1);
+        final PluginCatalogClient oversizedClient = client(uri -> statusResponse(uri, 200, oversized));
+        assertThrows(
+                IOException.class,
+                () -> oversizedClient.fetchCatalogChangelog(12L, "dev.turboism.sample", "1.0.0", Locale.ENGLISH));
+
+        final PluginCatalogClient htmlFallbackClient = client(uri -> {
+            if (uri.getPath().endsWith("/CHANGELOG_zh.md")) {
+                return statusResponse(uri, 200, "<!DOCTYPE html><html><body>404</body></html>", "text/html");
+            }
+            if (uri.getPath().endsWith("/CHANGELOG.md")) {
+                return statusResponse(uri, 200, "## Valid Changelog", "text/markdown");
+            }
+            return statusResponse(uri, 404, "");
+        });
+        assertEquals(
+                Optional.of("## Valid Changelog"),
+                htmlFallbackClient.fetchCatalogChangelog(
+                        12L, "dev.turboism.sample", "1.0.0", Locale.SIMPLIFIED_CHINESE));
+
+        final PluginCatalogClient allHtmlClient = client(
+                uri -> statusResponse(uri, 200, "<!doctype html><html><body>Next.js 404</body></html>", "text/html"));
+        assertTrue(allHtmlClient
+                .fetchCatalogChangelog(12L, "dev.turboism.sample", "1.0.0", Locale.ENGLISH)
+                .isEmpty());
+    }
+
     private static HttpURLConnection statusResponse(final URI uri, final int status, final String body)
             throws IOException {
         return statusResponse(uri, status, body, null);

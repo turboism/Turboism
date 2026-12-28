@@ -12,7 +12,7 @@ import java.util.function.Predicate;
  * <p>Delegates all enumeration and indexing to the shared runtime index so bootstrap and runtime
  * installers share one loaded-class snapshot per install phase.</p>
  */
-final class LoadedClassIndex {
+public final class LoadedClassIndex {
 
     private final dev.turboism.adapter.cubism.optimization.LoadedClassIndex delegate;
 
@@ -27,7 +27,7 @@ final class LoadedClassIndex {
      * @param instrumentation the instrumentation to resolve or enumerate through
      * @return the snapshot for this pass
      */
-    static LoadedClassIndex snapshot(final Instrumentation instrumentation) {
+    public static LoadedClassIndex snapshot(final Instrumentation instrumentation) {
         return new LoadedClassIndex(
                 dev.turboism.adapter.cubism.optimization.LoadedClassIndex.snapshot(instrumentation));
     }
@@ -38,12 +38,17 @@ final class LoadedClassIndex {
      * @param instrumentation the instrumentation to enumerate through
      * @return a newly sampled snapshot
      */
-    static LoadedClassIndex captureFresh(final Instrumentation instrumentation) {
+    public static LoadedClassIndex captureFresh(final Instrumentation instrumentation) {
         return new LoadedClassIndex(
                 dev.turboism.adapter.cubism.optimization.LoadedClassIndex.captureFresh(instrumentation));
     }
 
-    dev.turboism.adapter.cubism.optimization.LoadedClassIndex unwrap() {
+    /**
+     * Executes {@code unwrap}.
+     *
+     * @return the result
+     */
+    public dev.turboism.adapter.cubism.optimization.LoadedClassIndex unwrap() {
         return delegate;
     }
 
@@ -54,7 +59,7 @@ final class LoadedClassIndex {
      * @param filter additional acceptance test, such as an owner-name check
      * @return the accepted classes in enumeration order
      */
-    List<Class<?>> select(final ClassLoader loader, final Predicate<Class<?>> filter) {
+    public List<Class<?>> select(final ClassLoader loader, final Predicate<Class<?>> filter) {
         return delegate.select(loader, filter);
     }
 
@@ -66,7 +71,7 @@ final class LoadedClassIndex {
      * @param loader the defining loader every returned class must have
      * @return the matching classes, in the iteration order of {@code binaryNames}
      */
-    List<Class<?>> select(final Collection<String> binaryNames, final ClassLoader loader) {
+    public List<Class<?>> select(final Collection<String> binaryNames, final ClassLoader loader) {
         return delegate.select(binaryNames, loader);
     }
 
@@ -76,7 +81,7 @@ final class LoadedClassIndex {
      * @param binaryName the binary class name to look for
      * @return {@code true} when that name is already defined
      */
-    boolean containsName(final String binaryName) {
+    public boolean containsName(final String binaryName) {
         return delegate.containsName(binaryName);
     }
 
@@ -87,7 +92,7 @@ final class LoadedClassIndex {
      * @param loader the defining loader to match
      * @return {@code true} when that loader already defined the name
      */
-    boolean containsName(final String binaryName, final ClassLoader loader) {
+    public boolean containsName(final String binaryName, final ClassLoader loader) {
         return delegate.containsName(binaryName, loader);
     }
 
@@ -95,19 +100,19 @@ final class LoadedClassIndex {
      * @param binaryName the binary class name to look for
      * @return every loaded class with that name, in enumeration order
      */
-    List<Class<?>> named(final String binaryName) {
+    public List<Class<?>> named(final String binaryName) {
         return delegate.named(binaryName);
     }
 
     /** @return the enumeration size this snapshot was built from */
-    int size() {
+    public int size() {
         return delegate.size();
     }
 
     /**
      * @return every class of the enumeration, including {@code null} entries the JVM may report
      */
-    Class<?>[] all() {
+    public Class<?>[] all() {
         return delegate.all();
     }
 }

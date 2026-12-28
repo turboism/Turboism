@@ -89,9 +89,9 @@ final class NativeMeshEdgePatcher implements Opcodes {
                                 if (loop && suffix && method.equals("addEdgeIfNotExists$default")) totals[1]++;
                                 if (typed && owner.equals(MESH) && method.equals("chechExistingEdge_exe")) {
                                     require(
-                                            opcode == INVOKESPECIAL && desc.equals("(IIZ)Ljava/lang/Integer;"),
+                                            opcode == INVOKESPECIAL && !itf && desc.equals("(IIZ)Ljava/lang/Integer;"),
                                             "lookup invocation");
-                                    emitLookup(mv, base, opcode, owner, method, desc, itf);
+                                    emitLookup(mv, base);
                                     totals[2]++;
                                     return;
                                 }
@@ -151,8 +151,7 @@ final class NativeMeshEdgePatcher implements Opcodes {
         return writer.toByteArray();
     }
 
-    private static void emitLookup(
-            MethodVisitor mv, int base, int opcode, String owner, String name, String desc, boolean itf) {
+    private static void emitLookup(MethodVisitor mv, int base) {
         int a = base + 1, b = base + 2, filtered = base + 3, result = base + 4;
         Label nativePath = new Label(), absent = new Label(), done = new Label();
         mv.visitVarInsn(ISTORE, filtered);
@@ -175,7 +174,7 @@ final class NativeMeshEdgePatcher implements Opcodes {
         mv.visitJumpInsn(GOTO, done);
         mv.visitLabel(nativePath);
         arguments(mv, base, a, b, filtered);
-        mv.visitMethodInsn(opcode, owner, name, desc, itf);
+        mv.visitMethodInsn(INVOKESPECIAL, MESH, "chechExistingEdge_exe", "(IIZ)Ljava/lang/Integer;", false);
         mv.visitLabel(done);
     }
 

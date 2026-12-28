@@ -34,6 +34,7 @@ public final class MeshTriangulationHashPatcher {
 
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+    private static final String POINT_OWNER = "com/live2d/graphics3d/editableMesh/triangulation/TriPoint";
     private static final String[] CORNER_FIELDS = {
         OptimizationMeshHostNames.CORNER_FIELDS_A,
         OptimizationMeshHostNames.CORNER_FIELDS_B,
@@ -59,7 +60,7 @@ public final class MeshTriangulationHashPatcher {
 
     /** Returns patched bytes, or throws {@link NotApplicable} when the shape is not recognised. */
     public byte[] patch(final byte[] original) {
-        final String pointOwner = inspect(original);
+        inspect(original);
         final ClassWriter writer = AdapterBytecode.newMaxsWriter(AdapterBytecode.newClassReader(original));
         AdapterBytecode.newClassReader(original)
                 .accept(
@@ -74,8 +75,7 @@ public final class MeshTriangulationHashPatcher {
                                 final MethodVisitor delegate =
                                         super.visitMethod(access, name, descriptor, signature, exceptions);
                                 if (!"hashCode".equals(name) || !"()I".equals(descriptor)) return delegate;
-                                return new ReplacementHash(
-                                        delegate, expectedInternalName, pointOwner, expectedFieldDescriptor);
+                                return new ReplacementHash(delegate);
                             }
                         },
                         0);
@@ -87,47 +87,90 @@ public final class MeshTriangulationHashPatcher {
      * Float.hashCode(p.getY())}. Straight-line code, so no stack map frames are required.
      */
     private static final class ReplacementHash extends MethodVisitor {
-        private final String classOwner;
-        private final String pointOwner;
-        private final String pointDescriptor;
 
-        ReplacementHash(
-                final MethodVisitor delegate,
-                final String classOwner,
-                final String pointOwner,
-                final String pointDescriptor) {
+        ReplacementHash(final MethodVisitor delegate) {
             super(Opcodes.ASM9, delegate);
-            this.classOwner = classOwner;
-            this.pointOwner = pointOwner;
-            this.pointDescriptor = pointDescriptor;
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
-            for (int index = 0; index < CORNER_FIELDS.length; index++) {
-                emitPointHash(index);
-                if (index > 0) mv.visitInsn(Opcodes.IADD);
-            }
+            emitCornerAHash();
+            emitCornerBHash();
+            mv.visitInsn(Opcodes.IADD);
+            emitCornerCHash();
+            mv.visitInsn(Opcodes.IADD);
             mv.visitInsn(Opcodes.IRETURN);
         }
 
-        private void emitPointHash(final int index) {
-            for (final String accessor : new String[] {"getX", "getY"}) {
-                mv.visitVarInsn(Opcodes.ALOAD, 0);
-                mv.visitFieldInsn(Opcodes.GETFIELD, classOwner, CORNER_FIELDS[index], pointDescriptor);
-                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, pointOwner, accessor, "()F", false);
-                // Canonicalizes -0.0f to +0.0f so hashCode agrees with TriPoint.equals (fcmpg == 0).
-                mv.visitInsn(Opcodes.FCONST_0);
-                mv.visitInsn(Opcodes.FADD);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Float", "hashCode", "(F)I", false);
-                if ("getX".equals(accessor)) {
-                    mv.visitIntInsn(Opcodes.BIPUSH, 31);
-                    mv.visitInsn(Opcodes.IMUL);
-                } else {
-                    mv.visitInsn(Opcodes.IADD);
-                }
-            }
+        private void emitCornerAHash() {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(
+                    Opcodes.GETFIELD,
+                    MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME,
+                    OptimizationMeshHostNames.CORNER_FIELDS_A,
+                    MeshTriangulationHashTransformer.POINT_DESCRIPTOR);
+            emitGetXHashScaled();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(
+                    Opcodes.GETFIELD,
+                    MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME,
+                    OptimizationMeshHostNames.CORNER_FIELDS_A,
+                    MeshTriangulationHashTransformer.POINT_DESCRIPTOR);
+            emitGetYHashAdded();
+        }
+
+        private void emitCornerBHash() {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(
+                    Opcodes.GETFIELD,
+                    MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME,
+                    OptimizationMeshHostNames.CORNER_FIELDS_B,
+                    MeshTriangulationHashTransformer.POINT_DESCRIPTOR);
+            emitGetXHashScaled();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(
+                    Opcodes.GETFIELD,
+                    MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME,
+                    OptimizationMeshHostNames.CORNER_FIELDS_B,
+                    MeshTriangulationHashTransformer.POINT_DESCRIPTOR);
+            emitGetYHashAdded();
+        }
+
+        private void emitCornerCHash() {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(
+                    Opcodes.GETFIELD,
+                    MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME,
+                    OptimizationMeshHostNames.CORNER_FIELDS_C,
+                    MeshTriangulationHashTransformer.POINT_DESCRIPTOR);
+            emitGetXHashScaled();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(
+                    Opcodes.GETFIELD,
+                    MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME,
+                    OptimizationMeshHostNames.CORNER_FIELDS_C,
+                    MeshTriangulationHashTransformer.POINT_DESCRIPTOR);
+            emitGetYHashAdded();
+        }
+
+        private void emitGetXHashScaled() {
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT_OWNER, "getX", "()F", false);
+            // Canonicalizes -0.0f to +0.0f so hashCode agrees with TriPoint.equals (fcmpg == 0).
+            mv.visitInsn(Opcodes.FCONST_0);
+            mv.visitInsn(Opcodes.FADD);
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Float", "hashCode", "(F)I", false);
+            mv.visitIntInsn(Opcodes.BIPUSH, 31);
+            mv.visitInsn(Opcodes.IMUL);
+        }
+
+        private void emitGetYHashAdded() {
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT_OWNER, "getY", "()F", false);
+            // Canonicalizes -0.0f to +0.0f so hashCode agrees with TriPoint.equals (fcmpg == 0).
+            mv.visitInsn(Opcodes.FCONST_0);
+            mv.visitInsn(Opcodes.FADD);
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Float", "hashCode", "(F)I", false);
+            mv.visitInsn(Opcodes.IADD);
         }
 
         // Drop every original instruction of the constant-return body.
@@ -230,7 +273,9 @@ public final class MeshTriangulationHashPatcher {
 
                                 @Override
                                 public void visitEnd() {
-                                    if (!expectedInternalName.equals(internalName)) {
+                                    if (!expectedInternalName.equals(internalName)
+                                            || !MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME.equals(
+                                                    internalName)) {
                                         throw new NotApplicable("unexpected class: " + internalName);
                                     }
                                     if (hashMethodCount != 1 || !sawConstantHash) {
@@ -245,7 +290,9 @@ public final class MeshTriangulationHashPatcher {
                                             throw new NotApplicable(
                                                     "unexpected corner field: " + fieldNames.get(index));
                                         }
-                                        if (!expectedFieldDescriptor.equals(fieldTypes.get(index))) {
+                                        if (!expectedFieldDescriptor.equals(fieldTypes.get(index))
+                                                || !MeshTriangulationHashTransformer.POINT_DESCRIPTOR.equals(
+                                                        fieldTypes.get(index))) {
                                             throw new NotApplicable(
                                                     "unexpected corner field type: " + fieldTypes.get(index));
                                         }
@@ -267,7 +314,7 @@ public final class MeshTriangulationHashPatcher {
             throw new NotApplicable(
                     "class bytes are not parseable: " + malformed.getClass().getSimpleName());
         }
-        if (owner[0] == null) throw new NotApplicable("class was not inspected");
+        if (!POINT_OWNER.equals(owner[0])) throw new NotApplicable("unexpected corner point owner: " + owner[0]);
         return owner[0];
     }
 }

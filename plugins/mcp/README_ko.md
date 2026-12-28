@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.41` |
+| 버전 | `0.68.42` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 220 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 221 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -62,9 +62,9 @@ interface: swing
 
 1. Turboism 공식 릴리스 패키지 및 **플러그인 관리(Plugin Management)**를 통해 플러그인을 설치하고 활성화합니다.
 2. **Turboism → MCP 연결**을 엽니다. 이 창에는 현재 로컬 주소와 범위가 제한된 프로세스 내 연결/요청 이력이 표시됩니다.
-3. **stdio 클라이언트 설정** 항목을 로컬 MCP 클라이언트에 복사합니다(권장). 또는 직접 HTTP 클라이언트에 HTTP 주소를 복사합니다. 기본값은 `http://127.0.0.1:43123/mcp`입니다. stdio 클라이언트는 토큰을 직접 관리하지 않아도 되며, 직접 HTTP 클라이언트는 변경 도구 호출 및 세션 종료 시 `Authorization: Bearer <토큰>`(플러그인 상태 디렉터리의 `mcp.token` 내용)이 필요합니다.
+3. **stdio 클라이언트 설정** 항목을 로컬 MCP 클라이언트에 복사합니다(권장). 또는 직접 HTTP 클라이언트에 HTTP 주소를 복사합니다. 기본 우선 주소는 `http://127.0.0.1:43123/mcp`이며, 해당 포트가 이미 사용 중인 경우(예: 여러 Cubism 인스턴스를 동시에 실행할 때) 자동으로 다음 빈 루프백 포트로 폴백합니다(플러그인 설정 또는 `-Dturboism.mcp.autoPortFallback=true|false`, `-Dturboism.mcp.maxPortProbeCount=64`로 제어 가능). stdio 클라이언트는 토큰을 직접 관리하지 않아도 되며, 직접 HTTP 클라이언트는 변경 도구 호출 및 세션 종료 시 `Authorization: Bearer <토큰>`(플러그인 상태 디렉터리의 `mcp.token` 내용)이 필요합니다.
 4. 연결을 진단할 때는 창을 열어 둔 채 **새로 고침**으로 최신 이력을 불러옵니다.
-5. 프로그래밍 방식의 로컬 소비자는 사용자별 플러그인 상태 디렉터리에 소유자 전용 권한으로 저장된 `mcp-connection.json`을 읽을 수 있습니다.
+5. 프로그래밍 방식의 로컬 소비자는 사용자별 플러그인 상태 디렉터리의 인스턴스 레지스트리 `instances/<instanceId>.json` 또는 소유자 전용 권한으로 저장된 `mcp-connection.json`을 읽을 수 있습니다. 다중 인스턴스 실행 시 `TurboismMcpBridge`는 `--list-instances`, `--instance <id|pid>`(`TURBOISM_MCP_INSTANCE`), `--project <이름|경로|documentId>`(`TURBOISM_MCP_PROJECT`), `--endpoint <루프백 URL>`(`TURBOISM_MCP_ENDPOINT`)를 지원하며, 지정하지 않으면 가장 최근에 활성화된 실행 중 인스턴스로 라우팅합니다.
 6. `initialize`를 완료하고 `MCP-Session-Id`를 유지한 채 `notifications/initialized`를 전송하며 이후 요청에는 협상된 프로토콜 버전을 포함합니다.
 
 서버는 루프백에만 바인딩되며 연결 파일은 소유자 권한으로 보호됩니다. 표시되는 이력에는 MCP 세션 ID가 포함되지 않으며 프로세스 종료 시 폐기됩니다.
@@ -323,8 +323,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.apply_auto_mesh_preset` | 단일 네이티브 Undo 단계에서 명명된 네이티브 `MeshGeneratePreset`을 ArtMesh의 저장된 `MeshGenerateSetting`에 적용합니다. |
 | `turboism.authoring.meshes.algorithms_inspect` | `AutoMeshAlgorithmRegistry`에 등록된 AutoMesh 알고리즘과 파라미터, 프리셋, 현재 선택 상태를 조회합니다. |
 | `turboism.authoring.meshes.algorithms_configure` | 세션 내에서 등록된 AutoMesh 알고리즘 선택, 프리셋 선택 또는 알고리즘 파라미터 값을 업데이트합니다. |
-| `turboism.authoring.meshes.edit_snapshot` | 명시적 `artMeshId` 또는 활성 `MeshEditService` 세션의 정점·엣지 토폴로지를 읽습니다. |
+| `turboism.authoring.meshes.edit_snapshot` | 명시적 `artMeshId`의 정점·엣지 토폴로지 또는 페이지 분할된 `vertices`/`triangles`/`outline` 섹션과 낙관적 동시성 `state` 토큰을 읽거나, `artMeshId` 생략 시 활성 `MeshEditService` 세션을 읽습니다. |
 | `turboism.authoring.meshes.edit_points_edges` | 네이티브 Undo와 함께 ArtMesh 또는 활성 메시 편집 세션에 `add_points`, `move_points`, `delete_points`, `add_edges`, `delete_edges`를 적용합니다. |
+| `turboism.authoring.meshes.topology_edit` | 단일 네이티브 Undo 트랜잭션에서 ArtMesh에 리그 보존 로컬 메시 토폴로지 편집(`knife`, `subdivide`, `merge`, `connect`, `delete_with_fill`, `local_retriangulate`)을 적용하며, 낙관적 `expectedState`, `dryRun` 미리보기, 기본/일반/모프 키폼 전체 볼록성 검증 및 Glue 바인딩 마이그레이션을 지원합니다. |
 | `turboism.authoring.skinning.inspect` | 스키닝 워크플로우를 위해 ArtMesh 식별자, 부모 우선 연결 회전 체인 후보 및 기존 Glue 식별자를 나열합니다. |
 | `turboism.authoring.skinning.apply` | 네이티브 Undo와 함께 연결된 Rotation 디포머 체인을 따라 단일 ArtMesh에 네이티브 스키닝을 적용합니다. |
 | `turboism.authoring.skinning.apply_from_deform_path` | 네이티브 Undo와 함께 ArtMesh 변형 경로에서 Rotation 디포머 체인을 생성하고 네이티브 스키닝을 적용합니다. |
@@ -483,7 +484,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 220개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 221개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -562,6 +563,11 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.42
+
+- 자동 연속 루프백 포트 폴백(`autoPortFallback`, 기본값 `true`)과 소유권 검증 정리가 포함된 `instances/<instanceId>.json` 인스턴스별 디스커버리 레지스트리를 추가하여 여러 Cubism Editor 인스턴스가 동시에 MCP를 실행할 수 있도록 했습니다.
+- `TurboismMcpBridge`에 `--list-instances`, `--instance`, `--project`, `--endpoint` 대상 지정(및 `TURBOISM_MCP_*` 환경 변수), 이중 디렉터리 `WatchService` 탐색, ACP 인스턴스 자동 고정을 추가했습니다.
 
 ### 0.68.41
 

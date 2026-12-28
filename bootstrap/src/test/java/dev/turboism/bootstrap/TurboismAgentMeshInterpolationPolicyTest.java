@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.bootstrap.contributor.MeshInterpolationHookContributor;
 import dev.turboism.config.NativeOptimizationConfig;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.RuntimeStartupConfig;

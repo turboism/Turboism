@@ -1623,4 +1623,158 @@ class FrameworkUpdatesWindowTest {
                 UpdateFailureFormatter.formatMessage(I18N, "Trusted old installation evidence no longer matches"));
         assertEquals("updates.error.busy", UpdateFailureFormatter.formatMessage(I18N, "Cache writer already active"));
     }
+
+    @Test
+    void loadPlannedPluginNotesPrefersCatalogV2ChangelogForOfficialAndThirdPartyAndFallsBackForOfficial() {
+        final String sha = "a".repeat(40);
+        final var artifact = new dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact(
+                "application/java-archive",
+                "demo.jar",
+                "https://github.com/turboism/Turboism/releases/download/v1.1.0/demo.jar",
+                "0".repeat(64),
+                "1".repeat(64),
+                128L);
+        final var release = new dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease(
+                "1.1.0",
+                "stable",
+                "active",
+                java.time.Instant.now(),
+                "workflow",
+                List.of(),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/Turboism/releases/tag/v1.1.0",
+                Optional.of(sha),
+                artifact,
+                false);
+        final var thirdPartyPlugin = new dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin(
+                "com.community.helper",
+                "helper",
+                "Community Helper",
+                "Summary",
+                "community",
+                "Alice",
+                "MIT",
+                "https://github.com/alice/helper",
+                "https://github.com/alice/helper/issues",
+                java.util.Map.of(),
+                List.of(release));
+        final var officialPlugin = new dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin(
+                "dev.turboism.plugin.demo",
+                "demo",
+                "Official Demo",
+                "Summary",
+                "official",
+                "Turboism",
+                "MIT",
+                dev.turboism.internal.TurboismEndpoints.GITHUB_REPO_URL,
+                dev.turboism.internal.TurboismEndpoints.GITHUB_REPO_URL + "/issues",
+                java.util.Map.of(),
+                List.of(release));
+        final var thirdPartyRow = new PluginUpdateRow(
+                thirdPartyPlugin.id(),
+                "Community Helper",
+                "1.0.0",
+                "1.1.0",
+                false,
+                true,
+                CoordinatedPluginUpdateService.CompatibilityStatus.DUAL_COMPATIBLE,
+                "",
+                List.of(),
+                Optional.of(new dev.turboism.pluginmanagement.PluginAutoUpdatePlanner.PlannedUpdate(
+                        thirdPartyPlugin, release, PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"))));
+        final var officialRow = new PluginUpdateRow(
+                officialPlugin.id(),
+                "Official Demo",
+                "1.0.0",
+                "1.1.0",
+                true,
+                true,
+                CoordinatedPluginUpdateService.CompatibilityStatus.DUAL_COMPATIBLE,
+                "",
+                List.of(),
+                Optional.of(new dev.turboism.pluginmanagement.PluginAutoUpdatePlanner.PlannedUpdate(
+                        officialPlugin, release, PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"))));
+
+        // 1. Both third-party and official plugins prefer catalog v2 changelog when present.
+        final PluginCatalogClient catalogHasBoth = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI,
+                PluginCatalogClient.SIGNATURE_URI,
+                java.time.Duration.ofSeconds(5),
+                uri -> {
+                    final String path = uri.getPath();
+                    if (path.endsWith("/generations/00000042/changelogs/com.community.helper/1.1.0/CHANGELOG.md")) {
+                        return mockHttpResponse(uri, 200, "## 1.1.0\n\n- Third-party catalog changelog.");
+                    }
+                    if (path.endsWith("/generations/00000042/changelogs/dev.turboism.plugin.demo/1.1.0/CHANGELOG.md")) {
+                        return mockHttpResponse(uri, 200, "## 1.1.0\n\n- Official catalog changelog.");
+                    }
+                    return mockHttpResponse(uri, 404, "");
+                });
+        assertEquals(
+                "## 1.1.0\n\n- Third-party catalog changelog.",
+                FrameworkUpdatesWindow.loadPlannedPluginNotes(catalogHasBoth, 42L, thirdPartyRow, Locale.ENGLISH));
+        assertEquals(
+                "## 1.1.0\n\n- Official catalog changelog.",
+                FrameworkUpdatesWindow.loadPlannedPluginNotes(catalogHasBoth, 42L, officialRow, Locale.ENGLISH));
+
+        // 2. When catalog v2 changelog is missing (404), official falls back to fetchReleaseNotes, third-party is
+        // empty.
+        final PluginCatalogClient catalogMissingWithGithubFallback = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI,
+                PluginCatalogClient.SIGNATURE_URI,
+                java.time.Duration.ofSeconds(5),
+                uri -> {
+                    if (uri.getPath().endsWith("/plugins/demo/README.md")) {
+                        return mockHttpResponse(
+                                uri,
+                                200,
+                                "# Demo\n\n## Changelog\n\n### 1.1.0\n- Official GitHub fallback note.\n\n### 1.0.0\n- Initial.");
+                    }
+                    return mockHttpResponse(uri, 404, "");
+                });
+        final String officialFallback = FrameworkUpdatesWindow.loadPlannedPluginNotes(
+                catalogMissingWithGithubFallback, 42L, officialRow, Locale.ENGLISH);
+        assertTrue(officialFallback.contains("Official GitHub fallback note."), officialFallback);
+        assertEquals(
+                "",
+                FrameworkUpdatesWindow.loadPlannedPluginNotes(
+                        catalogMissingWithGithubFallback, 42L, thirdPartyRow, Locale.ENGLISH));
+    }
+
+    private static java.net.HttpURLConnection mockHttpResponse(
+            final java.net.URI uri, final int status, final String body) throws java.io.IOException {
+        final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        return new java.net.HttpURLConnection(uri.toURL()) {
+            @Override
+            public void connect() {}
+
+            @Override
+            public void disconnect() {}
+
+            @Override
+            public boolean usingProxy() {
+                return false;
+            }
+
+            @Override
+            public int getResponseCode() {
+                return status;
+            }
+
+            @Override
+            public java.io.InputStream getInputStream() {
+                return new java.io.ByteArrayInputStream(bytes);
+            }
+
+            @Override
+            public java.io.InputStream getErrorStream() {
+                return new java.io.ByteArrayInputStream(bytes);
+            }
+        };
+    }
 }

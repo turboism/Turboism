@@ -49,6 +49,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.swing.AbstractAction;
@@ -264,6 +265,9 @@ final class PluginManagementWindows {
     private volatile boolean bulkCancelRequested;
     private volatile DownloadControl activeBulkDownloadControl;
     private Predicate<List<PluginMarketReasonView.BulkPermissionItem>> bulkPermissionConfirmer;
+    private boolean customBulkPermissionConfirmer;
+    private Function<List<BulkUpdatePreviewDialog.UpdateItem>, Optional<List<BulkUpdatePreviewDialog.UpdateItem>>>
+            bulkUpdatePreviewConfirmer;
     private Predicate<CorePluginManagement.PendingChanges> pendingDiscardConfirmer;
     private Predicate<List<CorePluginManagement.PluginInfo>> batchUninstallConfirmer;
 
@@ -346,6 +350,14 @@ final class PluginManagementWindows {
                         JOptionPane.YES_NO_OPTION,
                         JOptionPane.WARNING_MESSAGE)
                 == JOptionPane.YES_OPTION;
+        this.bulkUpdatePreviewConfirmer = items -> BulkUpdatePreviewDialog.show(
+                pluginsSlot.current(),
+                i18n,
+                this.marketService,
+                this.marketService != null ? this.marketService.currentCatalogVersion() : 0L,
+                Locale.getDefault(Locale.Category.DISPLAY),
+                items,
+                this::openExternal);
         this.pendingDiscardConfirmer = this::confirmDiscardPendingChanges;
         this.batchUninstallConfirmer = this::confirmBatchUninstall;
         windowHost.onCloseSync(pluginDetailsExecutor::shutdownNow);
@@ -364,6 +376,13 @@ final class PluginManagementWindows {
 
     void setBulkPermissionConfirmer(final Predicate<List<PluginMarketReasonView.BulkPermissionItem>> confirmer) {
         this.bulkPermissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+        this.customBulkPermissionConfirmer = true;
+    }
+
+    void setBulkUpdatePreviewConfirmer(
+            final Function<List<BulkUpdatePreviewDialog.UpdateItem>, Optional<List<BulkUpdatePreviewDialog.UpdateItem>>>
+                    confirmer) {
+        this.bulkUpdatePreviewConfirmer = Objects.requireNonNull(confirmer, "confirmer");
     }
 
     void setPendingDiscardConfirmer(final Predicate<CorePluginManagement.PendingChanges> confirmer) {
@@ -1412,9 +1431,10 @@ final class PluginManagementWindows {
                             }
                             return;
                         }
-                        final List<BulkUpdateItem> updates = new ArrayList<>();
-                        final List<PluginMarketReasonView.BulkPermissionItem> permissionItems = new ArrayList<>();
+                        final List<BulkUpdatePreviewDialog.UpdateItem> previewItems = new ArrayList<>();
                         final Locale displayLocale = Locale.getDefault(Locale.Category.DISPLAY);
+                        final String baseUrl =
+                                PLUGIN_MARKET_PAGE.endsWith("/") ? PLUGIN_MARKET_PAGE : PLUGIN_MARKET_PAGE + "/";
                         for (PluginCatalog.CatalogPlugin plugin :
                                 snapshot.catalog().plugins()) {
                             final PluginMarketStatus status =
@@ -1426,25 +1446,43 @@ final class PluginManagementWindows {
                                         status.targetRelease().get();
                                 final String displayName = PluginMarketService.localizePlugin(plugin, displayLocale)
                                         .name();
-                                updates.add(new BulkUpdateItem(plugin, displayName, release));
-                                if (!plugin.isOfficial()
-                                        && !release.permissions().isEmpty()) {
-                                    final String baseUrl = PLUGIN_MARKET_PAGE.endsWith("/")
-                                            ? PLUGIN_MARKET_PAGE
-                                            : PLUGIN_MARKET_PAGE + "/";
-                                    permissionItems.add(new PluginMarketReasonView.BulkPermissionItem(
-                                            displayName, release.version(), release, baseUrl + plugin.slug()));
-                                }
+                                previewItems.add(new BulkUpdatePreviewDialog.UpdateItem(
+                                        plugin,
+                                        displayName,
+                                        status.installedVersion().orElse(""),
+                                        release,
+                                        baseUrl + plugin.slug()));
                             }
                         }
-                        if (updates.isEmpty()) {
+                        if (previewItems.isEmpty()) {
                             setOperationBusy(false, null);
                             if (pluginFeedback != null) {
                                 pluginFeedback.showSuccess(text(PLUGINS_UPDATES_UP_TO_DATE_KEY));
                             }
                             return;
                         }
-                        if (!permissionItems.isEmpty() && !bulkPermissionConfirmer.test(permissionItems)) {
+                        final Optional<List<BulkUpdatePreviewDialog.UpdateItem>> confirmed =
+                                bulkUpdatePreviewConfirmer.apply(previewItems);
+                        if (confirmed.isEmpty() || confirmed.get().isEmpty()) {
+                            setOperationBusy(false, text(MARKET_STATUS_CANCELLED_KEY));
+                            return;
+                        }
+                        final List<BulkUpdateItem> updates = new ArrayList<>();
+                        final List<PluginMarketReasonView.BulkPermissionItem> permissionItems = new ArrayList<>();
+                        for (BulkUpdatePreviewDialog.UpdateItem item : confirmed.get()) {
+                            updates.add(new BulkUpdateItem(item.plugin(), item.displayName(), item.targetRelease()));
+                            if (!item.plugin().isOfficial()
+                                    && !item.targetRelease().permissions().isEmpty()) {
+                                permissionItems.add(new PluginMarketReasonView.BulkPermissionItem(
+                                        item.displayName(),
+                                        item.targetRelease().version(),
+                                        item.targetRelease(),
+                                        item.readmeUrl()));
+                            }
+                        }
+                        if (customBulkPermissionConfirmer
+                                && !permissionItems.isEmpty()
+                                && !bulkPermissionConfirmer.test(permissionItems)) {
                             setOperationBusy(false, text(MARKET_STATUS_CANCELLED_KEY));
                             return;
                         }

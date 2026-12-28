@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -45,6 +46,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         BytecodeContractTable.load(CONTRACT_ID);
     }
 
+    private static final String TABLE_NAME = "model-update-skip";
     private final ModelUpdateSkipTarget target;
     private final ClassLoader loader;
     private final Path artifact;
@@ -52,6 +54,9 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private final List<String> directShape;
     private final List<String> colorChooserShape;
     private final List<HintPass> hints;
+    private final String declaredOwner;
+    private final String declaredHintDescriptor;
+    private final boolean hasConflictHints;
     private static final String CANVAS_HINTS = OptimizationModelHostNames.CANVAS_HINTS;
     private static final String CONFLICT_HINTS = OptimizationModelHostNames.CONFLICT_HINTS;
     private static final int RECEIVER_SLOT = 0;
@@ -135,6 +140,11 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         final Type[] args = Type.getArgumentTypes(target.methodDescriptor());
         final String hintDescriptor = Type.getMethodDescriptor(
                 Type.VOID_TYPE, args[MODEL_SLOT - 1], args[UPDATE_SLOT - 1], args[VIEW_SLOT - 1]);
+        this.declaredOwner = TargetClassTable.value(TABLE_NAME, target.version(), "updaterOwner");
+        this.declaredHintDescriptor = TargetClassTable.value(TABLE_NAME, target.version(), "hintDescriptor");
+        if (!declaredOwner.equals(target.owner()) || !declaredHintDescriptor.equals(hintDescriptor)) {
+            throw new IllegalArgumentException("model-update-skip target table mismatch for " + target.version());
+        }
         final List<HintPass> passes = new ArrayList<>();
         for (String name : List.of(CANVAS_HINTS, CONFLICT_HINTS)) {
             if (ReviewedMethodShape.invokesSpecial(directShape, target.owner(), name, hintDescriptor)) {
@@ -149,6 +159,12 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             throw new IllegalArgumentException(MISSING_HINT_PASS);
         }
         hints = List.copyOf(passes);
+        final boolean observedConflictHints =
+                passes.size() > 1 && CONFLICT_HINTS.equals(passes.get(1).name());
+        hasConflictHints = TargetClassTable.flag(TABLE_NAME, target.version(), "hasConflictHints");
+        if (hasConflictHints != observedConflictHints) {
+            throw new IllegalArgumentException("model-update-skip conflict hints mismatch for " + target.version());
+        }
     }
 
     /** Rewritten methods observed so far. */
@@ -290,7 +306,13 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                                 return visitor;
                             }
                             if (target.methodDescriptor().equals(descriptor)) {
-                                return new EntryVisitor(visitor, classVersion, descriptor, target.owner(), hints);
+                                return new EntryVisitor(
+                                        visitor,
+                                        classVersion,
+                                        descriptor,
+                                        declaredOwner,
+                                        declaredHintDescriptor,
+                                        hasConflictHints);
                             }
                             if (target.directUpdateDescriptor().equals(descriptor)) {
                                 return new DirectUpdateResetVisitor(visitor, classVersion);
@@ -313,18 +335,21 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         private final List<Handler> handlers = new ArrayList<>();
         private final Type[] arguments;
         private final String owner;
-        private final List<HintPass> hints;
+        private final String hintDescriptor;
+        private final boolean hasConflictHints;
 
         EntryVisitor(
                 final MethodVisitor visitor,
                 final int classVersion,
                 final String descriptor,
-                String owner,
-                List<HintPass> hints) {
+                final String owner,
+                final String hintDescriptor,
+                final boolean hasConflictHints) {
             super(Opcodes.ASM9, visitor);
             this.classVersion = classVersion;
             this.owner = owner;
-            this.hints = hints;
+            this.hintDescriptor = hintDescriptor;
+            this.hasConflictHints = hasConflictHints;
             arguments = Type.getArgumentTypes(descriptor);
         }
 
@@ -383,12 +408,17 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
 
         /** Cubism owns each hint's condition, click handler, position and expiry. */
         private void emitHintRefresh() {
-            for (HintPass pass : hints) {
+            super.visitVarInsn(Opcodes.ALOAD, RECEIVER_SLOT);
+            super.visitVarInsn(Opcodes.ALOAD, MODEL_SLOT);
+            super.visitVarInsn(Opcodes.ALOAD, UPDATE_SLOT);
+            super.visitVarInsn(Opcodes.ALOAD, VIEW_SLOT);
+            super.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, CANVAS_HINTS, hintDescriptor, false);
+            if (hasConflictHints) {
                 super.visitVarInsn(Opcodes.ALOAD, RECEIVER_SLOT);
                 super.visitVarInsn(Opcodes.ALOAD, MODEL_SLOT);
                 super.visitVarInsn(Opcodes.ALOAD, UPDATE_SLOT);
                 super.visitVarInsn(Opcodes.ALOAD, VIEW_SLOT);
-                super.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, pass.name(), pass.descriptor(), false);
+                super.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, CONFLICT_HINTS, hintDescriptor, false);
             }
         }
 

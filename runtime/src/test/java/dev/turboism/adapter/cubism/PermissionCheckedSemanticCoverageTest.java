@@ -529,10 +529,10 @@ class PermissionCheckedSemanticCoverageTest {
 
     @Test
     void everyPermissionCheckedWriteMethodDispatchesThroughSemanticLifecycle() throws IOException {
-        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism");
+        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
         assertTrue(
                 Files.isDirectory(cubismDir),
-                "Expected adapter/cubism source directory at " + cubismDir.toAbsolutePath());
+                "Expected adapter/cubism/permission source directory at " + cubismDir.toAbsolutePath());
 
         final List<String> violations = new ArrayList<>();
         try (Stream<Path> files = Files.list(cubismDir)) {
