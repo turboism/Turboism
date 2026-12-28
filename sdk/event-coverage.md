@@ -139,6 +139,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires
   `turboism.cubism.animation-parameter-bookmark.intercept`.
+- `sdk.cubism.event.MirrorRelationLifecycleEvent` — object mirror relation
+  mutations (`DUPLICATE_MIRRORED`, `SYNC_NOW`, `ACTIVATE_RELATION`,
+  `UPDATE_RELATION`, `SELECT_TARGETS`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.mirror-relation.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
   automatic layout, layout apply, data-model capture, texture input mode and
   preview reduction ratio writes (`SET_TEXTURE_INPUT_MODE`,
@@ -217,7 +222,7 @@ synchronous subtypes.
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  twenty-three pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  twenty-four pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
@@ -236,8 +241,9 @@ synchronous subtypes.
   `AnimationResourceLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
-  `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`, and
-  `OwViewerLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
+  `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
+  `OwViewerLifecycleEvent.BeforeVeto`, and
+  `MirrorRelationLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
   object-state `Before` transforms requires `turboism.cubism.model.intercept`,
@@ -257,7 +263,8 @@ synchronous subtypes.
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
-  `MeshEditLifecycleEvent.Before`, `ModelObjectLifecycleEvent.Before`,
+  `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
+  `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
   `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
@@ -326,12 +333,14 @@ synchronous subtypes.
   `UPDATE_BLEND_SETTINGS`;
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,
   `RENAME_LABEL`, `UPDATE_LABEL_PARAMETERS`, `UPDATE_LABEL_POSITION`,
-  `DELETE_LABEL`, `MOVE_LABEL`, `MOVE_CARRIER_TRACK`, and `COPY_LABELS`; and
+  `DELETE_LABEL`, `MOVE_LABEL`, `MOVE_CARRIER_TRACK`, and `COPY_LABELS`;
   `OwViewerLifecycleEvent.BeforeVeto` covers all OW viewer and MotionSync
   preset write operations across Expression/Pose, MotionSync presets/OW audio,
   OW hit areas, OW motions, OW user data, OW model settings, and OW project
   persistence/dirty state (excluding view-only `OwPreviewService`
-  camera/background/FPS controls).
+  camera/background/FPS controls); and
+  `MirrorRelationLifecycleEvent.BeforeVeto` covers `DUPLICATE_MIRRORED`,
+  `SYNC_NOW`, `ACTIVATE_RELATION`, `UPDATE_RELATION`, and `SELECT_TARGETS`.
   Each requires its own interception permission
   (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
   `turboism.cubism.texture-atlas.intercept`,
@@ -348,7 +357,8 @@ synchronous subtypes.
   `turboism.cubism.parameter-structure.intercept`,
   `turboism.cubism.shape-copy-paste.intercept`,
   `turboism.cubism.animation-parameter-bookmark.intercept`,
-  `turboism.cubism.ow-viewer.intercept`) and is never delivered to a
+  `turboism.cubism.ow-viewer.intercept`,
+  `turboism.cubism.mirror-relation.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are
   short-circuited. A cancelled state is terminal for that invocation: the

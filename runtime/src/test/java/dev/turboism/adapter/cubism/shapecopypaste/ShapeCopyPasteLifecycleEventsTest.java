@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.shapecopypaste;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -24,7 +25,9 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -246,7 +249,7 @@ final class ShapeCopyPasteLifecycleEventsTest {
         };
     }
 
-    private static final class RecordingBridge implements ShapeCopyPasteHostBridge {
+    private static class RecordingBridge implements ShapeCopyPasteHostBridge {
         private final String version;
         private final Map<String, ResolvedObject> objects = new LinkedHashMap<>();
         private final Map<String, String> shapes = new LinkedHashMap<>();
@@ -331,6 +334,101 @@ final class ShapeCopyPasteLifecycleEventsTest {
         public PasteBlendSettingsSnapshot writePasteBlendSettings(final boolean overwrite, final float weight) {
             mutationCalls.incrementAndGet();
             return new PasteBlendSettingsSnapshot(overwrite, weight, true, version);
+        }
+    }
+
+    @Test
+    void defaultEdtRunnerPropagatesDeferredSemanticScopeForAdmittedAndVetoedWrites() throws Exception {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.shapecopypaste.cross.edt");
+            owner.activate();
+
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            broker.subscribe(owner.key(), ShapeCopyPasteLifecycleEvent.BeforeVeto.class, event -> {
+                if (vetoNext.get()) {
+                    event.cancel("blocked on edt");
+                }
+            });
+
+            final AtomicBoolean ranOnEdt = new AtomicBoolean(false);
+            final RecordingBridge bridge = new RecordingBridge("5.3.05") {
+                @Override
+                public void applyBlendPaste(
+                        final List<Map.Entry<CapturedShape, ResolvedObject>> pairs,
+                        final float weight,
+                        final boolean overwrite,
+                        final String undoLabel) {
+                    ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    super.applyBlendPaste(pairs, weight, overwrite, undoLabel);
+                }
+
+                @Override
+                public PasteBlendSettingsSnapshot writePasteBlendSettings(final boolean overwrite, final float weight) {
+                    ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    return super.writePasteBlendSettings(overwrite, weight);
+                }
+            };
+            bridge.addObject("MeshA", ShapeObjectKind.ART_MESH, 8, "shape-A");
+            bridge.addObject("MeshB", ShapeObjectKind.ART_MESH, 8, "shape-B");
+
+            final ShapeCopyPasteLifecycleEvents shapeEvents = new ShapeCopyPasteLifecycleEvents();
+            shapeEvents.attachEventBroker(broker);
+            final AuthoringTransactionLifecycleEvents txEvents = new AuthoringTransactionLifecycleEvents();
+            txEvents.attachEventBroker(broker);
+
+            // Uses default EdtDispatch.call UiRunner (real cross-EDT dispatch).
+            final VerifiedShapeCopyPasteService service =
+                    new VerifiedShapeCopyPasteService(bridge, shapeEvents, txPort(txEvents));
+
+            final ShapeCopySnapshot snapshot = service.copyShapes(List.of("MeshA"));
+
+            // 1. Admitted blendPaste across EDT claims deferred scope with confirmed=true.
+            final AtomicInteger semanticClaims = new AtomicInteger();
+            final AtomicBoolean confirmed = new AtomicBoolean(false);
+            final ShapeCopyPasteResult admitted = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        semanticClaims.incrementAndGet();
+                        confirmed.set(outcome.getAsBoolean());
+                    },
+                    () -> service.blendPaste(
+                            new ShapeBlendPasteRequest(snapshot.sessionId(), List.of("MeshB"), 0.5f, true)));
+            assertTrue(admitted.executed());
+            assertTrue(ranOnEdt.get(), "default UiRunner must execute on the EDT");
+            assertEquals(1, semanticClaims.get());
+            assertTrue(confirmed.get());
+
+            // 2. Admitted updatePasteBlendSettings across EDT claims deferred scope with confirmed=true.
+            semanticClaims.set(0);
+            confirmed.set(false);
+            ranOnEdt.set(false);
+            final PasteBlendSettingsSnapshot settings = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        semanticClaims.incrementAndGet();
+                        confirmed.set(outcome.getAsBoolean());
+                    },
+                    () -> service.updatePasteBlendSettings(true, 0.75f));
+            assertTrue(settings.overwriteKeyform());
+            assertTrue(ranOnEdt.get());
+            assertEquals(1, semanticClaims.get());
+            assertTrue(confirmed.get());
+
+            // 3. Vetoed blendPaste across EDT never claims deferred scope.
+            vetoNext.set(true);
+            semanticClaims.set(0);
+            final ShapeCopyPasteResult vetoed = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        semanticClaims.incrementAndGet();
+                        outcome.getAsBoolean();
+                    },
+                    () -> service.blendPaste(
+                            new ShapeBlendPasteRequest(snapshot.sessionId(), List.of("MeshB"), 0.5f, true)));
+            assertFalse(vetoed.executed());
+            assertEquals(0, semanticClaims.get(), "Vetoed write across EDT must not claim deferred semantic scope");
+        } finally {
+            scheduler.shutdown();
         }
     }
 }

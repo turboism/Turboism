@@ -1,5 +1,6 @@
 package dev.turboism.ui.host;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.time.Duration;
@@ -333,7 +334,7 @@ public final class EdtDispatch {
             final Runnable abandonCompensation,
             final boolean exact,
             final boolean scopedDefault) {
-        final Queued<T> queued = new Queued<>(label, task);
+        final Queued<T> queued = new Queued<>(label, task, DeferredSemanticLifecycleScope.capture());
         SwingUtilities.invokeLater(queued);
         final boolean shortBound = EXITING.get() || (!scopedDefault && EDT_UNRESPONSIVE.get());
         final Duration bound = shortBound ? UNRESPONSIVE_ACCEPT_TIMEOUT : acceptTimeout;
@@ -378,7 +379,7 @@ public final class EdtDispatch {
         if (SwingUtilities.isEventDispatchThread()) {
             HostReadEpoch.enter();
             try {
-                task.run();
+                DeferredSemanticLifecycleScope.runWithSnapshot(DeferredSemanticLifecycleScope.emptySnapshot(), task);
             } finally {
                 HostReadEpoch.exit();
             }
@@ -387,7 +388,7 @@ public final class EdtDispatch {
         SwingUtilities.invokeLater(() -> {
             HostReadEpoch.enter();
             try {
-                task.run();
+                DeferredSemanticLifecycleScope.runWithSnapshot(DeferredSemanticLifecycleScope.emptySnapshot(), task);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 RuntimeDiagnostics.error(COMPONENT, label + " posted EDT task failed", failure);
@@ -435,16 +436,19 @@ public final class EdtDispatch {
         if (SwingUtilities.isEventDispatchThread()) {
             HostReadEpoch.enter();
             try {
-                task.run();
+                DeferredSemanticLifecycleScope.runWithSnapshot(DeferredSemanticLifecycleScope.emptySnapshot(), task);
                 return true;
             } finally {
                 HostReadEpoch.exit();
             }
         }
-        final Queued<Void> queued = new Queued<>(label, () -> {
-            task.run();
-            return null;
-        });
+        final Queued<Void> queued = new Queued<>(
+                label,
+                () -> {
+                    task.run();
+                    return null;
+                },
+                DeferredSemanticLifecycleScope.emptySnapshot());
         SwingUtilities.invokeLater(queued);
         if (EXITING.get() || EDT_UNRESPONSIVE.get()) {
             queued.callerGone.set(true);
@@ -634,6 +638,7 @@ public final class EdtDispatch {
 
         private final String label;
         private final Callable<T> task;
+        private final DeferredSemanticLifecycleScope.Snapshot semanticScope;
         private final AtomicInteger state = new AtomicInteger(QUEUED);
         private final AtomicBoolean callerGone = new AtomicBoolean();
         private final CountDownLatch started = new CountDownLatch(1);
@@ -642,9 +647,13 @@ public final class EdtDispatch {
         private final AtomicReference<Throwable> failure = new AtomicReference<>();
         private volatile Thread runningThread;
 
-        private Queued(final String label, final Callable<T> task) {
+        private Queued(
+                final String label,
+                final Callable<T> task,
+                final DeferredSemanticLifecycleScope.Snapshot semanticScope) {
             this.label = label;
             this.task = task;
+            this.semanticScope = Objects.requireNonNull(semanticScope, "semanticScope");
         }
 
         @Override
@@ -660,7 +669,7 @@ public final class EdtDispatch {
             // frame keeps it coherent and its exit invalidates any enclosing epoch.
             HostReadEpoch.enter();
             try {
-                result.set(task.call());
+                result.set(DeferredSemanticLifecycleScope.callWithSnapshot(semanticScope, task));
             } catch (Throwable throwable) {
                 // @containment-exempt: failure recorded before rethrowIfFatal so fatal Error reaches caller via
                 // outcome()

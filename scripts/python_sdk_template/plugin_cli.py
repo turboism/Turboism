@@ -286,6 +286,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.shape-copy-paste.intercept",
         "turboism.cubism.animation-parameter-bookmark.intercept",
         "turboism.cubism.ow-viewer.intercept",
+        "turboism.cubism.mirror-relation.intercept",
         "turboism.cubism.backup.observe",
         "turboism.cubism.backup.intercept",
         "turboism.cubism.export.observe",

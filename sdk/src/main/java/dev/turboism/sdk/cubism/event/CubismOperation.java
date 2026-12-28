@@ -319,6 +319,14 @@ public enum CubismOperation {
     DELETE_DEFORM_PATH("cubism.model.deform-path.delete"),
     /** Mirrors a Warp Deformer's grid control points across its axis. */
     MIRROR_WARP_DEFORMER("cubism.model.warp-deformer.mirror"),
+    /** Duplicates one native object into its mirrored counterpart across a mirror axis. */
+    DUPLICATE_MIRRORED_OBJECT("cubism.model.mirror-relation.duplicate-mirrored"),
+    /** Executes a one-shot full synchronization across a mirror relation. */
+    SYNC_MIRROR_RELATION("cubism.model.mirror-relation.sync-now"),
+    /** Activates live bidirectional synchronization for a mirror relation. */
+    ACTIVATE_MIRROR_RELATION("cubism.model.mirror-relation.activate"),
+    /** Updates configuration of an active mirror relation. */
+    UPDATE_MIRROR_RELATION("cubism.model.mirror-relation.update"),
     /** Opens, closes, saves, imports, creates, updates, deletes, or previews Cubism Viewer (OW) expressions or poses. */
     MANAGE_OW_EXPRESSION_POSE("cubism.ow.expression-pose.manage"),
     /** Creates, renames, deletes, saves, resets, or imports MotionSync presets or OW audio playback state. */

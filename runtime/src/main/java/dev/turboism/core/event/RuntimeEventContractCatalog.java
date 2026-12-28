@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -108,6 +109,7 @@ public final class RuntimeEventContractCatalog {
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
+            MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
@@ -177,6 +179,7 @@ public final class RuntimeEventContractCatalog {
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
+            MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
