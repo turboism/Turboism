@@ -16,9 +16,10 @@ import java.util.function.IntSupplier;
  * Shared premain lifecycle session for exact-artifact tool hooks that bind a loader-checked
  * bridge, retransform already-loaded owners, and retain teardown state across retries.
  */
-final class PremainLifecycleHookSession implements AutoCloseable {
+public final class PremainLifecycleHookSession implements AutoCloseable {
 
-    record Labels(
+    /** Bootstrap contract type {@code Labels}. */
+    public record Labels(
             String hookLabel,
             String subjectLabel,
             Class<?> bridgeClass,
@@ -44,7 +45,22 @@ final class PremainLifecycleHookSession implements AutoCloseable {
     private boolean transformerAdded;
     private boolean bridgeInstalled;
 
-    PremainLifecycleHookSession(
+    /**
+     * Creates a new {@code PremainLifecycleHookSession} instance.
+     *
+     * @param instrumentation the instrumentation
+     * @param attachmentMode the attachmentMode
+     * @param hostClassLoader the hostClassLoader
+     * @param transformer the transformer
+     * @param targetInternalNames the targetInternalNames
+     * @param resetTransformedCount the resetTransformedCount
+     * @param transformedCount the transformedCount
+     * @param bindBridge the bindBridge
+     * @param unbindBridge the unbindBridge
+     * @param loadedClasses the loadedClasses
+     * @param labels the labels
+     */
+    public PremainLifecycleHookSession(
             final Instrumentation instrumentation,
             final AttachmentMode attachmentMode,
             final ClassLoader hostClassLoader,
@@ -72,7 +88,7 @@ final class PremainLifecycleHookSession implements AutoCloseable {
     /**
      * Installs the bridge and transformer, then retransforms already-loaded exact owners.
      */
-    synchronized void install() {
+    public synchronized void install() {
         if (installed) return;
         if (transformerAdded || restorePending || bridgeInstalled) {
             throw new IllegalStateException(labels.hookLabel() + " cleanup must finish before reinstalling.");

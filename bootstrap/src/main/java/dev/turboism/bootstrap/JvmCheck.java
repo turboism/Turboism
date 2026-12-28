@@ -7,7 +7,7 @@ package dev.turboism.bootstrap;
  * normalized: widening a predicate would newly install a weave on a JVM the hook was never measured
  * against.</p>
  */
-enum JvmCheck {
+public enum JvmCheck {
     /** The hook has no JVM predicate of its own. */
     ANY,
 
@@ -25,7 +25,7 @@ enum JvmCheck {
      * @param jvmFeature {@code Runtime.version().feature()} of the running JVM
      * @return whether the JVM half of the admission row admits the hook
      */
-    boolean admits(final int jvmFeature) {
+    public boolean admits(final int jvmFeature) {
         return switch (this) {
             case ANY -> true;
             case AT_LEAST_17 -> jvmFeature >= 17;

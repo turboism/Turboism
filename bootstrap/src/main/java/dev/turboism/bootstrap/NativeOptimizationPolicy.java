@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridg
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
+import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
@@ -35,8 +36,17 @@ import java.util.function.Supplier;
  */
 public final class NativeOptimizationPolicy {
 
+    /** Policy kill-switch id for the verified mesh-interpolation hook. */
+    public static final String MESH_INTERPOLATION_POLICY_ID = "cubism.mesh.interpolation";
+
+    /** Policy kill-switch id for the verified model-serialization hook. */
+    public static final String MODEL_SERIALIZATION_POLICY_ID = "cubism.model.serialization";
+
+    /** Policy kill-switch id for the verified shader-uniform hook. */
+    public static final String SHADER_UNIFORM_POLICY_ID = "cubism.shader.uniform";
+
     /** JVM switch that opts in to model serialization acceleration. */
-    static final String MODEL_SERIALIZATION_PROPERTY = "turboism.modelSerialization.enabled";
+    public static final String MODEL_SERIALIZATION_PROPERTY = "turboism.modelSerialization.enabled";
 
     /** Startup-log prefix for a hook that the kill-switch list names. */
     static final String DISABLED_HOOK_REFUSAL_PREFIX = "hooks.disabledIds contains ";
@@ -123,7 +133,7 @@ public final class NativeOptimizationPolicy {
      *     {@link #SEAM_NOT_READY} when the seam counters are not deferred-ready, or {@code null}
      *     when the seam is ready for composed deferred error checks
      */
-    static String uniformSeamPrepareFailure() {
+    public static String uniformSeamPrepareFailure() {
         return uniformSeamPublished() ? uniformSeamFailure() : SEAM_UNAVAILABLE;
     }
 
@@ -175,7 +185,7 @@ public final class NativeOptimizationPolicy {
      * @param persisted the persisted decision of this launch
      * @return the gate every hook of that preference reads
      */
-    static Predicate<HookEnvironment> overridden(
+    public static Predicate<HookEnvironment> overridden(
             final String validationProperty, final Predicate<HookEnvironment> persisted) {
         return environment -> {
             final boolean production = persisted.test(environment);
@@ -192,7 +202,7 @@ public final class NativeOptimizationPolicy {
      * @param persisted the persisted decision of this launch
      * @return the gate every hook of that preference reads
      */
-    static Predicate<HookEnvironment> validated(
+    public static Predicate<HookEnvironment> validated(
             final String validationProperty, final Predicate<HookEnvironment> persisted) {
         return environment -> {
             final boolean validation = validationMode(validationProperty);
@@ -207,14 +217,14 @@ public final class NativeOptimizationPolicy {
      *
      * @return whether this launch owns the switch, i.e. whether it must withdraw it on close
      */
-    static boolean publishMatrixScratchSwitch() {
+    public static boolean publishMatrixScratchSwitch() {
         if (System.getProperty(MatrixScratchTransformer.ENABLE_PROPERTY) != null) return false;
         System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "true");
         return true;
     }
 
     /** Withdraws the matrix-scratch switch this launch published. */
-    static void withdrawMatrixScratchSwitch() {
+    public static void withdrawMatrixScratchSwitch() {
         System.clearProperty(MatrixScratchTransformer.ENABLE_PROPERTY);
     }
 
@@ -222,7 +232,7 @@ public final class NativeOptimizationPolicy {
      * @param validationProperty the switch a harness sets for one exercise leg
      * @return whether that leg forces the hook on
      */
-    static boolean validationMode(final String validationProperty) {
+    public static boolean validationMode(final String validationProperty) {
         return Boolean.parseBoolean(System.getProperty(validationProperty));
     }
 
@@ -234,7 +244,7 @@ public final class NativeOptimizationPolicy {
      * @param home the isolated Turboism home of this launch, or {@code null} when unknown
      * @return the carrier that started the probe, or {@code null} when neither did
      */
-    static String clipMaskProbeChannel(final Path home) {
+    public static String clipMaskProbeChannel(final Path home) {
         if (validationMode(ClipMaskProbeMethodTransformer.ENABLE_PROPERTY)) return PROBE_CHANNEL_PROPERTY;
         if (home != null && Files.isRegularFile(home.resolve(CLIP_MASK_PROBE_FLAG))) return PROBE_CHANNEL_HOME_FLAG;
         return null;
@@ -319,11 +329,23 @@ public final class NativeOptimizationPolicy {
         return requested(environment, OptimizationCatalog.ASYNC_READBACK);
     }
 
-    static boolean meshInterpolationEnabled(final HookEnvironment environment) {
+    /**
+     * Executes {@code meshInterpolationEnabled}.
+     *
+     * @param environment the environment
+     * @return the result
+     */
+    public static boolean meshInterpolationEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MESH_INTERPOLATION);
     }
 
-    static boolean shaderUniformEnabled(final HookEnvironment environment) {
+    /**
+     * Executes {@code shaderUniformEnabled}.
+     *
+     * @param environment the environment
+     * @return the result
+     */
+    public static boolean shaderUniformEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.SHADER_UNIFORM);
     }
 
@@ -356,8 +378,8 @@ public final class NativeOptimizationPolicy {
      * @param requested whether the persisted preference requests the hook
      * @return whether the interpolation half of the hook may install
      */
-    static boolean meshInterpolationAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
-        return policyAdmits(policy, requested, MeshInterpolationHookContributor.INTERPOLATION_POLICY_ID);
+    public static boolean meshInterpolationAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
+        return policyAdmits(policy, requested, MESH_INTERPOLATION_POLICY_ID);
     }
 
     /**
@@ -370,8 +392,8 @@ public final class NativeOptimizationPolicy {
      * @param requested whether {@link #modelSerializationRequested()} requests the hook
      * @return whether the serialization half of the hook may install
      */
-    static boolean modelSerializationAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
-        return policyAdmits(policy, requested, MeshInterpolationHookContributor.SERIALIZATION_POLICY_ID);
+    public static boolean modelSerializationAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
+        return policyAdmits(policy, requested, MODEL_SERIALIZATION_POLICY_ID);
     }
 
     /**
@@ -379,7 +401,7 @@ public final class NativeOptimizationPolicy {
      *
      * @return whether the launch requests model serialization
      */
-    static boolean modelSerializationRequested() {
+    public static boolean modelSerializationRequested() {
         return Boolean.parseBoolean(System.getProperty(MODEL_SERIALIZATION_PROPERTY, Boolean.FALSE.toString()));
     }
 
@@ -390,8 +412,8 @@ public final class NativeOptimizationPolicy {
      * @param requested whether the persisted preference requests the hook
      * @return whether the shader-uniform hook may install
      */
-    static boolean shaderUniformAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
-        return policyAdmits(policy, requested, ShaderUniformHookContributor.HOOK_POLICY_ID);
+    public static boolean shaderUniformAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
+        return policyAdmits(policy, requested, SHADER_UNIFORM_POLICY_ID);
     }
 
     /**
@@ -479,7 +501,13 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
-    static boolean warpDeformEditAccelerationEnabled(final HookEnvironment environment) {
+    /**
+     * Executes {@code warpDeformEditAccelerationEnabled}.
+     *
+     * @param environment the environment
+     * @return the result
+     */
+    public static boolean warpDeformEditAccelerationEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION);
         dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge.setConfiguredDefault(enabled);
         dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge.setConfiguredDefault(enabled);

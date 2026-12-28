@@ -101,7 +101,7 @@ public final class HookEnvironment {
      *
      * @return the shared snapshot of this phase
      */
-    LoadedClassIndex loadedClasses() {
+    public LoadedClassIndex loadedClasses() {
         return loadedClasses.current();
     }
 
@@ -148,7 +148,12 @@ public final class HookEnvironment {
         return instrumentation;
     }
 
-    StartupSuppressionInstaller.AttachmentMode attachmentMode() {
+    /**
+     * Executes {@code attachmentMode}.
+     *
+     * @return the result
+     */
+    public StartupSuppressionInstaller.AttachmentMode attachmentMode() {
         return attachmentMode;
     }
 
@@ -156,7 +161,7 @@ public final class HookEnvironment {
      * @return the resolved agent options; package-visible because the option
      *     record is an agent internal
      */
-    AgentOptions options() {
+    public AgentOptions options() {
         return options;
     }
 
@@ -180,14 +185,14 @@ public final class HookEnvironment {
      * @return the reviewed Cubism version profile of the located host, or
      *     {@code null} before the host is resolved
      */
-    String profile() {
+    public String profile() {
         return profile;
     }
 
     /**
      * @return whether the located host passed full-runtime admission
      */
-    boolean fullRuntimeAdmission() {
+    public boolean fullRuntimeAdmission() {
         return fullRuntimeAdmission;
     }
 
@@ -198,7 +203,7 @@ public final class HookEnvironment {
      *
      * @return the shared admission verdict, empty before host resolution
      */
-    Optional<CompatibilityResolution> hostResolution() {
+    public Optional<CompatibilityResolution> hostResolution() {
         return Optional.ofNullable(hostResolution);
     }
 
@@ -210,7 +215,7 @@ public final class HookEnvironment {
      * @param sliceId catalog slice key such as {@code "editor-model"}
      * @return {@code true} only when the slice was admitted
      */
-    boolean sliceAdmitted(final String sliceId) {
+    public boolean sliceAdmitted(final String sliceId) {
         return hostResolution != null && hostResolution.slice(sliceId).admitted();
     }
 
@@ -227,7 +232,7 @@ public final class HookEnvironment {
      * @param capabilityId capability id the slice's record declares
      * @return {@code true} only when the bound contract admitted the capability
      */
-    boolean capabilityAdmitted(final String sliceId, final String capabilityId) {
+    public boolean capabilityAdmitted(final String sliceId, final String capabilityId) {
         Objects.requireNonNull(sliceId, "sliceId");
         Objects.requireNonNull(capabilityId, "capabilityId");
         return hostResolution != null
@@ -255,7 +260,7 @@ public final class HookEnvironment {
      * @return whether the runtime is both reviewed-admitted and full-runtime admitted
      *     for the located host profile
      */
-    boolean ordinaryReviewedRuntimeAdmitted() {
+    public boolean ordinaryReviewedRuntimeAdmitted() {
         return fullRuntimeAdmission && profile != null && ReviewedHostArtifacts.admitsFullRuntime(profile);
     }
 
@@ -300,7 +305,7 @@ public final class HookEnvironment {
      *
      * @return the generation to resolve hook profiles by, or empty
      */
-    Optional<String> admittedRuntimeGeneration() {
+    public Optional<String> admittedRuntimeGeneration() {
         if (ordinaryReviewedRuntimeAdmitted()) {
             return Optional.ofNullable(profile);
         }
@@ -329,7 +334,7 @@ public final class HookEnvironment {
      * @param generation resolves a profile from a reviewed Cubism version string
      * @return the exact profile, else the admitted generation's profile, else empty
      */
-    <P> Optional<P> hostProfile(
+    public <P> Optional<P> hostProfile(
             final HostArtifactDigest artifact,
             final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
             final java.util.function.Function<String, Optional<P>> generation) {
@@ -351,7 +356,7 @@ public final class HookEnvironment {
      * @param generation resolves a profile from a reviewed Cubism version string
      * @return the exact profile, else the bound generation's profile, else empty
      */
-    static <P> Optional<P> hostProfile(
+    public static <P> Optional<P> hostProfile(
             final HostArtifactDigest artifact,
             final Optional<String> declaredGeneration,
             final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
@@ -376,7 +381,7 @@ public final class HookEnvironment {
      * @return the verified member resolver for this slice
      * @throws java.io.IOException when the record cannot be extracted or verified
      */
-    dev.turboism.mapping.verification.VerifiedMemberResolver sliceResolver(
+    public dev.turboism.mapping.verification.VerifiedMemberResolver sliceResolver(
             final dev.turboism.mapping.verification.SliceResolverFactory factory,
             final String recordFileName,
             final String sliceId)
@@ -405,7 +410,7 @@ public final class HookEnvironment {
     /**
      * @return the directory verification records were extracted into
      */
-    Path verificationDirectory() {
+    public Path verificationDirectory() {
         return verificationDirectory;
     }
 
@@ -475,7 +480,7 @@ public final class HookEnvironment {
     /**
      * @return the startup timeline recorder when the performance probe is enabled, empty otherwise
      */
-    Optional<PerformanceProbeStartupTimeline> startupTimeline() {
+    public Optional<PerformanceProbeStartupTimeline> startupTimeline() {
         return Optional.ofNullable(startupTimeline);
     }
 
@@ -484,7 +489,7 @@ public final class HookEnvironment {
      *
      * @return the host JAR when it can be resolved without loading host classes
      */
-    Optional<Path> locateHostArtifact() {
+    public Optional<Path> locateHostArtifact() {
         return StartupSuppressionInstaller.locateHostArtifact(classPath, workingDirectory);
     }
 

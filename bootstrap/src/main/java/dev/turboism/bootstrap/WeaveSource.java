@@ -9,25 +9,32 @@ import java.util.jar.JarFile;
  * and every target takes its official bytes from there, so a hook can never weave a class whose loader
  * or code source does not match the artifact that admitted it.
  */
-final class WeaveSource {
+public final class WeaveSource {
 
     private final String feature;
     private final InstallContext context;
     private final JarFile jar;
 
-    WeaveSource(final String feature, final InstallContext context, final JarFile jar) {
+    /**
+     * Creates a new {@code WeaveSource} instance.
+     *
+     * @param feature the feature
+     * @param context the context
+     * @param jar the jar
+     */
+    public WeaveSource(final String feature, final InstallContext context, final JarFile jar) {
         this.feature = feature;
         this.context = context;
         this.jar = jar;
     }
 
     /** @return the located host artifact this install is verified against */
-    Path artifact() {
+    public Path artifact() {
         return context.artifact();
     }
 
     /** @return the host class loader the woven classes are defined by */
-    ClassLoader loader() {
+    public ClassLoader loader() {
         return context.hostLoader();
     }
 
@@ -35,7 +42,7 @@ final class WeaveSource {
      * @return the instrumentation this attempt registers through, for a hook whose reviewed-target
      *     expression must read the loaded bytes of a dependency class
      */
-    Instrumentation instrumentation() {
+    public Instrumentation instrumentation() {
         return context.instrumentation();
     }
 
@@ -46,7 +53,7 @@ final class WeaveSource {
      * @return the attested class
      * @throws Exception when the class cannot be loaded or does not belong to the artifact/loader
      */
-    Class<?> load(final String internalName) throws Exception {
+    public Class<?> load(final String internalName) throws Exception {
         final Class<?> type =
                 Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
         VerifiedHookInstallerSupport.attestClassSource(
@@ -59,7 +66,7 @@ final class WeaveSource {
      * @return its official bytes, read from the artifact that admitted the hook
      * @throws Exception when the artifact does not contain the class entry
      */
-    byte[] referenceBytes(final Class<?> type) throws Exception {
+    public byte[] referenceBytes(final Class<?> type) throws Exception {
         return VerifiedHookInstallerSupport.readReferenceBytes(jar, type);
     }
 }

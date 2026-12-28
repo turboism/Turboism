@@ -15,14 +15,19 @@ import java.util.function.Function;
 /**
  * Builds structural {@link ReviewedHostContract} candidates for version-keyed hook targets.
  */
-final class ReviewedTargetContractSupport {
+public final class ReviewedTargetContractSupport {
 
     private ReviewedTargetContractSupport() {}
 
     /**
      * Collects structural candidates for every reviewed release that {@code targetForVersion} supports.
+     * @param targetForVersion the targetForVersion
+     * @param targetClassesFor the targetClassesFor
+     * @param requiredMethodsFor the requiredMethodsFor
+     * @param contractKeyFor the contractKeyFor
+     * @return the result
      */
-    static <T> List<ReviewedHostContract.Candidate<Object>> candidates(
+    public static <T> List<ReviewedHostContract.Candidate<Object>> candidates(
             final Function<String, Optional<T>> targetForVersion,
             final Function<T, Collection<String>> targetClassesFor,
             final Function<T, List<ReviewedHostContract.MethodSignatureSpec>> requiredMethodsFor,
@@ -50,8 +55,13 @@ final class ReviewedTargetContractSupport {
     /**
      * Collects structural candidates whose target classes and method signatures stay constant across
      * supported versions.
+     * @param targetForVersion the targetForVersion
+     * @param targetClasses the targetClasses
+     * @param requiredMethods the requiredMethods
+     * @param contractKey the contractKey
+     * @return the result
      */
-    static <T> List<ReviewedHostContract.Candidate<Object>> candidates(
+    public static <T> List<ReviewedHostContract.Candidate<Object>> candidates(
             final Function<String, Optional<T>> targetForVersion,
             final List<String> targetClasses,
             final List<ReviewedHostContract.MethodSignatureSpec> requiredMethods,
@@ -60,13 +70,26 @@ final class ReviewedTargetContractSupport {
                 targetForVersion, ignored -> targetClasses, ignored -> requiredMethods, ignored -> contractKey);
     }
 
-    /** Checks whether {@code artifact} resolves to one reviewed candidate contract. */
-    static boolean resolved(final Path artifact, final List<ReviewedHostContract.Candidate<Object>> candidates) {
+    /**
+     * Checks whether {@code artifact} resolves to one reviewed candidate contract.
+     *
+     * @param artifact the artifact
+     * @param candidates the candidates
+     * @return the result
+     */
+    public static boolean resolved(final Path artifact, final List<ReviewedHostContract.Candidate<Object>> candidates) {
         return artifact != null && ReviewedHostContract.resolved(artifact, candidates);
     }
 
-    /** Resolves {@code context} structurally and binds the target for the matched reviewed version. */
-    static <T> Optional<T> resolveTarget(
+    /**
+     * Resolves {@code context} structurally and binds the target for the matched reviewed version.
+     *
+     * @param context the context
+     * @param candidates the candidates
+     * @param targetForVersion the targetForVersion
+     * @return the result
+     */
+    public static <T> Optional<T> resolveTarget(
             final InstallContext context,
             final List<ReviewedHostContract.Candidate<Object>> candidates,
             final Function<String, Optional<T>> targetForVersion) {

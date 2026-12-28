@@ -53,13 +53,13 @@ import java.util.jar.JarFile;
  *
  * @param <T> the target/profile type the hook installs with
  */
-final class VerifiedInstall<T> implements AutoCloseable {
+public final class VerifiedInstall<T> implements AutoCloseable {
 
     /** The refusal code a contributor passes to {@code refused(...)} when its spec does not admit the host. */
-    static final String ADMISSION_REFUSED = "host-not-supported-or-hook-disabled";
+    public static final String ADMISSION_REFUSED = "host-not-supported-or-hook-disabled";
 
     /** Prefix a post-check adds to a site-count mismatch it reports. */
-    static final String SITES_PREFIX = "sites=";
+    public static final String SITES_PREFIX = "sites=";
 
     private final WeaveSpec<T> spec;
     private final InstallContext context;
@@ -86,7 +86,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @param jvmFeature {@code Runtime.version().feature()} of the running JVM
      * @return whether those three facts admit the hook
      */
-    static boolean admits(
+    public static boolean admits(
             final Admission admission,
             final RuntimeStartupConfig policy,
             final boolean requested,
@@ -103,14 +103,14 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * artifact as an exception, so {@link #admitsLaunch} can treat both as a refusal.</p>
      */
     @FunctionalInterface
-    interface TargetProbe {
+    public interface TargetProbe {
 
         /**
          * @param context the launch facts for this attempt
          * @return the reviewed contract of this launch, or empty when this family has no reviewed target
          * @throws Exception when the artifact cannot be read
          */
-        Optional<?> resolve(InstallContext context) throws Exception;
+        public Optional<?> resolve(InstallContext context) throws Exception;
     }
 
     /**
@@ -122,7 +122,8 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @param probe the hook's reviewed-target expression
      * @return whether the installer's reviewed contract admits the host
      */
-    static boolean admitsLaunch(final Admission admission, final InstallContext context, final TargetProbe probe) {
+    public static boolean admitsLaunch(
+            final Admission admission, final InstallContext context, final TargetProbe probe) {
         if (!admits(admission, context.policy(), true, context.jvmFeature())) {
             return false;
         }
@@ -139,7 +140,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @param featureName the hook's feature name, as it appears in its spec
      * @return the message naming the feature and the {@link #ADMISSION_REFUSED} code
      */
-    static String refusedMessage(final String featureName) {
+    public static String refusedMessage(final String featureName) {
         return featureName + " refused: " + ADMISSION_REFUSED;
     }
 
@@ -154,7 +155,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @param target the hook's reviewed-target expression
      * @return whether the hook is admitted for this artifact
      */
-    static boolean admits(
+    public static boolean admits(
             final Admission admission,
             final RuntimeStartupConfig policy,
             final boolean requested,
@@ -176,7 +177,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      *     restores every rewritten class to its pre-weave definition; a cleanup failure is suppressed
      *     onto the installation failure with fatal JVM conditions prioritized
      */
-    static <T> Attempt<T> install(final WeaveSpec<T> spec, final InstallContext context) throws Exception {
+    public static <T> Attempt<T> install(final WeaveSpec<T> spec, final InstallContext context) throws Exception {
         final long bindStartedAt = System.nanoTime();
         final Attempt<T> attempt = bind(spec, context);
         HookInstallCostProbe.recordStep("bindMs", System.nanoTime() - bindStartedAt);
@@ -203,7 +204,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @return the bound handle, or the refusal code for an unadmitted host
      * @throws Exception when the artifact cannot be read or the hook's bridge cannot be built
      */
-    static <T> Attempt<T> bind(final WeaveSpec<T> spec, final InstallContext context) throws Exception {
+    public static <T> Attempt<T> bind(final WeaveSpec<T> spec, final InstallContext context) throws Exception {
         if (!admits(spec.admission(), context.policy(), true, context.jvmFeature())) {
             return new Attempt.Refused<>(ADMISSION_REFUSED);
         }
@@ -223,14 +224,14 @@ final class VerifiedInstall<T> implements AutoCloseable {
     /**
      * @return the contract bound for this artifact, for a hook that still needs it after installation
      */
-    T contract() {
+    public T contract() {
         return contract;
     }
 
     /**
      * @return the launch facts this handle was installed with
      */
-    InstallContext context() {
+    public InstallContext context() {
         return context;
     }
 
@@ -238,7 +239,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @return the registered targets in registration order, for the hook's own post-check and report
      *     line
      */
-    List<WeaveTarget> targets() {
+    public List<WeaveTarget> targets() {
         return List.copyOf(registered);
     }
 
@@ -246,7 +247,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      * @return whether every class this hook rewrote was restored to its original JVM definition;
      *     readable after {@link #close()}
      */
-    boolean restored() {
+    public boolean restored() {
         return restored;
     }
 
@@ -259,7 +260,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
     }
 
     /** Closes and resets handle state so a failed batched retransform can replay this hook alone. */
-    synchronized void resetAfterBatchRollback() {
+    public synchronized void resetAfterBatchRollback() {
         close();
         registered.clear();
         registrations.clear();
@@ -274,7 +275,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      *
      * @throws Exception when registration, retransformation or the match/post-check proof fails
      */
-    void weave() throws Exception {
+    public void weave() throws Exception {
         try {
             final List<Class<?>> targets = prepareAndRegister();
             final long weaveStartedAt = System.nanoTime();
@@ -295,7 +296,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
      *
      * @return distinct non-null target classes requiring retransformation
      */
-    List<Class<?>> prepareAndRegister() throws Exception {
+    public List<Class<?>> prepareAndRegister() throws Exception {
         final Instrumentation instrumentation = context.instrumentation();
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException(spec.feature() + " host cannot be transformed");
@@ -360,7 +361,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
     }
 
     /** Verifies every target's weave proof and confirms post-weave effects after retransformation. */
-    void finishAfterRetransform() throws Exception {
+    public void finishAfterRetransform() throws Exception {
         final long verifyStartedAt = System.nanoTime();
         verifyWeave();
         HookInstallCostProbe.recordStep("verifyMs", System.nanoTime() - verifyStartedAt);
@@ -533,7 +534,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
     /** One cleanable step of the close sequence. */
     @FunctionalInterface
     private interface Step {
-        void run() throws Exception;
+        public void run() throws Exception;
     }
 
     /**
@@ -542,18 +543,18 @@ final class VerifiedInstall<T> implements AutoCloseable {
      *
      * @param <T> the target/profile type the hook installs with
      */
-    sealed interface Attempt<T> permits Attempt.Installed, Attempt.Refused {
+    public sealed interface Attempt<T> permits Attempt.Installed, Attempt.Refused {
 
         /**
          * @param hook the installed handle
          * @param <T> the target/profile type the hook installs with
          */
-        record Installed<T>(VerifiedInstall<T> hook) implements Attempt<T> {}
+        public record Installed<T>(VerifiedInstall<T> hook) implements Attempt<T> {}
 
         /**
          * @param reason the refusal code the contributor passes to {@code refused(...)}
          * @param <T> the target/profile type the hook installs with
          */
-        record Refused<T>(String reason) implements Attempt<T> {}
+        public record Refused<T>(String reason) implements Attempt<T> {}
     }
 }

@@ -655,6 +655,7 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
     checkEditorRootPackageRatchet(project, state)
+    checkBootstrapRootPackageRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -1315,7 +1316,41 @@ private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
     }
 }
 
-private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "startup")
+private val maxBootstrapRootFiles = 50
+private val maxBootstrapRootFileLines = 1000
+
+private fun checkBootstrapRootPackageRatchet(root: Project, state: BoundaryState) {
+    val bootstrapRoot = root.file("bootstrap/src/main/java/dev/turboism/bootstrap")
+    if (!bootstrapRoot.isDirectory) return
+    val directJavaFiles =
+        bootstrapRoot
+            .listFiles()
+            ?.filter { it.isFile && it.extension == "java" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    if (directJavaFiles.size > maxBootstrapRootFiles) {
+        state.reject(
+            "Bootstrap root package file-count ratchet exceeded: " +
+                "bootstrap/src/main/java/dev/turboism/bootstrap contains " +
+                "${directJavaFiles.size} direct .java files (limit: $maxBootstrapRootFiles); " +
+                "place new installers in dev.turboism.bootstrap.installer or contributors in " +
+                "dev.turboism.bootstrap.contributor"
+        )
+    }
+    directJavaFiles.forEach { file ->
+        val lineCount = file.readLines().size
+        if (lineCount > maxBootstrapRootFileLines) {
+            state.reject(
+                "Bootstrap root package line-count ratchet exceeded: " +
+                    "bootstrap/src/main/java/dev/turboism/bootstrap/${file.name} has " +
+                    "$lineCount lines (limit: $maxBootstrapRootFileLines); " +
+                    "decompose collaborators instead of growing root assembly files"
+            )
+        }
+    }
+}
+
+private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "installer", "startup")
 
 private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundaryState) {
     val bootstrapRoot = root.file("bootstrap/src/main/java/dev/turboism/bootstrap")
@@ -1376,6 +1411,12 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                         "contributor" ->
                             if (targetSubPkg == "startup" || targetSubPkg == "carrier") {
                                 ":bootstrap contributor sub-package must not reference dev.turboism.bootstrap.$referenced"
+                            } else {
+                                null
+                            }
+                        "installer" ->
+                            if (targetSubPkg == "contributor" || targetSubPkg == "startup") {
+                                ":bootstrap installer sub-package must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }

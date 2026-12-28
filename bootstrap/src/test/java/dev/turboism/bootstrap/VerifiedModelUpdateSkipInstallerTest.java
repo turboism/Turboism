@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
+import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

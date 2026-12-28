@@ -11,17 +11,17 @@
       "maxOccurrences": 3,
       "rationale": "Legacy bootstrap System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
     },
-    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedMatrixScratchInstaller.java": {
+    "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedMatrixScratchInstaller.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 18,
       "rationale": "Legacy bootstrap direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
-    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedSkippedFrameMeshSetupElisionInstaller.java": {
+    "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedSkippedFrameMeshSetupElisionInstaller.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 1,
       "rationale": "Legacy bootstrap direct getMethod call; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
-    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedWarpPositionProjectionInstaller.java": {
+    "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedWarpPositionProjectionInstaller.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 11,
       "rationale": "Legacy bootstrap direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."

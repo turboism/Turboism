@@ -2,6 +2,40 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.turboism.bootstrap.installer.VerifiedAnimationAccelerationInstaller;
+import dev.turboism.bootstrap.installer.VerifiedAnimationBakingInstaller;
+import dev.turboism.bootstrap.installer.VerifiedAsyncReadbackInstaller;
+import dev.turboism.bootstrap.installer.VerifiedAtlasInteractiveRenderInstaller;
+import dev.turboism.bootstrap.installer.VerifiedCameraMatrixCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedClipMaskDeduplicationInstaller;
+import dev.turboism.bootstrap.installer.VerifiedCursorValidationElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedDeferredGlErrorCheckInstaller;
+import dev.turboism.bootstrap.installer.VerifiedEditDragResponsivenessInstaller;
+import dev.turboism.bootstrap.installer.VerifiedExtendedInterpolationSetupInstaller;
+import dev.turboism.bootstrap.installer.VerifiedExtendedInterpolationSiblingInstaller;
+import dev.turboism.bootstrap.installer.VerifiedFloatArrayParseCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedImageArchiveReuseInstaller;
+import dev.turboism.bootstrap.installer.VerifiedIncrementalUpdateInstaller;
+import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedInspectorPropertyBypassInstaller;
+import dev.turboism.bootstrap.installer.VerifiedLineRendererUploadSplitInstaller;
+import dev.turboism.bootstrap.installer.VerifiedMatrixScratchInstaller;
+import dev.turboism.bootstrap.installer.VerifiedMeshHitTestInstaller;
+import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
+import dev.turboism.bootstrap.installer.VerifiedParameterRowRepaintInstaller;
+import dev.turboism.bootstrap.installer.VerifiedPhysicsAccelerationInstaller;
+import dev.turboism.bootstrap.installer.VerifiedRedundantStateElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedRenderPassTraversalInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSceneHandlerCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSkippedFrameMeshSetupElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSkippedFrameUploadElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSortingInfoCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller;
+import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
+import dev.turboism.bootstrap.installer.VerifiedWarpGridInterpolationInstaller;
+import dev.turboism.bootstrap.installer.VerifiedWarpNormalPointElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedWarpPositionProjectionInstaller;
 import org.junit.jupiter.api.Test;
 
 /**

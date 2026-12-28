@@ -18,14 +18,20 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
 
 /** Shared admission, capture and restoration primitives for the verified hook installers. */
-final class VerifiedHookInstallerSupport {
+public final class VerifiedHookInstallerSupport {
 
-    static final String BUNDLED_JOGL_RELATIVE_PATH = "jogl/jogl-all.jar";
+    /** Constant {@code BUNDLED_JOGL_RELATIVE_PATH}. */
+    public static final String BUNDLED_JOGL_RELATIVE_PATH = "jogl/jogl-all.jar";
 
     private VerifiedHookInstallerSupport() {}
 
-    /** Resolves the bundled JOGL archive relative to the located Cubism host artifact. */
-    static Path resolveBundledJoglArtifact(final Path hostArtifact) {
+    /**
+     * Resolves the bundled JOGL archive relative to the located Cubism host artifact.
+     *
+     * @param hostArtifact the hostArtifact
+     * @return the result
+     */
+    public static Path resolveBundledJoglArtifact(final Path hostArtifact) {
         return Objects.requireNonNull(hostArtifact, "hostArtifact")
                 .toAbsolutePath()
                 .getParent()
@@ -45,7 +51,7 @@ final class VerifiedHookInstallerSupport {
      * @return the binary name, e.g. {@code com.live2d.cubism.doc.model.CModelSource}
      * @throws NullPointerException if {@code internalName} is {@code null}
      */
-    static String toBinaryName(final String internalName) {
+    public static String toBinaryName(final String internalName) {
         return Objects.requireNonNull(internalName, "internalName").replace('/', '.');
     }
 
@@ -58,7 +64,7 @@ final class VerifiedHookInstallerSupport {
      * @param internalName JVM internal class name from a reviewed contract or target definition
      * @return the resolved class, or {@code null} when not yet loadable
      */
-    static Class<?> loadClassForPrecapture(final ClassLoader loader, final String internalName) {
+    public static Class<?> loadClassForPrecapture(final ClassLoader loader, final String internalName) {
         if (internalName == null || internalName.isEmpty()) {
             return null;
         }
@@ -71,8 +77,11 @@ final class VerifiedHookInstallerSupport {
 
     /**
      * Adds {@code type} to {@code targets} only when non-null and modifiable by {@code instrumentation}.
+     * @param targets the targets
+     * @param instrumentation the instrumentation
+     * @param type the type
      */
-    static void addPrecaptureClass(
+    public static void addPrecaptureClass(
             final Collection<Class<?>> targets, final Instrumentation instrumentation, final Class<?> type) {
         if (type != null && (instrumentation == null || instrumentation.isModifiableClass(type))) {
             targets.add(type);
@@ -83,8 +92,12 @@ final class VerifiedHookInstallerSupport {
      * Attests that a loaded class is defined by the expected loader and code source.
      *
      * @throws IllegalArgumentException with {@code failureMessage} when either check fails
+     * @param type the type
+     * @param expectedLoader the expectedLoader
+     * @param expectedArtifact the expectedArtifact
+     * @param failureMessage the failureMessage
      */
-    static void attestClassSource(
+    public static void attestClassSource(
             final Class<?> type,
             final ClassLoader expectedLoader,
             final Path expectedArtifact,
@@ -104,8 +117,13 @@ final class VerifiedHookInstallerSupport {
         }
     }
 
-    /** Attests that a class belongs to the running JDK rather than the host or a plugin loader. */
-    static void attestJdkClass(final Class<?> type, final String failureMessage) {
+    /**
+     * Attests that a class belongs to the running JDK rather than the host or a plugin loader.
+     *
+     * @param type the type
+     * @param failureMessage the failureMessage
+     */
+    public static void attestJdkClass(final Class<?> type, final String failureMessage) {
         if ((type.getClassLoader() != null && type.getClassLoader() != ClassLoader.getPlatformClassLoader())
                 || (type.getProtectionDomain() != null
                         && type.getProtectionDomain().getCodeSource() != null)) {
@@ -113,8 +131,14 @@ final class VerifiedHookInstallerSupport {
         }
     }
 
-    /** Reads the official class bytes for {@code type} from its reviewed artifact. */
-    static byte[] readReferenceBytes(final JarFile jar, final Class<?> type) throws Exception {
+    /**
+     * Reads the official class bytes for {@code type} from its reviewed artifact.
+     *
+     * @param jar the jar
+     * @param type the type
+     * @return the result
+     */
+    public static byte[] readReferenceBytes(final JarFile jar, final Class<?> type) throws Exception {
         final long startedAt = System.nanoTime();
         try (var input = jar.getInputStream(jar.getJarEntry(type.getName().replace('.', '/') + ".class"))) {
             return input.readAllBytes();
@@ -126,8 +150,12 @@ final class VerifiedHookInstallerSupport {
     /**
      * Reads the official class bytes and fails closed with {@code missingMessage} when the artifact
      * does not contain the reviewed class entry.
+     * @param jar the jar
+     * @param type the type
+     * @param missingMessage the missingMessage
+     * @return the result
      */
-    static byte[] readReferenceBytes(final JarFile jar, final Class<?> type, final String missingMessage)
+    public static byte[] readReferenceBytes(final JarFile jar, final Class<?> type, final String missingMessage)
             throws Exception {
         final var entry = jar.getJarEntry(type.getName().replace('.', '/') + ".class");
         if (entry == null) {
@@ -147,8 +175,11 @@ final class VerifiedHookInstallerSupport {
      * @param unmodifiableMessage failure message when the class cannot be retransformed, or
      *     {@code null} to let the retransformation itself report that condition
      * @param absentMessage failure message when the observer did not receive the class
+     * @param instrumentation the instrumentation
+     * @param type the type
+     * @return the result
      */
-    static byte[] captureLoadedBytes(
+    public static byte[] captureLoadedBytes(
             final Instrumentation instrumentation,
             final Class<?> type,
             final String unmodifiableMessage,
@@ -160,8 +191,14 @@ final class VerifiedHookInstallerSupport {
     /**
      * Captures the current bytes of a loaded class and optionally verifies that the transient
      * observer was removed.
+     * @param instrumentation the instrumentation
+     * @param type the type
+     * @param unmodifiableMessage the unmodifiableMessage
+     * @param absentMessage the absentMessage
+     * @param removalFailureMessage the removalFailureMessage
+     * @return the result
      */
-    static byte[] captureLoadedBytes(
+    public static byte[] captureLoadedBytes(
             final Instrumentation instrumentation,
             final Class<?> type,
             final String unmodifiableMessage,
@@ -237,7 +274,7 @@ final class VerifiedHookInstallerSupport {
      * @param removalFailureMessage failure message when the observer cannot be removed
      * @return the observed bytes per class, in request order
      */
-    static Map<Class<?>, byte[]> captureLoadedBytes(
+    public static Map<Class<?>, byte[]> captureLoadedBytes(
             final Instrumentation instrumentation,
             final Collection<Class<?>> types,
             final String unmodifiableMessage,
@@ -326,8 +363,10 @@ final class VerifiedHookInstallerSupport {
     /**
      * Runs {@code close} after an installation failure and merges any secondary cleanup failure
      * onto {@code failure} with fatal JVM conditions prioritized.
+     * @param failure the failure
+     * @param close the close
      */
-    static void closeOnInstallFailure(final Throwable failure, final AutoCloseable close) {
+    public static void closeOnInstallFailure(final Throwable failure, final AutoCloseable close) {
         try {
             close.close();
         } catch (Exception | Error cleanup) {
@@ -341,8 +380,11 @@ final class VerifiedHookInstallerSupport {
      * Retransforms every already-loaded class with the exact binary name and host loader.
      *
      * @return the number of retransformed classes
+     * @param instrumentation the instrumentation
+     * @param targetClassName the targetClassName
+     * @param hostClassLoader the hostClassLoader
      */
-    static int retransformIfLoaded(
+    public static int retransformIfLoaded(
             final Instrumentation instrumentation, final String targetClassName, final ClassLoader hostClassLoader)
             throws Exception {
         return retransformIfLoaded(instrumentation, Set.of(targetClassName), hostClassLoader);
@@ -357,8 +399,11 @@ final class VerifiedHookInstallerSupport {
      * enumeration.</p>
      *
      * @return the number of retransformed classes
+     * @param instrumentation the instrumentation
+     * @param targetClassNames the targetClassNames
+     * @param hostClassLoader the hostClassLoader
      */
-    static int retransformIfLoaded(
+    public static int retransformIfLoaded(
             final Instrumentation instrumentation,
             final Collection<String> targetClassNames,
             final ClassLoader hostClassLoader)
@@ -376,8 +421,11 @@ final class VerifiedHookInstallerSupport {
      *
      * @param index the loaded-class snapshot shared by this install pass
      * @return the number of retransformed classes
+     * @param instrumentation the instrumentation
+     * @param targetClassNames the targetClassNames
+     * @param hostClassLoader the hostClassLoader
      */
-    static int retransformIfLoaded(
+    public static int retransformIfLoaded(
             final Instrumentation instrumentation,
             final LoadedClassIndex index,
             final Collection<String> targetClassNames,
@@ -394,8 +442,10 @@ final class VerifiedHookInstallerSupport {
      * Retransforms {@code targets} in one request, so installation reaches one safepoint.
      *
      * @return the number of retransformed classes
+     * @param instrumentation the instrumentation
+     * @param targets the targets
      */
-    static int retransformAll(final Instrumentation instrumentation, final Collection<Class<?>> targets)
+    public static int retransformAll(final Instrumentation instrumentation, final Collection<Class<?>> targets)
             throws Exception {
         if (targets.isEmpty()) {
             return 0;

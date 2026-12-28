@@ -6,7 +6,7 @@ import dev.turboism.config.RuntimeStartupConfig;
  * Whether a verified hook's admission consults the launch startup policy, i.e. safe mode and the
  * operator's {@code hooks.disabledIds} kill switch.
  */
-enum PolicyCheck {
+public enum PolicyCheck {
     /**
      * The hook consults {@link RuntimeStartupConfig#hookEnabled}: safe mode and the kill switch refuse
      * it. A {@code null} policy refuses too, so a launch without a policy snapshot can never admit an
@@ -28,7 +28,7 @@ enum PolicyCheck {
      * @param hookId the hook policy id
      * @return whether the policy half of the admission row admits the hook
      */
-    boolean admits(final RuntimeStartupConfig policy, final String hookId) {
+    public boolean admits(final RuntimeStartupConfig policy, final String hookId) {
         return switch (this) {
             case REQUIRED -> policy != null && policy.hookEnabled(hookId);
             case SKIP -> true;

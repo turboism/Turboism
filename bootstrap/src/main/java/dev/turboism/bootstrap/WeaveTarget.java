@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  * @param matches the transformer's matched-site count accessor
  * @param failure the transformer's own refusal detail, {@code null} when it recorded none
  */
-record WeaveTarget(
+public record WeaveTarget(
         Class<?> type,
         ClassFileTransformer transformer,
         int expectedMatches,
@@ -37,7 +37,7 @@ record WeaveTarget(
      * @param failure the transformer's own refusal detail accessor
      * @return a target scoped to {@code type}
      */
-    static WeaveTarget single(
+    public static WeaveTarget single(
             final Class<?> type,
             final ClassFileTransformer transformer,
             final int expectedMatches,
@@ -54,7 +54,7 @@ record WeaveTarget(
      * @param transformer the guard transformer
      * @return a target that joins the registration but not the retransformation
      */
-    static WeaveTarget registeredOnly(final ClassFileTransformer transformer) {
+    public static WeaveTarget registeredOnly(final ClassFileTransformer transformer) {
         return new WeaveTarget(null, transformer, -1, () -> 0, () -> null);
     }
 
@@ -62,7 +62,7 @@ record WeaveTarget(
      * @param type a loaded class
      * @return its internal name
      */
-    static String internalName(final Class<?> type) {
+    public static String internalName(final Class<?> type) {
         return type.getName().replace('.', '/');
     }
 
@@ -72,7 +72,7 @@ record WeaveTarget(
      * @return the registered transformer as {@code expected}, for the hook's own post-check and report
      *     line
      */
-    <S extends ClassFileTransformer> S transformer(final Class<S> expected) {
+    public <S extends ClassFileTransformer> S transformer(final Class<S> expected) {
         return expected.cast(transformer);
     }
 }
