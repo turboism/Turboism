@@ -500,10 +500,14 @@ def api_strings(path: Path) -> tuple[int, set[str]]:
 # the leaf `adapter/bytecode` package and `optimization` while the weaving
 # subpackages consume them, so Java package visibility cannot hide them. Each
 # entry is an exact class internal name, and a new entry is a reviewed change.
+# `InstructionReplayBuffer` and its `Entry` value type are internal optimization
+# bytecode replay infrastructure shared across optimization subpackages.
 ASM_API_EXEMPT_CLASSES = frozenset(
     {
         "dev/turboism/adapter/bytecode/AdapterBytecode",
         "dev/turboism/adapter/cubism/optimization/HostClassWriters",
+        "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer",
+        "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer$Entry",
         "dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",
     }
 )

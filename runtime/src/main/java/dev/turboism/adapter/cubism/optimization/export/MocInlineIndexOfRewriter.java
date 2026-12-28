@@ -82,7 +82,7 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
     private int elemVar;
     private int targetVar;
     private int idxVar;
-    private String targetHolderOwner;
+    private DeformerHolderKind targetHolderKind = DeformerHolderKind.NONE;
     private Label loopLabel;
     private Label incLabel;
     private Label notFoundLabel;
@@ -290,10 +290,18 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
                 && opcode == INVOKEVIRTUAL
                 && METHOD_GET_TARGET_DEFORMER_GUID.equals(name)
                 && DESC_DEFORMER_GUID.equals(descriptor)) {
-            targetHolderOwner = owner;
-            buffered.add(() -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
-            state = STATE_AFTER_TARGET_READY;
-            return;
+            if (ART_MESH_INTERNAL.equals(owner)) {
+                targetHolderKind = DeformerHolderKind.ART_MESH;
+                buffered.add(() -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                state = STATE_AFTER_TARGET_READY;
+                return;
+            }
+            if (DEFORMER_INTERNAL.equals(owner)) {
+                targetHolderKind = DeformerHolderKind.DEFORMER;
+                buffered.add(() -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                state = STATE_AFTER_TARGET_READY;
+                return;
+            }
         }
         if (state == STATE_AFTER_TARGET_READY
                 && opcode == INVOKESTATIC
@@ -467,8 +475,15 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         super.visitVarInsn(ALOAD, listVar);
         super.visitVarInsn(ALOAD, targetVar);
         if (kind == LookupKind.DEFORMER_GUID) {
-            super.visitMethodInsn(
-                    INVOKEVIRTUAL, targetHolderOwner, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
+            if (targetHolderKind == DeformerHolderKind.ART_MESH) {
+                super.visitMethodInsn(
+                        INVOKEVIRTUAL, ART_MESH_INTERNAL, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
+            } else if (targetHolderKind == DeformerHolderKind.DEFORMER) {
+                super.visitMethodInsn(
+                        INVOKEVIRTUAL, DEFORMER_INTERNAL, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
+            } else {
+                throw new IllegalStateException("Unexpected deformer holder kind: " + targetHolderKind);
+            }
         }
         final String helperMethod =
                 switch (kind) {
@@ -499,11 +514,17 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         buffered.clear();
         state = STATE_IDLE;
         kind = LookupKind.NONE;
-        targetHolderOwner = null;
+        targetHolderKind = DeformerHolderKind.NONE;
         loopLabel = null;
         incLabel = null;
         notFoundLabel = null;
         doneLabel = null;
+    }
+
+    private enum DeformerHolderKind {
+        NONE,
+        ART_MESH,
+        DEFORMER
     }
 
     private enum LookupKind {
