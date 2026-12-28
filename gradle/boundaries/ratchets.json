@@ -1,54 +1,48 @@
 {
   "schemaVersion": 1,
   "defaultMaxFileLines": 1000,
-  "directoryRatchets": [
-    {
-      "id": "editorRoot",
-      "label": "Editor root package",
-      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
-      "scope": "directOnly",
-      "maxFiles": 25,
-      "maxFileLines": 1000,
-      "fileCountGuidance": "place new domain adapters in a classified editor/<domain> sub-package",
-      "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
-    },
-    {
-      "id": "cubismRoot",
-      "label": "Cubism root package",
-      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
-      "scope": "directOnly",
-      "maxFiles": 20,
-      "maxFileLines": 1000,
-      "fileCountGuidance": "place new domain adapters in a classified adapter/cubism/<domain> sub-package",
-      "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
-    },
-    {
-      "id": "cubismSubPackages",
-      "label": "Cubism sub-package",
-      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
-      "scope": "subpackagesOnly",
-      "maxFileLines": 2950,
-      "lineCountGuidance": "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling"
-    },
-    {
-      "id": "bootstrapRoot",
-      "label": "Bootstrap root package",
-      "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
-      "scope": "directOnly",
-      "maxFiles": 48,
-      "maxFileLines": 985,
-      "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
-      "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
-    },
-    {
-      "id": "scriptPackage",
-      "label": "Script package",
-      "directory": "runtime/src/main/java/dev/turboism/script",
-      "scope": "recursive",
-      "maxFileLines": 1000,
-      "lineCountGuidance": "decompose collaborators instead of growing script monoliths"
-    }
-  ],
+  "directoryRatchets": [ {
+    "id": "editorRoot",
+    "label": "Editor root package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
+    "scope": "directOnly",
+    "maxFiles": 25,
+    "maxFileLines": 1000,
+    "fileCountGuidance": "place new domain adapters in a classified editor/<domain> sub-package",
+    "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
+  }, {
+    "id": "cubismRoot",
+    "label": "Cubism root package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
+    "scope": "directOnly",
+    "maxFiles": 20,
+    "maxFileLines": 1000,
+    "fileCountGuidance": "place new domain adapters in a classified adapter/cubism/<domain> sub-package",
+    "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
+  }, {
+    "id": "cubismSubPackages",
+    "label": "Cubism sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
+    "scope": "subpackagesOnly",
+    "maxFileLines": 2950,
+    "lineCountGuidance": "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling"
+  }, {
+    "id": "bootstrapRoot",
+    "label": "Bootstrap root package",
+    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
+    "scope": "directOnly",
+    "maxFiles": 48,
+    "maxFileLines": 985,
+    "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
+    "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
+  }, {
+    "id": "scriptPackage",
+    "label": "Script package",
+    "directory": "runtime/src/main/java/dev/turboism/script",
+    "scope": "recursive",
+    "maxFileLines": 1000,
+    "lineCountGuidance": "decompose collaborators instead of growing script monoliths"
+  } ],
   "runtimeTopPackages": {
     "adapter": 2914,
     "automesh": 1556,
