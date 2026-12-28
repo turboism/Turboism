@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.net.ConnectException;
 import java.net.URI;
@@ -14,13 +15,23 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.ClosedWatchServiceException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -50,9 +61,17 @@ public final class TurboismMcpBridge {
 
     private static final Path EMBEDDED_STATE_DIR = Path.of("__TURBOISM_STATE_DIR__");
     private static final Duration ENDPOINT_WAIT = Duration.ofSeconds(30);
-    private static final String LOOPBACK_ENDPOINT_PATTERN = "http://127\\.0\\.0\\.1:\\d+/mcp";
     private static final String TOKEN_FILE = "mcp.token";
     private static final String CONNECTION_FILE = "mcp-connection.json";
+    private static final String INSTANCES_DIR = "instances";
+    private static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
+    private static final String INSTANCE_FLAG = "--instance";
+    private static final String PROJECT_FLAG = "--project";
+    private static final String ENDPOINT_FLAG = "--endpoint";
+    private static final String LIST_INSTANCES_FLAG = "--list-instances";
+    private static final String ENV_INSTANCE = "TURBOISM_MCP_INSTANCE";
+    private static final String ENV_PROJECT = "TURBOISM_MCP_PROJECT";
+    private static final String ENV_ENDPOINT = "TURBOISM_MCP_ENDPOINT";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(300);
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(5);
@@ -73,8 +92,6 @@ public final class TurboismMcpBridge {
     private static final String SESSION_HEADER = "MCP-Session-Id";
     private static final String PROTOCOL_HEADER = "MCP-Protocol-Version";
     private static final String AUTHORIZATION_HEADER = "Authorization";
-    private static final int ACCESS_FILE_INDEX = 1;
-    private static final int NAME_MODE_INDEX = ACCESS_FILE_INDEX + 1;
     private static final String PORTABLE_NAMES = "--portable-tool-names";
     /** Cross-package constant or field for portable header. */
     public static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
@@ -83,6 +100,7 @@ public final class TurboismMcpBridge {
     private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
     private static final String WRITE_MODE = "write";
     private final Path accessFile;
+    private final TargetSelector selector;
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String METHOD_INITIALIZE = "initialize";
     private static final String METHOD_INITIALIZED = "notifications/initialized";
@@ -115,15 +133,19 @@ public final class TurboismMcpBridge {
      * Entry point launched by the MCP client. Relays stdin JSON-RPC frames to the loopback
      * endpoint until stdin closes.
      *
-     * @param arguments optional first argument: the Turboism MCP plugin state directory;
-     *     when absent the embedded publication-time path is used
+     * @param arguments optional positional arguments {@code [stateDir] [accessFile]} and flags
+     *     ({@code --instance}, {@code --project}, {@code --endpoint}, {@code --list-instances},
+     *     {@code --portable-tool-names})
      */
     public static void main(final String[] arguments) {
         try {
-            final Path access = arguments.length > ACCESS_FILE_INDEX ? Path.of(arguments[ACCESS_FILE_INDEX]) : null;
-            final boolean portable =
-                    arguments.length > NAME_MODE_INDEX && PORTABLE_NAMES.equals(arguments[NAME_MODE_INDEX]);
-            new TurboismMcpBridge(stateDirOf(arguments), access, portable).run();
+            final BridgeOptions options = parseArguments(arguments, System.getenv());
+            if (options.listInstances) {
+                final List<InstanceEntry> instances = discoverLiveInstancesWithFallback(options.stateDir);
+                System.out.println(formatInstancesJson(instances));
+                return;
+            }
+            new TurboismMcpBridge(options.stateDir, options.accessFile, options.portableNames, options.selector).run();
         } catch (Throwable failure) {
             // @containment-exempt: a bridge process must report every failure to stderr and
             // exit non-zero; there is no framework logger or fatal-error policy to delegate to.
@@ -133,9 +155,73 @@ public final class TurboismMcpBridge {
         }
     }
 
-    private static Path stateDirOf(final String[] arguments) {
-        if (arguments != null && arguments.length > 0 && arguments[0] != null && !arguments[0].isBlank()) {
-            return Path.of(arguments[0]);
+    static BridgeOptions parseArguments(final String[] arguments, final Map<String, String> env) {
+        final List<String> positionals = new ArrayList<>();
+        boolean portable = false;
+        boolean listInstances = false;
+        String instance = envValue(env, ENV_INSTANCE);
+        String project = envValue(env, ENV_PROJECT);
+        String endpoint = envValue(env, ENV_ENDPOINT);
+        if (arguments != null) {
+            for (int index = 0; index < arguments.length; index++) {
+                final String arg = arguments[index];
+                if (arg == null) continue;
+                if (PORTABLE_NAMES.equals(arg)) {
+                    portable = true;
+                } else if (LIST_INSTANCES_FLAG.equals(arg)) {
+                    listInstances = true;
+                } else if (INSTANCE_FLAG.equals(arg)) {
+                    instance = requireFlagValue(INSTANCE_FLAG, arguments, ++index);
+                } else if (arg.startsWith(INSTANCE_FLAG + "=")) {
+                    instance = requireInlineValue(INSTANCE_FLAG, arg.substring(INSTANCE_FLAG.length() + 1));
+                } else if (PROJECT_FLAG.equals(arg)) {
+                    project = requireFlagValue(PROJECT_FLAG, arguments, ++index);
+                } else if (arg.startsWith(PROJECT_FLAG + "=")) {
+                    project = requireInlineValue(PROJECT_FLAG, arg.substring(PROJECT_FLAG.length() + 1));
+                } else if (ENDPOINT_FLAG.equals(arg)) {
+                    endpoint = requireFlagValue(ENDPOINT_FLAG, arguments, ++index);
+                } else if (arg.startsWith(ENDPOINT_FLAG + "=")) {
+                    endpoint = requireInlineValue(ENDPOINT_FLAG, arg.substring(ENDPOINT_FLAG.length() + 1));
+                } else {
+                    positionals.add(arg);
+                }
+            }
+        }
+        final Path resolvedStateDir = stateDirOf(positionals.isEmpty() ? null : positionals.get(0));
+        final Path resolvedAccessFile =
+                positionals.size() > 1 && !positionals.get(1).isBlank() ? Path.of(positionals.get(1)) : null;
+        final String validatedEndpoint = endpoint == null ? null : validateLoopbackEndpoint(endpoint);
+        return new BridgeOptions(
+                resolvedStateDir,
+                resolvedAccessFile,
+                portable,
+                listInstances,
+                new TargetSelector(validatedEndpoint, instance, project));
+    }
+
+    private static String envValue(final Map<String, String> env, final String key) {
+        if (env == null) return null;
+        final String value = env.get(key);
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static String requireFlagValue(final String flag, final String[] arguments, final int valueIndex) {
+        if (valueIndex >= arguments.length || arguments[valueIndex] == null || arguments[valueIndex].isBlank()) {
+            throw new IllegalArgumentException(flag + " requires a non-blank value");
+        }
+        return arguments[valueIndex].strip();
+    }
+
+    private static String requireInlineValue(final String flag, final String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(flag + " requires a non-blank value");
+        }
+        return value.strip();
+    }
+
+    private static Path stateDirOf(final String explicitStateDir) {
+        if (explicitStateDir != null && !explicitStateDir.isBlank()) {
+            return Path.of(explicitStateDir);
         }
         if (Files.isDirectory(EMBEDDED_STATE_DIR)) {
             return EMBEDDED_STATE_DIR;
@@ -150,11 +236,13 @@ public final class TurboismMcpBridge {
         return EMBEDDED_STATE_DIR;
     }
 
-    private TurboismMcpBridge(final Path stateDir, final Path accessFile, final boolean portableNames)
+    private TurboismMcpBridge(
+            final Path stateDir, final Path accessFile, final boolean portableNames, final TargetSelector selector)
             throws IOException, InterruptedException {
         this.portableNames = portableNames;
         this.accessFile = accessFile;
         this.stateDir = stateDir;
+        this.selector = selector;
         this.token = readToken();
         this.endpoint = awaitEndpoint();
         this.client = HttpClient.newBuilder()
@@ -488,90 +576,528 @@ public final class TurboismMcpBridge {
     }
 
     private String awaitEndpoint() throws InterruptedException {
-        return awaitEndpoint(stateDir, ENDPOINT_WAIT);
+        return awaitEndpoint(stateDir, selector, ENDPOINT_WAIT, System.err);
     }
 
     static String awaitEndpoint(final Path stateDir, final Duration timeout) throws InterruptedException {
+        return awaitEndpoint(stateDir, TargetSelector.NONE, timeout, null);
+    }
+
+    static String awaitEndpoint(final Path stateDir, final TargetSelector selector, final Duration timeout)
+            throws InterruptedException {
+        return awaitEndpoint(stateDir, selector, timeout, null);
+    }
+
+    static String awaitEndpoint(
+            final Path stateDir, final TargetSelector selector, final Duration timeout, final PrintStream notices)
+            throws InterruptedException {
+        if (selector != null && selector.endpoint != null) {
+            return validateLoopbackEndpoint(selector.endpoint);
+        }
         final long deadline = System.nanoTime() + timeout.toNanos();
+        final Path instancesDir = stateDir.resolve(INSTANCES_DIR);
         try {
             if (!Files.isDirectory(stateDir)) {
                 Files.createDirectories(stateDir);
             }
         } catch (IOException unavailable) {
-            final String found = readEndpoint(stateDir);
+            final String found = resolveEndpoint(stateDir, selector, notices);
             if (found != null) return found;
             throw new IllegalStateException(
                     "Turboism MCP connection file was not published under " + stateDir, unavailable);
         }
         try (WatchService watchService = stateDir.getFileSystem().newWatchService()) {
             // Subscribe before the initial check so a file published concurrently is never missed.
-            stateDir.register(
+            final WatchKey stateKey = stateDir.register(
                     watchService,
                     StandardWatchEventKinds.ENTRY_CREATE,
                     StandardWatchEventKinds.ENTRY_MODIFY,
                     StandardWatchEventKinds.OVERFLOW);
-            final String initial = readEndpoint(stateDir);
+            WatchKey instancesKey = registerInstancesWatch(watchService, instancesDir);
+            final String initial = resolveEndpoint(stateDir, selector, notices);
             if (initial != null) return initial;
             for (; ; ) {
                 final long remainingNanos = deadline - System.nanoTime();
                 if (remainingNanos <= 0L) {
-                    final String last = readEndpoint(stateDir);
+                    final String last = resolveEndpoint(stateDir, selector, notices);
                     if (last != null) return last;
                     throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
                 }
                 final WatchKey key = watchService.poll(remainingNanos, TimeUnit.NANOSECONDS);
                 if (key == null) {
-                    final String last = readEndpoint(stateDir);
+                    final String last = resolveEndpoint(stateDir, selector, notices);
                     if (last != null) return last;
                     continue;
                 }
                 boolean relevant = false;
+                boolean checkInstancesDir = false;
                 for (WatchEvent<?> event : key.pollEvents()) {
                     final WatchEvent.Kind<?> kind = event.kind();
                     if (kind == StandardWatchEventKinds.OVERFLOW) {
                         relevant = true;
+                        checkInstancesDir = true;
                         continue;
                     }
                     final Object context = event.context();
-                    if (context instanceof Path relative && CONNECTION_FILE.equals(relative.toString())) {
+                    if (key.equals(stateKey)) {
+                        if (context instanceof Path relative) {
+                            final String name = relative.toString();
+                            if (CONNECTION_FILE.equals(name)) {
+                                relevant = true;
+                            } else if (INSTANCES_DIR.equals(name)) {
+                                relevant = true;
+                                checkInstancesDir = true;
+                            }
+                        }
+                    } else if (context instanceof Path relative
+                            && relative.toString().endsWith(".json")) {
                         relevant = true;
                     }
                 }
                 final boolean valid = key.reset();
+                if (checkInstancesDir && (instancesKey == null || !instancesKey.isValid())) {
+                    instancesKey = registerInstancesWatch(watchService, instancesDir);
+                }
                 if (relevant) {
-                    final String found = readEndpoint(stateDir);
+                    final String found = resolveEndpoint(stateDir, selector, notices);
                     if (found != null) return found;
                 }
-                if (!valid) {
-                    final String last = readEndpoint(stateDir);
+                if (!valid && key.equals(stateKey)) {
+                    final String last = resolveEndpoint(stateDir, selector, notices);
                     if (last != null) return last;
                     throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
                 }
             }
         } catch (IOException | ClosedWatchServiceException unavailable) {
-            final String found = readEndpoint(stateDir);
+            final String found = resolveEndpoint(stateDir, selector, notices);
             if (found != null) return found;
             throw new IllegalStateException(
                     "Turboism MCP connection file was not published under " + stateDir, unavailable);
         }
     }
 
+    private static WatchKey registerInstancesWatch(final WatchService watchService, final Path instancesDir) {
+        try {
+            if (Files.isDirectory(instancesDir, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(instancesDir)) {
+                return instancesDir.register(
+                        watchService,
+                        StandardWatchEventKinds.ENTRY_CREATE,
+                        StandardWatchEventKinds.ENTRY_MODIFY,
+                        StandardWatchEventKinds.OVERFLOW);
+            }
+        } catch (IOException ignored) {
+            // Directory may not exist yet; stateDir watch will observe its creation.
+        }
+        return null;
+    }
+
     private void refreshEndpoint() {
-        final String found = readEndpoint(stateDir);
+        final String found = resolveEndpoint(stateDir, selector, null);
         if (found != null) endpoint = found;
     }
 
-    private static String readEndpoint(final Path stateDir) {
+    static String validateLoopbackEndpoint(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("MCP endpoint must not be blank");
+        }
+        final String candidate = raw.strip();
+        final URI uri;
         try {
-            final String endpoint =
-                    jsonString(Files.readString(stateDir.resolve(CONNECTION_FILE), StandardCharsets.UTF_8), "endpoint");
-            // Only a published loopback endpoint is ever followed.
-            if (endpoint != null && endpoint.matches(LOOPBACK_ENDPOINT_PATTERN)) {
-                return endpoint;
+            uri = URI.create(candidate);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid MCP endpoint URI: " + candidate, failure);
+        }
+        final String scheme = uri.getScheme();
+        final String host = uri.getHost();
+        final int port = uri.getPort();
+        final boolean loopbackHost = "127.0.0.1".equals(host)
+                || "localhost".equalsIgnoreCase(host)
+                || "[::1]".equals(host)
+                || "::1".equals(host);
+        if (!"http".equalsIgnoreCase(scheme)
+                || !loopbackHost
+                || port <= 0
+                || port > 65535
+                || uri.getRawUserInfo() != null
+                || uri.getRawQuery() != null
+                || uri.getRawFragment() != null
+                || !"/mcp".equals(uri.getRawPath())) {
+            throw new IllegalArgumentException(
+                    "MCP endpoint must be an http loopback /mcp URL (127.0.0.1, localhost, or [::1])");
+        }
+        return candidate;
+    }
+
+    private static boolean isValidLoopbackEndpoint(final String raw) {
+        try {
+            validateLoopbackEndpoint(raw);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    static String resolveEndpoint(final Path stateDir, final TargetSelector selector, final PrintStream notices) {
+        final TargetSelector effective = selector == null ? TargetSelector.NONE : selector;
+        if (effective.endpoint != null) {
+            return validateLoopbackEndpoint(effective.endpoint);
+        }
+        final List<InstanceEntry> liveInstances = discoverLiveInstances(stateDir);
+        if (effective.instance != null) {
+            final InstanceEntry matched = matchInstance(liveInstances, effective.instance);
+            if (matched != null) {
+                return matched.endpoint;
+            }
+            final InstanceEntry legacy = readLegacyConnection(stateDir);
+            if (legacy != null && matchesInstanceSelector(legacy, effective.instance)) {
+                return legacy.endpoint;
             }
             return null;
-        } catch (IOException absent) {
+        }
+        if (effective.project != null) {
+            final InstanceEntry matched = matchProject(liveInstances, effective.project);
+            return matched == null ? null : matched.endpoint;
+        }
+        if (!liveInstances.isEmpty()) {
+            final InstanceEntry selected = liveInstances.get(0);
+            if (liveInstances.size() > 1 && notices != null) {
+                emitMultiInstanceNotice(notices, selected, liveInstances);
+            }
+            return selected.endpoint;
+        }
+        final InstanceEntry legacy = readLegacyConnection(stateDir);
+        return legacy == null ? null : legacy.endpoint;
+    }
+
+    private static void emitMultiInstanceNotice(
+            final PrintStream notices, final InstanceEntry selected, final List<InstanceEntry> all) {
+        notices.println("turboism-mcp-bridge: multiple live Cubism MCP instances detected; selecting most recently"
+                + " active instance " + describeInstance(selected)
+                + " (use --instance or --project to target a specific window):");
+        for (InstanceEntry entry : all) {
+            notices.println("  - " + describeInstance(entry));
+        }
+    }
+
+    private static String describeInstance(final InstanceEntry entry) {
+        final StringBuilder out = new StringBuilder();
+        out.append(entry.instanceId != null ? entry.instanceId : ("pid-" + entry.pid));
+        out.append(" (pid=").append(entry.pid).append(", endpoint=").append(entry.endpoint);
+        if (entry.docName != null && !entry.docName.isBlank()) {
+            out.append(", document=").append(entry.docName);
+        }
+        out.append(')');
+        return out.toString();
+    }
+
+    static List<InstanceEntry> discoverLiveInstances(final Path stateDir) {
+        final Path instancesDir = stateDir.resolve(INSTANCES_DIR);
+        if (!Files.isDirectory(instancesDir, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(instancesDir)) {
+            return List.of();
+        }
+        final List<InstanceEntry> live = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(instancesDir, "*.json")) {
+            for (Path file : stream) {
+                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(file)) {
+                    continue;
+                }
+                final InstanceEntry entry = parseInstanceFile(file);
+                if (entry == null) {
+                    continue;
+                }
+                if (!isProcessAlive(entry.pid, entry.processStartInstant)) {
+                    deleteStaleFileQuietly(file);
+                    continue;
+                }
+                live.add(entry);
+            }
+        } catch (IOException ignored) {
+            return List.of();
+        }
+        live.sort(Comparator.comparing(TurboismMcpBridge::sortTimestamp, Comparator.reverseOrder())
+                .thenComparing(entry -> entry.startedAt == null ? "" : entry.startedAt, Comparator.reverseOrder())
+                .thenComparing(entry -> entry.instanceId == null ? "" : entry.instanceId));
+        return List.copyOf(live);
+    }
+
+    static List<InstanceEntry> discoverLiveInstancesWithFallback(final Path stateDir) {
+        final List<InstanceEntry> live = discoverLiveInstances(stateDir);
+        if (!live.isEmpty()) {
+            return live;
+        }
+        final InstanceEntry legacy = readLegacyConnection(stateDir);
+        return legacy == null ? List.of() : List.of(legacy);
+    }
+
+    private static InstanceEntry readLegacyConnection(final Path stateDir) {
+        final Path file = stateDir.resolve(CONNECTION_FILE);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(file)) {
             return null;
+        }
+        final InstanceEntry entry = parseInstanceFile(file);
+        if (entry == null) {
+            return null;
+        }
+        if (entry.pid > 0L && !isProcessAlive(entry.pid, entry.processStartInstant)) {
+            return null;
+        }
+        return entry;
+    }
+
+    private static InstanceEntry parseInstanceFile(final Path file) {
+        try {
+            final String content = Files.readString(file, StandardCharsets.UTF_8);
+            final String endpoint = jsonString(content, "endpoint");
+            if (endpoint == null || !isValidLoopbackEndpoint(endpoint)) {
+                return null;
+            }
+            final String instanceId = jsonString(content, "instanceId");
+            final long pid = jsonLong(content, "pid", 0L);
+            final String processStartInstant = jsonString(content, "processStartInstant");
+            final int preferredPort = (int) jsonLong(content, "preferredPort", 0L);
+            final boolean portFallback = "true".equals(jsonMember(content, "portFallback"));
+            final String startedAt = jsonString(content, "startedAt");
+            final String lastActiveAt = jsonString(content, "lastActiveAt");
+            final String activeDocRaw = jsonMember(content, "activeDocument");
+            final String docId = activeDocRaw == null ? null : jsonString(activeDocRaw, "documentId");
+            final String docName = activeDocRaw == null ? null : jsonString(activeDocRaw, "name");
+            final String docRelativePath = activeDocRaw == null ? null : jsonString(activeDocRaw, "relativePath");
+            return new InstanceEntry(
+                    instanceId,
+                    pid,
+                    processStartInstant,
+                    endpoint,
+                    preferredPort,
+                    portFallback,
+                    startedAt,
+                    lastActiveAt,
+                    docId,
+                    docName,
+                    docRelativePath);
+        } catch (IOException unavailable) {
+            return null;
+        }
+    }
+
+    private static InstanceEntry matchInstance(final List<InstanceEntry> instances, final String selector) {
+        for (InstanceEntry entry : instances) {
+            if (matchesInstanceSelector(entry, selector)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private static boolean matchesInstanceSelector(final InstanceEntry entry, final String selector) {
+        if (entry.instanceId != null && entry.instanceId.equals(selector)) {
+            return true;
+        }
+        return entry.pid > 0L && Long.toString(entry.pid).equals(selector);
+    }
+
+    private static InstanceEntry matchProject(final List<InstanceEntry> instances, final String selector) {
+        final String needle = selector.strip().toLowerCase(Locale.ROOT);
+        InstanceEntry partial = null;
+        for (InstanceEntry entry : instances) {
+            if (exactMatch(entry.docId, needle)
+                    || exactMatch(entry.docName, needle)
+                    || exactMatch(entry.docRelativePath, needle)) {
+                return entry;
+            }
+            if (partial == null
+                    && (containsIgnoreCase(entry.docName, needle)
+                            || containsIgnoreCase(entry.docRelativePath, needle))) {
+                partial = entry;
+            }
+        }
+        return partial;
+    }
+
+    private static boolean exactMatch(final String value, final String lowerNeedle) {
+        return value != null && value.strip().toLowerCase(Locale.ROOT).equals(lowerNeedle);
+    }
+
+    private static boolean containsIgnoreCase(final String value, final String lowerNeedle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerNeedle);
+    }
+
+    private static boolean isProcessAlive(final long pid, final String processStartInstant) {
+        if (pid <= 0L) {
+            return false;
+        }
+        final Optional<ProcessHandle> handleOpt = ProcessHandle.of(pid);
+        if (handleOpt.isEmpty()) {
+            return false;
+        }
+        final ProcessHandle handle = handleOpt.get();
+        if (!handle.isAlive()) {
+            return false;
+        }
+        if (processStartInstant == null || processStartInstant.isBlank()) {
+            return true;
+        }
+        final Instant recorded;
+        try {
+            recorded = Instant.parse(processStartInstant.strip());
+        } catch (DateTimeParseException invalid) {
+            return false;
+        }
+        final Optional<Instant> actualOpt = handle.info().startInstant();
+        if (actualOpt.isEmpty()) {
+            return true;
+        }
+        final long diffMillis =
+                Math.abs(Duration.between(recorded, actualOpt.get()).toMillis());
+        return diffMillis <= START_INSTANT_TOLERANCE_MILLIS;
+    }
+
+    private static Instant sortTimestamp(final InstanceEntry entry) {
+        final Instant active = parseInstantOrNull(entry.lastActiveAt);
+        if (active != null) return active;
+        final Instant started = parseInstantOrNull(entry.startedAt);
+        return started != null ? started : Instant.EPOCH;
+    }
+
+    private static Instant parseInstantOrNull(final String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return Instant.parse(raw.strip());
+        } catch (DateTimeParseException invalid) {
+            return null;
+        }
+    }
+
+    private static void deleteStaleFileQuietly(final Path file) {
+        try {
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file)) {
+                Files.deleteIfExists(file);
+            }
+        } catch (IOException ignored) {
+            // Best-effort lazy reclamation.
+        }
+    }
+
+    static String formatInstancesJson(final List<InstanceEntry> instances) {
+        final StringBuilder out = new StringBuilder(256);
+        out.append('[');
+        for (int index = 0; index < instances.size(); index++) {
+            if (index > 0) out.append(',');
+            final InstanceEntry entry = instances.get(index);
+            out.append('{');
+            boolean first = true;
+            if (entry.instanceId != null) {
+                appendJsonField(out, first, "instanceId", "\"" + escape(entry.instanceId) + "\"");
+                first = false;
+            }
+            appendJsonField(out, first, "pid", Long.toString(entry.pid));
+            first = false;
+            appendJsonField(out, first, "endpoint", "\"" + escape(entry.endpoint) + "\"");
+            appendJsonField(out, first, "preferredPort", Integer.toString(entry.preferredPort));
+            appendJsonField(out, first, "portFallback", Boolean.toString(entry.portFallback));
+            if (entry.startedAt != null) {
+                appendJsonField(out, first, "startedAt", "\"" + escape(entry.startedAt) + "\"");
+            }
+            if (entry.lastActiveAt != null) {
+                appendJsonField(out, first, "lastActiveAt", "\"" + escape(entry.lastActiveAt) + "\"");
+            }
+            if (entry.docId != null && entry.docName != null && entry.docRelativePath != null) {
+                final String docJson = "{\"documentId\":\"" + escape(entry.docId)
+                        + "\",\"name\":\"" + escape(entry.docName)
+                        + "\",\"relativePath\":\"" + escape(entry.docRelativePath) + "\"}";
+                appendJsonField(out, first, "activeDocument", docJson);
+            }
+            out.append('}');
+        }
+        out.append(']');
+        return out.toString();
+    }
+
+    private static void appendJsonField(
+            final StringBuilder out, final boolean first, final String name, final String rawJsonValue) {
+        if (!first) out.append(',');
+        out.append('"').append(name).append("\":").append(rawJsonValue);
+    }
+
+    private static long jsonLong(final String json, final String name, final long defaultValue) {
+        final String token = jsonMember(json, name);
+        if (token == null) return defaultValue;
+        try {
+            return Long.parseLong(token.strip());
+        } catch (NumberFormatException invalid) {
+            return defaultValue;
+        }
+    }
+
+    static final class TargetSelector {
+        static final TargetSelector NONE = new TargetSelector(null, null, null);
+        final String endpoint;
+        final String instance;
+        final String project;
+
+        TargetSelector(final String endpoint, final String instance, final String project) {
+            this.endpoint = endpoint;
+            this.instance = instance;
+            this.project = project;
+        }
+    }
+
+    static final class BridgeOptions {
+        final Path stateDir;
+        final Path accessFile;
+        final boolean portableNames;
+        final boolean listInstances;
+        final TargetSelector selector;
+
+        BridgeOptions(
+                final Path stateDir,
+                final Path accessFile,
+                final boolean portableNames,
+                final boolean listInstances,
+                final TargetSelector selector) {
+            this.stateDir = stateDir;
+            this.accessFile = accessFile;
+            this.portableNames = portableNames;
+            this.listInstances = listInstances;
+            this.selector = selector;
+        }
+    }
+
+    static final class InstanceEntry {
+        final String instanceId;
+        final long pid;
+        final String processStartInstant;
+        final String endpoint;
+        final int preferredPort;
+        final boolean portFallback;
+        final String startedAt;
+        final String lastActiveAt;
+        final String docId;
+        final String docName;
+        final String docRelativePath;
+
+        InstanceEntry(
+                final String instanceId,
+                final long pid,
+                final String processStartInstant,
+                final String endpoint,
+                final int preferredPort,
+                final boolean portFallback,
+                final String startedAt,
+                final String lastActiveAt,
+                final String docId,
+                final String docName,
+                final String docRelativePath) {
+            this.instanceId = instanceId;
+            this.pid = pid;
+            this.processStartInstant = processStartInstant;
+            this.endpoint = endpoint;
+            this.preferredPort = preferredPort;
+            this.portFallback = portFallback;
+            this.startedAt = startedAt;
+            this.lastActiveAt = lastActiveAt;
+            this.docId = docId;
+            this.docName = docName;
+            this.docRelativePath = docRelativePath;
         }
     }
 

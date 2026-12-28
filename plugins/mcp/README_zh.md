@@ -62,9 +62,9 @@ interface: swing
 
 1. 通过 Turboism 的官方发布包和**插件管理**安装并启用插件。
 2. 打开 **Turboism → MCP 连接**。该窗口集中显示当前本地地址以及有界的进程内连接/请求历史。
-3. 将 **stdio 客户端配置** 行复制到本地 MCP 客户端（推荐），将 HTTP **地址** 复制到直连 HTTP 客户端，或将 **给智能体的提示词** 复制给需要自行配置客户端的智能体。默认地址为 `http://127.0.0.1:43123/mcp`。stdio 客户端无需感知令牌；直连 HTTP 客户端进行写操作工具调用或关闭会话时，必须携带 `Authorization: Bearer <令牌>`（即插件状态目录中 `mcp.token` 的内容）。
+3. 将 **stdio 客户端配置** 行复制到本地 MCP 客户端（推荐），将 HTTP **地址** 复制到直连 HTTP 客户端，或将 **给智能体的提示词** 复制给需要自行配置客户端的智能体。默认首选地址为 `http://127.0.0.1:43123/mcp`；若端口已被占用（例如同时运行多个 Cubism 实例），服务器会自动顺延至下一个空闲本地环回端口（可通过插件设置或 `-Dturboism.mcp.autoPortFallback=true|false`、`-Dturboism.mcp.maxPortProbeCount=64` 调整）。stdio 客户端无需感知令牌；直连 HTTP 客户端进行写操作工具调用或关闭会话时，必须携带 `Authorization: Bearer <令牌>`（即插件状态目录中 `mcp.token` 的内容）。
 4. 排查连接时可保持窗口打开，并点击**刷新**读取最新历史记录。
-5. 程序化本地使用者仍可读取每用户插件状态目录中受所有者权限保护的 `mcp-connection.json`。
+5. 程序化本地使用者可读取每用户插件状态目录下的实例注册表 `instances/<instanceId>.json` 或受所有者权限保护的 `mcp-connection.json`。多实例并行时，`TurboismMcpBridge` 支持 `--list-instances`、`--instance <id|pid>`（`TURBOISM_MCP_INSTANCE`）、`--project <名称|路径|documentId>`（`TURBOISM_MCP_PROJECT`）与 `--endpoint <环回地址>`（`TURBOISM_MCP_ENDPOINT`），默认路由至最近活跃的存活实例。
 6. 完成 `initialize`，保留 `MCP-Session-Id`，发送 `notifications/initialized`，并在后续请求中包含协商后的协议版本。
 
 服务器只绑定回环接口，连接文件仍使用所有者权限保护。可见历史不会包含 MCP 会话 ID，并会在进程退出时丢弃。

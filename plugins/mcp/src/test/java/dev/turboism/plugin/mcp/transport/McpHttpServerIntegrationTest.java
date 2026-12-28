@@ -2241,14 +2241,16 @@ public final class McpHttpServerIntegrationTest {
             final dev.turboism.sdk.mcp.McpStdioLaunch launch =
                     server.stdioLaunch().orElseThrow();
             if ("standard".equals(stateDirType)) {
-                assertLaunchDescriptor(launch, temporaryDirectory);
+                assertLaunchDescriptor(launch, temporaryDirectory, server.instanceId());
                 final String token = bearer();
                 assertFalse(launch.command().contains(token));
                 launch.args().forEach(arg -> assertFalse(arg.contains(token)));
             } else {
                 assertEquals(
                         stateDir.toAbsolutePath().normalize().toString(),
-                        launch.args().get(launch.args().size() - 1));
+                        launch.args().get(3));
+                assertEquals("--instance", launch.args().get(4));
+                assertEquals(server.instanceId(), launch.args().get(5));
             }
 
             try (BridgeProcess bridge = spawnBridge(launch)) {
@@ -2360,16 +2362,19 @@ public final class McpHttpServerIntegrationTest {
         }
     }
 
-    private void assertLaunchDescriptor(final dev.turboism.sdk.mcp.McpStdioLaunch launch, final Path stateDir) {
+    private void assertLaunchDescriptor(
+            final dev.turboism.sdk.mcp.McpStdioLaunch launch, final Path stateDir, final String instanceId) {
         final Path expectedLauncher = Path.of(System.getProperty("java.home"), "bin", javaExecutable());
         assertEquals(expectedLauncher.toAbsolutePath().normalize().toString(), launch.command());
         assertTrue(Files.isRegularFile(Path.of(launch.command())));
-        assertEquals(4, launch.args().size());
+        assertEquals(6, launch.args().size());
         assertEquals("-cp", launch.args().get(0));
         assertTrue(Files.exists(Path.of(launch.args().get(1))));
         assertEquals(McpStdioBridge.MAIN_CLASS, launch.args().get(2));
         assertEquals(
                 stateDir.toAbsolutePath().normalize().toString(), launch.args().get(3));
+        assertEquals("--instance", launch.args().get(4));
+        assertEquals(instanceId, launch.args().get(5));
     }
 
     private static String javaExecutable() {
