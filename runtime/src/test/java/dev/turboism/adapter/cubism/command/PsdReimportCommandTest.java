@@ -14,7 +14,9 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
+import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
@@ -29,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -637,6 +640,136 @@ class PsdReimportCommandTest {
                 fullService.execute(request).status());
     }
 
+    @Test
+    void psdImportAndReimportSupportBlendModePoliciesOn5301PlusAndPreviewReductionRatio() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-5305-modes"), true);
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("character.psd");
+            Files.writeString(psd, "8BPS-character-data");
+            final VerifiedTypedEditorCommandOperations ops = host.operations("5.3.05");
+
+            // 1. Default OPEN uses FOLLOW_TARGET_VERSION (enum constant "a") and automatic preview ratio
+            host.setLayeredImageDimensions(6000, 3000); // >4096 and <=8192 -> recommended ratio 4
+            final EditorCommandResult defaultOpen = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.OPEN, psd, EditorOverwritePolicy.REJECT_EXISTING, false, Optional.empty()));
+            assertEquals(EditorCommandResult.Status.EXECUTED, defaultOpen.status());
+            assertEquals(1, host.fiveArgCallCount());
+            assertEquals(0, host.fourArgCallCount());
+            assertEquals("a", host.lastModeName());
+            assertEquals(4, host.lastPreviewReductionRatio());
+            assertEquals(1, host.openModelDocumentCount());
+
+            // 2. Explicit FORCE_5_2_EARLIER (enum constant "b") and explicit previewReductionRatio=2
+            final EditorCommandResult force52Open = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.OPEN,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(new EditorPsdImportOptions(PsdBlendModePolicy.FORCE_5_2_EARLIER, OptionalInt.of(2)))));
+            assertEquals(EditorCommandResult.Status.EXECUTED, force52Open.status());
+            assertEquals(2, host.fiveArgCallCount());
+            assertEquals(0, host.fourArgCallCount());
+            assertEquals("b", host.lastModeName());
+            assertEquals(2, host.lastPreviewReductionRatio());
+            assertEquals(2, host.openModelDocumentCount());
+
+            // 3. REIMPORT_PSD ADD_AS_NEW_LAYERED_IMAGE passes FOLLOW_TARGET_VERSION ("a") and FORCE_5_2_EARLIER ("b")
+            final EditorCommandResult reimportFollow = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(
+                            EditorPsdReimportOptions.addAsNewLayeredImage(PsdBlendModePolicy.FOLLOW_TARGET_VERSION))));
+            assertEquals(EditorCommandResult.Status.EXECUTED, reimportFollow.status());
+            assertEquals(3, host.fiveArgCallCount());
+            assertEquals("a", host.lastModeName());
+
+            final EditorCommandResult reimportForce52 = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage(PsdBlendModePolicy.FORCE_5_2_EARLIER))));
+            assertEquals(EditorCommandResult.Status.EXECUTED, reimportForce52.status());
+            assertEquals(4, host.fiveArgCallCount());
+            assertEquals("b", host.lastModeName());
+
+            // 4. Non-PSD files reject EditorPsdImportOptions before dispatch
+            for (final String nonPsdName : List.of("model.cmo3", "scene.can3")) {
+                final Path nonPsd = tempDir.resolve(nonPsdName);
+                Files.writeString(nonPsd, "dummy");
+                final EditorCommandResult rejected = ops.execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.OPEN,
+                        nonPsd,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        false,
+                        Optional.of(EditorPsdImportOptions.withPreviewReductionRatio(2))));
+                assertEquals(EditorCommandResult.Status.REJECTED, rejected.status());
+            }
+            assertEquals(0, host.nativeOpenModelCount());
+        }
+    }
+
+    @Test
+    void pre5301HostUsesFourArgImportForDefaultAndReturnsUnavailableForForce52Earlier() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-5300-legacy"), false);
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("legacy.psd");
+            Files.writeString(psd, "8BPS-legacy-data");
+
+            for (final String legacyVersion : List.of("5.0.00", "5.3.00")) {
+                final VerifiedTypedEditorCommandOperations ops = host.operations(legacyVersion);
+
+                // OPEN with FORCE_5_2_EARLIER returns UNAVAILABLE without invoking importer or fallback open
+                final int callsBefore = host.fourArgCallCount();
+                final EditorCommandResult openUnavailable = ops.execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.OPEN,
+                        psd,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        false,
+                        Optional.of(EditorPsdImportOptions.withBlendModePolicy(PsdBlendModePolicy.FORCE_5_2_EARLIER))));
+                assertEquals(EditorCommandResult.Status.UNAVAILABLE, openUnavailable.status());
+                assertEquals(callsBefore, host.fourArgCallCount());
+                assertEquals(0, host.nativeOpenModelCount());
+
+                // REIMPORT_PSD with FORCE_5_2_EARLIER returns UNAVAILABLE without starting edit transaction
+                final int beginBefore = host.beginEditCount();
+                final EditorCommandResult reimportUnavailable = ops.execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.REIMPORT_PSD,
+                        psd,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        false,
+                        Optional.of(
+                                EditorPsdReimportOptions.addAsNewLayeredImage(PsdBlendModePolicy.FORCE_5_2_EARLIER))));
+                assertEquals(EditorCommandResult.Status.UNAVAILABLE, reimportUnavailable.status());
+                assertEquals(beginBefore, host.beginEditCount());
+                assertEquals(callsBefore, host.fourArgCallCount());
+
+                // Default FOLLOW_TARGET_VERSION with explicit previewReductionRatio succeeds via 4-arg overload
+                final EditorCommandResult openDefault = ops.execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.OPEN,
+                        psd,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        false,
+                        Optional.of(EditorPsdImportOptions.withPreviewReductionRatio(8))));
+                assertEquals(EditorCommandResult.Status.EXECUTED, openDefault.status());
+                assertEquals(callsBefore + 1, host.fourArgCallCount());
+                assertEquals(8, host.lastPreviewReductionRatio());
+
+                // Default REIMPORT_PSD succeeds via 4-arg overload
+                final EditorCommandResult reimportDefault = ops.execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.REIMPORT_PSD,
+                        psd,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        false,
+                        Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+                assertEquals(EditorCommandResult.Status.EXECUTED, reimportDefault.status());
+                assertEquals(callsBefore + 2, host.fourArgCallCount());
+            }
+        }
+    }
+
     private static UserFileHandle readHandle() {
         return new UserFileHandle() {
             @Override
@@ -673,9 +806,18 @@ class PsdReimportCommandTest {
     }
 
     private static SyntheticCubismHost compileSyntheticHost(final Path outDir) throws Exception {
+        return compileSyntheticHost(outDir, false);
+    }
+
+    private static SyntheticCubismHost compileSyntheticHost(final Path outDir, final boolean includeFiveArgMode)
+            throws Exception {
         final Path srcDir = outDir.resolve("src");
         Files.createDirectories(srcDir);
         final Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("com/live2d/util/a/a.java", """
+                package com.live2d.util.a;
+                public class a {}
+                """);
         sources.put("com/live2d/graphics/psd/CPsdDocument.java", """
                 package com.live2d.graphics.psd;
                 import java.io.File;
@@ -703,6 +845,8 @@ class PsdReimportCommandTest {
                 import javax.swing.SwingUtilities;
                 public class CLayeredImage {
                     public static volatile boolean constructedOnEdt;
+                    public static int nextWidth = 1024;
+                    public static int nextHeight = 1024;
                     public final File file;
                     public final String name;
                     public CLayeredImage(CPsdDocument doc, File file, String name) {
@@ -710,25 +854,33 @@ class PsdReimportCommandTest {
                         this.file = file;
                         this.name = name;
                     }
-                    public int getWidth() { return 1024; }
-                    public int getHeight() { return 1024; }
+                    public int getWidth() { return nextWidth; }
+                    public int getHeight() { return nextHeight; }
                 }
                 """);
         sources.put("com/live2d/cubism/doc/model/CModelSource.java", """
                 package com.live2d.cubism.doc.model;
                 import java.util.List;
                 public class CModelSource {
+                    public static int lastPreviewReductionRatio = -1;
                     public final String name;
+                    public final SyntheticTextureManager textureManager = new SyntheticTextureManager();
                     public int importedLayerCount;
                     public int updateModelInstancesCount;
                     public int lastSyncedLayerCount = -1;
                     public List<String> events;
                     public CModelSource(String name) { this.name = name; }
+                    public SyntheticTextureManager getTextureManager() { return textureManager; }
                     public void updateModelInstances() {
                         updateModelInstancesCount++;
                         lastSyncedLayerCount = importedLayerCount;
                         if (events != null) {
                             events.add("updateModelInstances");
+                        }
+                    }
+                    public static class SyntheticTextureManager {
+                        public void setPreviewReductionRatio(int ratio) {
+                            lastPreviewReductionRatio = ratio;
                         }
                     }
                 }
@@ -769,23 +921,30 @@ class PsdReimportCommandTest {
                     }
                 }
                 """);
-        sources.put("com/live2d/cubism/process/psd/CEPsdImport_Import.java", """
+        final String psdImportSource = includeFiveArgMode ? """
                 package com.live2d.cubism.process.psd;
                 import com.live2d.cubism.doc.model.CModelSource;
                 import com.live2d.cubism.doc.resources.CLayeredImage;
                 import com.live2d.undo.GroupUndo;
                 import java.io.File;
+                import java.util.List;
                 import javax.swing.SwingUtilities;
                 public class CEPsdImport_Import {
+                    public enum a { a, b }
                     public static final CEPsdImport_Import a = new CEPsdImport_Import();
                     public static int callCount;
+                    public static int fourArgCallCount;
+                    public static int fiveArgCallCount;
+                    public static String lastModeName;
                     public static Object lastModelSource;
                     public static Object lastGroupUndo;
                     public static boolean failNext;
                     public static boolean importOnEdt;
                     public static volatile Runnable onImportHook;
-                    public void a(CModelSource src, File f, CLayeredImage img, GroupUndo undo) {
+                    public List<Object> a(CModelSource src, File f, CLayeredImage img, a mode, GroupUndo undo) {
                         callCount++;
+                        fiveArgCallCount++;
+                        lastModeName = mode == null ? null : mode.name();
                         importOnEdt = SwingUtilities.isEventDispatchThread();
                         lastModelSource = src;
                         lastGroupUndo = undo;
@@ -801,13 +960,56 @@ class PsdReimportCommandTest {
                         if (failNext) {
                             throw new RuntimeException("simulated psd import failure");
                         }
+                        return List.of();
                     }
                 }
-                """);
+                """ : """
+                package com.live2d.cubism.process.psd;
+                import com.live2d.cubism.doc.model.CModelSource;
+                import com.live2d.cubism.doc.resources.CLayeredImage;
+                import com.live2d.undo.GroupUndo;
+                import java.io.File;
+                import java.util.List;
+                import javax.swing.SwingUtilities;
+                public class CEPsdImport_Import {
+                    public static final CEPsdImport_Import a = new CEPsdImport_Import();
+                    public static int callCount;
+                    public static int fourArgCallCount;
+                    public static int fiveArgCallCount;
+                    public static String lastModeName;
+                    public static Object lastModelSource;
+                    public static Object lastGroupUndo;
+                    public static boolean failNext;
+                    public static boolean importOnEdt;
+                    public static volatile Runnable onImportHook;
+                    public List<Object> a(CModelSource src, File f, CLayeredImage img, GroupUndo undo) {
+                        callCount++;
+                        fourArgCallCount++;
+                        importOnEdt = SwingUtilities.isEventDispatchThread();
+                        lastModelSource = src;
+                        lastGroupUndo = undo;
+                        if (undo.events != null) {
+                            undo.events.add("import");
+                        }
+                        src.importedLayerCount++;
+                        undo.undoAction = () -> src.importedLayerCount--;
+                        final Runnable hook = onImportHook;
+                        if (hook != null) {
+                            hook.run();
+                        }
+                        if (failNext) {
+                            throw new RuntimeException("simulated psd import failure");
+                        }
+                        return List.of();
+                    }
+                }
+                """;
+        sources.put("com/live2d/cubism/process/psd/CEPsdImport_Import.java", psdImportSource);
         sources.put("com/live2d/cubism/appCtrl/SyntheticHostApp.java", """
                 package com.live2d.cubism.appCtrl;
                 import com.live2d.cubism.doc.model.CModelSource;
                 import com.live2d.undo.GroupUndo;
+                import com.live2d.util.a.a;
                 import java.io.File;
                 import java.util.ArrayList;
                 import java.util.List;
@@ -818,12 +1020,16 @@ class PsdReimportCommandTest {
                     public final SyntheticUpdateManager updateManager = new SyntheticUpdateManager();
                     public final SyntheticCompletePack completePack = new SyntheticCompletePack();
                     public int openModelDocumentCount;
+                    public int nativeOpenModelCount;
                     public SyntheticHostApp(SyntheticViewContext vc) { this.viewContext = vc; }
                     public static SyntheticHostApp instance() { return INSTANCE; }
                     public SyntheticViewContext currentViewContext() { return viewContext; }
                     public SyntheticUpdateManager getUpdateManager() { return updateManager; }
                     public SyntheticCompletePack getCompletePack() { return completePack; }
-                    public void openModelDocument(String n, CModelSource s, File f, boolean b, Object p) {
+                    public void openModel(File f, boolean b) {
+                        nativeOpenModelCount++;
+                    }
+                    public void openModelDocument(String n, CModelSource s, File f, boolean b, a p) {
                         openModelDocumentCount++;
                     }
                     public static class SyntheticCompletePack {
@@ -1296,6 +1502,14 @@ class PsdReimportCommandTest {
                             "()L" + appInternal + ";",
                             StaticSelector.ACCESS_PUBLIC));
             selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_OPEN_MODEL,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.FILE_OPEN_MODEL,
+                            appInternal,
+                            "openModel",
+                            "(Ljava/io/File;Z)V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
                     VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
                     StaticSelector.method(
                             VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
@@ -1409,6 +1623,31 @@ class PsdReimportCommandTest {
 
         int importCallCount() throws Exception {
             return importClass.getField("callCount").getInt(null);
+        }
+
+        int fourArgCallCount() throws Exception {
+            return importClass.getField("fourArgCallCount").getInt(null);
+        }
+
+        int fiveArgCallCount() throws Exception {
+            return importClass.getField("fiveArgCallCount").getInt(null);
+        }
+
+        String lastModeName() throws Exception {
+            return (String) importClass.getField("lastModeName").get(null);
+        }
+
+        int lastPreviewReductionRatio() throws Exception {
+            return modelSourceClass.getField("lastPreviewReductionRatio").getInt(null);
+        }
+
+        void setLayeredImageDimensions(final int width, final int height) throws Exception {
+            layeredImageClass.getField("nextWidth").setInt(null, width);
+            layeredImageClass.getField("nextHeight").setInt(null, height);
+        }
+
+        int nativeOpenModelCount() throws Exception {
+            return appClass.getField("nativeOpenModelCount").getInt(app);
         }
 
         Object lastImportedModelSource() throws Exception {

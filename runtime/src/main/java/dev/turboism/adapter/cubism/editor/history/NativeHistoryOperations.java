@@ -221,9 +221,48 @@ public final class NativeHistoryOperations {
         if (matchesPair(
                 current,
                 next,
-                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
                 CubismOperation.UPDATE_ANIMATION_SCENE)) {
             return CubismOperation.UPDATE_ANIMATION_SCENE;
+        }
+        if (PARAMETER_BOOKMARK_FAMILY.contains(current) && next == CubismOperation.UPDATE_ANIMATION_TRACK) {
+            return current;
+        }
+        if (current == CubismOperation.UPDATE_ANIMATION_TRACK && PARAMETER_BOOKMARK_FAMILY.contains(next)) {
+            return next;
+        }
+        if (matchesPair(
+                        current,
+                        next,
+                        CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                        CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK)
+                || matchesPair(
+                        current,
+                        next,
+                        CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                        CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS)) {
+            return CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS;
+        }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK)) {
+            return CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK;
+        }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+                CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK)) {
+            return CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK;
+        }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS)) {
+            return CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS;
         }
         if (MORPH_KEYFORM_FAMILY.contains(current) && MORPH_KEYFORM_FAMILY.contains(next)) {
             return CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
@@ -255,6 +294,16 @@ public final class NativeHistoryOperations {
             CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
             CubismOperation.CREATE_WARP_MORPH_KEYFORM,
             CubismOperation.CREATE_ROTATION_MORPH_KEYFORM);
+
+    private static final Set<CubismOperation> PARAMETER_BOOKMARK_FAMILY = EnumSet.of(
+            CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+            CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK,
+            CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS,
+            CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION,
+            CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
+            CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK,
+            CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+            CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS);
 
     private static boolean matchesPair(
             final CubismOperation left,

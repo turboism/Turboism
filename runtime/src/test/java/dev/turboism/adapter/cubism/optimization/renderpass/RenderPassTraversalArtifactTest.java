@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeBytecodeAssertions;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationTarget;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationTransformer;
@@ -1540,6 +1541,7 @@ class RenderPassTraversalArtifactTest {
             final String methodName = sig.substring(0, split);
             final String methodDesc = sig.substring(split);
             final List<String> condyKeys = new ArrayList<>();
+            final int[] atomicGetAfterUniformPairCondy = {0};
             final int[] newPairCount = {0};
             new ClassReader(bytes)
                     .accept(
@@ -1555,14 +1557,24 @@ class RenderPassTraversalArtifactTest {
                                         return null;
                                     }
                                     return new MethodVisitor(Opcodes.ASM9) {
+                                        private boolean pendingUniformPairCondy;
+
                                         @Override
                                         public void visitLdcInsn(final Object value) {
+                                            pendingUniformPairCondy = false;
                                             if (value instanceof ConstantDynamic condy) {
                                                 condyKeys.add(condy.getName());
                                                 assertEquals(
-                                                        "Ljava/lang/Object;",
+                                                        SlotBridgeBytecodeAssertions.ATOMIC_REFERENCE_DESCRIPTOR,
                                                         condy.getDescriptor(),
                                                         version + ":" + sig);
+                                                assertTrue(
+                                                        SlotBridgeBytecodeAssertions.isSlotCellCondy(condy),
+                                                        version + ":" + sig + " unexpected slot cell condy: " + condy);
+                                                if (SlotBridgeBytecodeAssertions.isSlotCellCondyForKey(
+                                                        condy, RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY)) {
+                                                    pendingUniformPairCondy = true;
+                                                }
                                                 for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
                                                     condyKeys.add(String.valueOf(condy.getBootstrapMethodArgument(i)));
                                                 }
@@ -1571,6 +1583,7 @@ class RenderPassTraversalArtifactTest {
 
                                         @Override
                                         public void visitTypeInsn(final int opcode, final String type) {
+                                            pendingUniformPairCondy = false;
                                             if (opcode == Opcodes.NEW && "kotlin/Pair".equals(type)) {
                                                 newPairCount[0]++;
                                             }
@@ -1583,9 +1596,40 @@ class RenderPassTraversalArtifactTest {
                                                 final String called,
                                                 final String d,
                                                 final boolean itf) {
+                                            if (pendingUniformPairCondy
+                                                    && SlotBridgeBytecodeAssertions.isAtomicReferenceGet(
+                                                            op, owner, called, d, itf)) {
+                                                atomicGetAfterUniformPairCondy[0]++;
+                                            }
+                                            pendingUniformPairCondy = false;
                                             assertFalse(
                                                     "java/lang/System".equals(owner) && "getProperties".equals(called),
                                                     version + ":" + sig + " must not call System.getProperties()");
+                                        }
+
+                                        @Override
+                                        public void visitInsn(final int opcode) {
+                                            pendingUniformPairCondy = false;
+                                        }
+
+                                        @Override
+                                        public void visitVarInsn(final int opcode, final int varIndex) {
+                                            pendingUniformPairCondy = false;
+                                        }
+
+                                        @Override
+                                        public void visitFieldInsn(
+                                                final int opcode,
+                                                final String owner,
+                                                final String name,
+                                                final String descriptor) {
+                                            pendingUniformPairCondy = false;
+                                        }
+
+                                        @Override
+                                        public void visitJumpInsn(
+                                                final int opcode, final org.objectweb.asm.Label label) {
+                                            pendingUniformPairCondy = false;
                                         }
                                     };
                                 }
@@ -1594,6 +1638,9 @@ class RenderPassTraversalArtifactTest {
             assertTrue(
                     condyKeys.contains(RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY),
                     version + ":" + sig + " missing UNIFORM_PAIR condy: " + condyKeys);
+            assertTrue(
+                    atomicGetAfterUniformPairCondy[0] >= 1,
+                    version + ":" + sig + " missing AtomicReference.get() after UNIFORM_PAIR condy");
             assertEquals(1, newPairCount[0], version + ":" + sig + " must keep 1 fallback NEW kotlin/Pair");
         }
     }

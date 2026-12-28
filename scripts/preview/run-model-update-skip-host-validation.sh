@@ -34,7 +34,8 @@ case "$mode" in
   *) echo "usage: run-model-update-skip-host-validation.sh <off|probe|on|on-wheel|probe-wheel|on-pan|on-artmesh> $(turboism_task_versions_usage model-update-skip) [run-label] [runner-options...]" >&2; exit 2 ;;
 esac
 turboism_require_task_version model-update-skip "$version" || exit 2
-turboism_select_fixture "$version" || exit 2
+fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
+IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
 run_label="$mode"
 if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   run_label="$1"

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import json
 import re
 import sys
@@ -14,6 +13,7 @@ from pathlib import Path
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.hashing import sha256_bytes
 from turboism_release.artifact_layout import LEGACY_PRODUCT_PRIMARY, PRODUCT_PRIMARY
 from turboism_release.contracts import ReleaseError, read_document
 
@@ -50,7 +50,7 @@ def main(argv=None) -> int:
         encoded = canonical(document)
         args.output.resolve().parent.mkdir(parents=True, exist_ok=True)
         args.output.resolve().write_bytes(encoded)
-        print(f"sha256={hashlib.sha256(encoded).hexdigest()}")
+        print(f"sha256={sha256_bytes(encoded)}")
         return 0
     except (OSError, json.JSONDecodeError, ReleaseError) as failure:
         print(f"Updates manifest generation failed: {failure}", file=sys.stderr)

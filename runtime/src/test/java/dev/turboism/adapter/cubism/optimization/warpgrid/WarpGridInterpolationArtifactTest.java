@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.SlotBridgeBytecodeAssertions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
@@ -37,7 +38,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ConstantDynamic;
-import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -849,15 +849,7 @@ class WarpGridInterpolationArtifactTest {
         }
 
         private static boolean isPropertiesLookupCondy(final ConstantDynamic condy) {
-            for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
-                final Object arg = condy.getBootstrapMethodArgument(i);
-                if (arg instanceof Handle handle
-                        && PROPERTIES_INTERNAL.equals(handle.getOwner())
-                        && PROPERTIES_GET_METHOD.equals(handle.getName())) {
-                    return true;
-                }
-            }
-            return false;
+            return SlotBridgeBytecodeAssertions.isPropertiesLookupCondy(condy);
         }
     }
 

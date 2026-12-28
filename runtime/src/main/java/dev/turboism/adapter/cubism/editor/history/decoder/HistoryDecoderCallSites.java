@@ -81,6 +81,28 @@ final class HistoryDecoderCallSites implements AutoCloseable {
     final VerifiedMethodCallSite formEditFlatten;
     final VerifiedMethodCallSite parameterSourceParamType;
 
+    // Prebound ParameterBookmarkUndoDecoder handles (bound once at open via bundle; closed on close()).
+    final VerifiedClassCheck parameterBookmarkLabelSetClass;
+    final VerifiedClassCheck parameterBookmarkCarrierTrackSetClass;
+    final VerifiedClassCheck parameterBookmarkLabelClass;
+    final VerifiedMethodCallSite parameterBookmarkLabelSetOwner;
+    final VerifiedMethodCallSite parameterBookmarkLabelSetLabels;
+    final VerifiedMethodCallSite parameterBookmarkCarrierTrackSetSortedTrack;
+    final VerifiedMethodCallSite parameterBookmarkCarrierTrackSetAllKeyObjects;
+    final VerifiedMethodCallSite parameterBookmarkLabelTitle;
+    final VerifiedMethodCallSite parameterBookmarkLabelOwnerTrackGuid;
+    final VerifiedMethodCallSite parameterBookmarkLabelParamIds;
+    final VerifiedMethodCallSite parameterBookmarkLabelTrackPosition;
+    final VerifiedMethodCallSite parameterBookmarkLabelCanvasPosition;
+    final VerifiedMethodCallSite parameterBookmarkLabelViewPosition;
+    final VerifiedMethodCallSite parameterBookmarkLabelWindowPosition;
+    final VerifiedMethodCallSite trackSourceGuid;
+    final VerifiedMethodCallSite guidValue;
+    final VerifiedMethodCallSite vectorX;
+    final VerifiedMethodCallSite vectorY;
+    final VerifiedMethodCallSite pointX;
+    final VerifiedMethodCallSite pointY;
+
     private HistoryDecoderCallSites(
             final VerifiedMemberResolver resolver,
             final ListUndoDecoder.FormFamily[] authorizedFormFamilies,
@@ -138,6 +160,40 @@ final class HistoryDecoderCallSites implements AutoCloseable {
             this.formEditFlatten = bindOptional(bundle, resolver, "cubism.editor-model.effect-form-edit.flatten-view");
             this.parameterSourceParamType =
                     bindOptional(bundle, resolver, "cubism.editor-model.parameter-source.param-type");
+            this.parameterBookmarkLabelSetClass =
+                    bindClassOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label-set.class");
+            this.parameterBookmarkCarrierTrackSetClass = bindClassOptional(
+                    bundle, resolver, "cubism.editor-model.parameter-bookmark-carrier-track-set.class");
+            this.parameterBookmarkLabelClass =
+                    bindClassOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.class");
+            this.parameterBookmarkLabelSetOwner =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label-set.owner");
+            this.parameterBookmarkLabelSetLabels =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label-set.labels");
+            this.parameterBookmarkCarrierTrackSetSortedTrack = bindOptional(
+                    bundle, resolver, "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track");
+            this.parameterBookmarkCarrierTrackSetAllKeyObjects = bindOptional(
+                    bundle, resolver, "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects");
+            this.parameterBookmarkLabelTitle =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.title");
+            this.parameterBookmarkLabelOwnerTrackGuid =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.owner-track-guid");
+            this.parameterBookmarkLabelParamIds =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.param-ids");
+            this.parameterBookmarkLabelTrackPosition =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.track-position");
+            this.parameterBookmarkLabelCanvasPosition =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.canvas-position");
+            this.parameterBookmarkLabelViewPosition =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.view-position");
+            this.parameterBookmarkLabelWindowPosition =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-bookmark-label.window-position");
+            this.trackSourceGuid = bindOptional(bundle, resolver, "cubism.editor-model.track-source.guid");
+            this.guidValue = bindOptional(bundle, resolver, "cubism.editor-model.guid.value");
+            this.vectorX = bindOptional(bundle, resolver, "cubism.editor-model.vector.x");
+            this.vectorY = bindOptional(bundle, resolver, "cubism.editor-model.vector.y");
+            this.pointX = bindOptional(bundle, resolver, "cubism.editor-model.point.x");
+            this.pointY = bindOptional(bundle, resolver, "cubism.editor-model.point.y");
         } catch (final Throwable failure) {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
             bundle.closeOnFailure(failure);

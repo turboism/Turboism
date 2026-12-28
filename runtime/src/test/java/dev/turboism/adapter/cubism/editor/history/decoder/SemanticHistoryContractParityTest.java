@@ -1642,7 +1642,47 @@ class SemanticHistoryContractParityTest {
                 "ANIMATION_SCENE",
                 "parameterBookmark",
                 HistoryChange.Operation.SET,
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "bookmarkTitle",
+                HistoryChange.Operation.SET,
+                CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "bookmarkParameters",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "bookmarkPosition",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "bookmarkOrder",
+                HistoryChange.Operation.SET,
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "bookmarkCopy",
+                HistoryChange.Operation.SET,
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "item",
+                HistoryChange.Operation.ADD,
                 CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "item",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK);
+        assertMapped(
+                "ANIMATION_PARAMETER_BOOKMARK_TRACK",
+                "bookmarkTrackOrder",
+                HistoryChange.Operation.SET,
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK);
         assertMapped("ANIMATION_SCENE", "scene", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_SCENE);
         assertMapped(
                 "DRAWABLE_MORPH_TARGET",

@@ -704,6 +704,24 @@
       "valueToken": "DOMAIN_MIN_BOUNDS_PT",
       "alias": "cubism.editor-model.mesh-generate-setting.min-bounds-pt"
     } ]
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "classAlias": "cubism.editor-model.parameter-bookmark-label-set.class",
+    "matchSubtypes": false,
+    "featureGroup": "ANIMATION_PARAMETER_BOOKMARK",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "animation-parameter-bookmark",
+    "defaultProperty": "bookmarkCopy",
+    "summaryFields": [ ]
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK_TRACK",
+    "classAlias": "cubism.editor-model.parameter-bookmark-carrier-track-set.class",
+    "matchSubtypes": false,
+    "featureGroup": "ANIMATION_PARAMETER_BOOKMARK",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "animation-parameter-bookmark-track",
+    "defaultProperty": "bookmarkTrackOrder",
+    "summaryFields": [ ]
   } ],
   "listTargets": [ {
     "targetType": "MODELING_GUIDE",
@@ -806,7 +824,37 @@
     "targetType": "ANIMATION_SCENE",
     "property": "parameterBookmark",
     "valueKind": "TEXT",
-    "operation": "CREATE_ANIMATION_PARAMETER_BOOKMARK"
+    "operation": "COPY_ANIMATION_PARAMETER_BOOKMARKS"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "property": "bookmarkTitle",
+    "valueKind": "TEXT",
+    "operation": "RENAME_ANIMATION_PARAMETER_BOOKMARK"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "property": "bookmarkParameters",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "property": "bookmarkPosition",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "property": "bookmarkOrder",
+    "valueKind": "TEXT",
+    "operation": "MOVE_ANIMATION_PARAMETER_BOOKMARK"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK",
+    "property": "bookmarkCopy",
+    "valueKind": "TEXT",
+    "operation": "COPY_ANIMATION_PARAMETER_BOOKMARKS"
+  }, {
+    "targetType": "ANIMATION_PARAMETER_BOOKMARK_TRACK",
+    "property": "bookmarkTrackOrder",
+    "valueKind": "TEXT",
+    "operation": "MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK"
   }, {
     "targetType": "ANIMATION_TRACK",
     "property": "track",
