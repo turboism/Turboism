@@ -304,6 +304,52 @@ final class PythonSdkGatewaySessionHotPathTest {
         }
     }
 
+    @Test
+    void callbackFreeFastPathHandlesScalarsHandlesEnumsAndSmallScalarListsWhilePreservingCallbackRelease()
+            throws Exception {
+        final StubDispatcher dispatcher = new StubDispatcher();
+        final int readPropId = dispatcher.registerMethod(EventBus.class.getName(), "readProp", (t, a) -> a.length);
+        final int txOneShotId = dispatcher.registerMethod(
+                AuthoringTransactionService.class.getName(), "execute", (t, a) -> "committed");
+        final int failId = dispatcher.registerMethod(EventBus.class.getName(), "failCall", (t, a) -> {
+            throw new IllegalArgumentException("bad arg");
+        });
+
+        final Harness harness = new Harness(new AtomicInteger(), dispatcher);
+        try {
+            final long busHandle = harness.handleFor(harness.bus);
+            final Map<String, Object> handleArg = new LinkedHashMap<>();
+            handleArg.put("$h", busHandle);
+            final Map<String, Object> enumArg = new LinkedHashMap<>();
+            enumArg.put("$e", "dev.turboism.sdk.event.EventPriority");
+            enumArg.put("v", "NORMAL");
+
+            // Callback-free calls with scalars, handle maps, enum maps, and small scalar lists
+            final PythonSdkGatewaySession.InvokeResponse scalarResp = harness.session.handleInvokeWithMetadata(
+                    readPropId,
+                    busHandle,
+                    List.of("ParamAngleX", 0.5d, true, handleArg, enumArg, List.of(1L, 2L, "three")));
+            assertEquals(6, scalarResp.wireValue());
+            assertTrue(scalarResp.releasedCallbackIds().isEmpty());
+
+            // Failing callback-free call emits no callback releases
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> harness.session.handleInvokeWithMetadata(failId, busHandle, List.of("ParamAngleX", 1L)));
+            assertTrue(harness.releasedCallbacks.isEmpty());
+
+            // Call-scoped synchronous method with callback tag returns inline relCbs
+            final Map<String, Object> cbArg = new LinkedHashMap<>();
+            cbArg.put("$cb", 901);
+            final PythonSdkGatewaySession.InvokeResponse oneShotResp =
+                    harness.session.handleInvokeWithMetadata(txOneShotId, busHandle, List.of(cbArg));
+            assertEquals("committed", oneShotResp.wireValue());
+            assertEquals(List.of(901), oneShotResp.releasedCallbackIds());
+        } finally {
+            harness.close();
+        }
+    }
+
     record TestEvent(String name) implements EventBus.TurboismEvent {}
 
     /** Map wrapper that counts accesses performed by callback ID scanning. */

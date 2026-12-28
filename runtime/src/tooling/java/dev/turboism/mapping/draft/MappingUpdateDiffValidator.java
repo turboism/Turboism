@@ -17,6 +17,7 @@ public final class MappingUpdateDiffValidator extends AbstractJsonValidator {
     private static final Set<String> TARGET = Set.of("pack", "semanticName");
     private static final Set<String> CHANGE = Set.of("path", "before", "after");
 
+    /** Creates a validator for generated mapping-update diff presentation documents. */
     public MappingUpdateDiffValidator() {
         super("turboism.mapping.update.diff", "MAPPING_UPDATE_DIFF", 1, TOP);
     }

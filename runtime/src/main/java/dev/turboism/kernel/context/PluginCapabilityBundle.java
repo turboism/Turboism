@@ -4,7 +4,7 @@ package dev.turboism.kernel.context;
  * Common contract for immutable capability bundles that register plugin-scoped services
  * into the {@link RuntimePluginServiceDirectory}.
  *
- * <h3>How to add a capability</h3>
+ * <h2>How to add a capability</h2>
  * <ol>
  *   <li>Add the capability service interface and its {@code unavailable()} sentinel to the SDK
  *       (or locate the existing one).</li>
