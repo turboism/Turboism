@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsWriteCoordinatorLifecycleTest;
@@ -509,6 +510,87 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertTrue(
                     timeline.stream().anyMatch(CubismOperationLifecycleEvent.On.class::isInstance),
                     "Expected CubismOperationLifecycleEvent.On");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void vetoGuardedPhysicsWritesPropagateUnifiedDeferredSemanticScopeAcrossRealEdtDispatch() throws Exception {
+        assertFalse(javax.swing.SwingUtilities.isEventDispatchThread());
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.facade.physics.cross.edt");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final PhysicsSettingsLifecycleEvents physicsEvents = new PhysicsSettingsLifecycleEvents();
+            physicsEvents.attachEventBroker(broker);
+            final EditorObjectLifecycleCoordinator objectLifecycle = new EditorObjectLifecycleCoordinator();
+            objectLifecycle.attachEventBroker(broker);
+
+            final List<EventBus.TurboismEvent> timeline = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            final AtomicReference<CountDownLatch> completionLatch = new AtomicReference<>(new CountDownLatch(2));
+
+            bus.subscribe(PhysicsSettingsLifecycleEvent.BeforeVeto.class, event -> {
+                timeline.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("blocked-on-edt");
+                }
+            });
+            bus.subscribe(PhysicsSettingsLifecycleEvent.Before.class, timeline::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.On.class, timeline::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.After.class, event -> {
+                timeline.add(event);
+                completionLatch.get().countDown();
+            });
+            bus.subscribe(CubismOperationLifecycleEvent.Before.class, timeline::add);
+            bus.subscribe(CubismOperationLifecycleEvent.On.class, timeline::add);
+            bus.subscribe(CubismOperationLifecycleEvent.After.class, event -> {
+                timeline.add(event);
+                completionLatch.get().countDown();
+            });
+
+            final AtomicBoolean ranOnEdt = new AtomicBoolean(false);
+            final VetoGuardedStub crossEdtDelegate = new VetoGuardedStub(physicsEvents) {
+                @Override
+                public int resetCalculationFps() {
+                    return EditorHostThread.dispatch("physics-reset-fps-edt", () -> {
+                        ranOnEdt.set(javax.swing.SwingUtilities.isEventDispatchThread());
+                        return super.resetCalculationFps();
+                    });
+                }
+            };
+            final PhysicsSimulatorService service =
+                    buildFacade(objectLifecycle, crossEdtDelegate).physicsSimulator();
+
+            // 1. Admitted cross-EDT physics write emits both physics and semantic Before/On/After(confirmed=true).
+            assertEquals(60, service.resetCalculationFps());
+            assertTrue(ranOnEdt.get());
+            assertTrue(completionLatch.get().await(5, TimeUnit.SECONDS));
+            assertTrue(timeline.stream().anyMatch(CubismOperationLifecycleEvent.Before.class::isInstance));
+            assertTrue(timeline.stream().anyMatch(CubismOperationLifecycleEvent.On.class::isInstance));
+            final CubismOperationLifecycleEvent.After semanticAfter = timeline.stream()
+                    .filter(CubismOperationLifecycleEvent.After.class::isInstance)
+                    .map(CubismOperationLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(semanticAfter.confirmed());
+
+            // 2. Vetoed cross-EDT physics write emits zero CubismOperationLifecycleEvent phases.
+            vetoNext.set(true);
+            timeline.clear();
+            final IllegalStateException vetoed =
+                    assertThrows(IllegalStateException.class, service::resetCalculationFps);
+            assertTrue(vetoed.getMessage().contains("blocked-on-edt"));
+            assertEquals(
+                    0,
+                    timeline.stream()
+                            .filter(CubismOperationLifecycleEvent.class::isInstance)
+                            .count(),
+                    "Cross-EDT vetoed physics write must emit zero CubismOperationLifecycleEvent phases");
         } finally {
             scheduler.shutdown();
         }

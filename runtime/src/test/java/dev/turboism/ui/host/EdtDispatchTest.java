@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import java.awt.GraphicsEnvironment;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
@@ -719,6 +720,181 @@ class EdtDispatchTest {
                 new java.util.concurrent.atomic.AtomicInteger(EdtDispatch.DONE);
         assertFalse(EdtDispatch.tryAbandon(done));
         assertEquals(EdtDispatch.DONE, done.get());
+    }
+
+    @Test
+    void callAndCallExactPropagateDeferredSemanticScopeFromWorkerThreadToEdt() throws Exception {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final AtomicInteger callRunnerInvocations = new AtomicInteger();
+        final AtomicBoolean callConfirmed = new AtomicBoolean();
+        final AtomicBoolean callRanOnEdt = new AtomicBoolean();
+
+        final String callResult = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    callRunnerInvocations.incrementAndGet();
+                    callConfirmed.set(outcome.getAsBoolean());
+                },
+                () -> EdtDispatch.call("propagated-call", () -> {
+                    callRanOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    return DeferredSemanticLifecycleScope.enterIfPresent(() -> "ok", "ok"::equals);
+                }));
+
+        assertEquals("ok", callResult);
+        assertTrue(callRanOnEdt.get(), "call must execute on the EDT");
+        assertEquals(1, callRunnerInvocations.get(), "EdtDispatch.call must propagate deferred semantic scope");
+        assertTrue(callConfirmed.get());
+
+        // Verify no scope leaked onto the EDT after call completed.
+        final AtomicBoolean leakedOnEdt = new AtomicBoolean(false);
+        SwingUtilities.invokeAndWait(() -> {
+            final AtomicInteger unexpected = new AtomicInteger();
+            DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        unexpected.incrementAndGet();
+                        return "probe";
+                    },
+                    value -> true);
+            assertEquals(1, unexpected.get());
+            // Capture on EDT should be empty.
+            leakedOnEdt.set(DeferredSemanticLifecycleScope.capture() != DeferredSemanticLifecycleScope.emptySnapshot());
+        });
+        assertFalse(leakedOnEdt.get(), "Deferred semantic scope must not leak onto the EDT after call completes");
+
+        final AtomicInteger exactRunnerInvocations = new AtomicInteger();
+        final AtomicBoolean exactConfirmed = new AtomicBoolean();
+        final String exactResult = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    exactRunnerInvocations.incrementAndGet();
+                    exactConfirmed.set(outcome.getAsBoolean());
+                },
+                () -> {
+                    try {
+                        return EdtDispatch.callExact(
+                                "propagated-call-exact",
+                                Duration.ofSeconds(5),
+                                () -> DeferredSemanticLifecycleScope.enterIfPresent(() -> "exact", "exact"::equals));
+                    } catch (Exception failure) {
+                        throw new AssertionError(failure);
+                    }
+                });
+        assertEquals("exact", exactResult);
+        assertEquals(1, exactRunnerInvocations.get(), "EdtDispatch.callExact must propagate deferred semantic scope");
+        assertTrue(exactConfirmed.get());
+    }
+
+    @Test
+    void postAndRunEventuallyDoNotInheritDeferredSemanticScope() throws Exception {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final AtomicInteger postRunnerInvocations = new AtomicInteger();
+        final CountDownLatch postDone = new CountDownLatch(1);
+        final AtomicBoolean postExecuted = new AtomicBoolean();
+
+        DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    postRunnerInvocations.incrementAndGet();
+                    outcome.getAsBoolean();
+                },
+                () -> {
+                    EdtDispatch.post("non-inheriting-post", () -> {
+                        DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> postExecuted.set(true));
+                        postDone.countDown();
+                    });
+                    return null;
+                });
+        assertTrue(postDone.await(5, TimeUnit.SECONDS));
+        assertTrue(postExecuted.get());
+        assertEquals(0, postRunnerInvocations.get(), "EdtDispatch.post must never inherit deferred semantic scope");
+
+        final AtomicInteger eventuallyRunnerInvocations = new AtomicInteger();
+        final AtomicBoolean eventuallyExecuted = new AtomicBoolean();
+        DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    eventuallyRunnerInvocations.incrementAndGet();
+                    outcome.getAsBoolean();
+                },
+                () -> {
+                    EdtDispatch.runEventually("non-inheriting-eventually", () -> {
+                        DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> eventuallyExecuted.set(true));
+                    });
+                    return null;
+                });
+        drainEdt();
+        assertTrue(eventuallyExecuted.get());
+        assertEquals(
+                0,
+                eventuallyRunnerInvocations.get(),
+                "EdtDispatch.runEventually must never inherit deferred semantic scope");
+    }
+
+    @Test
+    void synchronousDispatchFromWorkerPreservesPreExistingEdtDeferredSemanticScope() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires a Swing dialog nested event pump");
+        final AtomicInteger edtScopeClaims = new AtomicInteger();
+        final AtomicInteger workerScopeClaims = new AtomicInteger();
+        final CountDownLatch modalOpen = new CountDownLatch(1);
+        final AtomicReference<javax.swing.JDialog> dialogRef = new AtomicReference<>();
+        final AtomicReference<Throwable> edtFailure = new AtomicReference<>();
+        final CountDownLatch edtFinished = new CountDownLatch(1);
+
+        SwingUtilities.invokeLater(() -> {
+            try {
+                DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        outcome -> {
+                            edtScopeClaims.incrementAndGet();
+                            outcome.getAsBoolean();
+                        },
+                        () -> {
+                            final javax.swing.JDialog dialog = new javax.swing.JDialog();
+                            dialog.setModal(true);
+                            dialog.setSize(1, 1);
+                            dialogRef.set(dialog);
+                            SwingUtilities.invokeLater(modalOpen::countDown);
+                            dialog.setVisible(true);
+                            // After nested pump exits, EDT's original deferred scope must still be intact.
+                            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                            return null;
+                        });
+            } catch (Throwable failure) {
+                edtFailure.set(failure);
+            } finally {
+                edtFinished.countDown();
+            }
+        });
+
+        assertTrue(modalOpen.await(5, TimeUnit.SECONDS), "Modal dialog nested pump should be running");
+        try {
+            // 1. Worker thread WITH its own scope dispatches synchronously into the nested EDT pump.
+            DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    outcome -> {
+                        workerScopeClaims.incrementAndGet();
+                        outcome.getAsBoolean();
+                    },
+                    () -> EdtDispatch.call("worker-with-scope-during-modal", () -> {
+                        DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                        return null;
+                    }));
+            assertEquals(1, workerScopeClaims.get(), "Worker scope must be claimed on EDT");
+            assertEquals(0, edtScopeClaims.get(), "EDT outer scope must not be claimed by worker dispatch");
+
+            // 2. Worker thread WITHOUT a scope dispatches synchronously into the nested EDT pump.
+            EdtDispatch.call("worker-without-scope-during-modal", () -> {
+                DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                return null;
+            });
+            assertEquals(0, edtScopeClaims.get(), "Worker dispatch without scope must not claim EDT outer scope");
+        } finally {
+            EdtDispatch.call("dispose-modal", () -> {
+                final javax.swing.JDialog dialog = dialogRef.get();
+                if (dialog != null) {
+                    dialog.dispose();
+                }
+                return null;
+            });
+        }
+
+        assertTrue(edtFinished.await(5, TimeUnit.SECONDS), "EDT outer scope should finish after modal closes");
+        assertEquals(null, edtFailure.get(), "EDT outer scope should complete without error");
+        assertEquals(1, edtScopeClaims.get(), "EDT outer scope must be restored and claimable after nested dispatches");
     }
 
     private static void drainEdt() throws InterruptedException, InvocationTargetException {

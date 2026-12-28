@@ -490,11 +490,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public dev.turboism.sdk.cubism.model.PhysicsSettings applyPreset(final ApplyPresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_APPLY);
                 if (!source.isHostPresent()) return unavailable.applyPreset(request);
-                return runVetoGuardedPhysicsSemantic(
+                return runVetoGuardedSemantic(
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_APPLY,
-                        dev.turboism.sdk.cubism.model.PhysicsSettings.class,
                         () -> live.applyPreset(request),
                         Objects::nonNull);
             }
@@ -514,11 +513,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
                 requirePhysicsWrite(PHYSICS_OUTPUT_SCALE);
                 if (!source.isHostPresent()) return unavailable.adjustOutputScale(request);
-                return runVetoGuardedPhysicsSemantic(
+                return runVetoGuardedSemantic(
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_OUTPUT_SCALE,
-                        OutputAdjustmentResult.class,
                         () -> live.adjustOutputScale(request),
                         result -> result != null && result.available());
             }
@@ -527,11 +525,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
                 requirePhysicsWrite(PHYSICS_JSON_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPhysicsJson(jsonBytes);
-                return runVetoGuardedPhysicsSemantic(
+                return runVetoGuardedSemantic(
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_JSON_IMPORT,
-                        PhysicsJsonImportResult.class,
                         () -> live.importPhysicsJson(jsonBytes),
                         result -> result != null && result.imported());
             }
@@ -553,11 +550,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public int resetCalculationFps() {
                 requirePhysicsWrite(PHYSICS_RESET_FPS);
                 if (!source.isHostPresent()) return unavailable.resetCalculationFps();
-                return runVetoGuardedPhysicsSemantic(
+                return runVetoGuardedSemantic(
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_RESET_FPS,
-                        Integer.class,
                         live::resetCalculationFps,
                         fps -> fps != null && fps > 0);
             }
@@ -598,11 +594,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public int cleanInvalidParameters() {
                 requirePhysicsWrite(PHYSICS_CLEAN_PARAMETERS);
                 if (!source.isHostPresent()) return unavailable.cleanInvalidParameters();
-                return runVetoGuardedPhysicsSemantic(
+                return runVetoGuardedSemantic(
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_CLEAN_PARAMETERS,
-                        Integer.class,
                         live::cleanInvalidParameters,
                         removed -> removed != null && removed > 0);
             }
@@ -692,29 +687,6 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         PHYSICS_RANDOM_POSE_WRITE,
                         () -> live.executeRandomPose(presetIndex),
                         result -> result != null && !result.isEmpty());
-            }
-
-            private <T> T runVetoGuardedPhysicsSemantic(
-                    final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService delegate,
-                    final CubismOperation operation,
-                    final String subjectId,
-                    final Class<T> resultType,
-                    final Supplier<T> invocation,
-                    final Predicate<T> confirmedPredicate) {
-                if (delegate
-                        instanceof
-                        dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator
-                                .VetoGuardedPhysicsSimulator) {
-                    return dev.turboism.adapter.cubism.editor.transaction.DeferredSemanticWrapper
-                            .withDeferredSemanticWrapper(
-                                    admitted -> runSemanticWithOutcome(
-                                            operation,
-                                            subjectId,
-                                            () -> resultType.cast(admitted.get()),
-                                            confirmedPredicate),
-                                    invocation);
-                }
-                return runSemanticWithOutcome(operation, subjectId, invocation, confirmedPredicate);
             }
 
             /** Requires the model read and write grants plus the authoring permission. */
