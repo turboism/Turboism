@@ -4,13 +4,13 @@
   "supportedSince": "5.0.00",
   "classes": {
     "mesh": {
-      "default": "com/live2d/graphics3d/mesh/GMesh2"
+      "default": "@graphics3d.mesh.GMesh2"
     },
     "bufferBase": {
-      "default": "com/live2d/graphics3d/mesh/a/a"
+      "default": "@graphics3d.mesh.a.a"
     },
     "frame": {
-      "default": "com/live2d/graphics3d/a"
+      "default": "@graphics3d.a"
     },
     "gl": {
       "default": "com/jogamp/opengl/GL",

@@ -140,6 +140,11 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "forModel",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/preview/PreviewFocusEvent",
     "method": "focused",
     "requiredAllPermissions": [ "turboism.ui.viewport.read" ],

@@ -4,12 +4,12 @@
   "default": [ "@inspector.e", "@ui.a.a", "@ui.container.a.c", "@ui.event.z", "@ui.menu.k" ],
   "values": {
     "default": {
-      "popupMenuType": "com.live2d.ui.menu.k",
-      "growType": "com.live2d.ui.container.a.c",
-      "alignmentType": "com.live2d.ui.a.a",
-      "eventType": "com.live2d.ui.event.z",
+      "popupMenuType": "@binary:ui.menu.k",
+      "growType": "@binary:ui.container.a.c",
+      "alignmentType": "@binary:ui.a.a",
+      "eventType": "@binary:ui.event.z",
       "eventDirectUpdateField": "d",
-      "inspectorEventType": "com.live2d.inspector.e",
+      "inspectorEventType": "@binary:inspector.e",
       "growWeightField": "a",
       "trailingAlignmentField": "f",
       "popupItemsMethod": "d",

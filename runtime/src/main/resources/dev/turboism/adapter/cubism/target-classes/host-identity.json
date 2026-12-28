@@ -1,10 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/CEAppCtrl", "@cubism.partPackageConstants" ],
+  "default": [ "@cubism.CEAppCtrl", "@cubism.partPackageConstants" ],
   "values": {
     "default": {
-      "declarationClassResource": "com/live2d/cubism/h.class",
+      "declarationClassResource": "@{cubism.h}.class",
       "entryClassResource": "com/live2d/cubism/CEAppCtrl.class",
       "entryBinaryClass": "com.live2d.cubism.CEAppCtrl",
       "topPackagePrefix": "com/live2d/cubism/",
@@ -12,7 +12,7 @@
     },
     "overrides": {
       "5.0.00..5.0.06": {
-        "declarationClassResource": "com/live2d/cubism/g.class"
+        "declarationClassResource": "@{cubism.g}.class"
       }
     }
   }

@@ -4,197 +4,187 @@
   "classes": {
     "updater": "@cubism.view.updater",
     "updateContext": "@cubism.doc.model.updateContext",
-    "contextParam": {
-      "default": "com/live2d/cubism/view/context/bM",
-      "overrides": {
-        "5.0.00..5.0.06": "com/live2d/cubism/view/context/bA",
-        "5.1.00..5.1.03": "com/live2d/cubism/view/context/bD",
-        "5.2.00..5.2.02": "com/live2d/cubism/view/context/bI",
-        "5.2.03": "com/live2d/cubism/view/context/bL",
-        "5.3.00..5.3.02": "com/live2d/cubism/view/context/bK",
-        "5.3.03": "com/live2d/cubism/view/context/bL"
-      }
-    },
+    "contextParam": "@cubism.view.context.incrementalUpdateOwner",
     "developSetting": {
-      "default": "com/live2d/cubism/view/context/bT$b",
+      "default": "@cubism.view.context.bT.b",
       "overrides": {
-        "5.0.00..5.0.06": "com/live2d/cubism/view/context/bG$b",
-        "5.1.00..5.1.03": "com/live2d/cubism/view/context/bJ$b",
-        "5.2.00..5.2.02": "com/live2d/cubism/view/context/bO$b",
-        "5.2.03..5.3.02": "com/live2d/cubism/view/context/bR$b",
-        "5.3.03": "com/live2d/cubism/view/context/bS$b"
+        "5.0.00..5.0.06": "@cubism.view.context.bG.b",
+        "5.1.00..5.1.03": "@cubism.view.context.bJ.b",
+        "5.2.00..5.2.02": "@cubism.view.context.bO.b",
+        "5.2.03..5.3.02": "@cubism.view.context.bR.b",
+        "5.3.03": "@cubism.view.context.bS.b"
       }
     },
     "appearanceSetting": "@cubism.view.context.canvasDrawInnerA",
     "renderSystem": "@graphics3d.rendering.renderSystem",
-    "model": "com/live2d/cubism/doc/model/CModel",
-    "modelSource": "com/live2d/cubism/doc/model/CModelSource",
-    "paramSet": "com/live2d/cubism/doc/model/param/CParameterSet",
-    "param": "com/live2d/cubism/doc/model/param/CParameter",
-    "paramSource": "com/live2d/cubism/doc/model/param/CParameterSource",
-    "view": "com/live2d/cubism/view/context/CEViewContext",
-    "modelingView": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+    "model": "@cubism.doc.model.CModel",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "paramSet": "@cubism.doc.model.param.CParameterSet",
+    "param": "@cubism.doc.model.param.CParameter",
+    "paramSource": "@cubism.doc.model.param.CParameterSource",
+    "view": "@cubism.view.context.CEViewContext",
+    "modelingView": "@cubism.view.context.CEViewContext_ModelingView",
     "formAnimView": {
-      "default": "com/live2d/cubism/view/context/CEViewContext_FormAnimationView",
+      "default": "@cubism.view.context.CEViewContext_FormAnimationView",
       "optional": true
     },
-    "completePack": "com/live2d/cubism/pack/CECompletePack",
+    "completePack": "@cubism.pack.CECompletePack",
     "panelWrapper": {
-      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper",
+      "default": "@graphics3d.view.glWrapper.GLJPanelWrapper",
       "optional": true
     },
-    "modelingDoc": "com/live2d/cubism/doc/modeling/CModelingDocument",
-    "editMode": "com/live2d/cubism/doc/ACEditMode",
-    "editModeMain": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
-    "selectorMain": "com/live2d/cubism/doc/modeling/CModelingSelector_Main",
-    "guidSelector": "com/live2d/cubism/doc/selection/ACGuidSelector",
-    "guidSelection": "com/live2d/cubism/doc/selection/ACGuidSelection",
-    "deformerGuid": "com/live2d/type/CDeformerGuid",
-    "deformerGuidCompanion": "com/live2d/type/CDeformerGuid$a",
-    "drawableGuid": "com/live2d/type/CDrawableGuid",
-    "coordType": "com/live2d/doc/CoordType",
-    "coordTypeCompanion": "com/live2d/doc/CoordType$a",
-    "actionPack": "com/live2d/cubism/view/context/actionManager/aG",
-    "actionPackBase": "com/live2d/cubism/view/context/actionManager/b",
-    "acDeformer": "com/live2d/cubism/doc/model/deformer/ACDeformer",
-    "acDeformerSource": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
-    "acDeformerForm": "com/live2d/cubism/doc/model/deformer/ACDeformerForm",
-    "acControllable": "com/live2d/cubism/doc/model/ACParameterControllable",
-    "acControllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
-    "acForm": "com/live2d/cubism/doc/model/ACForm",
-    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
-    "warpForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
-    "rotDeformer": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer",
-    "rotForm": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
-    "rotSource": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource",
-    "artMesh": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
-    "artMeshForm": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
-    "artMeshSource": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
-    "acDrawable": "com/live2d/cubism/doc/model/drawable/ACDrawable",
-    "artPath": "com/live2d/cubism/doc/model/drawable/artPath/CArtPath",
-    "part": "com/live2d/cubism/doc/model/parts/CPart",
-    "partSource": "com/live2d/cubism/doc/model/parts/CPartSource",
-    "glue": "com/live2d/cubism/doc/model/affecter/glue/CGlue",
-    "glueSource": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource",
-    "glueForm": "com/live2d/cubism/doc/model/affecter/glue/CGlueForm",
-    "acAffecter": "com/live2d/cubism/doc/model/affecter/ACAffecter",
-    "floatColor": "com/live2d/type/CFloatColor",
-    "color": "com/live2d/type/CColor",
-    "sceneGraph": "com/live2d/graphics3d/sceneGraph/GSceneGraph",
-    "entity": "com/live2d/graphics3d/entity/GEntity",
-    "cameraMgr": "com/live2d/cubism/view/context/CECameraManager",
+    "modelingDoc": "@cubism.doc.modeling.CModelingDocument",
+    "editMode": "@cubism.doc.ACEditMode",
+    "editModeMain": "@cubism.doc.modeling.CModelingEditMode_Main",
+    "selectorMain": "@cubism.doc.modeling.CModelingSelector_Main",
+    "guidSelector": "@cubism.doc.selection.ACGuidSelector",
+    "guidSelection": "@cubism.doc.selection.ACGuidSelection",
+    "deformerGuid": "@type.CDeformerGuid",
+    "deformerGuidCompanion": "@type.CDeformerGuid.a",
+    "drawableGuid": "@type.CDrawableGuid",
+    "coordType": "@doc.CoordType",
+    "coordTypeCompanion": "@doc.CoordType.a",
+    "actionPack": "@cubism.view.context.actionManager.aG",
+    "actionPackBase": "@cubism.view.context.actionManager.b",
+    "acDeformer": "@cubism.doc.model.deformer.ACDeformer",
+    "acDeformerSource": "@cubism.doc.model.deformer.ACDeformerSource",
+    "acDeformerForm": "@cubism.doc.model.deformer.ACDeformerForm",
+    "acControllable": "@cubism.doc.model.ACParameterControllable",
+    "acControllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "acForm": "@cubism.doc.model.ACForm",
+    "warpDeformer": "@cubism.doc.model.deformer.warp.CWarpDeformer",
+    "warpForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "rotDeformer": "@cubism.doc.model.deformer.rotation.CRotationDeformer",
+    "rotForm": "@cubism.doc.model.deformer.rotation.CRotationDeformerForm",
+    "rotSource": "@cubism.doc.model.deformer.rotation.CRotationDeformerSource",
+    "artMesh": "@cubism.doc.model.drawable.artMesh.CArtMesh",
+    "artMeshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "acDrawable": "@cubism.doc.model.drawable.ACDrawable",
+    "artPath": "@cubism.doc.model.drawable.artPath.CArtPath",
+    "part": "@cubism.doc.model.parts.CPart",
+    "partSource": "@cubism.doc.model.parts.CPartSource",
+    "glue": "@cubism.doc.model.affecter.glue.CGlue",
+    "glueSource": "@cubism.doc.model.affecter.glue.CGlueSource",
+    "glueForm": "@cubism.doc.model.affecter.glue.CGlueForm",
+    "acAffecter": "@cubism.doc.model.affecter.ACAffecter",
+    "floatColor": "@type.CFloatColor",
+    "color": "@type.CColor",
+    "sceneGraph": "@graphics3d.sceneGraph.GSceneGraph",
+    "entity": "@graphics3d.entity.GEntity",
+    "cameraMgr": "@cubism.view.context.CECameraManager",
     "cameraWrapper": {
-      "default": "com/live2d/graphics3d/sceneGraph/GCameraManager$GCameraWrapper",
+      "default": "@graphics3d.sceneGraph.GCameraManager.GCameraWrapper",
       "optional": true
     },
     "vec3": {
-      "default": "com/live2d/graphics3d/type/GVector3",
+      "default": "@graphics3d.type.GVector3",
       "optional": true
     },
     "utilB": {
-      "default": "com/live2d/util/B",
+      "default": "@util.B",
       "optional": true,
       "overrides": {
-        "5.0.00..5.1.03": "com/live2d/util/A"
+        "5.0.00..5.1.03": "@util.A"
       }
     },
     "cPoint": {
-      "default": "com/live2d/type/CPoint",
+      "default": "@type.CPoint",
       "optional": true
     },
     "copyInfo": {
-      "default": "com/live2d/core/a",
+      "default": "@core.a",
       "optional": true
     },
     "copyMode": {
-      "default": "com/live2d/core/a$c",
+      "default": "@core.a.c",
       "optional": true
     },
     "iCopyable": {
-      "default": "com/live2d/core/ICopyable",
+      "default": "@core.ICopyable",
       "optional": true
     },
     "iBlendable": {
-      "default": "com/live2d/core/IBlendable",
+      "default": "@core.IBlendable",
       "optional": true
     },
     "morphTarget": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/C",
+      "default": "@cubism.doc.model.morphTarget.C",
       "optional": true,
       "overrides": {
-        "5.0.00..5.2.03": "com/live2d/cubism/doc/model/morphTarget/x",
-        "5.3.00..5.3.03": "com/live2d/cubism/doc/model/morphTarget/y"
+        "5.0.00..5.2.03": "@cubism.doc.model.morphTarget.x",
+        "5.3.00..5.3.03": "@cubism.doc.model.morphTarget.y"
       }
     },
     "morphTargetEval": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/C$c",
+      "default": "@cubism.doc.model.morphTarget.C.c",
       "optional": true,
       "overrides": {
-        "5.0.00..5.2.03": "com/live2d/cubism/doc/model/morphTarget/x$c",
-        "5.3.00..5.3.03": "com/live2d/cubism/doc/model/morphTarget/y$c"
+        "5.0.00..5.2.03": "@cubism.doc.model.morphTarget.x.c",
+        "5.3.00..5.3.03": "@cubism.doc.model.morphTarget.y.c"
       }
     },
     "morphUtils": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+      "default": "@cubism.doc.model.morphTarget.MorphTargetUtils",
       "optional": true
     },
     "iMorphSet": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTargetSet",
+      "default": "@cubism.doc.model.morphTarget.IKeyFormMorphTargetSet",
       "optional": true
     },
     "iMorphItem": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTarget",
+      "default": "@cubism.doc.model.morphTarget.IKeyFormMorphTarget",
       "optional": true
     },
     "morphConstraintSet": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+      "default": "@cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraintSet",
       "optional": true
     },
     "keyFormMorph": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget",
+      "default": "@cubism.doc.model.morphTarget.KeyFormMorphTarget",
       "optional": true
     },
     "keyFormMorphCompanion": {
-      "default": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget$a",
+      "default": "@cubism.doc.model.morphTarget.KeyFormMorphTarget.a",
       "optional": true
     },
     "artMeshSelection": {
-      "default": "com/live2d/cubism/doc/model/drawable/artMesh/ArtMeshSelection",
+      "default": "@cubism.doc.model.drawable.artMesh.ArtMeshSelection",
       "optional": true
     },
     "selectionDrawMesh": {
-      "default": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_ArtMesh_Selection",
+      "default": "@cubism.doc.model.drawable.artMesh.DrawEntity_ArtMesh_Selection",
       "optional": true
     },
-    "appSetting": "com/live2d/cubism/setting/AppSetting",
-    "drawSetting": "com/live2d/cubism/setting/AppSetting$DrawSetting",
+    "appSetting": "@cubism.setting.AppSetting",
+    "drawSetting": "@cubism.setting.AppSetting.DrawSetting",
     "guiSetting": {
-      "default": "com/live2d/cubism/setting/AppSetting$GuiSetting",
+      "default": "@cubism.setting.AppSetting.GuiSetting",
       "optional": true
     },
     "warningSetting": {
-      "default": "com/live2d/cubism/setting/AppSetting$Warning",
+      "default": "@cubism.setting.AppSetting.Warning",
       "optional": true,
       "supportedSince": "5.3.00"
     },
-    "canvasSetting": "com/live2d/cubism/setting/AppSetting$CanvasSetting",
+    "canvasSetting": "@cubism.setting.AppSetting.CanvasSetting",
     "artMeshSetting": {
-      "default": "com/live2d/cubism/setting/AppSetting$ArtMesh",
+      "default": "@cubism.setting.AppSetting.ArtMesh",
       "optional": true
     },
-    "deformerSetting": "com/live2d/cubism/setting/AppSetting$Deformer",
-    "rotSetting": "com/live2d/cubism/setting/AppSetting$RotationDeformer",
-    "rotMode": "com/live2d/cubism/setting/AppSetting$RotationDeformer$Mode",
-    "devSetting": "com/live2d/cubism/setting/AppSetting$DeveloperSetting",
-    "warpO": "com/live2d/cubism/doc/model/deformer/warp/o",
-    "formAnimT": "com/live2d/cubism/doc/animation/formAnimation/t",
-    "meshContainer": "com/live2d/graphics3d/component/GMeshContainer",
-    "meshBase": "com/live2d/graphics3d/mesh/a",
-    "warpDraw": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
-    "rotDrawNormal": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal",
-    "rotDrawBone": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone",
+    "deformerSetting": "@cubism.setting.AppSetting.Deformer",
+    "rotSetting": "@cubism.setting.AppSetting.RotationDeformer",
+    "rotMode": "@cubism.setting.AppSetting.RotationDeformer.Mode",
+    "devSetting": "@cubism.setting.AppSetting.DeveloperSetting",
+    "warpO": "@cubism.doc.model.deformer.warp.o",
+    "formAnimT": "@cubism.doc.animation.formAnimation.t",
+    "meshContainer": "@graphics3d.component.GMeshContainer",
+    "meshBase": "@graphics3d.mesh.a",
+    "warpDraw": "@cubism.doc.model.deformer.warp.WarpDeformer_Draw",
+    "rotDrawNormal": "@cubism.doc.model.deformer.rotation.RotationDeformer_DrawNormal",
+    "rotDrawBone": "@cubism.doc.model.deformer.rotation.RotationDeformer_DrawBone",
     "conflictPoly": {
-      "default": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+      "default": "@cubism.doc.model.drawable.ConflictPolygon.h",
       "optional": true,
       "supportedSince": "5.3.00"
     },
@@ -205,35 +195,35 @@
       "external": true
     },
     "immediateDrawer": {
-      "default": "com/live2d/graphics3d/a/d",
+      "default": "@graphics3d.a.d",
       "optional": true
     },
     "immediatePool": {
-      "default": "com/live2d/graphics3d/a/c",
+      "default": "@graphics3d.a.c",
       "optional": true
     },
     "immediateItem": {
-      "default": "com/live2d/graphics3d/a/e",
+      "default": "@graphics3d.a.e",
       "optional": true
     },
     "simpleLinesEntity": {
-      "default": "com/live2d/graphics3d/geometry/GSimpleLinesEntity",
+      "default": "@graphics3d.geometry.GSimpleLinesEntity",
       "optional": true
     },
     "simplePointsEntity": {
-      "default": "com/live2d/graphics3d/geometry/GSimplePointsEntity",
+      "default": "@graphics3d.geometry.GSimplePointsEntity",
       "optional": true
     },
     "simpleMeshEntity": {
-      "default": "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "default": "@graphics3d.geometry.GSimpleMeshEntity",
       "optional": true
     },
     "lineRenderer": {
-      "default": "com/live2d/graphics3d/component/GLineRenderer",
+      "default": "@graphics3d.component.GLineRenderer",
       "optional": true
     },
     "pointRenderer": {
-      "default": "com/live2d/graphics3d/component/GPointRenderer",
+      "default": "@graphics3d.component.GPointRenderer",
       "optional": true
     }
   },

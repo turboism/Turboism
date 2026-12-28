@@ -1233,21 +1233,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
                         new MethodSpec(
                                 WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
-            case WarpDeformEditTarget.ALIAS_SOURCE_SET_OWNER ->
-                List.of(
-                        new MethodSpec(
-                                WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.ALIAS_SET_ADD_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.SET_REMOVE_METHOD,
-                                WarpDeformEditTarget.ALIAS_SET_REMOVE_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.DESERIALIZE_METHOD, WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
             case WarpDeformEditTarget.ART_MESH_OWNER ->
                 List.of(
                         new MethodSpec(
@@ -1389,7 +1374,26 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 List.of(new MethodSpec(
                         WarpDeformEditTarget.CREATE_POINTS_ON_BEZIER_METHOD,
                         WarpDeformEditTarget.CREATE_POINTS_ON_BEZIER_DESCRIPTOR));
-            default -> throw new IllegalArgumentException("unsupported fixed owner: " + owner);
+            default -> {
+                if (WarpDeformEditTarget.ALIAS_SOURCE_SET_OWNER.equals(owner)) {
+                    yield List.of(
+                            new MethodSpec(
+                                    WarpDeformEditTarget.SET_ADD_METHOD, WarpDeformEditTarget.ALIAS_SET_ADD_DESCRIPTOR),
+                            new MethodSpec(
+                                    WarpDeformEditTarget.SET_REMOVE_METHOD,
+                                    WarpDeformEditTarget.ALIAS_SET_REMOVE_DESCRIPTOR),
+                            new MethodSpec(
+                                    WarpDeformEditTarget.SET_REMOVE_AT_METHOD, WarpDeformEditTarget.SET_INT_DESCRIPTOR),
+                            new MethodSpec(
+                                    WarpDeformEditTarget.SET_CLEAR_METHOD, WarpDeformEditTarget.VOID_NO_ARG_DESCRIPTOR),
+                            new MethodSpec(
+                                    WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR),
+                            new MethodSpec(
+                                    WarpDeformEditTarget.DESERIALIZE_METHOD,
+                                    WarpDeformEditTarget.DESERIALIZE_DESCRIPTOR));
+                }
+                throw new IllegalArgumentException("unsupported fixed owner: " + owner);
+            }
         };
     }
 

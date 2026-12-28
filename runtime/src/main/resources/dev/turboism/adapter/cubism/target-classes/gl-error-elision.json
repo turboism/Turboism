@@ -4,14 +4,14 @@
   "default": [ "@graphics3d.shader.errorOwner" ],
   "values": {
     "default": {
-      "errorOwner": "com/live2d/graphics3d/shader/w"
+      "errorOwner": "@graphics3d.shader.w"
     },
     "overrides": {
       "5.2.00..5.2.03": {
-        "errorOwner": "com/live2d/graphics3d/shader/y"
+        "errorOwner": "@graphics3d.shader.y"
       },
       "5.3.00..5.3.05": {
-        "errorOwner": "com/live2d/graphics3d/shader/A"
+        "errorOwner": "@graphics3d.shader.A"
       }
     }
   }
