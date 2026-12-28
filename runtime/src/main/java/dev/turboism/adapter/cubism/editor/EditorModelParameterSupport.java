@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterDefinitions;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.model.Parameters;
 import java.lang.ref.WeakReference;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Generation-bound natural model view over one verified Editor modeling document. */
 /** Parameter table, definition, and live-binding helpers for {@link EditorBackedCubismModelAccess}. */
@@ -32,6 +34,19 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
 
     abstract void updateParameterDefinition(
             String expectedIdentity, Object model, ParameterId id, ParameterDefinition definition);
+
+    abstract void updateParameterDefinition(
+            String expectedIdentity,
+            Object model,
+            ParameterId id,
+            ParameterDefinition definition,
+            ParameterMetadata metadata);
+
+    abstract void setParameterDecimalPlaces(
+            String expectedIdentity, Object expectedModel, ParameterId id, int decimalPlaces);
+
+    abstract void setParameterDescription(
+            String expectedIdentity, Object expectedModel, ParameterId id, String description);
 
     void applyParameterDefinition(
             final Object operation,
@@ -259,10 +274,24 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         public Parameter create(
                 final ParameterDefinition definition,
                 final java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId) {
+            return create(definition, folderId, ParameterMetadata.empty());
+        }
+
+        @Override
+        public Parameter create(final ParameterDefinition definition, final ParameterMetadata metadata) {
+            current();
+            return create(definition, java.util.Optional.empty(), metadata);
+        }
+
+        @Override
+        public Parameter create(
+                final ParameterDefinition definition,
+                final java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId,
+                final ParameterMetadata metadata) {
             return EditorHostThread.dispatch("Cubism Parameters", () -> {
                 current();
                 final ParameterId created =
-                        parameterStructureAccess.create(identity, source, model, definition, folderId);
+                        parameterStructureAccess.create(identity, source, model, definition, folderId, metadata);
                 return new EditorParameter(identity, model, created);
             });
         }
@@ -420,6 +449,48 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         }
 
         @Override
+        public OptionalInt decimalPlaces() {
+            if (!resolver.hasAlias("cubism.editor-model.parameter-source.decimal-places")) {
+                return OptionalInt.empty();
+            }
+            return OptionalInt.of(integerValue(
+                    resolver.invoke("cubism.editor-model.parameter-source.decimal-places", source()),
+                    "Editor parameter decimal places are invalid."));
+        }
+
+        @Override
+        public Optional<Float> snapEpsilon() {
+            if (!resolver.hasAlias("cubism.editor-model.parameter-source.snap-epsilon")) {
+                return Optional.empty();
+            }
+            return Optional.of(number(resolver.invoke("cubism.editor-model.parameter-source.snap-epsilon", source())));
+        }
+
+        @Override
+        public Optional<Float> interpolationEpsilon() {
+            if (!resolver.hasAlias("cubism.editor-model.parameter-source.interpolation-epsilon")) {
+                return Optional.empty();
+            }
+            return Optional.of(
+                    number(resolver.invoke("cubism.editor-model.parameter-source.interpolation-epsilon", source())));
+        }
+
+        @Override
+        public Optional<String> description() {
+            if (!resolver.hasAlias("cubism.editor-model.parameter-source.description")) {
+                return Optional.empty();
+            }
+            final Object value = resolver.invoke("cubism.editor-model.parameter-source.description", source());
+            if (value == null) {
+                return Optional.empty();
+            }
+            if (!(value instanceof String text)) {
+                throw unavailable("Editor parameter description is invalid.");
+            }
+            return Optional.of(text);
+        }
+
+        @Override
         public ParameterType type() {
             return booleanValue(
                             resolver.invoke("cubism.editor-model.parameter-source.morph-target", source()),
@@ -502,6 +573,42 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
                 return null;
             });
         }
+
+        @Override
+        public void updateDefinition(final ParameterDefinition definition, final ParameterMetadata metadata) {
+            EditorHostThread.dispatch("Cubism Parameter", () -> {
+                current();
+                updateParameterDefinition(identity, model, id, definition, metadata);
+                return null;
+            });
+        }
+
+        @Override
+        public void setDecimalPlaces(final int decimalPlaces) {
+            ParameterMetadata.validateDecimalPlaces(decimalPlaces);
+            EditorHostThread.dispatch("Cubism Parameter", () -> {
+                current();
+                setParameterDecimalPlaces(identity, model, id, decimalPlaces);
+                return null;
+            });
+        }
+
+        @Override
+        public void setDescription(final String description) {
+            Objects.requireNonNull(description, "description");
+            EditorHostThread.dispatch("Cubism Parameter", () -> {
+                current();
+                setParameterDescription(identity, model, id, description);
+                return null;
+            });
+        }
+    }
+
+    static int integerValue(final Object value, final String message) {
+        if (!(value instanceof Integer number)) {
+            throw unavailable(message);
+        }
+        return number;
     }
 
     static float number(final Object value) {

@@ -174,6 +174,14 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents();
 
     /**
+     * @return the session-scoped publisher for animation parameter bookmark lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+            animationParameterBookmarkLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents();
+    }
+
+    /**
      * @return the session-owned native edit ingress coordinator; never null
      */
     dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress();
@@ -379,6 +387,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch;
     private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents;
     private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents;
+    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+            animationParameterBookmarkLifecycleEvents;
     private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
@@ -437,6 +447,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch,
             final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents,
             final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents,
+            final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+                    animationParameterBookmarkLifecycleEvents,
             final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
@@ -509,6 +521,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(modelObjectLifecycleEvents, "modelObjectLifecycleEvents");
         this.meshEditLifecycleEvents =
                 java.util.Objects.requireNonNull(meshEditLifecycleEvents, "meshEditLifecycleEvents");
+        this.animationParameterBookmarkLifecycleEvents = java.util.Objects.requireNonNull(
+                animationParameterBookmarkLifecycleEvents, "animationParameterBookmarkLifecycleEvents");
         this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
     }
 
@@ -788,5 +802,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
         return meshEditLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+            animationParameterBookmarkLifecycleEvents() {
+        return animationParameterBookmarkLifecycleEvents;
     }
 }

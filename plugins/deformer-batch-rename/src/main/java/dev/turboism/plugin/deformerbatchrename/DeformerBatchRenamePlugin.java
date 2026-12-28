@@ -26,6 +26,7 @@ import java.util.function.Consumer;
  * model again.</p>
  */
 public final class DeformerBatchRenamePlugin implements CubismPlugin {
+    /** Action identifier that opens the deformer batch-rename preview dialog. */
     public static final String ACTION_ID = "deformer.rename.preview";
 
     private PluginContext context;

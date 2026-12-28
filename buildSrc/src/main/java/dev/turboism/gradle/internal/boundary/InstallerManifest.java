@@ -46,6 +46,7 @@ public final class InstallerManifest {
      *
      * @param bytes the file contents, decoded strictly as UTF-8
      * @param source the file path or fixture name messages name
+     * @return the validated UTF-8 text
      * @throws GradleException when the bytes are not UTF-8 or an escape is truncated or non-ASCII
      */
     public static String rejectNonAsciiJsonUnicodeEscapes(byte[] bytes, String source) {
@@ -95,6 +96,7 @@ public final class InstallerManifest {
      *
      * @param file the manifest to read
      * @param knownProjects every project path in the build, so a renamed module cannot linger here
+     * @return the validated plugin project paths in file order
      * @throws GradleException naming the first offending entry
      */
     public static List<String> parseReleasePluginManifest(File file, Set<String> knownProjects) {

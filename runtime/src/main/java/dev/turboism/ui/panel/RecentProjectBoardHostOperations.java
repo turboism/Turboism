@@ -1,6 +1,7 @@
 package dev.turboism.ui.panel;
 
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -8,6 +9,7 @@ import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.ui.action.EditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,6 +44,7 @@ public final class RecentProjectBoardHostOperations {
     private final VerifiedMemberResolver resolver;
     private final EditorUiActionRouter actionRouter;
     private final Supplier<java.util.Locale> locale;
+    private final ProjectFileCompletionSource projectFileLifecycle;
     private final ReplacingPanelRegistry boards = new ReplacingPanelRegistry();
     private final Map<PanelView.HostImageKind, Optional<BufferedImage>> hostImages = new ConcurrentHashMap<>();
 
@@ -49,9 +52,26 @@ public final class RecentProjectBoardHostOperations {
             final VerifiedMemberResolver resolver,
             final EditorUiActionRouter actionRouter,
             final Supplier<java.util.Locale> locale) {
+        this(resolver, actionRouter, locale, null);
+    }
+
+    /**
+     * Creates recent-project board host operations wired to optional project-file lifecycle callbacks.
+     *
+     * @param resolver verified member resolver for host UI entry points
+     * @param actionRouter router used to dispatch host UI actions
+     * @param locale supplier of the active UI locale
+     * @param projectFileLifecycle optional project-file completion source driving viewport board visibility sync
+     */
+    public RecentProjectBoardHostOperations(
+            final VerifiedMemberResolver resolver,
+            final EditorUiActionRouter actionRouter,
+            final Supplier<java.util.Locale> locale,
+            final ProjectFileCompletionSource projectFileLifecycle) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.actionRouter = Objects.requireNonNull(actionRouter, "actionRouter");
         this.locale = Objects.requireNonNull(locale, "locale");
+        this.projectFileLifecycle = projectFileLifecycle;
     }
 
     /**
@@ -76,7 +96,7 @@ public final class RecentProjectBoardHostOperations {
         }
         try {
             final java.lang.reflect.Method action =
-                    pack.getClass().getMethod("actionPerformed", String.class, Map.class);
+                    ReflectAccess.publicMethod(pack.getClass(), "actionPerformed", String.class, Map.class);
             final Runnable dispatch = () -> {
                 try {
                     action.invoke(pack, "CMD_NEW_ANIMATION", Map.of());
@@ -133,7 +153,8 @@ public final class RecentProjectBoardHostOperations {
                 content.set(next);
                 return next;
             };
-            return ViewportPanelInstaller.install(resolver, descriptor, () -> true, contentBuilder);
+            return ViewportPanelInstaller.install(
+                    resolver, descriptor, () -> true, contentBuilder, projectFileLifecycle);
         });
     }
 

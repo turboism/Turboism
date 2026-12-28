@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from sdk_api_compat_bridge import resolve_python_runtime_files
 from sdk_api_compat_java import (
     MIN_DEPRECATION_MINOR_WINDOW,
     CompatPolicy,
@@ -1056,9 +1057,61 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
     stub_divergences: list[dict[str, str]] = []
 
     for mod_name, py_file in _discover_public_python_modules(pkg_root):
-        py_data = _extract_module_ast(
-            ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        )
+        py_tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        py_data = _extract_module_ast(py_tree)
+        if py_file.name == "_runtime.py":
+            is_split_facade = any(
+                isinstance(node, (ast.Assign, ast.AnnAssign))
+                and (
+                    (
+                        isinstance(node, ast.Assign)
+                        and any(
+                            isinstance(t, ast.Name) and t.id == "_SUBMODULES" for t in node.targets
+                        )
+                    )
+                    or (
+                        isinstance(node, ast.AnnAssign)
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id == "_SUBMODULES"
+                    )
+                )
+                for node in py_tree.body
+            )
+            has_siblings = any(p.is_file() for p in py_file.parent.glob("_runtime_*.py"))
+            sibling_submodules = (
+                resolve_python_runtime_files(py_file, require_submodules=True)[1:]
+                if (is_split_facade or has_siblings)
+                else []
+            )
+            if sibling_submodules:
+                exported_names = set(py_data["exports"])
+                for sub_file in sibling_submodules:
+                    sub_data = _extract_module_ast(
+                        ast.parse(sub_file.read_text(encoding="utf-8"), filename=str(sub_file))
+                    )
+                    for const_name, const_info in sub_data["constants"].items():
+                        if (
+                            not exported_names or const_name in exported_names
+                        ) and const_name not in py_data["constants"]:
+                            py_data["constants"][const_name] = const_info
+                    for fn_name, fn_sigs in sub_data["functions"].items():
+                        if (
+                            not exported_names or fn_name in exported_names
+                        ) and fn_name not in py_data["functions"]:
+                            py_data["functions"][fn_name] = fn_sigs
+                    for cls_name, cls_info in sub_data["classes"].items():
+                        if (
+                            not exported_names or cls_name in exported_names
+                        ) and cls_name not in py_data["classes"]:
+                            py_data["classes"][cls_name] = cls_info
+                    for tv_name, tv_bound in sub_data.get("type_vars", {}).items():
+                        py_type_vars = py_data.setdefault("type_vars", {})
+                        if tv_name not in py_type_vars:
+                            py_type_vars[tv_name] = tv_bound
+                    if not exported_names:
+                        py_data["exports"] = sorted(
+                            set(py_data["exports"]) | set(sub_data["exports"])
+                        )
 
         pyi_file = py_file.with_suffix(".pyi")
         if pyi_file.is_file():
@@ -1486,13 +1539,22 @@ def _signature_incompatible_reason(
     *,
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
+    allow_zero_arg_property_promotion: bool = False,
 ) -> str | None:
     """Return None if ``new_sig`` is backward-compatible with ``old_sig``, else a diagnostic reason."""
     if old_sig["is_async"] != new_sig["is_async"]:
         return f"async modifier changed from {old_sig['is_async']} to {new_sig['is_async']}"
 
     if old_sig["kind"] != new_sig["kind"]:
-        return f"callable kind changed from '{old_sig['kind']}' to '{new_sig['kind']}'"
+        is_audited_promotion = (
+            allow_zero_arg_property_promotion
+            and old_sig["kind"] == "method"
+            and new_sig["kind"] == "property"
+            and not old_sig["params"]
+            and not new_sig["params"]
+        )
+        if not is_audited_promotion:
+            return f"callable kind changed from '{old_sig['kind']}' to '{new_sig['kind']}'"
 
     old_params = old_sig["params"]
     new_params = new_sig["params"]
@@ -1596,6 +1658,7 @@ def _check_callable_overloads(
     *,
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
+    allow_zero_arg_property_promotion: bool = False,
 ) -> None:
     if not new_sigs:
         violations.append(
@@ -1621,6 +1684,7 @@ def _check_callable_overloads(
                 new_sig,
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
+                allow_zero_arg_property_promotion=allow_zero_arg_property_promotion,
             )
             if reason is None:
                 matched = True
@@ -1820,6 +1884,97 @@ def _check_python_deprecations(
             )
 
 
+def find_record_interface_method_collisions(
+    surface: dict[str, Any],
+) -> list[tuple[str, str, str]]:
+    """Audit a Python SDK API surface for ``@dataclass`` record fields shadowing base instance methods.
+
+    Returns a sorted list of ``(record_fqn, ancestor_fqn, member_name)`` tuples where an
+    ``SdkRecord`` dataclass defines a data field whose name matches a non-static, non-property
+    instance method (``kind == "method"``) on any direct or transitive ancestor class in ``surface``.
+    """
+    modules: dict[str, dict[str, Any]] = surface.get("modules", {})
+    classes_by_simple: dict[str, list[tuple[str, str]]] = {}
+    for mod_name, mod_info in modules.items():
+        for cls_name in mod_info.get("classes", {}):
+            classes_by_simple.setdefault(cls_name, []).append((mod_name, cls_name))
+
+    def _resolve_base(mod_name: str, cls_name: str, raw_base: str) -> tuple[str, str] | None:
+        base = raw_base.split("[", 1)[0].strip()
+        if not base or base in (
+            "SdkRecord",
+            "SdkObject",
+            "ClosableSdkObject",
+            "SdkEnum",
+            "SdkException",
+            "Generic",
+        ):
+            return None
+        mod_classes = modules.get(mod_name, {}).get("classes", {})
+        if "." in cls_name:
+            enclosing = cls_name.rsplit(".", 1)[0]
+            sibling = f"{enclosing}.{base}"
+            if sibling in mod_classes:
+                return (mod_name, sibling)
+        if base in mod_classes:
+            return (mod_name, base)
+        if base.startswith("_base_"):
+            # Cross-module disambiguation alias: _base_<mod_underscores>_<SimpleName>
+            tail = base[len("_base_") :]
+            for candidate_mod, mod_info in modules.items():
+                if not candidate_mod:
+                    continue
+                prefix = candidate_mod.replace(".", "_") + "_"
+                if tail.startswith(prefix):
+                    simple = tail[len(prefix) :]
+                    if simple in mod_info.get("classes", {}):
+                        return (candidate_mod, simple)
+        matches = classes_by_simple.get(base, [])
+        if len(matches) == 1:
+            return matches[0]
+        return None
+
+    collisions: set[tuple[str, str, str]] = set()
+    for mod_name, mod_info in modules.items():
+        for cls_name, cls_info in mod_info.get("classes", {}).items():
+            if not cls_info.get("is_dataclass"):
+                continue
+            raw_bases = cls_info.get("bases", [])
+            if "SdkRecord" not in raw_bases:
+                continue
+            record_fields = {
+                fld_name
+                for fld_name, fld in cls_info.get("fields", {}).items()
+                if not _is_classvar_annotation(fld.get("annotation"))
+            }
+            if not record_fields:
+                continue
+            visited: set[tuple[str, str]] = set()
+            queue: list[tuple[str, str]] = []
+            for raw_base in raw_bases:
+                resolved = _resolve_base(mod_name, cls_name, raw_base)
+                if resolved is not None and resolved not in visited:
+                    queue.append(resolved)
+            while queue:
+                anc_mod, anc_cls_name = queue.pop(0)
+                if (anc_mod, anc_cls_name) in visited:
+                    continue
+                visited.add((anc_mod, anc_cls_name))
+                anc_cls = modules.get(anc_mod, {}).get("classes", {}).get(anc_cls_name, {})
+                anc_methods = anc_cls.get("methods", {})
+                for fld_name in record_fields:
+                    sigs = anc_methods.get(fld_name)
+                    if sigs and any(sig.get("kind") == "method" for sig in sigs):
+                        collisions.add(
+                            (f"{mod_name}.{cls_name}", f"{anc_mod}.{anc_cls_name}", fld_name)
+                        )
+                for parent_base in anc_cls.get("bases", []):
+                    resolved = _resolve_base(anc_mod, anc_cls_name, parent_base)
+                    if resolved is not None and resolved not in visited:
+                        queue.append(resolved)
+    return sorted(collisions)
+
+
 def _resolve_transitive_bases(
     mod_name: str,
     cls_name: str,
@@ -1880,7 +2035,88 @@ def validate_python_compat_policy(
                     ),
                 )
             )
+
     current_modules: dict[str, dict[str, Any]] = current.get("modules", {})
+    for entry in policy.python_constant_exceptions:
+        mod_name, sep, const_name = entry.symbol.rpartition(".")
+        mod = current_modules.get(mod_name) if sep else None
+        const_rec = mod.get("constants", {}).get(const_name) if mod is not None else None
+        if const_rec is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "python_constant_exceptions entry does not match any public constant "
+                        "in the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry from "
+                        f"python_constant_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
+        elif entry.to_non_literal:
+            if "value" in const_rec:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_COMPAT_POLICY_INVALID",
+                        symbol=entry.symbol,
+                        message=(
+                            "python_constant_exceptions entry expects a non-literal constant "
+                            f"in the current Python SDK surface, but current value is {const_rec['value']!r}"
+                        ),
+                        remediation=(
+                            f"Update or remove the '{entry.symbol}' entry in "
+                            f"python_constant_exceptions in {policy_path_label}."
+                        ),
+                    )
+                )
+        elif "value" not in const_rec or not _literal_values_equal(
+            const_rec["value"], entry.to_value
+        ):
+            actual_repr = repr(const_rec["value"]) if "value" in const_rec else "<non-literal>"
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        f"python_constant_exceptions entry pins target value {entry.to_value!r}, "
+                        f"but current Python SDK surface value is {actual_repr}"
+                    ),
+                    remediation=(
+                        f"Audit the new value transition and update '{entry.symbol}' in "
+                        f"python_constant_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
+
+    active_property_symbols: set[str] = set()
+    for mod_name, mod_info in current_modules.items():
+        for cls_name, cls_info in mod_info.get("classes", {}).items():
+            for mname, sigs in cls_info.get("methods", {}).items():
+                if any(sig.get("kind") == "property" for sig in sigs):
+                    active_property_symbols.add(f"{mod_name}.{cls_name}.{mname}")
+    for entry in policy.python_property_promotion_exceptions:
+        if entry.symbol not in active_property_symbols:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "python_property_promotion_exceptions entry does not match any active "
+                        "@property member in the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry from "
+                        f"python_property_promotion_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
     for entry in policy.python_narrowing_exceptions:
         matched_class: dict[str, Any] | None = None
         member_name: str | None = None
@@ -2018,29 +2254,43 @@ def check_python_compatibility(
                     )
                 if baseline_tracks_v3 and "value" in old_consts[cname]:
                     old_val = old_consts[cname]["value"]
-                    if "value" not in new_consts[cname] or not _literal_values_equal(
-                        old_val, new_consts[cname]["value"]
-                    ):
-                        new_val_repr = (
-                            repr(new_consts[cname]["value"])
-                            if "value" in new_consts[cname]
-                            else "<non-literal>"
+                    has_new_val = "value" in new_consts[cname]
+                    new_val = new_consts[cname]["value"] if has_new_val else None
+                    if not has_new_val or not _literal_values_equal(old_val, new_val):
+                        const_exc = (
+                            compat_policy.find_python_constant_exception(f"{mod_name}.{cname}")
+                            if compat_policy is not None
+                            else None
                         )
-                        violations.append(
-                            CompatibilityViolation(
-                                surface="python",
-                                code="PY_CONSTANT_VALUE_CHANGED",
-                                symbol=f"{mod_name}.{cname}",
-                                message=(
-                                    f"module constant literal value changed from {old_val!r} "
-                                    f"to {new_val_repr}"
-                                ),
-                                remediation=(
-                                    "Preserve the constant's literal value or introduce a new "
-                                    "constant name for the new value."
-                                ),
+                        exc_matches = (
+                            const_exc is not None
+                            and _literal_values_equal(const_exc.from_value, old_val)
+                            and (
+                                (const_exc.to_non_literal and not has_new_val)
+                                or (
+                                    not const_exc.to_non_literal
+                                    and has_new_val
+                                    and _literal_values_equal(const_exc.to_value, new_val)
+                                )
                             )
                         )
+                        if not exc_matches:
+                            new_val_repr = repr(new_val) if has_new_val else "<non-literal>"
+                            violations.append(
+                                CompatibilityViolation(
+                                    surface="python",
+                                    code="PY_CONSTANT_VALUE_CHANGED",
+                                    symbol=f"{mod_name}.{cname}",
+                                    message=(
+                                        f"module constant literal value changed from {old_val!r} "
+                                        f"to {new_val_repr}"
+                                    ),
+                                    remediation=(
+                                        "Preserve the constant's literal value or introduce a new "
+                                        "constant name for the new value."
+                                    ),
+                                )
+                            )
 
         # 3. Module functions
         old_type_vars = old_mod.get("type_vars") or {}
@@ -2318,14 +2568,15 @@ def check_python_compatibility(
                             "return_annotation": "None",
                         }
                     ]
+                member_symbol = f"{cls_symbol}.{mname}"
                 if (
                     target_new_sigs is None
                     and compat_policy is not None
-                    and compat_policy.is_python_narrowing_exception(f"{cls_symbol}.{mname}")
+                    and compat_policy.is_python_narrowing_exception(member_symbol)
                 ):
                     continue
                 _check_callable_overloads(
-                    symbol=f"{cls_symbol}.{mname}",
+                    symbol=member_symbol,
                     code_removed="PY_METHOD_REMOVED",
                     code_sig="PY_METHOD_SIGNATURE_CHANGED",
                     old_sigs=old_methods[mname],
@@ -2333,6 +2584,10 @@ def check_python_compatibility(
                     violations=violations,
                     old_type_vars=old_type_vars,
                     new_type_vars=new_type_vars,
+                    allow_zero_arg_property_promotion=(
+                        compat_policy is not None
+                        and compat_policy.is_python_property_promotion_exception(member_symbol)
+                    ),
                 )
 
     for div in current.get("stub_divergences", []):

@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.41` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 215 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 219 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -246,6 +246,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.bake` | Runs native animation bake workflows: `mode: "evaluated"` (default, 5.2.00–5.3.05) for single-attribute evaluated curve baking, or `mode: "physics"` (5.0.00–5.3.05) for non-dialog native multi-output physics-to-animation baking with two-loop settle pass, `OPTIMAL_CURVE`/`EVERY_FRAME` fitting, `ParamBreath` exclusion, optional `_COPY` scene backup, and single native Undo step. |
 | `turboism.animation.form.read` | Reads Form Animation object tracks and keyframes on a Live2D model animation track (`GLOBAL` / `LOCAL` scopes). |
 | `turboism.animation.form.write` | Creates, updates, or removes Form Animation keyframes on a Live2D model animation track with native Undo. |
+| `turboism.animation.frame.evaluate` | Evaluates animation timeline frames offline on a detached immutable snapshot (parameters, Part opacities, optional Form Animation, non-mutating `onlyTrackGuids` / `excludeTrackGuids` filters, nested scene tracks) and optionally software-renders PNGs without mutating live playhead, `soloSwitch`, parameters, or Undo history (Cubism 5.0.00–5.3.05). |
+| `turboism.animation.frame.trace` | Traces ordered channel writes and override reasons (`applied`, `overridden`, `muted`, `hidden`, `filtered_out`, `zero_weight`, `inactive_attribute`, `out_of_range`, `unsupported_dynamic_effect`) at a frame offline on a detached snapshot with zero live side effects (Cubism 5.0.00–5.3.05). |
 | `turboism.effect_parameter_groups.read` | Reads Eye Blink and Lip Sync effect parameter groups across Cubism 5.0.00–5.3.05. |
 | `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
 | `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.0.00–5.3.05. |
@@ -347,6 +349,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.texture_atlas` | Renders a read-only visual inspection PNG of a Texture Atlas page with mesh UV outlines and labels. |
 | `turboism.render.deformer` | Renders a read-only visual inspection PNG of a deformer subtree and its grid/pivot overlay at the current pose. |
 | `turboism.render.inspect` | Renders a read-only diagnostic composite PNG of the active model with optional bounding boxes, pivots, and labels. |
+| `turboism.render.compare` | Compares two retained session captures with exact registration validation, RGB/alpha/region diff metrics, and optional diff highlight PNG. |
+| `turboism.render.release_capture` | Releases one, several, or all retained captures in the current MCP session's capture store. |
 | `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 | `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
@@ -558,7 +562,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 215 typed tool workflows. |
+| `mcp.tools` | Publishes 219 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |

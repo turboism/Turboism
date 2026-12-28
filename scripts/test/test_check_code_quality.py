@@ -1487,6 +1487,134 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
         )
 
 
+def case_no_timers_python_rejects_forbidden_primitives_and_polling_loops(root: Path) -> None:
+    write(
+        root,
+        "scripts/python_sdk_template/_runtime.py",
+        "import time\n"
+        "import threading\n"
+        "import asyncio as aio\n"
+        "import sched\n"
+        "from time import sleep as pause\n"
+        "from threading import Timer\n"
+        "\n"
+        "def bad_runtime(event):\n"
+        "    time.sleep(0.1)\n"
+        "    pause(0.2)\n"
+        "    threading.Timer(1.0, lambda: None)\n"
+        "    Timer(2.0, lambda: None)\n"
+        "    aio.sleep(0.5)\n"
+        "    sched.scheduler()\n"
+        "    while not event.is_set():\n"
+        "        event.wait(0.05)\n",
+    )
+    write(
+        root,
+        "plugins/demo-py/src/main/python/plugin.py",
+        "from asyncio import sleep\n"
+        "def poll(cond):\n"
+        "    for _ in range(3):\n"
+        "        cond.wait(timeout=0.1)\n"
+        "    return sleep(0.1)\n",
+    )
+    result = run(root, "no-timers")
+    assert result.returncode == 1, (
+        f"forbidden Python timer/sleep/polling primitives must fail, got:\n{result.stdout}"
+    )
+    for expected in (
+        "time.sleep()",
+        "threading.Timer()",
+        "asyncio.sleep()",
+        "sched.scheduler()",
+        "polling-loop .wait(timeout)",
+        "scripts/python_sdk_template/_runtime.py:9",
+        "plugins/demo-py/src/main/python/plugin.py:4",
+        "use event callbacks or async completion signals instead",
+    ):
+        assert expected in result.stdout, f"expected {expected!r} in output, got:\n{result.stdout}"
+
+
+def case_no_timers_python_ignores_comments_strings_and_non_production_dirs(root: Path) -> None:
+    write(
+        root,
+        "scripts/python_sdk_template/_runtime.py",
+        '"""Docstring mentioning time.sleep(1) and threading.Timer(1, fn)."""\n'
+        "# time.sleep(0.5)\n"
+        'MSG = "threading.Timer(1.0, cb)"\n'
+        "def wait_for_event(event):\n"
+        "    while not event.is_set():\n"
+        "        event.wait()\n"
+        "    event.wait(None)\n"
+        "    event.wait(timeout=None)\n"
+        "    event.wait(0.5)\n",
+    )
+    write(
+        root,
+        "plugins/demo-py/src/test/python/test_plugin.py",
+        "import time\ntime.sleep(0.1)\n",
+    )
+    write(
+        root,
+        "plugins/demo-py/artwork/generate_icons.py",
+        "import time\ntime.sleep(0.1)\n",
+    )
+    write(
+        root,
+        "plugins/demo-py/prototypes/exp.py",
+        "import threading\nthreading.Timer(1.0, lambda: None)\n",
+    )
+    result = run(root, "no-timers")
+    assert result.returncode == 0, (
+        f"Python comments/strings/untimed waits/test/artwork dirs must pass no-timers, got:\n{result.stdout}"
+    )
+
+
+def case_no_timers_python_allowlist_ratchet_and_syntax_error_fail_closed(root: Path) -> None:
+    rel_path = "plugins/demo-py/plugin.py"
+    write(
+        root,
+        rel_path,
+        "import time\ndef backoff():\n    time.sleep(0.1)\n",
+    )
+    write(
+        root,
+        "scripts/test/timer-guardrail-allowlist.json",
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "host-boundary", "max_matches": 1, "rationale": "audited retry boundary"}}}\n',
+    )
+    allowed = run(root, "no-timers")
+    assert allowed.returncode == 0, (
+        f"allowlisted Python file at exact max_matches must pass, got:\n{allowed.stdout}"
+    )
+
+    write(
+        root,
+        rel_path,
+        "import time\ndef backoff():\n    time.sleep(0.1)\n    time.sleep(0.2)\n",
+    )
+    exceeded = run(root, "no-timers")
+    assert exceeded.returncode == 1, (
+        f"exceeding Python max_matches must fail closed, got:\n{exceeded.stdout}"
+    )
+    assert "allowlist count exceeded" in exceeded.stdout
+    assert "L4:time.sleep()" in exceeded.stdout
+
+    write(root, rel_path, "def clean():\n    return 1\n")
+    stale = run(root, "no-timers")
+    assert stale.returncode == 1, (
+        f"stale Python allowlist entry must fail closed, got:\n{stale.stdout}"
+    )
+    assert "stale timer-guardrail allowlist entry" in stale.stdout
+
+    write(root, "scripts/test/timer-guardrail-allowlist.json", '{"entries": {}}\n')
+    write(root, rel_path, "def broken(:\n")
+    syntax_err = run(root, "no-timers")
+    assert syntax_err.returncode == 2, (
+        f"Python syntax error must fail closed with rc=2, got:\n{syntax_err.stderr}"
+    )
+
+
 def case_per_module_depth_ratchets(root: Path) -> None:
     """Per-module ratchets isolate modules: a regression in sdk fails even if runtime improves."""
     import json
@@ -1880,6 +2008,15 @@ def case_python_runtime_docstrings(root: Path) -> None:
     )
     good = run(root, "python-runtime-docstrings")
     assert good.returncode == 0, f"fully documented _runtime.py must pass, got:\n{good.stdout}"
+
+    write(
+        root,
+        "scripts/python_sdk_template/_runtime.py",
+        '"""Runtime facade."""\n_SUBMODULES = ("_runtime_wire", "_runtime_sandbox")\n',
+    )
+    missing_sub = run(root, "python-runtime-docstrings")
+    assert missing_sub.returncode != 0, "split _runtime.py facade with missing submodules must fail"
+    assert "_runtime_sandbox.py" in (missing_sub.stdout + missing_sub.stderr)
 
 
 def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) -> None:
@@ -3011,6 +3148,9 @@ CASES = (
     case_no_timers_ignores_comments_strings_and_tests,
     case_no_timers_allowlist_and_stale_entry_rejection,
     case_no_timers_scans_nested_shared_plugin_sources,
+    case_no_timers_python_rejects_forbidden_primitives_and_polling_loops,
+    case_no_timers_python_ignores_comments_strings_and_non_production_dirs,
+    case_no_timers_python_allowlist_ratchet_and_syntax_error_fail_closed,
     case_host_mapping_rejects_hardcoded_obfuscated_mappings,
     case_host_mapping_allows_json_backed_non_obfuscated_and_comments,
     case_host_mapping_rejects_constants_jp_live2d_and_short_classes,

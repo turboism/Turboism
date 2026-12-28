@@ -627,6 +627,31 @@ private val runtimeSubPackageRules: List<RuntimeSubPackageRule> =
             setOf("adapter/cubism/", "adapter/jdk/"),
             "adapter.bytecode must stay a leaf package without importing adapter.cubism or adapter.jdk",
         ),
+        RuntimeSubPackageRule(
+            "script/shm/",
+            setOf("script/"),
+            "script.shm must stay a pure leaf without importing other script packages",
+            allowedTargetPrefixes = setOf("script/shm/"),
+        ),
+        RuntimeSubPackageRule(
+            "script/msgpack/",
+            setOf("script/"),
+            "script.msgpack must stay a pure leaf without importing other script packages",
+            allowedTargetPrefixes = setOf("script/msgpack/"),
+        ),
+        RuntimeSubPackageRule(
+            "script/gateway/",
+            setOf("script/"),
+            "script.gateway may only depend on script.shm within dev.turboism.script",
+            allowedTargetPrefixes = setOf("script/shm/", "script/gateway/"),
+        ),
+        RuntimeSubPackageRule(
+            "script/host/",
+            setOf("script/"),
+            "script.host may only depend on script.shm, script.msgpack, and script.gateway within dev.turboism.script",
+            allowedTargetPrefixes =
+                setOf("script/shm/", "script/msgpack/", "script/gateway/", "script/host/"),
+        ),
         runtimeOptimizationRootRule,
     ) +
         runtimeOptimizationSubPackageRules +
@@ -656,6 +681,7 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
     checkEditorRootPackageRatchet(project, state)
+    checkScriptPackageRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -1314,6 +1340,29 @@ private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
             )
         }
     }
+}
+
+private val maxScriptFileLines = 1000
+
+private fun checkScriptPackageRatchet(root: Project, state: BoundaryState) {
+    val scriptRoot = root.file("runtime/src/main/java/dev/turboism/script")
+    if (!scriptRoot.isDirectory) return
+    scriptRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .sortedBy { it.relativeTo(scriptRoot).invariantSeparatorsPath }
+        .forEach { file ->
+            val lineCount = file.readLines().size
+            if (lineCount > maxScriptFileLines) {
+                val relative = file.relativeTo(scriptRoot).invariantSeparatorsPath
+                state.reject(
+                    "Script package line-count ratchet exceeded: " +
+                        "runtime/src/main/java/dev/turboism/script/$relative has " +
+                        "$lineCount lines (limit: $maxScriptFileLines); " +
+                        "decompose collaborators instead of growing script monoliths"
+                )
+            }
+        }
 }
 
 private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "startup")

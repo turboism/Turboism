@@ -131,6 +131,12 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents
             animationResourceLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+            animationParameterBookmarkLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents();
+    private final dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents
+            shapeCopyPasteLifecycleEvents =
+                    new dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
@@ -236,6 +242,8 @@ final class HostSessionCoordinators {
             meshEditLifecycleEvents.attachEventBroker(target);
             psdTextureReplaceLifecycleEvents.attachEventBroker(target);
             animationResourceLifecycleEvents.attachEventBroker(target);
+            animationParameterBookmarkLifecycleEvents.attachEventBroker(target);
+            shapeCopyPasteLifecycleEvents.attachEventBroker(target);
             parameterStructureLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
 
@@ -307,6 +315,8 @@ final class HostSessionCoordinators {
             staticCacheSubscriptions.add(dev.turboism.ui.panel.PanelCollapsibleContentCoordinator.shared()
                     .attachEventBroker(target));
             staticCacheSubscriptions.add(dev.turboism.ui.panel.ChartDataRegistry.attachEventBroker(target));
+            staticCacheSubscriptions.add(sceneTableHost.attachEventBroker(target));
+            staticCacheSubscriptions.add(paletteSurfaceCoordinator.attachEventBroker(target));
         }
         for (Registration previous : previousRegistrations) {
             previous.close();
@@ -348,6 +358,15 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
         return animationResourceLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
+            animationParameterBookmarkLifecycleEvents() {
+        return animationParameterBookmarkLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents() {
+        return shapeCopyPasteLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
@@ -768,6 +787,9 @@ final class HostSessionCoordinators {
                 parameterRowSelectionBrokerBinding = null;
             }
             attachedEventBroker = null;
+            animationResourceLifecycleEvents.detachEventBroker();
+            animationParameterBookmarkLifecycleEvents.detachEventBroker();
+            shapeCopyPasteLifecycleEvents.detachEventBroker();
         }
         for (Registration registration : toClose) {
             registration.close();

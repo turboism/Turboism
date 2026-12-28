@@ -22,6 +22,7 @@ public final class JavaToolchainHomes {
      *
      * @param project the project whose toolchain service performs the lookup
      * @param languageVersion the required Java feature release
+     * @return provider resolving to the absolute path of the JDK installation directory
      */
     public static Provider<String> compilerHome(final Project project, final int languageVersion) {
         return project.getExtensions()

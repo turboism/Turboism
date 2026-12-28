@@ -14,6 +14,7 @@ User and plugin developer guides publish at [docs.turboism.dev](https://docs.tur
 - [Plugin Author Guide](../sdk/plugin-author-guide.md)
 - [SDK Event Coverage](../sdk/event-coverage.md)
 - [SDK API Baselines](../sdk/api-contracts/)
+- [Python SDK Property Migration Guide](python-sdk-property-migration.md)
 - [Standalone Java Plugin Template](https://github.com/turboism/turboism-plugin-template)
 - [Standalone Python Plugin Template](https://github.com/turboism/turboism-python-plugin-template)
 

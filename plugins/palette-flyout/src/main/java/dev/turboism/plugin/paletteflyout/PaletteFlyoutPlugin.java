@@ -294,7 +294,11 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         }
     }
 
-    /** Reconciles sidebar buttons when another plugin loads or unloads custom panels. */
+    /**
+     * Reconciles sidebar buttons when another plugin loads or unloads custom panels.
+     *
+     * @param event plugin lifecycle event
+     */
     @SubscribeEvent
     public void onPluginLifecycle(final PluginLifecycleEvent event) {
         if (event != null
@@ -305,7 +309,11 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         }
     }
 
-    /** Reconciles sidebar buttons once Cubism Editor finishes initializing native palettes. */
+    /**
+     * Reconciles sidebar buttons once Cubism Editor finishes initializing native palettes.
+     *
+     * @param event editor startup completion event
+     */
     @SubscribeEvent
     public void onEditorStartup(final EditorStartupEvent.After event) {
         if (event != null) {
@@ -313,7 +321,11 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         }
     }
 
-    /** Reconciles sidebar buttons when a document opens or becomes active. */
+    /**
+     * Reconciles sidebar buttons when a document opens or becomes active.
+     *
+     * @param event settled project document lifecycle event
+     */
     @SubscribeEvent
     public void onDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
         if (event != null

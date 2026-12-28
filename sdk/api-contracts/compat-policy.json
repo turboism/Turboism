@@ -10,6 +10,9 @@
     "symbol": "dev.turboism.sdk.cubism.command.EditorParameterizedRequest",
     "rationale": "Open command-request family that grows with newly supported parameterized Cubism Editor actions; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
@@ -53,6 +56,9 @@
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
@@ -184,6 +190,541 @@
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   } ],
   "python_stub_exceptions": [ ],
+  "python_constant_exceptions": [ {
+    "symbol": "turboism.plugin_cli.MAX_PERMISSIONS",
+    "from": 64,
+    "to_non_literal": true,
+    "rationale": "Raised Python plugin permission limit from hardcoded 64 to contract-driven 100 (publish-contract.json artifacts.python.maxPermissions) so Python plugins can declare all canonical PermissionIds at parity with Java plugins and catalog v2."
+  } ],
+  "python_property_promotion_exceptions": [ {
+    "symbol": "turboism.action.ActionRegistry.Action.handler",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.action.ActionRegistry.Action.id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.action.ActionRegistry.Action.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.config.ConfigSchemaEditor.Field.index",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.config.ConfigSchemaEditor.Field.key",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.config.ConfigSchemaEditor.Field.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.config.PluginConfigChangedEvent.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.config.PluginConfigChangedEvent.Before.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.ModelObjectSnapshot.id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.ModelObjectSnapshot.name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.entry_guid",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.target_group_guid",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.target_name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.entry_guid",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.target_group_guid",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.target_name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AuthoringTransactionLifecycleEvent.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AuthoringTransactionLifecycleEvent.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AuthoringTransactionLifecycleEvent.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.CubismOperationLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DeformerLockEvent.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DeformerLockEvent.Before.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DeformerOpacityEvent.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DeformerOpacityEvent.Before.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DeformerVisibilityEvent.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DeformerVisibilityEvent.Before.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableGeometryEvent.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableGeometryEvent.Before.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableLockEvent.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableLockEvent.Before.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableOpacityEvent.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableOpacityEvent.Before.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableVisibilityEvent.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.DrawableVisibilityEvent.Before.drawable",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditSessionLifecycleEvent.document",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditSessionLifecycleEvent.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditSessionLifecycleEvent.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditSessionLifecycleEvent.BeforeVeto.document",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditSessionLifecycleEvent.BeforeVeto.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditSessionLifecycleEvent.BeforeVeto.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditorClipboardLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditorClipboardLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditorExitEvent.editor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditorExitEvent.After.editor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditorExitEvent.BeforeVeto.editor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.EditorStartupEvent.editor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ExternalAppLinkLifecycleEvent.descriptor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto.descriptor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.HistoryLifecycleEvent.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.HistoryLifecycleEvent.BeforeVeto.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.MeshEditLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.MeshEditLifecycleEvent.requested_count",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.MeshEditLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.MeshEditLifecycleEvent.BeforeVeto.requested_count",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.delete_policy",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.parent",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.target",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.delete_policy",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.parent",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.target",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelTemplateLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelTemplateLifecycleEvent.template_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelTemplateLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelTemplateLifecycleEvent.BeforeVeto.template_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ModelUpdateEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.group_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.group_name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.parameter_ids",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.group_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.group_name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.parameter_ids",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterValueEvent.parameter",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ParameterValueEvent.Before.parameter",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PartNameEvent.part",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PartNameEvent.Before.part",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PartOpacityEvent.part",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PartOpacityEvent.Before.part",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsBakeLifecycleEvent.mode",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsBakeLifecycleEvent.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsBakeLifecycleEvent.target_scene",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.mode",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.target_scene",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.group_count",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.setting_fps",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.group_count",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.setting_fps",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ProjectDocumentLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ProjectFileLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ProjectFileLifecycleEvent.After.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.source_file_name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.target_raw_image",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.model_identity",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.source_file_name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.target_raw_image",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.RotationDeformerBaseAngleEvent.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.RotationDeformerBaseAngleEvent.Before.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.RotationDeformerFormEvent.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.RotationDeformerFormEvent.Before.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.qualified_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.tool_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.BeforeVeto.kind",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.BeforeVeto.plugin_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.BeforeVeto.qualified_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TemporaryDeformLifecycleEvent.BeforeVeto.tool_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TextureAtlasLifecycleEvent.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.operation",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.WarpDeformerGridEvent.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.event.WarpDeformerGridEvent.Before.deformer",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.export.ExportLifecycleEvent.descriptor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.export.ExportLifecycleEvent.BeforeVeto.descriptor",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.mesh.automesh.AlgorithmParameterDescriptor.description",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.mesh.automesh.AlgorithmParameterDescriptor.id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.mesh.automesh.AlgorithmParameterDescriptor.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.AnimationKeyframeBatchOperation.attribute_guid",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.AutoYureConfig.is_flip",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.AutoYureConfig.left",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.AutoYureConfig.right",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.AutoYureConfig.root_direction",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.AutoYureConfig.sync_left_right",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Canvas.height_pixels",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Canvas.origin_x_pixels",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Canvas.origin_y_pixels",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Canvas.pixels_per_unit",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Canvas.width_pixels",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.ModelObjectCreateRequest.name",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.ModelObjectCreateRequest.parent",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.ModelObjectCreateRequest.Glue.parent",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.MotionSyncSettings.MappingDetail.audio_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.camera_x",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.camera_y",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.center_x",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.center_y",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.depth_estimation_enabled",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.keyform_scope",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.perspective",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.rotation_method",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.rotation_range_x",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.rotation_range_y",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.symmetry_x",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.symmetry_y",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.Rotate3DConfig.z_offset",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.YureDeformConfig.decay_level",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.YureDeformConfig.expand_scale",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.YureDeformConfig.scale_percent_x",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.model.YureDeformConfig.scale_percent_y",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.temporarydeform.TemporaryDeformOption.id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.cubism.temporarydeform.TemporaryDeformOption.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.menu.MenuRegistry.MenuContribution.action_id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.menu.MenuRegistry.MenuContribution.menu_path",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.menu.MenuRegistry.MenuContribution.order",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.ui.settings.SettingsControl.id",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  }, {
+    "symbol": "turboism.ui.settings.SettingsControl.label",
+    "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."
+  } ],
   "python_narrowing_exceptions": [ {
     "symbol": "turboism._runtime.SdkObject.__enter__",
     "rationale": "Moved context-manager protocol from SdkObject to ClosableSdkObject(SdkObject) so only AutoCloseable/Closeable handles enter with-blocks and retain exact subclass static types."

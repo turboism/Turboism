@@ -59,6 +59,27 @@ final class ShellResultLocalizer {
             case "PLUGIN_DISABLE_ALL_NONE" -> i18n.text("plugins.result.disable-all-none");
             case "PLUGIN_DISABLE_ALL_APPLIED" -> i18n.text("plugins.result.disable-all-applied");
             case "PLUGIN_DISABLE_ALL_PENDING" -> i18n.text("plugins.result.disable-all-pending");
+            case "PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED" ->
+                i18n.text("plugins.result.restricted-mode-enabled-applied");
+            case "PLUGIN_RESTRICTED_MODE_ENABLED_PARTIAL" ->
+                i18n.text("plugins.result.restricted-mode-enabled-partial");
+            case "PLUGIN_RESTRICTED_MODE_ENABLED_PENDING" ->
+                i18n.text("plugins.result.restricted-mode-enabled-pending");
+            case "PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED" ->
+                i18n.text("plugins.result.restricted-mode-disabled-applied");
+            case "PLUGIN_RESTRICTED_MODE_DISABLED_PARTIAL" ->
+                i18n.text("plugins.result.restricted-mode-disabled-partial");
+            case "PLUGIN_RESTRICTED_MODE_DISABLED_PENDING" ->
+                i18n.text("plugins.result.restricted-mode-disabled-pending");
+            case "PLUGIN_BATCH_ENABLE_APPLIED" -> i18n.text("plugins.result.batch-enable-applied");
+            case "PLUGIN_BATCH_ENABLE_PENDING" -> i18n.text("plugins.result.batch-enable-pending");
+            case "PLUGIN_BATCH_ENABLE_PARTIAL" -> i18n.text("plugins.result.batch-enable-partial");
+            case "PLUGIN_BATCH_DISABLE_APPLIED" -> i18n.text("plugins.result.batch-disable-applied");
+            case "PLUGIN_BATCH_DISABLE_PENDING" -> i18n.text("plugins.result.batch-disable-pending");
+            case "PLUGIN_BATCH_DISABLE_PARTIAL" -> i18n.text("plugins.result.batch-disable-partial");
+            case "PLUGIN_BATCH_UNINSTALL_APPLIED" -> i18n.text("plugins.result.batch-uninstall-applied");
+            case "PLUGIN_BATCH_UNINSTALL_PENDING" -> i18n.text("plugins.result.batch-uninstall-pending");
+            case "PLUGIN_BATCH_UNINSTALL_PARTIAL" -> i18n.text("plugins.result.batch-uninstall-partial");
             case "PLUGIN_PENDING_DISCARDED" -> i18n.text("plugins.result.pending-discarded");
             default -> i18n.text("market.restart-required");
         };
@@ -140,6 +161,8 @@ final class ShellResultLocalizer {
             case "PLUGIN_DEPENDENCY_MISSING" -> Optional.of(i18n.text("plugins.result.dependency-missing"));
             case "PLUGIN_DEPENDENCY_INCOMPATIBLE" -> Optional.of(i18n.text("plugins.result.dependency-incompatible"));
             case "PLUGIN_BATCH_PARTIAL_FAILED" -> Optional.of(i18n.text("plugins.result.batch-partial-failed"));
+            case "PLUGIN_BATCH_EMPTY" -> Optional.of(i18n.text("plugins.result.batch-empty"));
+            case "PLUGIN_BATCH_UNINSTALL_FAILED" -> Optional.of(i18n.text("plugins.result.batch-uninstall-failed"));
             case "PLUGIN_INSTALL_BUSY" -> Optional.of(i18n.text("plugins.result.pending-busy"));
             case PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE ->
                 Optional.of(i18n.text("plugins.result.python-runtime-unavailable"));

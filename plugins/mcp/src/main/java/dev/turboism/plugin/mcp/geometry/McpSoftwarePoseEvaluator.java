@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
@@ -54,6 +55,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -111,6 +113,7 @@ public final class McpSoftwarePoseEvaluator {
     /** Immutable deformer node captured on the UI thread. */
     record DeformerNode(
             String id,
+            String name,
             String parentDeformerId,
             String parentPartId,
             boolean visibleInHierarchy,
@@ -128,6 +131,7 @@ public final class McpSoftwarePoseEvaluator {
     /** Immutable drawable node captured on the UI thread. */
     record DrawableNode(
             String id,
+            String guid,
             String name,
             String parentDeformerId,
             String parentPartId,
@@ -197,8 +201,100 @@ public final class McpSoftwarePoseEvaluator {
             AliasAuthoringSnapshot authoringSnapshot,
             Map<String, ParameterInterpolation> axisInterpolations) {}
 
-    /** Evaluated scene ready for unified draw-order software rasterization. */
-    record EvaluatedScene(List<McpMeshRasterizer.RenderMesh> meshes, List<McpMeshRasterizer.RenderArtPath> artPaths) {}
+    /**
+     * Evaluated scene ready for unified draw-order software rasterization and diagnostic overlays.
+     *
+     * @param meshes evaluated ArtMesh primitives
+     * @param artPaths evaluated ArtPath primitives
+     * @param deformers evaluated deformer overlay nodes in model space
+     */
+    public record EvaluatedScene(
+            List<McpMeshRasterizer.RenderMesh> meshes,
+            List<McpMeshRasterizer.RenderArtPath> artPaths,
+            List<McpMeshRasterizer.DeformerOverlayNode> deformers) {
+        /**
+         * Creates an evaluated scene without deformer overlay nodes.
+         *
+         * @param meshes evaluated ArtMesh primitives
+         * @param artPaths evaluated ArtPath primitives
+         */
+        public EvaluatedScene(
+                final List<McpMeshRasterizer.RenderMesh> meshes, final List<McpMeshRasterizer.RenderArtPath> artPaths) {
+            this(meshes, artPaths, List.of());
+        }
+    }
+
+    /** Result of evaluating and software-rasterizing one pose with its exact reversible view transform. */
+    public record RenderedPose(BufferedImage image, McpMeshRasterizer.ViewTransform transform, int[] cleanPixels) {}
+
+    /**
+     * Optional Form Animation override applied to one drawable during detached offline evaluation.
+     *
+     * @param scope coordinate scope ({@link AnimationFormScope#LOCAL} before deformer chain or
+     *     {@link AnimationFormScope#GLOBAL} after deformer chain)
+     * @param points interleaved {@code [x0, y0, x1, y1, ...]} vertex positions, or {@code null} when
+     *     only non-vertex channels are overridden
+     * @param drawOrder optional draw-order override
+     * @param opacity optional drawable opacity override in {@code [0, 1]}
+     * @param multiplyColor optional multiply color override
+     * @param screenColor optional screen color override
+     */
+    public record DrawableFormOverride(
+            AnimationFormScope scope,
+            float[] points,
+            Optional<Integer> drawOrder,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {
+
+        /**
+         * Validates and defensively copies the Form Animation override fields.
+         *
+         * @param scope coordinate scope
+         * @param points interleaved vertex coordinates or {@code null}
+         * @param drawOrder optional draw-order override
+         * @param opacity optional opacity override
+         * @param multiplyColor optional multiply color override
+         * @param screenColor optional screen color override
+         */
+        public DrawableFormOverride {
+            Objects.requireNonNull(scope, "scope");
+            points = points == null ? null : points.clone();
+            drawOrder = Objects.requireNonNull(drawOrder, "drawOrder");
+            opacity = Objects.requireNonNull(opacity, "opacity");
+            multiplyColor = Objects.requireNonNull(multiplyColor, "multiplyColor");
+            screenColor = Objects.requireNonNull(screenColor, "screenColor");
+        }
+    }
+
+    /**
+     * Optional animation-evaluated overrides applied alongside model parameter values during detached
+     * offline software rendering.
+     *
+     * @param partOpacityOverrides map from {@code PartId} value to evaluated opacity in {@code [0, 1]}
+     * @param drawableFormOverrides map from drawable GUID or ID to evaluated {@link DrawableFormOverride}
+     */
+    public record PoseOverrides(
+            Map<String, Float> partOpacityOverrides, Map<String, DrawableFormOverride> drawableFormOverrides) {
+
+        /** Empty override set with no part opacity or Form Animation overrides. */
+        public static final PoseOverrides NONE = new PoseOverrides(Map.of(), Map.of());
+
+        /**
+         * Validates and defensively copies the override maps.
+         *
+         * @param partOpacityOverrides part opacity overrides keyed by part ID
+         * @param drawableFormOverrides Form Animation overrides keyed by drawable GUID or ID
+         */
+        public PoseOverrides {
+            partOpacityOverrides = partOpacityOverrides == null || partOpacityOverrides.isEmpty()
+                    ? Map.of()
+                    : Map.copyOf(partOpacityOverrides);
+            drawableFormOverrides = drawableFormOverrides == null || drawableFormOverrides.isEmpty()
+                    ? Map.of()
+                    : Map.copyOf(drawableFormOverrides);
+        }
+    }
 
     /** Complete immutable model snapshot used for off-UI-thread pose evaluation. */
     public record ModelPoseSnapshot(
@@ -218,6 +314,145 @@ public final class McpSoftwarePoseEvaluator {
             List<AliasNode> aliases,
             Set<String> referencedMaskIds,
             List<String> diagnostics) {
+
+        /**
+         * Returns the snapshot's default model-space viewport as a {@link McpMeshRasterizer.ModelRoi}.
+         *
+         * @return the default viewport ROI
+         */
+        public McpMeshRasterizer.ModelRoi viewportRoi() {
+            return new McpMeshRasterizer.ModelRoi(
+                    viewport.minX(),
+                    viewport.minY(),
+                    viewport.minX() + viewport.width(),
+                    viewport.minY() + viewport.height());
+        }
+
+        /**
+         * Returns baseline vertex positions keyed by drawable ID (used for deformation strain overlays).
+         *
+         * @return map of drawable ID to baseline positions
+         */
+        public Map<String, float[]> baselinePositionsByDrawableId() {
+            final Map<String, float[]> map = new HashMap<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                if (node.baselinePositions() != null && node.baselinePositions().length > 0) {
+                    map.put(node.id(), node.baselinePositions());
+                }
+            }
+            return map;
+        }
+
+        /**
+         * Returns parent Part IDs keyed by drawable ID.
+         *
+         * @return map of drawable ID to parent Part ID
+         */
+        public Map<String, String> partIdByDrawableId() {
+            final Map<String, String> map = new HashMap<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                if (node.parentPartId() != null) {
+                    map.put(node.id(), node.parentPartId());
+                }
+            }
+            return map;
+        }
+
+        /**
+         * Resolves requested ArtMesh, Deformer, and Part target IDs against this snapshot,
+         * validating that each referenced ID exists and expanding child deformers/parts when
+         * requested.
+         *
+         * @param artMeshIds requested ArtMesh IDs
+         * @param deformerIds requested Deformer IDs
+         * @param partIds requested Part IDs
+         * @param includeChildDeformers whether to include descendant deformers
+         * @param includeChildParts whether to include descendant parts
+         * @return resolved set of target ArtMesh IDs
+         */
+        public Set<String> resolveTargetArtMeshIds(
+                final List<String> artMeshIds,
+                final List<String> deformerIds,
+                final List<String> partIds,
+                final boolean includeChildDeformers,
+                final boolean includeChildParts) {
+            final Set<String> knownDrawables = new HashSet<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                knownDrawables.add(node.id());
+            }
+            final Set<String> resolvedTargets = new LinkedHashSet<>();
+            for (String meshId : artMeshIds) {
+                if (!knownDrawables.contains(meshId)) {
+                    throw new java.util.NoSuchElementException("ArtMesh not found: " + meshId);
+                }
+                resolvedTargets.add(meshId);
+            }
+            final Set<String> deformerScope = resolveTargetDeformerScope(deformerIds, includeChildDeformers);
+            final Set<String> partScope = new LinkedHashSet<>();
+            for (String partId : partIds) {
+                if (!partsById.containsKey(partId)) {
+                    throw new java.util.NoSuchElementException("Part not found: " + partId);
+                }
+                partScope.add(partId);
+                if (includeChildParts) {
+                    boolean added = true;
+                    while (added) {
+                        added = false;
+                        for (PartNode node : partsById.values()) {
+                            if (node.parentPartId() != null
+                                    && partScope.contains(node.parentPartId())
+                                    && partScope.add(node.id())) {
+                                added = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!deformerScope.isEmpty() || !partScope.isEmpty()) {
+                for (DrawableNode node : drawables) {
+                    if ((node.parentDeformerId() != null && deformerScope.contains(node.parentDeformerId()))
+                            || (node.parentPartId() != null && partScope.contains(node.parentPartId()))) {
+                        resolvedTargets.add(node.id());
+                    }
+                }
+            }
+            return Collections.unmodifiableSet(resolvedTargets);
+        }
+
+        /**
+         * Resolves target deformer IDs, optionally expanding descendant deformers in the hierarchy.
+         *
+         * @param deformerIds requested Deformer IDs
+         * @param includeChildDeformers whether to include descendant deformers
+         * @return resolved set of target Deformer IDs
+         */
+        public Set<String> resolveTargetDeformerScope(
+                final List<String> deformerIds, final boolean includeChildDeformers) {
+            if (deformerIds == null || deformerIds.isEmpty()) {
+                return Set.of();
+            }
+            final Set<String> deformerScope = new LinkedHashSet<>();
+            for (String deformerId : deformerIds) {
+                if (!deformersById.containsKey(deformerId)) {
+                    throw new java.util.NoSuchElementException("Deformer not found: " + deformerId);
+                }
+                deformerScope.add(deformerId);
+                if (includeChildDeformers) {
+                    boolean added = true;
+                    while (added) {
+                        added = false;
+                        for (DeformerNode node : deformersById.values()) {
+                            if (node.parentDeformerId() != null
+                                    && deformerScope.contains(node.parentDeformerId())
+                                    && deformerScope.add(node.id())) {
+                                added = true;
+                            }
+                        }
+                    }
+                }
+            }
+            return Collections.unmodifiableSet(deformerScope);
+        }
 
         /**
          * Computes the pose-specific state binding (same document/history, updated poseHash).
@@ -265,6 +500,26 @@ public final class McpSoftwarePoseEvaluator {
             final McpRenderGeometry.RenderContextSource render,
             final Object expectedState,
             final Set<String> bindingParameterIds) {
+        return captureSnapshot(cubism, render, expectedState, bindingParameterIds, false);
+    }
+
+    /**
+     * Captures one immutable model snapshot on the UI thread with optional inclusion of hidden
+     * drawables and ArtPaths.
+     *
+     * @param cubism the cubism facade
+     * @param render the render context source
+     * @param expectedState optional expected state binding
+     * @param bindingParameterIds optional parameter IDs whose bindings should be read
+     * @param includeHidden whether hidden drawables and ArtPaths should retain geometry and textures
+     * @return immutable model pose snapshot
+     */
+    public static ModelPoseSnapshot captureSnapshot(
+            final CubismFacade cubism,
+            final McpRenderGeometry.RenderContextSource render,
+            final Object expectedState,
+            final Set<String> bindingParameterIds,
+            final boolean includeHidden) {
         final McpRenderGeometry.RenderContext before = render.context();
         if (expectedState != null) {
             McpRenderGeometry.requireExpected(expectedState, before.state());
@@ -274,7 +529,8 @@ public final class McpSoftwarePoseEvaluator {
 
         final CubismModel model = before.model();
         try (CubismModel.ReadScope ignored = openReadScope(model)) {
-            return captureScopedSnapshot(cubism, render, before, historyBefore, model, bindingParameterIds);
+            return captureScopedSnapshot(
+                    cubism, render, before, historyBefore, model, bindingParameterIds, includeHidden);
         }
     }
 
@@ -293,7 +549,8 @@ public final class McpSoftwarePoseEvaluator {
             final McpRenderGeometry.RenderContext before,
             final HistorySnapshot historyBefore,
             final CubismModel model,
-            final Set<String> bindingParameterIds) {
+            final Set<String> bindingParameterIds,
+            final boolean includeHidden) {
         final List<Parameter> allParams = model.parameters().all();
         final Map<String, ParameterSpec> paramsById = new LinkedHashMap<>();
         final Map<String, String> guidToId = new HashMap<>();
@@ -390,6 +647,7 @@ public final class McpSoftwarePoseEvaluator {
         final List<Deformer> allDeformers = safeCall(() -> model.deformers().all(), List.of());
         for (Deformer deformer : allDeformers) {
             final String id = deformer.id().value();
+            final String name = safeCall(deformer::name, id);
             final String parentId = safeCall(deformer::parentDeformerId, Optional.<DeformerId>empty())
                     .map(DeformerId::value)
                     .orElse(null);
@@ -436,6 +694,7 @@ public final class McpSoftwarePoseEvaluator {
                     id,
                     new DeformerNode(
                             id,
+                            name,
                             parentId,
                             parentPartId,
                             visible,
@@ -482,6 +741,7 @@ public final class McpSoftwarePoseEvaluator {
         for (int index = 0; index < allDrawables.size(); index++) {
             final Drawable drawable = allDrawables.get(index);
             final String id = drawable.id().value();
+            final String guid = safeCall(drawable::guid, null);
             final String name = safeCall(drawable::name, id);
             final String parentId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
                     .map(DeformerId::value)
@@ -490,7 +750,7 @@ public final class McpSoftwarePoseEvaluator {
                     .map(PartId::value)
                     .orElse(null);
             final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
-            final boolean needed = visible || referencedMaskIds.contains(id);
+            final boolean needed = includeHidden || visible || referencedMaskIds.contains(id);
             final int drawOrder = safeCall(drawable::drawOrder, 0);
             final float opacity = clamp01(safeCall(drawable::getOpacity, 1.0F));
             final BlendMode blendMode = safeCall(drawable::blendMode, BlendMode.NORMAL);
@@ -518,6 +778,7 @@ public final class McpSoftwarePoseEvaluator {
                                             .toList());
             drawableNodes.add(new DrawableNode(
                     id,
+                    guid,
                     name,
                     parentId,
                     parentPartId,
@@ -556,13 +817,14 @@ public final class McpSoftwarePoseEvaluator {
             final boolean closed = safeCall(path::closed, false);
             final String curveType =
                     safeCall(path::curveType, Optional.<String>empty()).orElse(null);
-            final List<ArtPathPoint> baselinePts = visible ? safeCall(path::controlPoints, List.of()) : List.of();
+            final boolean pathNeeded = includeHidden || visible;
+            final List<ArtPathPoint> baselinePts = pathNeeded ? safeCall(path::controlPoints, List.of()) : List.of();
             final BlendMode blendMode = safeCall(path::blendMode, BlendMode.NORMAL);
             final Color multiply = safeCall(path::multiplyColor, null);
             final Color screen = safeCall(path::screenColor, null);
             final List<String> masks = artPathMaskLists.get(index);
             final boolean invertedMask = safeCall(path::invertClippingMask, false);
-            final ArtPathAuthoringSnapshot pathSnap = visible ? safeCall(path::authoringSnapshot, null) : null;
+            final ArtPathAuthoringSnapshot pathSnap = pathNeeded ? safeCall(path::authoringSnapshot, null) : null;
             final Map<String, ParameterInterpolation> interps =
                     (pathSnap == null || pathSnap.axes().isEmpty())
                             ? Map.of()
@@ -858,7 +1120,9 @@ public final class McpSoftwarePoseEvaluator {
                 new ArrayList<>(snapshot.drawables().size());
         for (DrawableNode drawable : snapshot.drawables()) {
             final boolean isMaskSource = snapshot.referencedMaskIds().contains(drawable.id());
-            if (!drawable.visibleInHierarchy() && !isMaskSource) {
+            final boolean hasCapturedGeometry =
+                    drawable.baselinePositions() != null && drawable.baselinePositions().length > 0;
+            if (!drawable.visibleInHierarchy() && !isMaskSource && !hasCapturedGeometry) {
                 continue;
             }
             McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> grid = null;
@@ -879,7 +1143,9 @@ public final class McpSoftwarePoseEvaluator {
         final List<CompiledArtPath> activeArtPaths =
                 new ArrayList<>(snapshot.artPaths().size());
         for (ArtPathNode path : snapshot.artPaths()) {
-            if (!path.visibleInHierarchy()) {
+            final boolean hasCapturedPoints =
+                    path.baselinePoints() != null && !path.baselinePoints().isEmpty();
+            if (!path.visibleInHierarchy() && !hasCapturedPoints) {
                 continue;
             }
             McpSoftwareInterpolation.CompiledKeyformGrid<ArtPathAuthoringSnapshot.Form> grid = null;
@@ -945,19 +1211,55 @@ public final class McpSoftwarePoseEvaluator {
     /**
      * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
      * {@code poseValues} off the UI thread using a precompiled {@link CompiledPoseSnapshot}.
+     *
+     * @param compiled the precompiled pose snapshot
+     * @param poseValues parameter values for this pose
+     * @return draw-order-sorted evaluated scene
      */
-    static EvaluatedScene evaluateScene(final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
+    public static EvaluatedScene evaluateScene(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
+        return evaluateScene(compiled, poseValues, PoseOverrides.NONE);
+    }
+
+    /**
+     * Evaluates all visible drawables, ArtPaths, Parts, Deformers, Glues, and Aliases at
+     * {@code poseValues} with optional animation {@code overrides} off the UI thread using a
+     * precompiled {@link CompiledPoseSnapshot}.
+     *
+     * @param compiled the precompiled pose snapshot
+     * @param poseValues parameter values for this pose
+     * @param overrides optional part opacity and Form Animation overrides
+     * @return draw-order-sorted evaluated scene
+     */
+    static EvaluatedScene evaluateScene(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues, final PoseOverrides overrides) {
+        final PoseOverrides effectiveOverrides = overrides == null ? PoseOverrides.NONE : overrides;
+        final Map<String, Float> partOpacityOverrides = effectiveOverrides.partOpacityOverrides();
+        final Map<String, DrawableFormOverride> formOverrides = effectiveOverrides.drawableFormOverrides();
         final ModelPoseSnapshot snapshot = compiled.snapshot;
         final Map<String, Float> resolvedParams = new HashMap<>(compiled.parameters.size());
         for (ParameterSpec spec : compiled.parameters) {
             resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
         }
 
-        // 1. Evaluate Parts (ordinary keyframes + BlendShapes).
+        // 1. Evaluate Parts (ordinary keyframes + BlendShapes + optional animation opacity overrides).
         final Map<String, EvaluatedPart> evaluatedParts =
                 compiled.parts.isEmpty() ? Map.of() : new HashMap<>(compiled.parts.size());
         for (CompiledPart part : compiled.parts) {
-            evaluatedParts.put(part.node().id(), evaluatePart(part, snapshot, resolvedParams));
+            EvaluatedPart evalPart = evaluatePart(part, snapshot, resolvedParams);
+            final Float opacityOverride = partOpacityOverrides.get(part.node().id());
+            if (opacityOverride != null && Float.isFinite(opacityOverride)) {
+                evalPart = new EvaluatedPart(
+                        evalPart.id(),
+                        evalPart.parentPartId(),
+                        evalPart.visibleInHierarchy(),
+                        clamp01(opacityOverride),
+                        evalPart.multiplyColor(),
+                        evalPart.screenColor(),
+                        evalPart.maskIds(),
+                        evalPart.invertClippingMask());
+            }
+            evaluatedParts.put(part.node().id(), evalPart);
         }
 
         // 2. Evaluate Deformers (ordinary keyframes + BlendShapes).
@@ -967,7 +1269,7 @@ public final class McpSoftwarePoseEvaluator {
             evaluatedDeformers.put(deformer.node().id(), evaluateDeformer(deformer, snapshot, resolvedParams));
         }
 
-        // 3. Evaluate Drawables to model-space positions.
+        // 3. Evaluate Drawables to model-space positions (with optional Form Animation overrides).
         final boolean hasGlues = !compiled.glues.isEmpty();
         final boolean hasAliases = !compiled.aliases.isEmpty();
         final List<EvaluatedDrawableStage> drawableStages = new ArrayList<>(compiled.activeDrawables.size());
@@ -975,9 +1277,32 @@ public final class McpSoftwarePoseEvaluator {
                 hasGlues ? new HashMap<>(compiled.activeDrawables.size()) : Map.of();
         for (CompiledDrawable compiledDrawable : compiled.activeDrawables) {
             final DrawableNode drawable = compiledDrawable.node();
-            final EvaluatedDrawable eval = evaluateDrawable(compiledDrawable, snapshot, resolvedParams);
-            final float[] transformed =
-                    applyDeformerChain(eval.positions(), drawable.parentDeformerId(), evaluatedDeformers);
+            EvaluatedDrawable eval = evaluateDrawable(compiledDrawable, snapshot, resolvedParams);
+            final DrawableFormOverride formOverride = lookupFormOverride(formOverrides, drawable);
+            float[] localPositions = eval.positions();
+            if (formOverride != null) {
+                if (formOverride.scope() == AnimationFormScope.LOCAL
+                        && formOverride.points() != null
+                        && formOverride.points().length == localPositions.length) {
+                    localPositions = formOverride.points().clone();
+                }
+                eval = new EvaluatedDrawable(
+                        localPositions,
+                        formOverride.drawOrder().orElse(eval.drawOrder()),
+                        formOverride
+                                .opacity()
+                                .map(McpSoftwarePoseEvaluator::clamp01)
+                                .orElse(eval.opacity()),
+                        formOverride.multiplyColor().orElse(eval.multiplyColor()),
+                        formOverride.screenColor().orElse(eval.screenColor()));
+            }
+            float[] transformed = applyDeformerChain(localPositions, drawable.parentDeformerId(), evaluatedDeformers);
+            if (formOverride != null
+                    && formOverride.scope() == AnimationFormScope.GLOBAL
+                    && formOverride.points() != null
+                    && formOverride.points().length == transformed.length) {
+                transformed = formOverride.points().clone();
+            }
             if (hasGlues) {
                 modelPositionsByDrawableId.put(drawable.id(), transformed);
             }
@@ -1098,7 +1423,84 @@ public final class McpSoftwarePoseEvaluator {
             artPaths.sort(Comparator.comparingInt(McpMeshRasterizer.RenderArtPath::drawOrder)
                     .thenComparingInt(McpMeshRasterizer.RenderArtPath::stableOrder));
         }
-        return new EvaluatedScene(List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths));
+        final List<McpMeshRasterizer.DeformerOverlayNode> deformerOverlayNodes =
+                buildDeformerOverlayNodes(snapshot, evaluatedDeformers);
+        return new EvaluatedScene(
+                List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths), deformerOverlayNodes);
+    }
+
+    private static List<McpMeshRasterizer.DeformerOverlayNode> buildDeformerOverlayNodes(
+            final ModelPoseSnapshot snapshot, final Map<String, EvaluatedDeformer> evaluatedDeformers) {
+        if (evaluatedDeformers.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, String> parentById = new HashMap<>(evaluatedDeformers.size());
+        for (EvaluatedDeformer d : evaluatedDeformers.values()) {
+            if (d.parentDeformerId() != null) {
+                parentById.put(d.id(), d.parentDeformerId());
+            }
+        }
+        final List<McpMeshRasterizer.DeformerOverlayNode> nodes = new ArrayList<>(evaluatedDeformers.size());
+        for (String id : snapshot.deformersById().keySet()) {
+            final EvaluatedDeformer d = evaluatedDeformers.get(id);
+            if (d == null) {
+                continue;
+            }
+            final String chainRootId = findDeformerChainRoot(id, parentById);
+            if (d.warpControlPoints() != null && d.warpRows() > 0 && d.warpColumns() > 0) {
+                final float[] canvasPts = d.parentDeformerId() != null
+                        ? applyDeformerChain(d.warpControlPoints(), d.parentDeformerId(), evaluatedDeformers)
+                        : d.warpControlPoints().clone();
+                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                        d.id(),
+                        d.name(),
+                        "warp_deformer",
+                        d.parentDeformerId(),
+                        chainRootId,
+                        d.warpRows(),
+                        d.warpColumns(),
+                        canvasPts,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false));
+            } else if (d.rotationForm() != null) {
+                final RotationDeformerForm form = d.rotationForm();
+                final float[] origin = d.parentDeformerId() != null
+                        ? applyDeformerChain(
+                                new float[] {form.originX(), form.originY()}, d.parentDeformerId(), evaluatedDeformers)
+                        : new float[] {form.originX(), form.originY()};
+                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                        d.id(),
+                        d.name(),
+                        "rotation_deformer",
+                        d.parentDeformerId(),
+                        chainRootId,
+                        0,
+                        0,
+                        null,
+                        (double) origin[0],
+                        (double) origin[1],
+                        (double) form.angle(),
+                        (double) form.scale(),
+                        false));
+            }
+        }
+        return nodes.isEmpty() ? List.of() : List.copyOf(nodes);
+    }
+
+    private static String findDeformerChainRoot(final String id, final Map<String, String> parentById) {
+        String current = id;
+        int guard = 0;
+        while (parentById.containsKey(current) && guard++ < MAX_DEFORMER_DEPTH) {
+            final String parent = parentById.get(current);
+            if (parent == null || parent.equals(current)) {
+                break;
+            }
+            current = parent;
+        }
+        return current;
     }
 
     /**
@@ -1123,7 +1525,21 @@ public final class McpSoftwarePoseEvaluator {
      */
     public static List<McpMeshRasterizer.RenderMesh> evaluatePose(
             final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues) {
-        return evaluateScene(compiled, poseValues).meshes();
+        return evaluateScene(compiled, poseValues, PoseOverrides.NONE).meshes();
+    }
+
+    /**
+     * Evaluates all visible drawables at {@code poseValues} with optional animation
+     * {@code overrides} off the UI thread using a precompiled {@link CompiledPoseSnapshot}.
+     *
+     * @param compiled the compiled pose snapshot
+     * @param poseValues the parameter pose values
+     * @param overrides optional part opacity and Form Animation overrides
+     * @return draw-order-sorted render meshes
+     */
+    public static List<McpMeshRasterizer.RenderMesh> evaluatePose(
+            final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues, final PoseOverrides overrides) {
+        return evaluateScene(compiled, poseValues, overrides).meshes();
     }
 
     /**
@@ -1142,7 +1558,29 @@ public final class McpSoftwarePoseEvaluator {
             final int fullWidth,
             final int fullHeight,
             final McpRenderGeometry.Crop crop) {
-        return renderPose(compile(snapshot), poseValues, fullWidth, fullHeight, crop);
+        return renderPose(compile(snapshot), poseValues, PoseOverrides.NONE, fullWidth, fullHeight, crop);
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose with optional animation {@code overrides} into the
+     * requested viewport and crop.
+     *
+     * @param snapshot the snapshot
+     * @param poseValues the parameter pose values
+     * @param overrides optional part opacity and Form Animation overrides
+     * @param fullWidth the full width
+     * @param fullHeight the full height
+     * @param crop the crop
+     * @return the rendered image
+     */
+    public static BufferedImage renderPose(
+            final ModelPoseSnapshot snapshot,
+            final Map<String, Float> poseValues,
+            final PoseOverrides overrides,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        return renderPose(compile(snapshot), poseValues, overrides, fullWidth, fullHeight, crop);
     }
 
     /**
@@ -1161,18 +1599,143 @@ public final class McpSoftwarePoseEvaluator {
             final int fullWidth,
             final int fullHeight,
             final McpRenderGeometry.Crop crop) {
+        return renderPoseWithTransform(compiled, poseValues, fullWidth, fullHeight, crop)
+                .image();
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose with optional animation {@code overrides} from a
+     * precompiled {@link CompiledPoseSnapshot} into the requested viewport and crop.
+     *
+     * @param compiled the compiled pose snapshot
+     * @param poseValues the parameter pose values
+     * @param overrides optional part opacity and Form Animation overrides
+     * @param fullWidth the full width
+     * @param fullHeight the full height
+     * @param crop the crop
+     * @return the rendered image
+     */
+    public static BufferedImage renderPose(
+            final CompiledPoseSnapshot compiled,
+            final Map<String, Float> poseValues,
+            final PoseOverrides overrides,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        final EvaluatedScene scene = evaluateScene(compiled, poseValues, overrides);
+        return renderEvaluatedScene(scene, compiled.snapshot().viewportRoi(), fullWidth, fullHeight, crop)
+                .image();
+    }
+
+    /**
+     * Evaluates and software-rasterizes one pose from a precompiled {@link CompiledPoseSnapshot}
+     * into the default viewport and crop, returning the image, reversible
+     * {@link McpMeshRasterizer.ViewTransform}, and clean pre-overlay ARGB pixels.
+     *
+     * @param compiled precompiled pose snapshot
+     * @param poseValues parameter values for this pose
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @return rendered pose with transform and clean ARGB pixels
+     */
+    public static RenderedPose renderPoseWithTransform(
+            final CompiledPoseSnapshot compiled,
+            final Map<String, Float> poseValues,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
         final EvaluatedScene scene = evaluateScene(compiled, poseValues);
-        final ViewportBounds vp = compiled.snapshot().viewport();
-        return McpMeshRasterizer.rasterizeToViewport(
+        return renderEvaluatedScene(scene, compiled.snapshot().viewportRoi(), fullWidth, fullHeight, crop);
+    }
+
+    /**
+     * Software-rasterizes an already evaluated scene into an explicit model-space {@code roi} and
+     * pixel {@code crop}, returning the image, reversible {@link McpMeshRasterizer.ViewTransform},
+     * and clean pre-overlay ARGB pixels.
+     *
+     * @param scene evaluated scene for one pose
+     * @param roi model-space framing ROI
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @return rendered pose with transform and clean ARGB pixels
+     */
+    public static RenderedPose renderEvaluatedScene(
+            final EvaluatedScene scene,
+            final McpMeshRasterizer.ModelRoi roi,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        return renderEvaluatedScene(scene, roi, fullWidth, fullHeight, crop, false);
+    }
+
+    /**
+     * Software-rasterizes an already evaluated scene into an explicit model-space {@code roi} and
+     * pixel {@code crop}, returning the image, reversible {@link McpMeshRasterizer.ViewTransform},
+     * and clean pre-overlay ARGB pixels.
+     *
+     * @param scene evaluated scene for one pose
+     * @param roi model-space framing ROI
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @param includeHidden whether meshes and ArtPaths with {@code visibleInHierarchy == false} should be rasterized
+     * @return rendered pose with transform and clean ARGB pixels
+     */
+    public static RenderedPose renderEvaluatedScene(
+            final EvaluatedScene scene,
+            final McpMeshRasterizer.ModelRoi roi,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop,
+            final boolean includeHidden) {
+        final McpMeshRasterizer.ViewportRenderResult rendered = McpMeshRasterizer.rasterizeToViewportWithTransform(
                 scene.meshes(),
                 scene.artPaths(),
                 fullWidth,
                 fullHeight,
                 crop,
-                vp.minX(),
-                vp.minY(),
-                vp.width(),
-                vp.height());
+                roi.minX(),
+                roi.minY(),
+                roi.width(),
+                roi.height(),
+                includeHidden);
+        return new RenderedPose(rendered.image(), rendered.transform(), rendered.cleanPixels());
+    }
+
+    /**
+     * Computes the reversible {@link McpMeshRasterizer.ViewTransform} for a snapshot's default
+     * viewport and pixel crop.
+     *
+     * @param snapshot model pose snapshot
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @return exact reversible view transform
+     */
+    public static McpMeshRasterizer.ViewTransform computeViewportTransform(
+            final ModelPoseSnapshot snapshot,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop) {
+        final ViewportBounds vp = snapshot.viewport();
+        return McpMeshRasterizer.computeViewportTransform(
+                fullWidth, fullHeight, crop, vp.minX(), vp.minY(), vp.width(), vp.height());
+    }
+
+    private static DrawableFormOverride lookupFormOverride(
+            final Map<String, DrawableFormOverride> formOverrides, final DrawableNode drawable) {
+        if (formOverrides.isEmpty()) {
+            return null;
+        }
+        if (drawable.guid() != null && !drawable.guid().isBlank()) {
+            final DrawableFormOverride byGuid = formOverrides.get(drawable.guid());
+            if (byGuid != null) {
+                return byGuid;
+            }
+        }
+        return formOverrides.get(drawable.id());
     }
 
     // ---- Part evaluation ----
@@ -1473,6 +2036,7 @@ public final class McpSoftwarePoseEvaluator {
 
     private record EvaluatedDeformer(
             String id,
+            String name,
             String parentDeformerId,
             String parentPartId,
             boolean visibleInHierarchy,
@@ -1504,6 +2068,7 @@ public final class McpSoftwarePoseEvaluator {
         }
         return new EvaluatedDeformer(
                 node.id(),
+                node.name(),
                 node.parentDeformerId(),
                 node.parentPartId(),
                 node.visibleInHierarchy(),
@@ -1651,6 +2216,7 @@ public final class McpSoftwarePoseEvaluator {
 
         return new EvaluatedDeformer(
                 node.id(),
+                node.name(),
                 node.parentDeformerId(),
                 node.parentPartId(),
                 node.visibleInHierarchy(),
@@ -1793,6 +2359,7 @@ public final class McpSoftwarePoseEvaluator {
 
         return new EvaluatedDeformer(
                 node.id(),
+                node.name(),
                 node.parentDeformerId(),
                 node.parentPartId(),
                 node.visibleInHierarchy(),
