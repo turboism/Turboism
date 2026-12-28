@@ -31,6 +31,7 @@ import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -117,7 +118,8 @@ public final class RuntimeEventContractCatalog {
             AnimationResourceLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
-            ParameterStructureLifecycleEvent.class);
+            ParameterStructureLifecycleEvent.class,
+            OwViewerLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -184,6 +186,7 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterBookmarkLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
