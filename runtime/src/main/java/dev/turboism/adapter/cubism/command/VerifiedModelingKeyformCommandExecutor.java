@@ -485,6 +485,11 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     private record GridCoordinateEntry(float v1, float v2, Object formGuid) {}
 
     private EditorCommandResult editExtensionInterpolation(final EditorEditExtensionInterpolationRequest request) {
+        if (!modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR)
+                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE)
+                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
                 Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
@@ -492,7 +497,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
                 Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
                 Aliases.MODELING_EXTENDED_INTERP_APPLY,
-                Aliases.MODELING_EXTENDED_INTERP_TYPES,
+                Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
+                Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE,
+                Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
                 Aliases.MODELING_PARAMETER_GUID,
                 Aliases.MODELING_PARAMETER_ID,
                 Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
@@ -527,15 +534,16 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (paramGuid == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object[] types = (Object[]) modelingCommandResolver.invokeStatic(Aliases.MODELING_EXTENDED_INTERP_TYPES);
-        if (types == null || types.length == 0) {
+        final String hostTypeAlias =
+                switch (request.interpolationType()) {
+                    case LINEAR -> Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR;
+                    case ELLIPTICAL -> Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE;
+                    case SNS_CURVE -> Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE;
+                };
+        final Object hostType = modelingCommandResolver.readStaticField(hostTypeAlias);
+        if (hostType == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        final int typeIndex =
-                request.interpolationType() == EditorEditExtensionInterpolationRequest.InterpolationType.LINEAR
-                        ? 0
-                        : Math.min(1, types.length - 1);
-        final Object hostType = types[typeIndex];
         return support.executeModelingEditTransaction(
                 modelingCommandResolver,
                 context,

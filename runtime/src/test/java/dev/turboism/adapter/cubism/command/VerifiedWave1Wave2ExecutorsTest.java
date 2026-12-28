@@ -413,6 +413,34 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(1, host.extendedInterpCalls);
         assertEquals(host.paramAngleX.guid, host.lastExtendedInterpGuid);
+        assertEquals(FakeExtendedInterp.ELLIPSE, host.lastExtendedInterpType);
+        assertEquals(8, host.lastExtendedInterpDivisionCount);
+        assertEquals(1.0f, host.lastExtendedInterpRadius);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.SNS_CURVE,
+                                12,
+                                1.5f))
+                        .status());
+        assertEquals(2, host.extendedInterpCalls);
+        assertEquals(FakeExtendedInterp.SNS_CURVE, host.lastExtendedInterpType);
+        assertEquals(12, host.lastExtendedInterpDivisionCount);
+        assertEquals(1.5f, host.lastExtendedInterpRadius);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.LINEAR,
+                                0,
+                                1.0f))
+                        .status());
+        assertEquals(3, host.extendedInterpCalls);
+        assertEquals(FakeExtendedInterp.LINEAR, host.lastExtendedInterpType);
+        assertEquals(0, host.lastExtendedInterpDivisionCount);
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 adapter53
@@ -578,9 +606,48 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(1, host.extendedInterpCalls);
         assertEquals(List.of(host.selectable), host.lastExtendedInterpTargets);
+        assertEquals(FakeExtendedInterp.ELLIPSE, host.lastExtendedInterpType);
         assertTrue(
                 host.lastAdmittedUndoTargets().contains(host.selectable),
                 "EDIT_EXTENSION_INTERPOLATION must admit native SimpleUndo for each target");
+    }
+
+    @Test
+    void editExtensionInterpolationReturnsUnavailableWhenNamedEnumFieldIsMissingOrNull() {
+        FakeModelingHost host = new FakeModelingHost();
+        FakeModelingHost.CURRENT = host;
+        VerifiedMemberResolver modelingMissingSns =
+                host.modelingResolverWithout("5.3.05", Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE);
+        VerifiedEditorCommandAdapter adapterMissing = host.adapterWithModeling("5.3.05", modelingMissingSns);
+        int beginBeforeMissing = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                adapterMissing
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.SNS_CURVE,
+                                8,
+                                1.0f))
+                        .status());
+        assertEquals(
+                beginBeforeMissing,
+                host.editMode.beginEditCalls,
+                "missing named enum selector must fail before opening Undo");
+
+        VerifiedMemberResolver modelingNullSns = host.modelingResolverWithNullSnsCurve("5.3.05");
+        VerifiedEditorCommandAdapter adapterNull = host.adapterWithModeling("5.3.05", modelingNullSns);
+        int beginBeforeNull = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                adapterNull
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.SNS_CURVE,
+                                8,
+                                1.0f))
+                        .status());
+        assertEquals(
+                beginBeforeNull, host.editMode.beginEditCalls, "null named enum field must fail before opening Undo");
     }
 
     @Test
@@ -1193,6 +1260,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         int extendedInterpCalls;
         FakeParameterGuid lastExtendedInterpGuid;
         List<?> lastExtendedInterpTargets = List.of();
+        Object lastExtendedInterpType;
+        Integer lastExtendedInterpDivisionCount;
+        Float lastExtendedInterpRadius;
         Map<ArtMeshId, AutoDeformerSlot> lastAutoDeformerAssignments = Map.of();
         final Map<String, FakeForm> cornerForms = new LinkedHashMap<>();
         int reflectionCalls;
@@ -1218,9 +1288,12 @@ class VerifiedWave1Wave2ExecutorsTest {
         public static final FakeReflection REFLECTION = new FakeReflection();
 
         VerifiedEditorCommandAdapter adapter(final String version) {
+            return adapterWithModeling(version, modelingResolver(version));
+        }
+
+        VerifiedEditorCommandAdapter adapterWithModeling(final String version, final VerifiedMemberResolver modeling) {
             CURRENT = this;
             VerifiedMemberResolver base = baseResolver(version);
-            VerifiedMemberResolver modeling = modelingResolver(version);
             return new VerifiedEditorCommandAdapter(
                     base,
                     base,
@@ -1358,6 +1431,50 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         VerifiedMemberResolver modelingResolver(final String version) {
+            return TestVerifiedResolvers.create(
+                    version,
+                    EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(EditorCommandModelingVerificationManifest.CAPABILITY_ID),
+                    modelingSelectors(version),
+                    FakeModelingHost.class.getClassLoader());
+        }
+
+        VerifiedMemberResolver modelingResolverWithout(final String version, final String excludedAlias) {
+            List<StaticSelector> selectors = modelingSelectors(version).stream()
+                    .filter(selector -> !excludedAlias.equals(selector.alias()))
+                    .toList();
+            return TestVerifiedResolvers.create(
+                    version,
+                    EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(EditorCommandModelingVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeModelingHost.class.getClassLoader());
+        }
+
+        VerifiedMemberResolver modelingResolverWithNullSnsCurve(final String version) {
+            String eiC = internalName(FakeExtendedInterp.class);
+            List<StaticSelector> selectors = new ArrayList<>();
+            for (StaticSelector selector : modelingSelectors(version)) {
+                if (Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE.equals(selector.alias())) {
+                    selectors.add(StaticSelector.field(
+                            Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
+                            eiC,
+                            "NULL_TYPE",
+                            "Ljava/lang/Object;",
+                            PUB_STATIC));
+                } else {
+                    selectors.add(selector);
+                }
+            }
+            return TestVerifiedResolvers.create(
+                    version,
+                    EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(EditorCommandModelingVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeModelingHost.class.getClassLoader());
+        }
+
+        private List<StaticSelector> modelingSelectors(final String version) {
             boolean is50 = version.startsWith("5.0.");
             boolean is53 = version.startsWith("5.3.");
             String docC = internalName(FakeDocument.class);
@@ -1694,8 +1811,24 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "apply",
                             "(Ljava/util/List;L" + pGuidC + ";Ljava/lang/Object;Ljava/lang/Integer;Ljava/lang/Float;)V",
                             PUB),
-                    StaticSelector.staticMethod(
-                            Aliases.MODELING_EXTENDED_INTERP_TYPES, eiC, "types", "()[Ljava/lang/Object;", PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
+                            eiC,
+                            "LINEAR",
+                            "Ljava/lang/Object;",
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE,
+                            eiC,
+                            "ELLIPSE",
+                            "Ljava/lang/Object;",
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
+                            eiC,
+                            "SNS_CURVE",
+                            "Ljava/lang/Object;",
+                            PUB_STATIC),
                     StaticSelector.field(
                             Aliases.MODELING_PARAM_UTILS_INSTANCE, hostC, "PARAM_UTILS", "L" + puC + ";", PUB_STATIC),
                     StaticSelector.method(
@@ -1827,12 +1960,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                         PUB));
             }
 
-            return TestVerifiedResolvers.create(
-                    version,
-                    EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
-                    Set.of(EditorCommandModelingVerificationManifest.CAPABILITY_ID),
-                    selectors,
-                    FakeModelingHost.class.getClassLoader());
+            return selectors;
         }
     }
 
@@ -2761,9 +2889,10 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeExtendedInterp {
-        public static Object[] types() {
-            return new Object[] {"LINEAR", "ELLIPTICAL"};
-        }
+        public static final Object LINEAR = "HOST_LINEAR";
+        public static final Object ELLIPSE = "HOST_ELLIPSE";
+        public static final Object SNS_CURVE = "HOST_SNS_CURVE";
+        public static final Object NULL_TYPE = null;
 
         public void apply(
                 final List<?> targets,
@@ -2781,6 +2910,9 @@ class VerifiedWave1Wave2ExecutorsTest {
             }
             FakeModelingHost.CURRENT.lastExtendedInterpGuid = param;
             FakeModelingHost.CURRENT.lastExtendedInterpTargets = List.copyOf(targets);
+            FakeModelingHost.CURRENT.lastExtendedInterpType = type;
+            FakeModelingHost.CURRENT.lastExtendedInterpDivisionCount = div;
+            FakeModelingHost.CURRENT.lastExtendedInterpRadius = radius;
             FakeModelingHost.CURRENT.extendedInterpCalls++;
         }
     }
