@@ -153,6 +153,7 @@ public interface SkinningWeightTransferService {
      * from one or more bound vertices.
      */
     final class EmptyWeightRowException extends IllegalArgumentException {
+        /** Bounded list of vertex indices whose weights were completely pruned. */
         private final List<Integer> offendingVertexIndices;
 
         /**
