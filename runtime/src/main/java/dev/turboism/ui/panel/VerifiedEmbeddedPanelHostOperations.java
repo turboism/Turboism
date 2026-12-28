@@ -1,7 +1,9 @@
 package dev.turboism.ui.panel;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
@@ -47,7 +49,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private static final long FLOAT_RESET_SUPPRESS_MILLIS = 1_500L;
     private static final String CUSTOM_PALETTE_PREFIX = "turboism:";
     private static final String PALETTE_GET_NAME_METHOD = "getName";
-    private static final String PALETTE_GET_PANEL_METHOD = "getPanel";
+    private static final String PALETTE_GET_PANEL_METHOD = hostSymbol("cpmPalette.getPanel");
     private static final int FLYOUT_HEADER_GAP = 4;
 
     private final VerifiedMemberResolver resolver;
@@ -673,8 +675,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
 
     private JComponent resolvePaletteContent(final Object palette) {
         try {
-            final Method getPanel = ReflectAccess.publicMethod(palette.getClass(), PALETTE_GET_PANEL_METHOD);
-            final Object widget = getPanel.invoke(palette);
+            final Method getPanel = HostHandleBinder.publicMethod(palette.getClass(), PALETTE_GET_PANEL_METHOD);
+            final Object widget = HostHandleBinder.invokeMethod(getPanel, palette);
             if (widget == null) {
                 throw new IllegalStateException("Cubism palette has no content widget");
             }
@@ -693,8 +695,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
 
     private static String readPaletteTitle(final Object palette, final String fallbackId) {
         try {
-            final Method getName = ReflectAccess.publicMethod(palette.getClass(), PALETTE_GET_NAME_METHOD);
-            final Object raw = getName.invoke(palette);
+            final Method getName = HostHandleBinder.publicMethod(palette.getClass(), PALETTE_GET_NAME_METHOD);
+            final Object raw = HostHandleBinder.invokeMethod(getName, palette);
             if (raw instanceof String name && !name.isBlank()) {
                 return name.trim();
             }
@@ -1633,8 +1635,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private static void putPaletteMenuEntry(final Object paletteMenuMap, final Object paletteId, final Object item) {
         try {
             final java.lang.reflect.Method put =
-                    ReflectAccess.publicMethod(java.util.HashMap.class, "put", Object.class, Object.class);
-            put.invoke(paletteMenuMap, paletteId, item);
+                    HostHandleBinder.publicMethod(java.util.HashMap.class, "put", Object.class, Object.class);
+            HostHandleBinder.invokeMethod(put, paletteMenuMap, paletteId, item);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cubism palette Window-menu map is not writable", failure);
         }
@@ -1644,8 +1646,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private static void removePaletteMenuEntry(final Object paletteMenuMap, final Object paletteId) {
         try {
             final java.lang.reflect.Method remove =
-                    ReflectAccess.publicMethod(java.util.HashMap.class, "remove", Object.class);
-            remove.invoke(paletteMenuMap, paletteId);
+                    HostHandleBinder.publicMethod(java.util.HashMap.class, "remove", Object.class);
+            HostHandleBinder.invokeMethod(remove, paletteMenuMap, paletteId);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cubism palette Window-menu map is not writable during cleanup", failure);
         }

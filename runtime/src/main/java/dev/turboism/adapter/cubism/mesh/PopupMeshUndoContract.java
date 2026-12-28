@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -55,10 +55,10 @@ final class PopupMeshUndoContract {
             this.viewContext = vc;
             this.event = ev;
             this.position = pt;
-            this.mode = ReflectAccess.publicMethod(type, HOST_MODE_ACCESSOR_METHOD);
-            this.entries = ReflectAccess.publicMethod(type, HOST_ENTRIES_ACCESSOR_METHOD);
+            this.mode = HostHandleBinder.publicMethod(type, HOST_MODE_ACCESSOR_METHOD);
+            this.entries = HostHandleBinder.publicMethod(type, HOST_ENTRIES_ACCESSOR_METHOD);
             final Class<?> entryType = type.getClassLoader().loadClass(HOST_ENTRY_TYPE);
-            this.entryMesh = ReflectAccess.publicMethod(entryType, HOST_ENTRY_MESH_ACCESSOR_METHOD);
+            this.entryMesh = HostHandleBinder.publicMethod(entryType, HOST_ENTRY_MESH_ACCESSOR_METHOD);
         }
     }
 
@@ -89,23 +89,26 @@ final class PopupMeshUndoContract {
         if (cached == null) return null;
         final Access access = ACCESS.get(cached.getClass());
         if (access == null) return cached;
-        if (access.viewContext.invoke(cached) != viewContext) return cached;
+        if (HostHandleBinder.invokeMethod(access.viewContext, cached) != viewContext) return cached;
         final ClassLoader loader = cached.getClass().getClassLoader();
-        final Object event = access.event.invoke(cached);
-        final Object position = access.position.invoke(cached);
+        final Object event = HostHandleBinder.invokeMethod(access.event, cached);
+        final Object position = HostHandleBinder.invokeMethod(access.position, cached);
         if (event == null) return cached;
-        return ReflectAccess.publicMethod(
+        return HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(
                         viewContext.getClass(),
-                        "createActionPack",
+                        hostSymbol("viewContext.createActionPack"),
                         loader.loadClass(HOST_EVENT_TYPE_CLASS),
-                        loader.loadClass("com.live2d.type.CPoint"))
-                .invoke(viewContext, event, position);
+                        loader.loadClass("com.live2d.type.CPoint")),
+                viewContext,
+                event,
+                position);
     }
 
     static boolean owns(final Object pack, final Object mode) throws ReflectiveOperationException {
         if (!admitted(pack)) return false;
         final Access access = ACCESS.get(pack.getClass());
-        return access != null && access.mode.invoke(pack) == mode;
+        return access != null && HostHandleBinder.invokeMethod(access.mode, pack) == mode;
     }
 
     static void snapshot(final Object pack, final String label, final Object group)
@@ -114,12 +117,12 @@ final class PopupMeshUndoContract {
         final Access access = ACCESS.get(pack.getClass());
         if (access == null) throw new IllegalStateException("popup mesh undo access is unavailable");
         final ClassLoader loader = pack.getClass().getClassLoader();
-        final Object entries = access.entries.invoke(pack);
+        final Object entries = HostHandleBinder.invokeMethod(access.entries, pack);
         if (!(entries instanceof List<?> list) || list.isEmpty()) {
             throw new IllegalStateException("popup mesh undo has no live meshes");
         }
         final List<Object> meshes = new ArrayList<>();
-        for (Object entry : list) meshes.add(access.entryMesh.invoke(entry));
+        for (Object entry : list) meshes.add(HostHandleBinder.invokeMethod(access.entryMesh, entry));
         snapshotMeshes(loader, label, group, meshes);
     }
 
@@ -136,20 +139,21 @@ final class PopupMeshUndoContract {
         final Class<?> undoBase = loader.loadClass("com.live2d.undo.ACUndoable");
         final Class<?> listenerType = loader.loadClass(HOST_LISTENER_TYPE);
         final var constructor =
-                ReflectAccess.publicConstructor(undoType, String.class, copyable, copyContext, int.class, marker);
-        final var listener = ReflectAccess.declaredConstructor(listenerType, meshType);
-        ReflectAccess.open(listener);
-        final var addListener = ReflectAccess.publicMethod(undoType, "addUndoRedoListener", function);
-        final var addEdit = ReflectAccess.publicMethod(group.getClass(), "addEdit", undoBase, boolean.class);
+                HostHandleBinder.publicConstructor(undoType, String.class, copyable, copyContext, int.class, marker);
+        final var listener = HostHandleBinder.declaredConstructorMember(listenerType, meshType);
+        HostHandleBinder.open(listener);
+        final var addListener = HostHandleBinder.publicMethod(undoType, "addUndoRedoListener", function);
+        final var addEdit = HostHandleBinder.publicMethod(
+                group.getClass(), hostSymbol("undoManager.addEdit"), undoBase, boolean.class);
         // Construct all snapshots before registering any edit or mutating geometry.
         final List<Object> snapshots = new ArrayList<>();
         for (Object mesh : meshes) {
-            final Object undo = constructor.newInstance(label, mesh, null, 4, null);
-            addListener.invoke(undo, listener.newInstance(mesh));
+            final Object undo = HostHandleBinder.newInstance(constructor, label, mesh, null, 4, null);
+            HostHandleBinder.invokeMethod(addListener, undo, HostHandleBinder.newInstance(listener, mesh));
             snapshots.add(undo);
         }
         for (Object undo : snapshots) {
-            if (!Boolean.TRUE.equals(addEdit.invoke(group, undo, false))) {
+            if (!Boolean.TRUE.equals(HostHandleBinder.invokeMethod(addEdit, group, undo, false))) {
                 throw new IllegalStateException("popup mesh undo snapshot was refused");
             }
         }

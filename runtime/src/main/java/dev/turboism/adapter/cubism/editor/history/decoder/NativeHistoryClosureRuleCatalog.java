@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
@@ -222,7 +222,7 @@ final class NativeHistoryClosureRuleCatalog {
 
     private static Object readSingleDeclaredField(final Object closure, final String fieldName) {
         try {
-            final Field field = ReflectAccess.optionalDeclaredField(closure.getClass(), fieldName);
+            final Field field = HostHandleBinder.optionalDeclaredField(closure.getClass(), fieldName);
             return field == null ? null : field.get(closure);
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             return null;

@@ -3,8 +3,9 @@ package dev.turboism.adapter.cubism.mesh;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -49,8 +50,8 @@ final class NativeMeshMirrorCounterpartOps {
         final Object override = MIRROR_OVERRIDE.get();
         if (override != null) return override;
         try {
-            return ReflectAccess.publicField(
-                            Class.forName(MIRROR_OWNER, false, pack.getClass().getClassLoader()),
+            return HostHandleBinder.publicField(
+                            HostClassCache.load(pack.getClass().getClassLoader(), MIRROR_OWNER, false),
                             HOST_MIRROR_SINGLETON_FIELD)
                     .get(null);
         } catch (Throwable ignored) {
@@ -73,11 +74,13 @@ final class NativeMeshMirrorCounterpartOps {
                         MethodHandleCache.overloads(mirror.getClass(), HOST_MIRROR_ENABLED_OVERLOAD_METHOD, 1)) {
                     if (method.getReturnType() != boolean.class) continue;
                     if (!method.getParameterTypes()[0].isInstance(editMode)) continue;
-                    return Boolean.TRUE.equals(method.invoke(mirror, editMode));
+                    return Boolean.TRUE.equals(HostHandleBinder.invokeMethod(method, mirror, editMode));
                 }
             }
             final Method noArg = declaredMethod(mirror.getClass(), HOST_MIRROR_NO_ARG_METHOD);
-            return noArg != null && noArg.getReturnType() == boolean.class && Boolean.TRUE.equals(noArg.invoke(mirror));
+            return noArg != null
+                    && noArg.getReturnType() == boolean.class
+                    && Boolean.TRUE.equals(HostHandleBinder.invokeMethod(noArg, mirror));
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return false;
@@ -89,7 +92,7 @@ final class NativeMeshMirrorCounterpartOps {
         if (reference == null) return null;
         for (Method method : MethodHandleCache.overloads(mesh.getClass(), "getCompatiblePointRef", 1)) {
             if (!method.getParameterTypes()[0].isInstance(reference)) continue;
-            return method.invoke(mesh, reference);
+            return HostHandleBinder.invokeMethod(method, mesh, reference);
         }
         return index.pointIdentity().contains(reference) ? reference : null;
     }
@@ -98,7 +101,7 @@ final class NativeMeshMirrorCounterpartOps {
         for (Method method : MethodHandleCache.overloads(selector.getClass(), "getWeight", 2)) {
             final Class<?>[] parameters = method.getParameterTypes();
             if (!parameters[0].isInstance(reference) || parameters[1] != float.class) continue;
-            final Object value = method.invoke(selector, reference, 0.0f);
+            final Object value = HostHandleBinder.invokeMethod(method, selector, reference, 0.0f);
             return value instanceof Number number ? number.floatValue() : 0.0f;
         }
         throw new NoSuchMethodException("mesh point selection weight");
@@ -184,8 +187,8 @@ final class NativeMeshMirrorCounterpartOps {
         final Constructor<?> constructor = edgeConstructor(edge.getClass(), type);
         if (constructor == null) return null;
         final Object rebuilt = startId < endId
-                ? constructor.newInstance(startId, endId, type)
-                : constructor.newInstance(endId, startId, type);
+                ? HostHandleBinder.newInstance(constructor, startId, endId, type)
+                : HostHandleBinder.newInstance(constructor, endId, startId, type);
         final Object edges = call(mesh, "getEdges", NO_PARAMS);
         if (!(edges instanceof Collection<?> collection)) return null;
         for (Object candidate : collection) if (rebuilt.equals(candidate)) return candidate;
@@ -194,7 +197,7 @@ final class NativeMeshMirrorCounterpartOps {
 
     private static Constructor<?> edgeConstructor(final Class<?> sourceType, final Object edgeType) {
         final Class<?> edgeClass = edgeType == null ? null : edgeType.getClass().getEnclosingClass();
-        for (final Class<?> current : ReflectAccess.hierarchy(sourceType)) {
+        for (final Class<?> current : HostHandleBinder.hierarchy(sourceType)) {
             if (edgeClass != null && current == edgeClass) break;
             final Constructor<?> constructor = threeArgumentEdgeConstructor(current);
             if (constructor != null) return constructor;
@@ -209,7 +212,7 @@ final class NativeMeshMirrorCounterpartOps {
                 continue;
             }
             try {
-                ReflectAccess.open(candidate);
+                HostHandleBinder.open(candidate);
                 return candidate;
             } catch (RuntimeException ignored) {
                 return null;

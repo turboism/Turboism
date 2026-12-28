@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
@@ -518,12 +518,13 @@ public final class NativeMotionSyncServiceBridge {
     private Object instantiatePreset(final ClassLoader loader, final MotionSyncService.CreatePresetRequest request) {
         try {
             final Class<?> presetIdClass = loadHostClass(profile.presetIdClass(), loader);
-            final Constructor<?> idCtor = ReflectAccess.publicConstructor(presetIdClass, String.class);
-            final Object presetId = idCtor.newInstance(request.id());
+            final Constructor<?> idCtor = HostHandleBinder.publicConstructor(presetIdClass, String.class);
+            final Object presetId = HostHandleBinder.newInstance(idCtor, request.id());
 
             final Class<?> presetClass = loadHostClass(profile.presetClass(), loader);
-            final Constructor<?> presetCtor = ReflectAccess.publicConstructor(presetClass, presetIdClass, String.class);
-            final Object preset = presetCtor.newInstance(presetId, request.name());
+            final Constructor<?> presetCtor =
+                    HostHandleBinder.publicConstructor(presetClass, presetIdClass, String.class);
+            final Object preset = HostHandleBinder.newInstance(presetCtor, presetId, request.name());
             if (request.mapping().isPresent()) {
                 final Object nativeMapping =
                         toNativeMapping.apply(request.mapping().get());
@@ -766,17 +767,17 @@ public final class NativeMotionSyncServiceBridge {
         try {
             final Class<?> managerClass = loadHostClass(profile.presetManagerClass(), hostLoader);
             final Method defaultUrlGetter =
-                    ReflectAccess.declaredMethod(managerClass, profile.presetManagerDefaultUrlGetter());
+                    HostHandleBinder.declaredMethodMember(managerClass, profile.presetManagerDefaultUrlGetter());
             defaultUrlGetter.setAccessible(true);
-            final URL defaultUrl = (URL) defaultUrlGetter.invoke(null);
+            final URL defaultUrl = (URL) HostHandleBinder.invokeMethod(defaultUrlGetter, null);
 
             final Method userFileGetter =
-                    ReflectAccess.declaredMethod(managerClass, profile.presetManagerUserFileGetter());
+                    HostHandleBinder.declaredMethodMember(managerClass, profile.presetManagerUserFileGetter());
             userFileGetter.setAccessible(true);
-            final File userFile = (File) userFileGetter.invoke(null);
+            final File userFile = (File) HostHandleBinder.invokeMethod(userFileGetter, null);
 
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(managerClass, URL.class, File.class);
-            final Object instance = ctor.newInstance(defaultUrl, userFile);
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(managerClass, URL.class, File.class);
+            final Object instance = HostHandleBinder.newInstance(ctor, defaultUrl, userFile);
             CACHED_PRESET_MANAGER.set(new CachedPresetManager(profile.version(), hostLoader, instance));
             return instance;
         } catch (ReflectiveOperationException failure) {
@@ -838,7 +839,7 @@ public final class NativeMotionSyncServiceBridge {
         try {
             final Method method = findCompatibleMethod(target.getClass(), methodName, args);
             method.setAccessible(true);
-            return method.invoke(target, args);
+            return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException invocation) {
             final Throwable cause = invocation.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -853,9 +854,9 @@ public final class NativeMotionSyncServiceBridge {
     private static Object invokeWithSignature(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object[] args) {
         try {
-            final Method method = ReflectAccess.publicMethod(target.getClass(), methodName, paramTypes);
+            final Method method = HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
             method.setAccessible(true);
-            return method.invoke(target, args);
+            return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException invocation) {
             final Throwable cause = invocation.getCause();
             if (cause instanceof RuntimeException runtime) {

@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorNativeMethodTransformer;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -216,7 +217,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
                         actionDispatchClassName,
                         inputIngressClassName)) {
                     currentName = name;
-                    final Class<?> defined = Class.forName(name, false, loader);
+                    final Class<?> defined = HostClassCache.load(loader, name, false);
                     if (defined.getClassLoader() != loader) {
                         throw new IllegalStateException("warp alt mirror lazy target loader mismatch: " + name);
                     }

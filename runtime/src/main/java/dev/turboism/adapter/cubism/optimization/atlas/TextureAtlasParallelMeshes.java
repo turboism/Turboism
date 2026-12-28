@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.core.reflect.CodeSources;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -65,14 +67,14 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final String PROGRESS_DEFAULT = OptimizationCommonHostNames.PROGRESS_DEFAULT;
     private static final String DEFAULT_PROGRESS_METHOD = OptimizationCommonHostNames.DEFAULT_PROGRESS_METHOD;
     private static final String DELAUNAY_SOLVER_SUFFIX = OptimizationAtlasHostNames.DELAUNAY_SOLVER_SUFFIX;
-    private static final String BRUSH_METHOD = "getBrush";
-    private static final String TEXTURE_INPUT_METHOD = "getTextureInput";
-    private static final String EDITABLE_MESH_METHOD = "getEditableMesh";
-    private static final String DELAUNAY_METHOD = "getUseDelaunayTriangulation";
-    private static final String EDGE_REVISION_METHOD = "get_edge_edit_version";
-    private static final String POSITION_REVISION_METHOD = "get_postion_edit_version";
-    private static final String CACHED_REVISION_METHOD = "getCache_version_gl_indices$core";
-    private static final String POINT_COUNT_METHOD = "getPointCount";
+    private static final String BRUSH_METHOD = hostSymbol("artPathSource.getBrush");
+    private static final String TEXTURE_INPUT_METHOD = hostSymbol("cArtPathBrush.getTextureInput");
+    private static final String EDITABLE_MESH_METHOD = hostSymbol("cArtMeshSource.getEditableMesh");
+    private static final String DELAUNAY_METHOD = hostSymbol("gEditableMesh2.getUseDelaunayTriangulation");
+    private static final String EDGE_REVISION_METHOD = hostSymbol("gEditableMesh2.getEdgeEditVersion");
+    private static final String POSITION_REVISION_METHOD = hostSymbol("gEditableMesh2.getPostionEditVersion");
+    private static final String CACHED_REVISION_METHOD = hostSymbol("gEditableMesh2.getCacheVersionGlIndicesCore");
+    private static final String POINT_COUNT_METHOD = hostSymbol("gPointRenderer.getPointCount");
     private static final String PROGRESS_PACKAGE_PREFIX =
             TextureAtlasMeshSolverTransformer.PROGRESS_PACKAGE_PREFIX.replace('/', '.');
     private static final int APPLY_PARAMETER_COUNT = 4;
@@ -506,59 +508,60 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             if (apply == null) return Optional.empty();
             final Class<?> progressType = apply.getParameterTypes()[PROGRESS_PARAMETER_INDEX];
             final Object progressProvider =
-                    ReflectAccess.publicField(progressType, PROGRESS_DEFAULT).get(null);
-            final Object progress = ReflectAccess.publicMethod(progressProvider.getClass(), DEFAULT_PROGRESS_METHOD)
-                    .invoke(progressProvider);
+                    HostHandleBinder.publicField(progressType, PROGRESS_DEFAULT).get(null);
+            final Object progress = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(progressProvider.getClass(), DEFAULT_PROGRESS_METHOD),
+                    progressProvider);
             final Class<?> solverBase = type(
                     loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationCommonHostNames.SOLVER_BASE);
             final Class<?> solverClass =
                     type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + DELAUNAY_SOLVER_SUFFIX);
-            final Method solverContext = ReflectAccess.publicMethod(solverBase, SOLVER_CONTEXT_METHOD);
+            final Method solverContext = HostHandleBinder.publicMethod(solverBase, SOLVER_CONTEXT_METHOD);
             final Class<?> ctxClass = solverContext.getReturnType();
             final Class<?> artMesh = loader.loadClass(ART_MESH);
             final Class<?> artPath = loader.loadClass(ART_PATH);
             final Class<?> brushClass =
-                    ReflectAccess.publicMethod(artPath, BRUSH_METHOD).getReturnType();
-            final Method textureInputMethod = ReflectAccess.publicMethod(brushClass, TEXTURE_INPUT_METHOD);
+                    HostHandleBinder.publicMethod(artPath, BRUSH_METHOD).getReturnType();
+            final Method textureInputMethod = HostHandleBinder.publicMethod(brushClass, TEXTURE_INPUT_METHOD);
             final Method pathEditableMesh =
-                    ReflectAccess.publicMethod(textureInputMethod.getReturnType(), EDITABLE_MESH_METHOD);
+                    HostHandleBinder.publicMethod(textureInputMethod.getReturnType(), EDITABLE_MESH_METHOD);
             final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
             final MethodType objToInt = MethodType.methodType(int.class, Object.class);
             final MethodType objListToVoid = MethodType.methodType(void.class, Object.class, List.class);
             return Optional.of(new Host(
                     loader,
                     progress,
-                    lookup.unreflectConstructor(ReflectAccess.publicConstructor(solverClass))
+                    lookup.unreflectConstructor(HostHandleBinder.publicConstructor(solverClass))
                             .asType(MethodType.methodType(Object.class)),
                     artMesh,
                     artPath,
-                    lookup.unreflect(ReflectAccess.publicMethod(artMesh, EDITABLE_MESH_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(artMesh, EDITABLE_MESH_METHOD))
                             .asType(objToObj),
-                    lookup.unreflect(ReflectAccess.publicMethod(artPath, BRUSH_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(artPath, BRUSH_METHOD))
                             .asType(objToObj),
                     lookup.unreflect(textureInputMethod).asType(objToObj),
                     lookup.unreflect(pathEditableMesh).asType(objToObj),
-                    lookup.unreflect(ReflectAccess.publicMethod(mesh, DELAUNAY_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, DELAUNAY_METHOD))
                             .asType(MethodType.methodType(boolean.class, Object.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(mesh, EDGE_REVISION_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, EDGE_REVISION_METHOD))
                             .asType(objToInt),
-                    lookup.unreflect(ReflectAccess.publicMethod(mesh, POSITION_REVISION_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, POSITION_REVISION_METHOD))
                             .asType(objToInt),
-                    lookup.unreflect(ReflectAccess.publicMethod(mesh, CACHED_REVISION_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, CACHED_REVISION_METHOD))
                             .asType(objToInt),
-                    lookup.unreflect(ReflectAccess.publicMethod(mesh, POINT_COUNT_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(mesh, POINT_COUNT_METHOD))
                             .asType(objToInt),
                     lookup.unreflect(solverContext).asType(objToObj),
-                    lookup.unreflect(ReflectAccess.publicMethod(solverBase, SOLVER_SOLVE_METHOD, progressType))
+                    lookup.unreflect(HostHandleBinder.publicMethod(solverBase, SOLVER_SOLVE_METHOD, progressType))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(ctxClass, CONTEXT_SET_POINTS_METHOD, List.class))
+                    lookup.unreflect(HostHandleBinder.publicMethod(ctxClass, CONTEXT_SET_POINTS_METHOD, List.class))
                             .asType(objListToVoid),
-                    lookup.unreflect(
-                                    ReflectAccess.publicMethod(ctxClass, CONTEXT_ADD_EDGE_METHOD, int.class, int.class))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    ctxClass, CONTEXT_ADD_EDGE_METHOD, int.class, int.class))
                             .asType(MethodType.methodType(void.class, Object.class, int.class, int.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(ctxClass, CONTEXT_SET_CONTOURS_METHOD, List.class))
+                    lookup.unreflect(HostHandleBinder.publicMethod(ctxClass, CONTEXT_SET_CONTOURS_METHOD, List.class))
                             .asType(objListToVoid),
-                    lookup.unreflect(ReflectAccess.publicMethod(ctxClass, CONTEXT_TRIANGLES_METHOD))
+                    lookup.unreflect(HostHandleBinder.publicMethod(ctxClass, CONTEXT_TRIANGLES_METHOD))
                             .asType(MethodType.methodType(int[][].class, Object.class))));
         }
 

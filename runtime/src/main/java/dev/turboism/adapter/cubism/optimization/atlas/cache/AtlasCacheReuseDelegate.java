@@ -1,8 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -1211,9 +1214,11 @@ public final class AtlasCacheReuseDelegate {
                             .asType(MethodType.methodType(int.class, Object.class)),
                     lookup.unreflectGetter(field(atlas, "modelImages"))
                             .asType(MethodType.methodType(Object.class, Object.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(atlas, "setCachedAtlasImage", side.resourceClass))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    atlas, hostSymbol("textureAtlas.setCachedAtlasImage"), side.resourceClass))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(atlas, "setDirty_cachedAtlasImage", boolean.class))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    atlas, hostSymbol("textureAtlas.setDirtyCachedAtlasImage"), boolean.class))
                             .asType(MethodType.methodType(void.class, Object.class, boolean.class)),
                     side);
         } catch (ReflectiveOperationException missing) {
@@ -1230,17 +1235,18 @@ public final class AtlasCacheReuseDelegate {
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodType unaryObject = MethodType.methodType(Object.class, Object.class);
         try {
-            final Class<?> entry = Class.forName(
-                    "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry", false, loader);
-            final Class<?> guid = Class.forName("com.live2d.type.Guid", false, loader);
-            final Class<?> affine = Class.forName("com.live2d.type.CAffine", false, loader);
+            final Class<?> entry = HostClassCache.load(
+                    loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry", false);
+            final Class<?> guid = HostClassCache.load(loader, "com.live2d.type.Guid", false);
+            final Class<?> affine = HostClassCache.load(loader, "com.live2d.type.CAffine", false);
             final Class<?> modelImage =
-                    Class.forName("com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false, loader);
-            final Class<?> resource = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            final Class<?> writable = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
-            final Class<?> colorType = Class.forName(OptimizationAtlasHostNames.COLOR_TYPE, false, loader);
-            final Field defaultColorTypeField = ReflectAccess.declaredField(resource, "DEFAULT_COLOR_TYPE");
-            ReflectAccess.open(defaultColorTypeField);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false);
+            final Class<?> resource = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
+            final Class<?> writable = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
+            final Class<?> colorType = HostClassCache.load(loader, OptimizationAtlasHostNames.COLOR_TYPE, false);
+            final Field defaultColorTypeField =
+                    HostHandleBinder.declaredField(resource, hostSymbol("imageResource.defaultColorType"));
+            HostHandleBinder.open(defaultColorTypeField);
             final MethodHandle defaultColorTypeGetter =
                     lookup.unreflectGetter(defaultColorTypeField).asType(MethodType.methodType(Object.class));
             final Object defaultColorTypeValue;
@@ -1251,28 +1257,34 @@ public final class AtlasCacheReuseDelegate {
                 throw new IllegalStateException("atlas cache-reuse default color type unreadable", failure);
             }
             return new SideHandles(
-                    lookup.unreflect(ReflectAccess.publicMethod(entry, "getModelImageGuid"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    entry, hostSymbol("modelImageEntry.getModelImageGuid")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(guid, "getUuidString"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(guid, hostSymbol("guid.getUuidString")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(entry, "calcModelImageLocalToAtlasTransform"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    entry, hostSymbol("modelImageEntry.calcModelImageLocalToAtlasTransform")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(affine, "getMatrix"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(affine, hostSymbol("affine.getMatrix")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(entry, "getModelImage"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(entry, hostSymbol("modelImageEntry.getModelImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, "getModelImageVersion"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    modelImage, hostSymbol("modelImage.getModelImageVersion")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, "getFilteredImage"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    modelImage, hostSymbol("modelImage.getFilteredImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(resource, "getImage"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(resource, hostSymbol("imageResource.getImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(writable, "getJBufferedImage"))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    writable, hostSymbol("writableImage.getJBufferedImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(writable, "copyAs", colorType, boolean.class))
+                    lookup.unreflect(HostHandleBinder.publicMethod(
+                                    writable, hostSymbol("writableImage.copyAs"), colorType, boolean.class))
                             .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
                     lookup.unreflectConstructor(
-                                    ReflectAccess.publicConstructor(resource, writable, colorType, boolean.class))
+                                    HostHandleBinder.publicConstructor(resource, writable, colorType, boolean.class))
                             .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
                     defaultColorTypeValue,
                     resource);
@@ -1282,8 +1294,8 @@ public final class AtlasCacheReuseDelegate {
     }
 
     private static Field field(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = ReflectAccess.declaredField(owner, name);
-        ReflectAccess.open(field);
+        final Field field = HostHandleBinder.declaredField(owner, name);
+        HostHandleBinder.open(field);
         return field;
     }
 

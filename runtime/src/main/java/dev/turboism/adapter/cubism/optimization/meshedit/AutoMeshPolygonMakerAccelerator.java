@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.geom.Point2D;
@@ -485,11 +485,11 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static DistanceMapBindings resolveDistanceMapBindings(final Class<?> type) {
         try {
-            final Field flagField = ReflectAccess.declaredField(type, DIST_FLAG_FIELD);
-            final Field labelsField = ReflectAccess.declaredField(type, DIST_LABELS_FIELD);
-            final Field distancesField = ReflectAccess.declaredField(type, DIST_VALUES_FIELD);
-            final Field widthField = ReflectAccess.declaredField(type, DIST_WIDTH_FIELD);
-            final Field heightField = ReflectAccess.declaredField(type, DIST_HEIGHT_FIELD);
+            final Field flagField = HostHandleBinder.declaredField(type, DIST_FLAG_FIELD);
+            final Field labelsField = HostHandleBinder.declaredField(type, DIST_LABELS_FIELD);
+            final Field distancesField = HostHandleBinder.declaredField(type, DIST_VALUES_FIELD);
+            final Field widthField = HostHandleBinder.declaredField(type, DIST_WIDTH_FIELD);
+            final Field heightField = HostHandleBinder.declaredField(type, DIST_HEIGHT_FIELD);
             flagField.setAccessible(true);
             labelsField.setAccessible(true);
             distancesField.setAccessible(true);
@@ -497,7 +497,7 @@ public final class AutoMeshPolygonMakerAccelerator {
             heightField.setAccessible(true);
             int maxDist = DEFAULT_MAX_DISTANCE;
             try {
-                final Field maxField = ReflectAccess.declaredField(type, DIST_MAX_FIELD);
+                final Field maxField = HostHandleBinder.declaredField(type, DIST_MAX_FIELD);
                 maxField.setAccessible(true);
                 maxDist = maxField.getInt(null);
             } catch (final ReflectiveOperationException ignored) {
@@ -518,7 +518,7 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static PolygonMakerBindings resolvePolygonMakerBindings(final Class<?> type) {
         try {
-            final Field labelMapField = ReflectAccess.declaredField(type, MAKER_LABEL_MAP_FIELD);
+            final Field labelMapField = HostHandleBinder.declaredField(type, MAKER_LABEL_MAP_FIELD);
             labelMapField.setAccessible(true);
             return new PolygonMakerBindings(labelMapField);
         } catch (final ReflectiveOperationException failure) {
@@ -528,10 +528,10 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static LabelMapBindings resolveLabelMapBindings(final Class<?> type) {
         try {
-            final Field dataField = ReflectAccess.declaredField(type, LABEL_MAP_DATA_FIELD);
-            final Field widthField = ReflectAccess.declaredField(type, LABEL_MAP_WIDTH_FIELD);
-            final Field heightField = ReflectAccess.declaredField(type, LABEL_MAP_HEIGHT_FIELD);
-            final Field dirtyField = ReflectAccess.declaredField(type, LABEL_MAP_DIRTY_FIELD);
+            final Field dataField = HostHandleBinder.declaredField(type, LABEL_MAP_DATA_FIELD);
+            final Field widthField = HostHandleBinder.declaredField(type, LABEL_MAP_WIDTH_FIELD);
+            final Field heightField = HostHandleBinder.declaredField(type, LABEL_MAP_HEIGHT_FIELD);
+            final Field dirtyField = HostHandleBinder.declaredField(type, LABEL_MAP_DIRTY_FIELD);
             dataField.setAccessible(true);
             widthField.setAccessible(true);
             heightField.setAccessible(true);

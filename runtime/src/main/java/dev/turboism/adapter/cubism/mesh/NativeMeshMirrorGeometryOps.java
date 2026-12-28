@@ -3,8 +3,9 @@ package dev.turboism.adapter.cubism.mesh;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
 import dev.turboism.sdk.cubism.mesh.MeshPointRef;
@@ -67,7 +68,7 @@ final class NativeMeshMirrorGeometryOps {
         if (method == null) throw new NoSuchMethodException("mesh point addition");
         final Object type = enumConstant(method.getParameterTypes()[2], pointTypeName);
         if (type == null) throw new NoSuchFieldException(pointTypeName + " point type");
-        final Object result = method.invoke(mesh, x, y, type, -1L);
+        final Object result = HostHandleBinder.invokeMethod(method, mesh, x, y, type, -1L);
         return result instanceof Number number ? number.intValue() : -1;
     }
 
@@ -206,11 +207,12 @@ final class NativeMeshMirrorGeometryOps {
     static void disarmNativePointAddPreview(final ClassLoader loader) {
         if (loader == null) return;
         try {
-            final Class<?> toolModeClass = Class.forName(
-                    "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual", false, loader);
+            final Class<?> toolModeClass = HostClassCache.load(
+                    loader, "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual", false);
             java.lang.reflect.Field subToolField = null;
             try {
-                subToolField = ReflectAccess.declaredField(toolModeClass, "currentMeshEditSubTool");
+                subToolField = HostHandleBinder.declaredField(
+                        toolModeClass, hostSymbol("toolModeMeshEditManual.currentSubTool"));
             } catch (NoSuchFieldException ignored) {
                 for (java.lang.reflect.Field candidate : toolModeClass.getDeclaredFields()) {
                     if (Modifier.isStatic(candidate.getModifiers())
@@ -221,7 +223,7 @@ final class NativeMeshMirrorGeometryOps {
                 }
             }
             if (subToolField == null) return;
-            ReflectAccess.open(subToolField);
+            HostHandleBinder.open(subToolField);
             final Class<?> subToolEnum = subToolField.getType();
             Object arrow = enumConstant(subToolEnum, "ARROW");
             if (arrow == null) {
@@ -239,7 +241,8 @@ final class NativeMeshMirrorGeometryOps {
         for (Method method :
                 MethodHandleCache.overloads(mesh.getClass(), HOST_TRIANGLES, HOST_TRIANGLE_PARAMETER_COUNT)) {
             if (Modifier.isStatic(method.getModifiers())) {
-                return (int[]) method.invoke(null, mesh, null, false, HOST_TRIANGLE_DEFAULTS, null);
+                return (int[])
+                        HostHandleBinder.invokeMethod(method, null, mesh, null, false, HOST_TRIANGLE_DEFAULTS, null);
             }
         }
         return null;
@@ -309,7 +312,7 @@ final class NativeMeshMirrorGeometryOps {
         // Native getPos() returns MPoint2, but moveToOnLocal accepts GVector2.
         final Constructor<?> vector = vectorConstructor(move.getParameterTypes()[0]);
         if (vector == null) throw new NoSuchMethodException("mesh point vector construction");
-        move.invoke(point, vector.newInstance(x, y), 1.0f);
+        HostHandleBinder.invokeMethod(move, point, HostHandleBinder.newInstance(vector, x, y), 1.0f);
     }
 
     static boolean canAddEdge(final Object mesh, final MeshEdgeRef edge) {
@@ -326,7 +329,8 @@ final class NativeMeshMirrorGeometryOps {
         if (method == null) throw new NoSuchMethodException("mesh edge addition");
         final Object type = edgeType(method, edge);
         final int before = edgeCount(mesh);
-        final Object result = method.invoke(mesh, edge.startPointId(), edge.endPointId(), type, false, checkCrossings);
+        final Object result = HostHandleBinder.invokeMethod(
+                method, mesh, edge.startPointId(), edge.endPointId(), type, false, checkCrossings);
         final int after = edgeCount(mesh);
         if (checkCrossings && result == null && after == before) return false;
         if (after != before + 1) throw new IllegalStateException("host added no edge");
@@ -440,11 +444,11 @@ final class NativeMeshMirrorGeometryOps {
         if (handler == null) return 0;
         final Method remove = declaredMethod(handler.getClass(), HOST_REMOVE_EDGES_INTO_REMOVE, List.class);
         if (remove == null || !hasUndoAttachmentMethod(groupUndo)) return 0;
-        final Object undo = remove.invoke(handler, live);
+        final Object undo = HostHandleBinder.invokeMethod(remove, handler, live);
         if (undo == null) return 0;
         final Method plusAssign = declaredMethod(groupUndo.getClass(), "plusAssign", undo.getClass());
         if (plusAssign == null) throw new NoSuchMethodException("mesh edge undo attachment");
-        plusAssign.invoke(groupUndo, undo);
+        HostHandleBinder.invokeMethod(plusAssign, groupUndo, undo);
         return live.size();
     }
 }

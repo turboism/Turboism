@@ -1,8 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
@@ -78,8 +79,8 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final String EDIT_LAYER_CLASS =
             "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage";
     private static final String GET_IMAGE_METHOD = "getImage";
-    private static final String CREATE_SCALED_METHOD = "createScaled";
-    private static final String GET_BUFFERED_IMAGE_METHOD = "getJBufferedImage";
+    private static final String CREATE_SCALED_METHOD = hostSymbol("writableImage.createScaled");
+    private static final String GET_BUFFERED_IMAGE_METHOD = hostSymbol("writableImage.getJBufferedImage");
 
     private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
 
@@ -752,14 +753,17 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 final Class<?> colorTypeClass = loader.loadClass(COLOR_TYPE_CLASS);
                 return Optional.of(new Host(
                         srcImageClass,
-                        lookup.unreflect(ReflectAccess.publicMethod(srcImageClass, GET_IMAGE_METHOD))
+                        lookup.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                                        srcImageClass, GET_IMAGE_METHOD))
                                 .asType(OBJ_TO_OBJ),
-                        lookup.unreflect(ReflectAccess.publicMethod(
+                        lookup.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
                                         writableClass, CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass))
                                 .asType(CREATE_SCALED_TYPE),
-                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
+                        lookup.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                                        writableClass, GET_BUFFERED_IMAGE_METHOD))
                                 .asType(OBJ_TO_BUFFERED),
-                        lookup.unreflectConstructor(ReflectAccess.publicConstructor(writableClass, BufferedImage.class))
+                        lookup.unreflectConstructor(dev.turboism.core.reflect.HostHandleBinder.publicConstructor(
+                                        writableClass, BufferedImage.class))
                                 .asType(BUFFERED_TO_OBJ)));
             } catch (ReflectiveOperationException
                     | LinkageError

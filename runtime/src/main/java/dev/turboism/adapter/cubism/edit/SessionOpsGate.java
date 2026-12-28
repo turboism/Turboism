@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.Objects;
@@ -18,11 +19,11 @@ final class SessionOpsGate {
         return family.cast(Proxy.newProxyInstance(
                 family.getClassLoader(), new Class<?>[] {family}, (proxy, method, args) -> {
                     if (method.getDeclaringClass() == Object.class) {
-                        return method.invoke(delegate, args);
+                        return HostHandleBinder.invokeMethod(method, delegate, args);
                     }
                     session.requireAdmitting();
                     try {
-                        return method.invoke(delegate, args);
+                        return HostHandleBinder.invokeMethod(method, delegate, args);
                     } catch (InvocationTargetException failure) {
                         throw failure.getCause();
                     }

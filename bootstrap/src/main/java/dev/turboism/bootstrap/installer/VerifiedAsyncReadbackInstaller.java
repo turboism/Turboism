@@ -16,6 +16,7 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
@@ -91,12 +92,12 @@ public final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
     }
 
     private static List<WeaveTarget> targets(final Path jogl, final WeaveSource source) throws Exception {
-        final Class<?> entry = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(AsyncReadbackTarget.OWNER), false, source.loader());
+        final Class<?> entry = HostClassCache.load(
+                source.loader(), VerifiedHookInstallerSupport.toBinaryName(AsyncReadbackTarget.OWNER), false);
         VerifiedHookInstallerSupport.attestClassSource(
                 entry, entry.getClassLoader(), jogl, "async readback loader/source mismatch: " + entry.getName());
         // The rewritten bytecode calls the bridge statically, so it must link from the JOGL loader.
-        Class.forName(AsyncReadbackTarget.BRIDGE_CLASS, false, entry.getClassLoader());
+        HostClassCache.load(entry.getClassLoader(), AsyncReadbackTarget.BRIDGE_CLASS, false);
         final byte[] reference;
         try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(jogl)) {
             reference = VerifiedHookInstallerSupport.readReferenceBytes(

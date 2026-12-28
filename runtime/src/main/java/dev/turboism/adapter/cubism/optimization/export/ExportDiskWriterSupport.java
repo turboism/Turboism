@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
@@ -304,8 +304,8 @@ public final class ExportDiskWriterSupport {
         }
         final PairHandles handles = resolvePairHandles(pair.getClass());
         try {
-            final Object name = handles.name.invoke(pair);
-            final Object bytes = handles.bytes.invoke(pair);
+            final Object name = HostHandleBinder.invokeMethod(handles.name, pair);
+            final Object bytes = HostHandleBinder.invokeMethod(handles.bytes, pair);
             if (name == null || !(bytes instanceof byte[] payload)) {
                 return null;
             }
@@ -350,8 +350,8 @@ public final class ExportDiskWriterSupport {
         PairHandles(final Class<?> owner) {
             this.owner = owner;
             try {
-                this.name = ReflectAccess.open(ReflectAccess.publicMethod(owner, PAIR_NAME_ACCESSOR));
-                this.bytes = ReflectAccess.open(ReflectAccess.publicMethod(owner, PAIR_BYTES_ACCESSOR));
+                this.name = HostHandleBinder.open(HostHandleBinder.publicMethod(owner, PAIR_NAME_ACCESSOR));
+                this.bytes = HostHandleBinder.open(HostHandleBinder.publicMethod(owner, PAIR_BYTES_ACCESSOR));
             } catch (NoSuchMethodException absent) {
                 throw new IllegalStateException("Turboism cannot read export artifact pairs", absent);
             }

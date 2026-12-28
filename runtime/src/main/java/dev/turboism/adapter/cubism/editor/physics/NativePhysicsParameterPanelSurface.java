@@ -56,7 +56,7 @@ import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceS
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowSource;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
@@ -194,7 +194,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             if (borderPaneGetter == null || modelGetter == null) {
                 return null;
             }
-            final Object borderPane = borderPaneGetter.invoke(parameterPanel);
+            final Object borderPane = HostHandleBinder.invokeMethod(borderPaneGetter, parameterPanel);
             if (borderPane == null) {
                 return null;
             }
@@ -323,7 +323,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
      */
     public Object resolvePhysicsSettingsSet() {
         try {
-            final Object model = modelGetter.invoke(attributeOwner);
+            final Object model = HostHandleBinder.invokeMethod(modelGetter, attributeOwner);
             if (model == null) {
                 return null;
             }
@@ -483,14 +483,14 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         }
         final Object panelComponent = eventBridge.observedComponent() != null
                 ? eventBridge.observedComponent()
-                : ReflectAccess.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
+                : HostHandleBinder.tryInvokeZeroArg(borderPane, C_WIDGET_GET_COMPONENT);
         if (!eventBridge.checkDisplayable(panelComponent)) {
             return;
         }
         if (!hasActiveConsumer()) {
             return;
         }
-        final Object model = modelGetter.invoke(attributeOwner);
+        final Object model = HostHandleBinder.invokeMethod(modelGetter, attributeOwner);
         if (model == null) {
             return;
         }
@@ -661,9 +661,9 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         invoke(titleBar, C_WIDGET_SET_OPAQUE, Boolean.FALSE);
         invoke(titleBar, C_CONTAINER_ADD, titleLabel);
         final Set<Component> targets = Collections.newSetFromMap(new IdentityHashMap<>());
-        addComponentTarget(targets, ReflectAccess.tryInvokeZeroArg(titleLabel, PARAMETER_LABEL_GETTER));
-        addComponentTarget(targets, ReflectAccess.tryInvokeZeroArg(titleLabel, C_WIDGET_GET_COMPONENT));
-        addComponentTarget(targets, ReflectAccess.tryInvokeZeroArg(titleBar, C_WIDGET_GET_COMPONENT));
+        addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleLabel, PARAMETER_LABEL_GETTER));
+        addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleLabel, C_WIDGET_GET_COMPONENT));
+        addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleBar, C_WIDGET_GET_COMPONENT));
         for (final Component target : targets) {
             attachClick(target, onClick);
         }
