@@ -333,6 +333,7 @@ public final class HookEnvironment {
      * @param exact resolves a profile from an exact reviewed artifact digest
      * @param generation resolves a profile from a reviewed Cubism version string
      * @return the exact profile, else the admitted generation's profile, else empty
+     * @param <<P>> generic type parameter
      */
     public <P> Optional<P> hostProfile(
             final HostArtifactDigest artifact,
@@ -355,6 +356,7 @@ public final class HookEnvironment {
      * @param exact resolves a profile from an exact reviewed artifact digest
      * @param generation resolves a profile from a reviewed Cubism version string
      * @return the exact profile, else the bound generation's profile, else empty
+     * @param <<P>> generic type parameter
      */
     public static <P> Optional<P> hostProfile(
             final HostArtifactDigest artifact,

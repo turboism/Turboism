@@ -218,7 +218,10 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
         return Files.readAllBytes(FileSystems.getFileSystem(URI.create("jrt:/")).getPath(path));
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public synchronized void install() throws Exception {
         install(false);
     }

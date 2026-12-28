@@ -123,6 +123,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
      * Creates a new {@code VerifiedMatrixScratchInstaller} instance.
      *
      * @param context the context
+     * @throws Exception if the operation fails
      */
     public VerifiedMatrixScratchInstaller(final InstallContext context) throws Exception {
         this.context = context;

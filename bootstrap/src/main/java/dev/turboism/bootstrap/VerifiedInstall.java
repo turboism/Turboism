@@ -295,6 +295,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
      * retransforming yet so a phase can combine retransformations into one safepoint.
      *
      * @return distinct non-null target classes requiring retransformation
+     * @throws Exception if the operation fails
      */
     public List<Class<?>> prepareAndRegister() throws Exception {
         final Instrumentation instrumentation = context.instrumentation();
@@ -360,7 +361,10 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         return targets;
     }
 
-    /** Verifies every target's weave proof and confirms post-weave effects after retransformation. */
+    /**
+     * Verifies every target's weave proof and confirms post-weave effects after retransformation.
+     * @throws Exception if the operation fails
+     */
     public void finishAfterRetransform() throws Exception {
         final long verifyStartedAt = System.nanoTime();
         verifyWeave();

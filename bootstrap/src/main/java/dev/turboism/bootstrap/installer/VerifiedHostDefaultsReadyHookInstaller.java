@@ -35,6 +35,7 @@ public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseab
      * @param hostArtifact the hostArtifact
      * @param hostClassLoader the hostClassLoader
      * @param loadedClasses the loadedClasses
+     * @throws IOException if the operation fails
      */
     public VerifiedHostDefaultsReadyHookInstaller(
             final Instrumentation instrumentation,
@@ -92,7 +93,10 @@ public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseab
         return OffCanvasBackgroundHostAccess.defaultsReadyTargets(version);
     }
 
-    /** Installs the transformer and retransforms any already-loaded theme setup classes. */
+    /**
+     * Installs the transformer and retransforms any already-loaded theme setup classes.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

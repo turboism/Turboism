@@ -88,6 +88,7 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
      * @param config the config
      * @param requested the requested
      * @return the result
+     * @throws IOException if the operation fails
      */
     public static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
@@ -102,6 +103,7 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
      * @param requested the requested
      * @param jvmFeature the jvmFeature
      * @return the result
+     * @throws IOException if the operation fails
      */
     public static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvmFeature)
@@ -254,7 +256,10 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
         return actual == expected ? null : VerifiedInstall.SITES_PREFIX + actual + "/" + expected;
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public synchronized void install() throws Exception {
         handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }

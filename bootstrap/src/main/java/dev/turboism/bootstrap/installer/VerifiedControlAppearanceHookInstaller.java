@@ -255,7 +255,10 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
                 loadedClasses);
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

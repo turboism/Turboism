@@ -124,6 +124,7 @@ public final class VerifiedWarpDeformEditAccelerationInstaller implements Verifi
      * @param config the config
      * @param requested the requested
      * @return the result
+     * @throws IOException if the operation fails
      */
     public static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {

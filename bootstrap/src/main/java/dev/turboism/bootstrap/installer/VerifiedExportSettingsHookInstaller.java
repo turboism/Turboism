@@ -249,7 +249,10 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
         return VerifiedHookInstallerSupport.toBinaryName(owner.ownerInternalName());
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

@@ -72,7 +72,10 @@ public final class VerifiedFileChooserHistoryHookInstaller implements AutoClosea
                 .build();
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

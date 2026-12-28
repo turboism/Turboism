@@ -106,7 +106,7 @@
     },
     "bootstrap": {
       "dev/turboism/bootstrap/HookManifest": 1,
-      "dev/turboism/bootstrap/VerifiedMatrixScratchInstaller": 1
+      "dev/turboism/bootstrap/installer/VerifiedMatrixScratchInstaller": 1
     }
   }
 }

@@ -108,6 +108,7 @@ public final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseab
      * @param instrumentation the instrumentation
      * @param artifact the artifact
      * @param loader the loader
+     * @throws Exception if the operation fails
      */
     public VerifiedModelInstanceCoalesceInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) throws Exception {
@@ -202,7 +203,10 @@ public final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseab
 
     private record Dependency(String name, String descriptor) {}
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public synchronized void install() throws Exception {
         if (installed) return;
         BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {

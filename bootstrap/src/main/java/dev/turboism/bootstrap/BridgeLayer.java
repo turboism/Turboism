@@ -33,7 +33,10 @@ public interface BridgeLayer extends AutoCloseable {
         };
     }
 
-    /** Publishes every slot the hook's woven bytes call. */
+    /**
+     * Publishes every slot the hook's woven bytes call.
+     * @throws Exception if the operation fails
+     */
     public default void install() throws Exception {}
 
     @Override

@@ -88,6 +88,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
      * @param instrumentation the instrumentation
      * @param hostArtifact the hostArtifact
      * @param hostClassLoader the hostClassLoader
+     * @throws Exception if the operation fails
      */
     public PerformanceFpsHookInstaller(
             final Instrumentation instrumentation,
@@ -133,7 +134,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
 
     /**
      * Wiring seam shared with the reviewed-artifact constructor: binds exact
-     * targets and a bounded L&F-readiness timeout. The artifact parameter is
+     * targets and a bounded L&amp;F-readiness timeout. The artifact parameter is
      * only used for protection-domain filtering and may be {@code null} in
      * tests.
      * @param instrumentation the instrumentation

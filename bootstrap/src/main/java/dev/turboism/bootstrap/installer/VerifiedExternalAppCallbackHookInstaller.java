@@ -34,6 +34,7 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
      * @param hostArtifact the hostArtifact
      * @param hostClassLoader the hostClassLoader
      * @param loadedClasses the loadedClasses
+     * @throws IOException if the operation fails
      */
     public VerifiedExternalAppCallbackHookInstaller(
             final Instrumentation instrumentation,
@@ -94,7 +95,10 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
                                 + ")"));
     }
 
-    /** Installs the transformer and retransforms the WebSocket server class if already loaded. */
+    /**
+     * Installs the transformer and retransforms the WebSocket server class if already loaded.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

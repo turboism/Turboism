@@ -206,6 +206,7 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
 
     /** Refusal thrown during sequential prepare when composed mode observes a missing or unready uniform seam. */
     public static final class SeamRefusalException extends IllegalStateException {
+        /** Reason detail for this refusal. */
         private final String reason;
 
         SeamRefusalException(final String reason) {

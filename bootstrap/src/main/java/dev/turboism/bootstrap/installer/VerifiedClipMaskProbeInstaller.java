@@ -60,6 +60,7 @@ public final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
      * @param instrumentation the instrumentation
      * @param artifact the artifact
      * @param loader the loader
+     * @throws Exception if the operation fails
      */
     public VerifiedClipMaskProbeInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) throws Exception {
@@ -72,6 +73,7 @@ public final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
      * @param instrumentation the instrumentation
      * @param artifact the artifact
      * @param loader the loader
+     * @throws Exception if the operation fails
      */
     public VerifiedClipMaskProbeInstaller(
             final Instrumentation instrumentation,
@@ -108,7 +110,10 @@ public final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
         bridge = new ClipMaskProbeBridge(loader);
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public synchronized void install() throws Exception {
         if (installed) return;
         BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {

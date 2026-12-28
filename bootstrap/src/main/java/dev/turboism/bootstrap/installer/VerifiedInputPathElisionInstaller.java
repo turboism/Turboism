@@ -270,7 +270,10 @@ public final class VerifiedInputPathElisionInstaller implements AutoCloseable {
         return sites == 2 ? null : "sites=" + sites;
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public synchronized void install() throws Exception {
         install(false);
     }

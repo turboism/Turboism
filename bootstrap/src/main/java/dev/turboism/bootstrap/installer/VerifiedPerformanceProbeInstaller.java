@@ -118,6 +118,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * @param hostClassLoader the hostClassLoader
      * @param carrierJar the carrierJar
      * @param scenario the scenario
+     * @throws Exception if the operation fails
      */
     public VerifiedPerformanceProbeInstaller(
             final Instrumentation instrumentation,
@@ -140,6 +141,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * @param hostClassLoader the hostClassLoader
      * @param carrierJar the carrierJar
      * @param scenario the scenario
+     * @throws Exception if the operation fails
      */
     public VerifiedPerformanceProbeInstaller(
             final Instrumentation instrumentation,
@@ -161,6 +163,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * @param carrierJar the carrierJar
      * @param scenario the scenario
      * @param admittedGeneration the admittedGeneration
+     * @throws Exception if the operation fails
      */
     public VerifiedPerformanceProbeInstaller(
             final Instrumentation instrumentation,
@@ -192,6 +195,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * @param carrierJar the carrierJar
      * @param scenario the scenario
      * @param admittedGeneration the admittedGeneration
+     * @throws Exception if the operation fails
      */
     public VerifiedPerformanceProbeInstaller(
             final Instrumentation instrumentation,
@@ -333,6 +337,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * @param output the output
      * @param runId the runId
      * @param rollbackOutput the rollbackOutput
+     * @throws Exception if the operation fails
      */
     public void install(
             final boolean capture,

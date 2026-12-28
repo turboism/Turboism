@@ -97,6 +97,7 @@ public final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstal
      * @param requested the requested
      * @param jvm the jvm
      * @return the result
+     * @throws IOException if the operation fails
      */
     public static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)

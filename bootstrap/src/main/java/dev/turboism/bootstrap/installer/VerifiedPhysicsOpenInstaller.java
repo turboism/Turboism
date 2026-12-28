@@ -43,6 +43,7 @@ public final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
      * @param artifact the artifact
      * @param target the target
      * @param loadedClasses the loadedClasses
+     * @throws IOException if the operation fails
      */
     public VerifiedPhysicsOpenInstaller(
             final Instrumentation instrumentation,
@@ -107,7 +108,10 @@ public final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
         return transformer.failure();
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

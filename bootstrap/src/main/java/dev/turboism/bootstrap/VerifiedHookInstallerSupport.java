@@ -96,6 +96,7 @@ public final class VerifiedHookInstallerSupport {
      * @param expectedLoader the expectedLoader
      * @param expectedArtifact the expectedArtifact
      * @param failureMessage the failureMessage
+     * @throws Exception if the operation fails
      */
     public static void attestClassSource(
             final Class<?> type,
@@ -137,6 +138,7 @@ public final class VerifiedHookInstallerSupport {
      * @param jar the jar
      * @param type the type
      * @return the result
+     * @throws Exception if the operation fails
      */
     public static byte[] readReferenceBytes(final JarFile jar, final Class<?> type) throws Exception {
         final long startedAt = System.nanoTime();
@@ -154,6 +156,7 @@ public final class VerifiedHookInstallerSupport {
      * @param type the type
      * @param missingMessage the missingMessage
      * @return the result
+     * @throws Exception if the operation fails
      */
     public static byte[] readReferenceBytes(final JarFile jar, final Class<?> type, final String missingMessage)
             throws Exception {
@@ -178,6 +181,7 @@ public final class VerifiedHookInstallerSupport {
      * @param instrumentation the instrumentation
      * @param type the type
      * @return the result
+     * @throws Exception if the operation fails
      */
     public static byte[] captureLoadedBytes(
             final Instrumentation instrumentation,
@@ -197,6 +201,7 @@ public final class VerifiedHookInstallerSupport {
      * @param absentMessage the absentMessage
      * @param removalFailureMessage the removalFailureMessage
      * @return the result
+     * @throws Exception if the operation fails
      */
     public static byte[] captureLoadedBytes(
             final Instrumentation instrumentation,
@@ -273,6 +278,7 @@ public final class VerifiedHookInstallerSupport {
      * @param absentMessage failure message when a class was not observed
      * @param removalFailureMessage failure message when the observer cannot be removed
      * @return the observed bytes per class, in request order
+     * @throws Exception if the operation fails
      */
     public static Map<Class<?>, byte[]> captureLoadedBytes(
             final Instrumentation instrumentation,
@@ -383,6 +389,7 @@ public final class VerifiedHookInstallerSupport {
      * @param instrumentation the instrumentation
      * @param targetClassName the targetClassName
      * @param hostClassLoader the hostClassLoader
+     * @throws Exception if the operation fails
      */
     public static int retransformIfLoaded(
             final Instrumentation instrumentation, final String targetClassName, final ClassLoader hostClassLoader)
@@ -402,6 +409,7 @@ public final class VerifiedHookInstallerSupport {
      * @param instrumentation the instrumentation
      * @param targetClassNames the targetClassNames
      * @param hostClassLoader the hostClassLoader
+     * @throws Exception if the operation fails
      */
     public static int retransformIfLoaded(
             final Instrumentation instrumentation,
@@ -424,6 +432,7 @@ public final class VerifiedHookInstallerSupport {
      * @param instrumentation the instrumentation
      * @param targetClassNames the targetClassNames
      * @param hostClassLoader the hostClassLoader
+     * @throws Exception if the operation fails
      */
     public static int retransformIfLoaded(
             final Instrumentation instrumentation,
@@ -444,6 +453,7 @@ public final class VerifiedHookInstallerSupport {
      * @return the number of retransformed classes
      * @param instrumentation the instrumentation
      * @param targets the targets
+     * @throws Exception if the operation fails
      */
     public static int retransformAll(final Instrumentation instrumentation, final Collection<Class<?>> targets)
             throws Exception {

@@ -142,7 +142,10 @@ public final class VerifiedParameterHookInstaller implements AutoCloseable {
                 instrumentation, selector, sourceId, idValue, hostClassLoader, coordinator, modelAccess, loadedClasses);
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

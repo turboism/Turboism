@@ -89,7 +89,10 @@ public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseabl
                 .build();
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public void install() throws Exception {
         session.install();
     }

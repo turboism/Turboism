@@ -103,7 +103,10 @@ public final class VerifiedRedundantStateElisionInstaller implements AutoCloseab
                 WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
-    /** Executes {@code install}. */
+    /**
+     * Executes {@code install}.
+     * @throws Exception if the operation fails
+     */
     public synchronized void install() throws Exception {
         if (installed) return;
         handle.installOnceWoven(() -> VerifiedInstall.bind(spec(), context));

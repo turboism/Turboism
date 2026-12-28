@@ -103,6 +103,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
      * Creates a new {@code VerifiedUniformLocationInstaller} instance.
      *
      * @param context the context
+     * @throws Exception if the operation fails
      */
     public VerifiedUniformLocationInstaller(final InstallContext context) throws Exception {
         this.context = context;
@@ -360,6 +361,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
      * Executes {@code verifyMutationInventory}.
      *
      * @param jar the jar
+     * @throws Exception if the operation fails
      */
     public static void verifyMutationInventory(JarFile jar) throws Exception {
         UniformLocationLifecycleTransformer.verifyMutationInventory(jar);

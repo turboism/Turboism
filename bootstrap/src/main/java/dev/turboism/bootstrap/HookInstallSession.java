@@ -45,6 +45,7 @@ public final class HookInstallSession implements AutoCloseable {
          * @param loadedClasses the loadedClasses
          * @param targetClassNames the targetClassNames
          * @param hostClassLoader the hostClassLoader
+         * @throws Exception if the operation fails
          */
         public void retransform(
                 Instrumentation instrumentation,
