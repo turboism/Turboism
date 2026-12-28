@@ -58,7 +58,7 @@ final class PermissionCheckedParameterMetadataTest {
                     new PermissionCheckedParameter(newFacade("plugin.read", true, false, lifecycle), delegate);
             assertEquals(OptionalInt.of(2), readOnly.decimalPlaces());
             assertEquals(Optional.of(0.01f), readOnly.snapEpsilon());
-            assertEquals(Optional.of(0.0001f), readOnly.interpolationEpsilon());
+            assertEquals(Optional.of(1.5f * 0.01f), readOnly.interpolationEpsilon());
             assertEquals(Optional.of("initial"), readOnly.description());
             assertThrows(CubismPermissionException.class, () -> readOnly.setDecimalPlaces(3));
             assertThrows(CubismPermissionException.class, () -> readOnly.setDescription("desc"));
@@ -193,7 +193,7 @@ final class PermissionCheckedParameterMetadataTest {
 
         @Override
         public Optional<Float> interpolationEpsilon() {
-            return Optional.of((float) Math.pow(0.1, decimalPlaces + 2));
+            return Optional.of(1.5f * (float) Math.pow(0.1, decimalPlaces));
         }
 
         @Override

@@ -14,9 +14,16 @@ import dev.turboism.sdk.cubism.model.ParameterType;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Verified Editor-native parameter definition, decimal precision, and description write collaborator. */
 public final class EditorParameterDefinitionWriteAccess {
+
+    private static final Set<String> REQUIRED_WITH_METADATA_ALIASES = Stream.concat(
+                    EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES.stream(),
+                    EditorParameterDefinitionWriteSelectorContract.METADATA_ALIASES.stream())
+            .collect(Collectors.toUnmodifiableSet());
 
     private static final Set<String> PARAMETER_DECIMAL_PLACES_WRITE_ALIASES = Set.of(
             "cubism.editor-model.parameter-source.decimal-places",
@@ -203,10 +210,13 @@ public final class EditorParameterDefinitionWriteAccess {
             final ParameterMetadata metadata) {
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(metadata, "metadata");
+        final Set<String> requiredAliases = metadata.isEmpty()
+                ? EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES
+                : REQUIRED_WITH_METADATA_ALIASES;
         if (!resolver.authorizesFeature(
                 EditorParameterDefinitionWriteSelectorContract.ADAPTER_SLICE_ID,
                 EditorParameterDefinitionWriteSelectorContract.CAPABILITY_ID,
-                EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES)) {
+                requiredAliases)) {
             throw new UnsupportedOperationException(
                     "Parameter definition editing is unavailable without exact verified host evidence.");
         }

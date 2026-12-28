@@ -100,7 +100,7 @@ class EditorParameterStructureAccessTest {
 
         assertEquals(java.util.OptionalInt.of(1), parameter.decimalPlaces());
         assertEquals(Optional.of(0.1F), parameter.snapEpsilon());
-        assertEquals(Optional.of(0.001F), parameter.interpolationEpsilon());
+        assertEquals(Optional.of(1.5F * 0.1F), parameter.interpolationEpsilon());
         assertEquals(Optional.of(""), parameter.description());
 
         // Range is [0, 1], so decimalPlaces=0 has snapEpsilon=1.0 >= 1.0 -> rejected before any edit
@@ -113,7 +113,7 @@ class EditorParameterStructureAccessTest {
         parameter.setDecimalPlaces(3);
         assertEquals(java.util.OptionalInt.of(3), parameter.decimalPlaces());
         assertEquals(Optional.of((float) Math.pow(0.1, 3)), parameter.snapEpsilon());
-        assertEquals(Optional.of((float) Math.pow(0.1, 5)), parameter.interpolationEpsilon());
+        assertEquals(Optional.of(1.5F * (float) Math.pow(0.1, 3)), parameter.interpolationEpsilon());
         assertEquals(1, fixture.editMode.edits.size());
 
         fixture.editMode.undo();
@@ -151,6 +151,27 @@ class EditorParameterStructureAccessTest {
         assertTrue(fallbackParam.description().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> fallbackParam.setDecimalPlaces(2));
         assertThrows(UnsupportedOperationException.class, () -> fallbackParam.setDescription("blocked"));
+        Host.document = null;
+    }
+
+    @Test
+    void updateDefinitionFailsClosedWithoutHostWriteWhenMetadataAliasMissing() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorBackedCubismModelAccess missingMetadataAlias = new EditorBackedCubismModelAccess(
+                resolver(true, java.util.Set.of("cubism.editor-model.parameter-source.set-decimal-places")),
+                "session-a");
+        final var parameter = missingMetadataAlias.active().parameters().find(new ParameterId("P1"));
+        final ParameterDefinition updatedDefinition = new ParameterDefinition(
+                new ParameterId("P1"), "Renamed", 0.0F, 0.5F, 1.0F, ParameterType.NORMAL, false);
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> parameter.updateDefinition(updatedDefinition, ParameterMetadata.of(3, "Blocked description")));
+        assertEquals(0, fixture.editMode.edits.size());
+        assertEquals(1, fixture.p1.decimalPlaces);
+        assertEquals("", fixture.p1.description);
+        assertEquals("P1", fixture.p1.id.value);
         Host.document = null;
     }
 
@@ -1606,7 +1627,7 @@ class EditorParameterStructureAccessTest {
         }
 
         public float interpolationEpsilon() {
-            return (float) Math.pow(0.1, decimalPlaces + 2);
+            return 1.5F * snapEpsilon();
         }
 
         public String description() {

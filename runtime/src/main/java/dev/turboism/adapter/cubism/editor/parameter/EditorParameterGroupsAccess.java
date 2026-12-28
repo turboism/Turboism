@@ -300,7 +300,8 @@ public final class EditorParameterGroupsAccess {
         @Override
         public Optional<String> description() {
             current();
-            if (!resolver.hasAlias("cubism.editor-model.parameter-group.description")) {
+            if (!EditorParameterGroupsReadSelectorContract.OPTIONAL_ALIASES.stream()
+                    .allMatch(resolver::hasAlias)) {
                 return Optional.empty();
             }
             final Object value = resolver.invoke("cubism.editor-model.parameter-group.description", group);

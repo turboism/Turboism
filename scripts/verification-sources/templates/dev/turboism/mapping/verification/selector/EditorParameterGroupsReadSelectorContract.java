@@ -18,6 +18,7 @@ public final class EditorParameterGroupsReadSelectorContract {
             "cubism.editor-model.parameter-source.id",
             "cubism.editor-model.id.value");
 
+    /** Optional verified host selector for parameter-group description reads. */
     public static final Set<String> OPTIONAL_ALIASES = Set.of("cubism.editor-model.parameter-group.description");
 
     private EditorParameterGroupsReadSelectorContract() {}
