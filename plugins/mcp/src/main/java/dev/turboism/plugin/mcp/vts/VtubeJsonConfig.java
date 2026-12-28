@@ -91,14 +91,29 @@ public final class VtubeJsonConfig {
         return parse(json.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Returns the configuration display name.
+     *
+     * @return configuration name
+     */
     public String name() {
         return name;
     }
 
+    /**
+     * Returns the VTube Studio model identifier declared in the config.
+     *
+     * @return model identifier
+     */
     public String modelId() {
         return modelId;
     }
 
+    /**
+     * Returns the immutable list of parsed parameter settings.
+     *
+     * @return parameter settings
+     */
     public List<ParameterSetting> parameterSettings() {
         return parameterSettings;
     }
@@ -145,7 +160,12 @@ public final class VtubeJsonConfig {
             boolean useBreathing,
             double inputWeight) {
 
-        /** Maps one raw input sample into the Live2D output range (prior to temporal filtering). */
+        /**
+         * Maps one raw input sample into the Live2D output range (prior to temporal filtering).
+         *
+         * @param rawInput raw face-tracking input value
+         * @return linearly mapped Live2D parameter value
+         */
         public double mapLinear(final double rawInput) {
             double x = rawInput;
             final double inMin = Math.min(inputRangeLower, inputRangeUpper);

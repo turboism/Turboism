@@ -355,12 +355,18 @@ final class VerifiedInstall<T> implements AutoCloseable {
         final Map<ClassFileTransformer, Set<String>> targetNamesByTransformer = new IdentityHashMap<>();
         final Set<ClassFileTransformer> wildcardTransformers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final WeaveTarget target : registered) {
-            if (target.type() == null) {
-                wildcardTransformers.add(target.transformer());
-            } else {
+            if (target.type() != null) {
                 targetNamesByTransformer
                         .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
-                        .add(target.type().getName().replace('.', '/'));
+                        .add(WeaveTarget.internalName(target.type()));
+            }
+            if (!target.observedInternalNames().isEmpty()) {
+                targetNamesByTransformer
+                        .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
+                        .addAll(target.observedInternalNames());
+            }
+            if (target.type() == null && target.observedInternalNames().isEmpty()) {
+                wildcardTransformers.add(target.transformer());
             }
         }
         for (final WeaveTarget target : registered) {
@@ -373,13 +379,13 @@ final class VerifiedInstall<T> implements AutoCloseable {
         }
         // A target may declare no class of its own: a guard transformer observes the classes it is
         // asked about, so it is registered without joining the retransformation set.
-        final List<Class<?>> targets = new ArrayList<>();
+        final Set<Class<?>> distinctTargets = new LinkedHashSet<>();
         for (final WeaveTarget target : registered) {
             if (target.type() != null) {
-                targets.add(target.type());
+                distinctTargets.add(target.type());
             }
         }
-        return targets;
+        return new ArrayList<>(distinctTargets);
     }
 
     private PreparedTargets prepareTargets(final Instrumentation instrumentation) throws Exception {

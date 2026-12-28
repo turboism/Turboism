@@ -742,6 +742,38 @@
     "method": "selectedObjects",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent",
+    "method": "targetId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent$BeforeVeto",
+    "method": "targetId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterBookmarkLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent",
     "method": "entryGuid",
     "readOnly": true
@@ -1719,6 +1751,38 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/RotationDeformerFormEvent$Before$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ShapeCopyPasteLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -4303,6 +4367,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelImageEntry",
+    "method": "memo",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelImageEntry",
     "method": "name",
     "readOnly": true
   }, {
@@ -4447,12 +4515,20 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "supportsModelImageInputAuthoring",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "supportsPreviewReductionRatioControl",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "supportsTextureInputModeControl",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "switchModelImageRawSource",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "textureAtlases",
@@ -4465,6 +4541,10 @@
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "textureInputMode",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "updateModelImageLayerInputs",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/MorphTarget",
     "method": "index",
@@ -4515,6 +4595,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "decimalPlaces",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "description",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
     "method": "getDefaultValue",
     "readOnly": true
   }, {
@@ -4547,6 +4635,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "interpolationEpsilon",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
     "method": "isBlendShape",
     "readOnly": true
   }, {
@@ -4560,6 +4652,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
     "method": "repeat",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parameter",
+    "method": "snapEpsilon",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameter",
@@ -4664,6 +4760,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterGroup",
     "method": "childGroupIds",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterGroup",
+    "method": "description",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterGroup",

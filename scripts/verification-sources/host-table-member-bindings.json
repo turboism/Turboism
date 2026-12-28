@@ -15030,8 +15030,28 @@
       "expectedSites": {
         "kind": "literal"
       },
+      "hasAliasRelativeDrawOrder": {
+        "kind": "literal"
+      },
+      "hasIgnoreGroupRenderer": {
+        "kind": "literal"
+      },
+      "hasPartRelativeDrawOrder": {
+        "kind": "literal"
+      },
       "hasRecursiveTraverseMethod": {
         "kind": "literal"
+      },
+      "matrixValuesDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "matrixValuesMethod": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method",
+        "descriptor": "@value:matrixValuesDescriptor"
+      },
+      "sortingLayerType": {
+        "kind": "non_host_descriptor"
       }
     },
     "scene-table.json": {

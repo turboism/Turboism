@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from sdk_api_compat_bridge import resolve_python_runtime_files
 from sdk_api_compat_java import (
     MIN_DEPRECATION_MINOR_WINDOW,
     CompatPolicy,
@@ -1056,9 +1057,61 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
     stub_divergences: list[dict[str, str]] = []
 
     for mod_name, py_file in _discover_public_python_modules(pkg_root):
-        py_data = _extract_module_ast(
-            ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        )
+        py_tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        py_data = _extract_module_ast(py_tree)
+        if py_file.name == "_runtime.py":
+            is_split_facade = any(
+                isinstance(node, (ast.Assign, ast.AnnAssign))
+                and (
+                    (
+                        isinstance(node, ast.Assign)
+                        and any(
+                            isinstance(t, ast.Name) and t.id == "_SUBMODULES" for t in node.targets
+                        )
+                    )
+                    or (
+                        isinstance(node, ast.AnnAssign)
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id == "_SUBMODULES"
+                    )
+                )
+                for node in py_tree.body
+            )
+            has_siblings = any(p.is_file() for p in py_file.parent.glob("_runtime_*.py"))
+            sibling_submodules = (
+                resolve_python_runtime_files(py_file, require_submodules=True)[1:]
+                if (is_split_facade or has_siblings)
+                else []
+            )
+            if sibling_submodules:
+                exported_names = set(py_data["exports"])
+                for sub_file in sibling_submodules:
+                    sub_data = _extract_module_ast(
+                        ast.parse(sub_file.read_text(encoding="utf-8"), filename=str(sub_file))
+                    )
+                    for const_name, const_info in sub_data["constants"].items():
+                        if (
+                            not exported_names or const_name in exported_names
+                        ) and const_name not in py_data["constants"]:
+                            py_data["constants"][const_name] = const_info
+                    for fn_name, fn_sigs in sub_data["functions"].items():
+                        if (
+                            not exported_names or fn_name in exported_names
+                        ) and fn_name not in py_data["functions"]:
+                            py_data["functions"][fn_name] = fn_sigs
+                    for cls_name, cls_info in sub_data["classes"].items():
+                        if (
+                            not exported_names or cls_name in exported_names
+                        ) and cls_name not in py_data["classes"]:
+                            py_data["classes"][cls_name] = cls_info
+                    for tv_name, tv_bound in sub_data.get("type_vars", {}).items():
+                        py_type_vars = py_data.setdefault("type_vars", {})
+                        if tv_name not in py_type_vars:
+                            py_type_vars[tv_name] = tv_bound
+                    if not exported_names:
+                        py_data["exports"] = sorted(
+                            set(py_data["exports"]) | set(sub_data["exports"])
+                        )
 
         pyi_file = py_file.with_suffix(".pyi")
         if pyi_file.is_file():

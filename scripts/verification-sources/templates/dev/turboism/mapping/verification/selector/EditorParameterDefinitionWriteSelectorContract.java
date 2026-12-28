@@ -49,5 +49,14 @@ public final class EditorParameterDefinitionWriteSelectorContract {
             "cubism.editor-model.parameter-source.guid",
             "cubism.editor-model.parameter-refresh-callback.create");
 
+    /** Additional verified host selectors required for parameter metadata writes. */
+    public static final Set<String> METADATA_ALIASES = Set.of(
+            "cubism.editor-model.parameter-source.decimal-places",
+            "cubism.editor-model.parameter-source.snap-epsilon",
+            "cubism.editor-model.parameter-source.interpolation-epsilon",
+            "cubism.editor-model.parameter-source.description",
+            "cubism.editor-model.parameter-source.set-decimal-places",
+            "cubism.editor-model.parameter-source.set-description");
+
     private EditorParameterDefinitionWriteSelectorContract() {}
 }

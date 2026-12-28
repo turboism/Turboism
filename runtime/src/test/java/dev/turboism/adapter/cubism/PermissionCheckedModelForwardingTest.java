@@ -1263,6 +1263,67 @@ class PermissionCheckedModelForwardingTest {
         assertTrue(calls.isEmpty(), "inactive scope must block all texture operations without touching delegate");
     }
 
+    @Test
+    void modelImageInputAuthoringAndMemoForwardingEnforcePermissionsAndScope() {
+        final List<String> calls = new ArrayList<>();
+        final boolean[] read = {true}, write = {true}, active = {true};
+        final var delegate = new RecordingModel(calls).withTextures(recordingTextures(calls));
+        final var textures = facade(delegate, List.of(readPermission(read), writePermission(write)), () -> active[0])
+                .model()
+                .active()
+                .textures();
+        calls.clear();
+
+        final var modelImageId = new dev.turboism.sdk.cubism.id.ModelImageId("mi-1");
+        final var rawImageId = new dev.turboism.sdk.cubism.id.RawImageId("raw-1");
+        final var rawLayerId = new dev.turboism.sdk.cubism.id.RawLayerId("layer-1");
+
+        assertTrue(textures.supportsModelImageInputAuthoring());
+        assertEquals(
+                Optional.of(rawImageId),
+                textures.switchModelImageRawSource(modelImageId, rawImageId).currentRawImageId());
+        assertEquals(
+                Optional.of(rawImageId),
+                textures.updateModelImageLayerInputs(modelImageId, rawImageId, List.of(rawLayerId))
+                        .currentRawImageId());
+        textures.setModelImageMemo(modelImageId, "note");
+        assertEquals(
+                List.of(
+                        "supportsModelImageInputAuthoring",
+                        "switchModelImageRawSource:mi-1:raw-1",
+                        "updateModelImageLayerInputs:mi-1:raw-1:1",
+                        "switchModelImageRawSource:mi-1:raw-1",
+                        "setModelImageMemo:mi-1:note"),
+                calls);
+        calls.clear();
+
+        write[0] = false;
+        assertThrows(
+                CubismPermissionException.class, () -> textures.switchModelImageRawSource(modelImageId, rawImageId));
+        assertThrows(
+                CubismPermissionException.class,
+                () -> textures.updateModelImageLayerInputs(modelImageId, rawImageId, List.of(rawLayerId)));
+        assertThrows(CubismPermissionException.class, () -> textures.setModelImageMemo(modelImageId, "note"));
+        assertTrue(calls.isEmpty(), "revoked write must block model image input writes without touching delegate");
+        assertTrue(textures.supportsModelImageInputAuthoring());
+        calls.clear();
+
+        write[0] = true;
+        read[0] = false;
+        assertThrows(CubismPermissionException.class, textures::supportsModelImageInputAuthoring);
+        assertTrue(calls.isEmpty(), "revoked read must block capability probe without touching delegate");
+
+        read[0] = true;
+        active[0] = false;
+        assertThrows(IllegalStateException.class, textures::supportsModelImageInputAuthoring);
+        assertThrows(IllegalStateException.class, () -> textures.switchModelImageRawSource(modelImageId, rawImageId));
+        assertThrows(
+                IllegalStateException.class,
+                () -> textures.updateModelImageLayerInputs(modelImageId, rawImageId, List.of(rawLayerId)));
+        assertThrows(IllegalStateException.class, () -> textures.setModelImageMemo(modelImageId, "note"));
+        assertTrue(calls.isEmpty(), "inactive scope must block all model image input operations");
+    }
+
     // ---------------------------------------------------------------- fixtures
 
 }

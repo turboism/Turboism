@@ -2,12 +2,16 @@ package dev.turboism.kernel.context;
 
 import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy;
 import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy.Resolution;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.CubismEditor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Collects reviewed {@code @CubismEditor} declarations from SDK types and delegates the version
@@ -19,15 +23,10 @@ import java.util.Set;
  */
 final class CubismEditorAvailabilityResolver {
 
-    // ClassValue keeps the cache with the exposed SDK interface rather than retaining unloaded
+    // Per-class cache keeps resolutions with the exposed SDK interface rather than retaining unloaded
     // plugin classloaders in a global Method map. Only immutable declarations are cached.
-    private static final ClassValue<java.util.concurrent.ConcurrentMap<Method, Resolution>> RESOLUTIONS =
-            new ClassValue<>() {
-                @Override
-                protected java.util.concurrent.ConcurrentMap<Method, Resolution> computeValue(final Class<?> type) {
-                    return new java.util.concurrent.ConcurrentHashMap<>();
-                }
-            };
+    private static final ReflectCaches.PerClassCache<ConcurrentMap<Method, Resolution>> RESOLUTIONS =
+            ReflectCaches.perClass(ignored -> new ConcurrentHashMap<>());
 
     private CubismEditorAvailabilityResolver() {}
 
@@ -76,14 +75,13 @@ final class CubismEditorAvailabilityResolver {
         if (CubismEditorAvailabilityPolicy.isRestrictive(direct)) {
             declarations.add(direct);
         }
-        try {
-            final CubismEditor methodDeclaration = type.getDeclaredMethod(method.getName(), method.getParameterTypes())
-                    .getAnnotation(CubismEditor.class);
+        final Method declared =
+                ReflectAccess.optionalDeclaredMethod(type, method.getName(), method.getParameterTypes());
+        if (declared != null) {
+            final CubismEditor methodDeclaration = declared.getAnnotation(CubismEditor.class);
             if (CubismEditorAvailabilityPolicy.isRestrictive(methodDeclaration)) {
                 declarations.add(methodDeclaration);
             }
-        } catch (NoSuchMethodException inherited) {
-            // The interface-level constraint still applies to inherited methods.
         }
     }
 

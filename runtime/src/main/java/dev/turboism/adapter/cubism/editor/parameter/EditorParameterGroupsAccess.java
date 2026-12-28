@@ -280,6 +280,30 @@ public final class EditorParameterGroupsAccess {
         }
 
         @Override
+        public Optional<String> description() {
+            current();
+            if (!EditorParameterGroupsReadSelectorContract.OPTIONAL_ALIASES.stream()
+                    .allMatch(resolver::hasAlias)) {
+                return Optional.empty();
+            }
+            final Object value = resolver.invoke("cubism.editor-model.parameter-group.description", group);
+            if (value == null) {
+                return Optional.empty();
+            }
+            if (!(value instanceof String text)) {
+                throw unavailable("Editor parameter group description is invalid.");
+            }
+            return Optional.of(text);
+        }
+
+        @Override
+        public void setDescription(final String description) {
+            Objects.requireNonNull(description, "description");
+            current();
+            structureAccess.setGroupDescription(identity, source, model, id(), description);
+        }
+
+        @Override
         public Optional<ParameterGroupId> parentId() {
             current();
             final Object parent = resolver.invoke("cubism.editor-model.parameter-group.parent", group);

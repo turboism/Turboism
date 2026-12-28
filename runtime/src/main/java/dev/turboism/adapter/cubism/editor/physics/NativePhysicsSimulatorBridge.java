@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Bridges {@link PhysicsSimulatorService} to Cubism's native Physics Simulator, preset store,
@@ -119,9 +120,14 @@ public final class NativePhysicsSimulatorBridge {
     /** Sentinel distinguishing an absent arity overload from a host method that returned null. */
     private static final Object MISSING = new Object();
 
+    private static final System.Logger LOGGER = System.getLogger(NativePhysicsSimulatorBridge.class.getName());
+    private static final String DEFAULT_MODEL_IDENTITY = "active-model";
+
     private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
     private static volatile String cubismVersion;
     private static volatile PhysicsAuthoringRuntime authoringRuntime;
+    private static volatile PhysicsSettingsLifecycleEvents lifecycleEvents;
+    private static volatile Supplier<String> modelIdentitySupplier;
 
     private NativePhysicsSimulatorBridge() {}
 
@@ -160,10 +166,55 @@ public final class NativePhysicsSimulatorBridge {
         authoringRuntime = runtime;
     }
 
+    /**
+     * Connects the session {@link PhysicsSettingsLifecycleEvents} publisher and active model
+     * identity resolver for document-mutating simulator writes.
+     *
+     * @param events session physics-settings lifecycle publisher, or {@code null} to clear
+     * @param identitySupplier supplier resolving the active logical model identity, or {@code null}
+     */
+    public static void connectLifecycleEvents(
+            final PhysicsSettingsLifecycleEvents events, final Supplier<String> identitySupplier) {
+        lifecycleEvents = events;
+        modelIdentitySupplier = identitySupplier;
+    }
+
+    /** Disconnects the session physics-settings lifecycle publisher and identity resolver. */
+    public static void disconnectLifecycleEvents() {
+        lifecycleEvents = null;
+        modelIdentitySupplier = null;
+    }
+
     /** Disconnects the active authoring transaction runtime when a host connection releases. */
     public static void disconnectAuthoringRuntime() {
         authoringRuntime = null;
         cubismVersion = null;
+        lifecycleEvents = null;
+        modelIdentitySupplier = null;
+    }
+
+    static PhysicsSettingsLifecycleEvents lifecycleEvents() {
+        return lifecycleEvents;
+    }
+
+    static String resolveModelIdentity() {
+        final Supplier<String> supplier = modelIdentitySupplier;
+        if (supplier != null) {
+            try {
+                final String identity = supplier.get();
+                if (identity != null && !identity.isBlank()) {
+                    return identity;
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.log(
+                        System.Logger.Level.WARNING,
+                        "Failed to resolve active model identity for physics write; falling back to '"
+                                + DEFAULT_MODEL_IDENTITY
+                                + "'.",
+                        failure);
+            }
+        }
+        return DEFAULT_MODEL_IDENTITY;
     }
 
     static PhysicsAuthoringRuntime requireAuthoringRuntime() {
@@ -249,7 +300,12 @@ public final class NativePhysicsSimulatorBridge {
         return NativePhysicsSimulationEngine.simulate(request);
     }
 
-    /** Runs a deterministic 60Hz transient or hold-and-release physics audit on the active model. */
+    /**
+     * Runs a deterministic 60Hz transient or hold-and-release physics audit on the active model.
+     *
+     * @param request transient simulation request
+     * @return deterministic transient simulation result
+     */
     public static PhysicsSimulatorService.TransientSimulationResult simulateTransient(
             final PhysicsSimulatorService.TransientSimulationRequest request) {
         requireHost();

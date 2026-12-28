@@ -1234,18 +1234,14 @@ class NativePhysicsSimulatorBridgeTest {
             }
             final float rawResponse = boundInputs == 0 ? 0.0F : (sum / boundInputs) * outputMultiplier;
             final float prevState = stateByGroup.getOrDefault(group, 0.0F);
-            final float damped = decayFactor > 0.0F
-                    ? prevState * decayFactor + rawResponse * (1.0F - decayFactor)
-                    : rawResponse;
-            final float ring = ringAmplitude > 0.0F
-                    ? ringAmplitude * (float) Math.sin(totalSteps.get() * 0.45)
-                    : 0.0F;
+            final float damped =
+                    decayFactor > 0.0F ? prevState * decayFactor + rawResponse * (1.0F - decayFactor) : rawResponse;
+            final float ring = ringAmplitude > 0.0F ? ringAmplitude * (float) Math.sin(totalSteps.get() * 0.45) : 0.0F;
             final float response = damped + ring;
             stateByGroup.put(group, damped);
             for (final StubOutput output : group.outputs) {
-                final StubParameter outParam = output.destination == null
-                        ? null
-                        : parameterSet.byGuid.get(output.destination.uuid);
+                final StubParameter outParam =
+                        output.destination == null ? null : parameterSet.byGuid.get(output.destination.uuid);
                 float clamped = response;
                 if (outParam != null) {
                     clamped = Math.max(outParam.source.min, Math.min(outParam.source.max, response));

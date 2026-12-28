@@ -67,6 +67,7 @@ dev.turboism.sdk.cubism.edit.ParameterKeyOps
 dev.turboism.sdk.cubism.edit.ParameterStructureOps
 dev.turboism.sdk.cubism.edit.PartObjectOps
 dev.turboism.sdk.cubism.edit.SelectionOps
+dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent
 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent
 dev.turboism.sdk.cubism.event.CubismOperationEvent
 dev.turboism.sdk.cubism.event.CubismOperationOrigin
@@ -88,6 +89,7 @@ dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent
 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
+dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent
 dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
 dev.turboism.sdk.cubism.export.ExportSettingsContribution
@@ -110,7 +112,6 @@ dev.turboism.sdk.cubism.mesh.MirrorAxisState
 dev.turboism.sdk.cubism.mesh.VertexSelection
 dev.turboism.sdk.cubism.model.AliasKeyform
 dev.turboism.sdk.cubism.model.Aliases
-dev.turboism.sdk.cubism.model.AnimationAttributeKind
 dev.turboism.sdk.cubism.model.AnimationFrameIndexType
 dev.turboism.sdk.cubism.model.AnimationTargetVersion
 dev.turboism.sdk.cubism.model.ArtMeshKeyform

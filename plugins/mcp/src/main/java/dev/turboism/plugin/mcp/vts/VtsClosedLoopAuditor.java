@@ -25,12 +25,18 @@ import java.util.Optional;
  */
 public final class VtsClosedLoopAuditor {
 
+    /** Gate G-VTS1: mild nod zero mouth-open leak. */
     public static final String GATE_VTS1 = "G-VTS1";
+    /** Gate G-VTS2: independent single-eye blink and 16 extreme single-eye closure combinations. */
     public static final String GATE_VTS2 = "G-VTS2";
+    /** Gate G-VTS3: gaze and head-turn same-direction polarity. */
     public static final String GATE_VTS3 = "G-VTS3";
+    /** Gate G-VTS4: fast 150ms blink trough and 3.5Hz speech return-to-zero responsiveness. */
     public static final String GATE_VTS4 = "G-VTS4";
+    /** Gate G-VTS5: pitch gain and independent eyebrow raise response. */
     public static final String GATE_VTS5 = "G-VTS5";
 
+    /** Ordered list of all VTS closed-loop audit gate identifiers. */
     public static final List<String> ALL_GATES = List.of(GATE_VTS1, GATE_VTS2, GATE_VTS3, GATE_VTS4, GATE_VTS5);
 
     private static final int CANCELLATION_BATCH = 30;
@@ -763,9 +769,21 @@ public final class VtsClosedLoopAuditor {
             int traceSampleInterval,
             int maxTotalFrames) {
 
+        /** Default frame budget across all gates in one audit invocation. */
         public static final int DEFAULT_MAX_TOTAL_FRAMES = 12000;
+        /** Hard upper bound on total simulation frames per audit invocation. */
         public static final int HARD_MAX_TOTAL_FRAMES = 36000;
 
+        /**
+         * Validates and defensively copies audit options.
+         *
+         * @param gates gate identifiers to run (empty runs all gates)
+         * @param parameterOverrides optional map from canonical parameter ID to model-specific parameter ID
+         * @param meshRoles optional map from role name to ArtMesh identifier
+         * @param includeTrace whether sampled traces should be attached
+         * @param traceSampleInterval frame stride for sampled traces
+         * @param maxTotalFrames maximum total simulation frames across all gates
+         */
         public AuditOptions {
             gates = gates == null ? List.of() : List.copyOf(gates);
             parameterOverrides = parameterOverrides == null ? Map.of() : Map.copyOf(parameterOverrides);
@@ -778,6 +796,11 @@ public final class VtsClosedLoopAuditor {
             }
         }
 
+        /**
+         * Returns default audit options covering all gates with standard frame and trace bounds.
+         *
+         * @return default audit options
+         */
         public static AuditOptions defaults() {
             return new AuditOptions(List.of(), Map.of(), Map.of(), false, 6, DEFAULT_MAX_TOTAL_FRAMES);
         }
@@ -795,6 +818,11 @@ public final class VtsClosedLoopAuditor {
             Map<String, Object> metrics,
             List<Map<String, Object>> violations) {
 
+        /**
+         * Serializes this gate result into a JSON-compatible ordered map.
+         *
+         * @return map representation of this gate result
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             map.put("gate", gate);

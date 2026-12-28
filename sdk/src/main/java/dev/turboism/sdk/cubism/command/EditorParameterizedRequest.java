@@ -39,6 +39,7 @@ public sealed interface EditorParameterizedRequest
                 EditorParameterBookmarkSettingRequest,
                 EditorParameterGroupSettingRequest,
                 EditorParameterSettingRequest,
+                EditorParameterDetailedSettingRequest,
                 EditorMorphTargetConstraintEditRequest,
                 EditorShowViewerRequest,
                 EditorValidateDeformerDialogRequest,
