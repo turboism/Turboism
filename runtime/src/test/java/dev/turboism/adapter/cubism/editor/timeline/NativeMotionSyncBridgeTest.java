@@ -1234,6 +1234,7 @@ final class NativeMotionSyncBridgeTest {
                     true,
                     false,
                     false,
+                    false,
                     List.of(),
                     List.copyOf(projectedAttrs),
                     Optional.empty(),

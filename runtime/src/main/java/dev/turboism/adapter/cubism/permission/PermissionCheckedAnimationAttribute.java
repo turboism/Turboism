@@ -254,6 +254,15 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     }
 
     @Override
+    public void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
+        facade.requireModelWrite("model.animationAttribute.setForceFixSmoothHandle");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setForceFixSmoothHandle(frame, forceFixSmoothHandle));
+    }
+
+    @Override
     public OptionalInt fadeInMillis() {
         facade.requireModelRead("model.animationAttribute.fadeInMillis");
         return delegate.fadeInMillis();

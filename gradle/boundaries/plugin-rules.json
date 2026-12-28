@@ -23,19 +23,23 @@
     ":plugins:mcp": {
       "rootPackage": "dev.turboism.plugin.mcp",
       "allowedRootFiles": [ "McpPlugin.java", "TurboismMcpBridge.java" ],
-      "classifiedSubPackages": [ "support", "geometry", "transport", "domain", "ui" ],
+      "classifiedSubPackages": [ "support", "geometry", "vts", "transport", "domain", "ui" ],
       "rules": [ {
         "sourcePrefix": "support/",
-        "forbiddenPrefixes": [ "geometry/", "transport/", "domain/", "ui/" ],
+        "forbiddenPrefixes": [ "geometry/", "vts/", "transport/", "domain/", "ui/" ],
         "message": "mcp.support must stay a leaf package without importing upper MCP sub-packages"
       }, {
         "sourcePrefix": "geometry/",
-        "forbiddenPrefixes": [ "domain/", "transport/", "ui/" ],
-        "message": "mcp.geometry must stay pure computation without importing domain, transport, or ui"
+        "forbiddenPrefixes": [ "vts/", "domain/", "transport/", "ui/" ],
+        "message": "mcp.geometry must stay pure computation without importing vts, domain, transport, or ui"
+      }, {
+        "sourcePrefix": "vts/",
+        "forbiddenPrefixes": [ "domain/", "ui/" ],
+        "message": "mcp.vts must not import domain or ui"
       }, {
         "sourcePrefix": "transport/",
-        "forbiddenPrefixes": [ "ui/", "domain/" ],
-        "message": "mcp.transport must not import ui or concrete domain write implementations"
+        "forbiddenPrefixes": [ "ui/", "domain/", "vts/" ],
+        "message": "mcp.transport must not import ui, vts, or concrete domain write implementations"
       }, {
         "sourcePrefix": "domain/",
         "forbiddenPrefixes": [ "ui/" ],
