@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from .contracts import ReleaseError
+from .contracts import ReleaseError, sha256_text
 
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 SOURCE_SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -53,11 +53,9 @@ def changelog_entry(repo_root: Path, version: str) -> dict[str, str]:
         repo_root,
         "extract release notes",
     )
-    import hashlib
-
     return {
         "date": version_dates[0],
-        "sha256": hashlib.sha256(completed.stdout.encode("utf-8")).hexdigest(),
+        "sha256": sha256_text(completed.stdout),
     }
 
 

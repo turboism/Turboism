@@ -19,13 +19,13 @@ final class TimelineProjectionValues {
                 "Editor animation bezier control point is invalid.");
         return new HandleData(
                 core.floatValue(
-                        core.handles().bezierCtrlPointPos().invoke(controlPoint),
+                        core.handles().trackCurve().bezierCtrlPointPos().invoke(controlPoint),
                         "Editor animation bezier handle frame"),
                 core.doubleValue(
-                        core.handles().bezierCtrlPointValue().invoke(controlPoint),
+                        core.handles().trackCurve().bezierCtrlPointValue().invoke(controlPoint),
                         "Editor animation bezier handle value"),
                 core.flag(
-                        core.handles().bezierCtrlPointCorner().invoke(controlPoint),
+                        core.handles().trackCurve().bezierCtrlPointCorner().invoke(controlPoint),
                         "Editor animation bezier handle corner flag"));
     }
 

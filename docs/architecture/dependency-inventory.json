@@ -553,6 +553,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:rotation-chain-ik-fk": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:scene-palette-enhancer": {
       "annotationProcessor": [
         ":event-processor"
@@ -849,6 +861,17 @@
       "packages": [
         "dev.turboism.plugin.recentpreview",
         "dev.turboism.plugin.recentpreview.cache"
+      ]
+    },
+    ":plugins:rotation-chain-ik-fk": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.rotationchainikfk",
+        "dev.turboism.plugin.rotationchainikfk.chain",
+        "dev.turboism.plugin.rotationchainikfk.compat",
+        "dev.turboism.plugin.rotationchainikfk.overlay",
+        "dev.turboism.plugin.rotationchainikfk.storage",
+        "dev.turboism.plugin.rotationchainikfk.ui"
       ]
     },
     ":plugins:turbo-mesh": {

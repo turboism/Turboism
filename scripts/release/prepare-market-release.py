@@ -74,6 +74,7 @@ from plugin_event_metadata import (
     normalize_event_metadata,
     validate_event_routes,
 )
+from turboism_dev.hashing import sha256_bytes as sha256
 
 DESCRIPTOR_ENTRY = "META-INF/turboism/plugin.json"
 SIDECAR_NAME = "market-release.json"
@@ -1237,10 +1238,6 @@ def jar_artifact(
     except zipfile.BadZipFile as failure:
         raise MarketError(f"{jar}: not a valid ZIP/JAR") from failure
     return jar, sha256(embedded), localizations
-
-
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def canonical_json(value: dict) -> bytes:

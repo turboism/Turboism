@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshPanelAttachTransformer;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeBytecodeAssertions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -41,8 +42,6 @@ class AutoMeshPanelAttachReviewedArtifactsTest {
             + "TURBOISM_CUBISM_REF to a directory holding <version>/Live2D_Cubism.jar";
     private static final String CONSTRUCTOR = "<init>";
     private static final String ATTACH_KEY = "turboism.automesh.attach";
-    private static final String PROPERTY_LOOKUP =
-            "INVOKEVIRTUAL java/util/Properties.get(Ljava/lang/Object;)Ljava/lang/Object;";
 
     @Test
     void everyReviewedArtifactDecoratesAllThreeContainers() throws Exception {
@@ -120,11 +119,9 @@ class AutoMeshPanelAttachReviewedArtifactsTest {
                     assertNotNull(transformed, version + ": " + site.container());
                     final List<String> instructions = AutoMeshFunnelTestSupport.instructions(transformed, CONSTRUCTOR);
                     assertTrue(
-                            instructions.contains(PROPERTY_LOOKUP),
-                            "the decorated constructor must read the bridge property: " + version);
-                    assertTrue(
-                            instructions.contains("LDC " + ATTACH_KEY),
-                            "the decorated constructor must name the attach key: " + version);
+                            SlotBridgeBytecodeAssertions.hasSlotLookup(
+                                    transformed, CONSTRUCTOR, site.descriptor(), ATTACH_KEY),
+                            "the decorated constructor must emit a slot lookup for " + ATTACH_KEY + ": " + version);
                     assertEquals(
                             1,
                             instructions.stream().filter("RETURN"::equals).count(),

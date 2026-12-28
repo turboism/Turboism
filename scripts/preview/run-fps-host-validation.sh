@@ -16,7 +16,8 @@ fi
 version="$1"
 shift
 turboism_require_task_version fps "$version" || exit 2
-turboism_select_fixture "$version" || exit 2
+fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
+IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
 run_label="r1"
 if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   run_label="$1"

@@ -119,8 +119,9 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                 ReviewedMethodShape.resolveExpected(
                         CONTRACT_ID,
                         "default",
+                        Objects.requireNonNull(target, "target").version(),
                         Objects.requireNonNull(reference, "reference"),
-                        Objects.requireNonNull(target, "target").controllerOwner(),
+                        target.controllerOwner(),
                         ParameterRowRepaintTarget.UPDATE_METHOD,
                         ParameterRowRepaintTarget.UPDATE_DESCRIPTOR));
     }
@@ -137,8 +138,10 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         this.allowedOwners = Set.copyOf(target.rewrittenOwners());
         this.morphRowInfoOwner = target.morphRowInfoOwner();
         if (expectedUpdateShape == null) {
-            throw new IllegalArgumentException(
-                    target.controllerOwner() + OptimizationModelHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT);
+            throw new IllegalArgumentException(target.version()
+                    + " "
+                    + target.controllerOwner()
+                    + OptimizationModelHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT);
         }
         this.updateShape = List.copyOf(expectedUpdateShape);
     }
@@ -188,6 +191,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                 && !updateShape.equals(ReviewedMethodShape.readObserved(
                         CONTRACT_ID,
                         "default",
+                        target.version(),
                         bytes,
                         target.controllerOwner(),
                         ParameterRowRepaintTarget.UPDATE_METHOD,

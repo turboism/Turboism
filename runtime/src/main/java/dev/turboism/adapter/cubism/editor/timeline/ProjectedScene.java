@@ -157,9 +157,14 @@ final class ProjectedScene implements AnimationScene {
                 return List.of();
             }
             if (core.parameterControllerTimelineAuthorized()
-                    && core.handles().paramCtrlTrackProviderClass().isInstance(sceneSource)) {
-                final Object rawTracks =
-                        core.handles().paramCtrlTrackProviderAllTracks().invoke(sceneSource);
+                    && core.handles()
+                            .editLifecycle()
+                            .paramCtrlTrackProviderClass()
+                            .isInstance(sceneSource)) {
+                final Object rawTracks = core.handles()
+                        .editLifecycle()
+                        .paramCtrlTrackProviderAllTracks()
+                        .invoke(sceneSource);
                 if (rawTracks instanceof List<?> providedTracks) {
                     final List<AnimationTrack> result = new ArrayList<>(providedTracks.size());
                     for (final Object nativeTrack : providedTracks) {
@@ -249,8 +254,9 @@ final class ProjectedScene implements AnimationScene {
                 sceneDocument,
                 sceneSource,
                 "Turboism: Rename Animation Scene",
-                () -> core.handles().sceneSourceSetSceneName().invoke(sceneSource, newName),
-                () -> newName.equals(core.handles().sceneSourceSceneName().invoke(sceneSource)));
+                () -> core.handles().sceneMovie().sceneSourceSetSceneName().invoke(sceneSource, newName),
+                () -> newName.equals(
+                        core.handles().sceneMovie().sceneSourceSceneName().invoke(sceneSource)));
     }
 
     @Override
@@ -258,7 +264,7 @@ final class ProjectedScene implements AnimationScene {
         core.requirePlaybackAuthorization();
         core.requireCurrent();
         final Object time = currentTime(firstSceneInstance());
-        return core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
+        return core.intValue(core.handles().sceneMovie().sceneTimeFrame().invoke(time), "Editor animation scene time");
     }
 
     @Override
@@ -274,7 +280,7 @@ final class ProjectedScene implements AnimationScene {
         core.requireCurrent();
         final List<?> instances = sceneInstances();
         for (Object instance : instances) {
-            core.handles().sceneTimeSetFrame().invoke(currentTime(instance), frame);
+            core.handles().sceneMovie().sceneTimeSetFrame().invoke(currentTime(instance), frame);
         }
         repaint(core.sceneDocument(fileContent, sceneSource));
     }
@@ -283,9 +289,12 @@ final class ProjectedScene implements AnimationScene {
     public boolean current() {
         core.requireSceneEditAuthorization();
         core.requireCurrent();
-        final Object currentDoc =
-                core.handles().animationFileContentCurrentSceneDoc().invoke(fileContent);
-        return currentDoc != null && core.handles().sceneDocumentSceneSource().invoke(currentDoc) == sceneSource;
+        final Object currentDoc = core.handles()
+                .sceneMovie()
+                .animationFileContentCurrentSceneDoc()
+                .invoke(fileContent);
+        return currentDoc != null
+                && core.handles().sceneMovie().sceneDocumentSceneSource().invoke(currentDoc) == sceneSource;
     }
 
     @Override
@@ -300,9 +309,10 @@ final class ProjectedScene implements AnimationScene {
         core.requireSceneEditAuthorization();
         core.requireCurrent();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.handles().animationFileContentSetCurrentSceneDoc().invoke(fileContent, sceneDocument);
-        final Object animation = core.handles().sceneDocumentAnimation().invoke(sceneDocument);
-        core.handles().animationSetCurrentScene().invoke(animation, sceneSource);
+        core.handles().sceneMovie().animationFileContentSetCurrentSceneDoc().invoke(fileContent, sceneDocument);
+        final Object animation =
+                core.handles().sceneMovie().sceneDocumentAnimation().invoke(sceneDocument);
+        core.handles().sceneMovie().animationSetCurrentScene().invoke(animation, sceneSource);
         repaint(sceneDocument);
     }
 
@@ -310,7 +320,8 @@ final class ProjectedScene implements AnimationScene {
     public AnimationCurveType defaultCurveType() {
         core.requireSceneEditAuthorization();
         core.requireCurrent();
-        return core.curveType(core.handles().sceneSourceDefaultCurveType().invoke(sceneSource));
+        return core.curveType(
+                core.handles().sceneMovie().sceneSourceDefaultCurveType().invoke(sceneSource));
     }
 
     @Override
@@ -331,8 +342,11 @@ final class ProjectedScene implements AnimationScene {
                 sceneDocument,
                 sceneSource,
                 "Turboism: Set Default Curve Type",
-                () -> core.handles().sceneSourceSetDefaultCurveType().invoke(sceneSource, curveConstant),
-                () -> core.handles().sceneSourceDefaultCurveType().invoke(sceneSource) == curveConstant);
+                () -> core.handles()
+                        .sceneMovie()
+                        .sceneSourceSetDefaultCurveType()
+                        .invoke(sceneSource, curveConstant),
+                () -> core.handles().sceneMovie().sceneSourceDefaultCurveType().invoke(sceneSource) == curveConstant);
     }
 
     @Override
@@ -340,8 +354,10 @@ final class ProjectedScene implements AnimationScene {
         return EditorHostThread.dispatch("Cubism animation scene read", () -> {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
-            return core.curveType(
-                    core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource));
+            return core.curveType(core.handles()
+                    .sceneMovie()
+                    .sceneSourceDefaultPartCurveType()
+                    .invoke(sceneSource));
         });
     }
 
@@ -351,9 +367,13 @@ final class ProjectedScene implements AnimationScene {
         editSceneBasicData(
                 "Turboism: Set Default Part Curve Type",
                 () -> core.handles()
+                        .sceneMovie()
                         .sceneSourceSetDefaultPartCurveType()
                         .invoke(sceneSource, core.curveTypeConstant(curveType)),
-                () -> core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource)
+                () -> core.handles()
+                                .sceneMovie()
+                                .sceneSourceDefaultPartCurveType()
+                                .invoke(sceneSource)
                         == core.curveTypeConstant(curveType));
     }
 
@@ -363,7 +383,8 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().sceneSourceLockMarker().invoke(sceneSource), "Editor animation scene marker lock");
+                    core.handles().sceneMovie().sceneSourceLockMarker().invoke(sceneSource),
+                    "Editor animation scene marker lock");
         });
     }
 
@@ -371,9 +392,12 @@ final class ProjectedScene implements AnimationScene {
     public void setLockMarker(final boolean lockMarker) {
         editSceneBasicData(
                 "Turboism: Set Scene Marker Lock",
-                () -> core.handles().sceneSourceSetLockMarker().invoke(sceneSource, lockMarker),
+                () -> core.handles().sceneMovie().sceneSourceSetLockMarker().invoke(sceneSource, lockMarker),
                 () -> core.flag(
-                                core.handles().sceneSourceLockMarker().invoke(sceneSource),
+                                core.handles()
+                                        .sceneMovie()
+                                        .sceneSourceLockMarker()
+                                        .invoke(sceneSource),
                                 "Editor animation scene marker lock")
                         == lockMarker);
     }
@@ -384,7 +408,8 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().sceneSourceFreezeMode().invoke(sceneSource), "Editor animation scene freeze mode");
+                    core.handles().sceneMovie().sceneSourceFreezeMode().invoke(sceneSource),
+                    "Editor animation scene freeze mode");
         });
     }
 
@@ -395,16 +420,20 @@ final class ProjectedScene implements AnimationScene {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final boolean previous = core.flag(
-                    core.handles().sceneSourceFreezeMode().invoke(sceneSource), "Editor animation scene freeze mode");
+                    core.handles().sceneMovie().sceneSourceFreezeMode().invoke(sceneSource),
+                    "Editor animation scene freeze mode");
             core.writeWithLambdaUndo(
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Freeze Mode",
-                    () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, previous),
-                    () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
-                    () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
+                    () -> core.handles().sceneMovie().sceneSourceSetFreezeMode().invoke(sceneSource, previous),
+                    () -> core.handles().sceneMovie().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
+                    () -> core.handles().sceneMovie().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
                     () -> core.flag(
-                                    core.handles().sceneSourceFreezeMode().invoke(sceneSource),
+                                    core.handles()
+                                            .sceneMovie()
+                                            .sceneSourceFreezeMode()
+                                            .invoke(sceneSource),
                                     "Editor animation scene freeze mode")
                             == freezeMode);
             return null;
@@ -417,7 +446,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.intValue(
-                    core.handles().sceneSourceFreezePos().invoke(sceneSource),
+                    core.handles().sceneMovie().sceneSourceFreezePos().invoke(sceneSource),
                     "Editor animation scene freeze position");
         });
     }
@@ -429,17 +458,20 @@ final class ProjectedScene implements AnimationScene {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final int previous = core.intValue(
-                    core.handles().sceneSourceFreezePos().invoke(sceneSource),
+                    core.handles().sceneMovie().sceneSourceFreezePos().invoke(sceneSource),
                     "Editor animation scene freeze position");
             core.writeWithLambdaUndo(
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Freeze Position",
-                    () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, previous),
-                    () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
-                    () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
+                    () -> core.handles().sceneMovie().sceneSourceSetFreezePos().invoke(sceneSource, previous),
+                    () -> core.handles().sceneMovie().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
+                    () -> core.handles().sceneMovie().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
                     () -> core.intValue(
-                                    core.handles().sceneSourceFreezePos().invoke(sceneSource),
+                                    core.handles()
+                                            .sceneMovie()
+                                            .sceneSourceFreezePos()
+                                            .invoke(sceneSource),
                                     "Editor animation scene freeze position")
                             == freezePos);
             return null;
@@ -452,7 +484,8 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().sceneSourceFixAspect().invoke(sceneSource), "Editor animation scene fix aspect");
+                    core.handles().sceneMovie().sceneSourceFixAspect().invoke(sceneSource),
+                    "Editor animation scene fix aspect");
         });
     }
 
@@ -460,9 +493,12 @@ final class ProjectedScene implements AnimationScene {
     public void setFixAspect(final boolean fixAspect) {
         editSceneBasicData(
                 "Turboism: Set Scene Fix Aspect",
-                () -> core.handles().sceneSourceSetFixAspect().invoke(sceneSource, fixAspect),
+                () -> core.handles().sceneMovie().sceneSourceSetFixAspect().invoke(sceneSource, fixAspect),
                 () -> core.flag(
-                                core.handles().sceneSourceFixAspect().invoke(sceneSource),
+                                core.handles()
+                                        .sceneMovie()
+                                        .sceneSourceFixAspect()
+                                        .invoke(sceneSource),
                                 "Editor animation scene fix aspect")
                         == fixAspect);
     }
@@ -473,7 +509,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().sceneSourceExportMotionFile().invoke(sceneSource),
+                    core.handles().sceneMovie().sceneSourceExportMotionFile().invoke(sceneSource),
                     "Editor animation scene export motion file");
         });
     }
@@ -482,9 +518,15 @@ final class ProjectedScene implements AnimationScene {
     public void setExportMotionFile(final boolean exportMotionFile) {
         editSceneBasicData(
                 "Turboism: Set Scene Export Motion File",
-                () -> core.handles().sceneSourceSetExportMotionFile().invoke(sceneSource, exportMotionFile),
+                () -> core.handles()
+                        .sceneMovie()
+                        .sceneSourceSetExportMotionFile()
+                        .invoke(sceneSource, exportMotionFile),
                 () -> core.flag(
-                                core.handles().sceneSourceExportMotionFile().invoke(sceneSource),
+                                core.handles()
+                                        .sceneMovie()
+                                        .sceneSourceExportMotionFile()
+                                        .invoke(sceneSource),
                                 "Editor animation scene export motion file")
                         == exportMotionFile);
     }
@@ -495,7 +537,10 @@ final class ProjectedScene implements AnimationScene {
             core.requireLoopMotionEditAssistAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().sceneSourceLoopMotionEditAssist().invoke(sceneSource),
+                    core.handles()
+                            .sceneMovie()
+                            .sceneSourceLoopMotionEditAssist()
+                            .invoke(sceneSource),
                     "Editor animation scene loop motion edit assist");
         });
     }
@@ -510,9 +555,13 @@ final class ProjectedScene implements AnimationScene {
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Loop Motion Edit Assist",
-                    () -> core.handles().sceneSourceSetLoopMotionEditAssist().invoke(sceneSource, loopMotionEditAssist),
+                    () -> core.handles()
+                            .sceneMovie()
+                            .sceneSourceSetLoopMotionEditAssist()
+                            .invoke(sceneSource, loopMotionEditAssist),
                     () -> core.flag(
                                     core.handles()
+                                            .sceneMovie()
                                             .sceneSourceLoopMotionEditAssist()
                                             .invoke(sceneSource),
                                     "Editor animation scene loop motion edit assist")
@@ -527,7 +576,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.intValue(
-                    core.handles().movieInfoFadeInMsec().invoke(movieInfo()),
+                    core.handles().sceneMovie().movieInfoFadeInMsec().invoke(movieInfo()),
                     "Editor animation scene fade-in duration");
         });
     }
@@ -539,9 +588,12 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Fade-In Duration",
-                () -> core.handles().movieInfoSetFadeInMsec().invoke(movieInfo(), fadeInMillis),
+                () -> core.handles().sceneMovie().movieInfoSetFadeInMsec().invoke(movieInfo(), fadeInMillis),
                 () -> core.intValue(
-                                core.handles().movieInfoFadeInMsec().invoke(movieInfo()),
+                                core.handles()
+                                        .sceneMovie()
+                                        .movieInfoFadeInMsec()
+                                        .invoke(movieInfo()),
                                 "Editor animation scene fade-in duration")
                         == fadeInMillis);
     }
@@ -552,7 +604,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.intValue(
-                    core.handles().movieInfoFadeOutMsec().invoke(movieInfo()),
+                    core.handles().sceneMovie().movieInfoFadeOutMsec().invoke(movieInfo()),
                     "Editor animation scene fade-out duration");
         });
     }
@@ -564,9 +616,12 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Fade-Out Duration",
-                () -> core.handles().movieInfoSetFadeOutMsec().invoke(movieInfo(), fadeOutMillis),
+                () -> core.handles().sceneMovie().movieInfoSetFadeOutMsec().invoke(movieInfo(), fadeOutMillis),
                 () -> core.intValue(
-                                core.handles().movieInfoFadeOutMsec().invoke(movieInfo()),
+                                core.handles()
+                                        .sceneMovie()
+                                        .movieInfoFadeOutMsec()
+                                        .invoke(movieInfo()),
                                 "Editor animation scene fade-out duration")
                         == fadeOutMillis);
     }
@@ -577,7 +632,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().movieInfoBezierRestricted().invoke(movieInfo()),
+                    core.handles().sceneMovie().movieInfoBezierRestricted().invoke(movieInfo()),
                     "Editor animation scene Bezier restriction");
         });
     }
@@ -586,9 +641,12 @@ final class ProjectedScene implements AnimationScene {
     public void setBezierRestricted(final boolean bezierRestricted) {
         editSceneBasicData(
                 "Turboism: Set Scene Bezier Restriction",
-                () -> core.handles().movieInfoSetBezierRestricted().invoke(movieInfo(), bezierRestricted),
+                () -> core.handles().sceneMovie().movieInfoSetBezierRestricted().invoke(movieInfo(), bezierRestricted),
                 () -> core.flag(
-                                core.handles().movieInfoBezierRestricted().invoke(movieInfo()),
+                                core.handles()
+                                        .sceneMovie()
+                                        .movieInfoBezierRestricted()
+                                        .invoke(movieInfo()),
                                 "Editor animation scene Bezier restriction")
                         == bezierRestricted);
     }
@@ -599,7 +657,8 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.colorValue(
-                    core.handles().movieInfoBackground().invoke(movieInfo()), "Editor animation scene background");
+                    core.handles().sceneMovie().movieInfoBackground().invoke(movieInfo()),
+                    "Editor animation scene background");
         });
     }
 
@@ -608,10 +667,16 @@ final class ProjectedScene implements AnimationScene {
         EditorTimelineAccessCore.validateUnitColor(background);
         editSceneBasicData(
                 "Turboism: Set Scene Background",
-                () -> core.handles().movieInfoSetBackground().invoke(movieInfo(), core.hostColor(background)),
+                () -> core.handles()
+                        .sceneMovie()
+                        .movieInfoSetBackground()
+                        .invoke(movieInfo(), core.hostColor(background)),
                 () -> EditorTimelineAccessCore.sameColor(
                         core.colorValue(
-                                core.handles().movieInfoBackground().invoke(movieInfo()),
+                                core.handles()
+                                        .sceneMovie()
+                                        .movieInfoBackground()
+                                        .invoke(movieInfo()),
                                 "Editor animation scene background"),
                         background));
     }
@@ -621,7 +686,8 @@ final class ProjectedScene implements AnimationScene {
         return EditorHostThread.dispatch("Cubism animation scene read", () -> {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
-            return core.frameIndexType(core.handles().movieInfoFrameIndexType().invoke(movieInfo()));
+            return core.frameIndexType(
+                    core.handles().sceneMovie().movieInfoFrameIndexType().invoke(movieInfo()));
         });
     }
 
@@ -631,10 +697,13 @@ final class ProjectedScene implements AnimationScene {
         editSceneBasicData(
                 "Turboism: Set Scene Frame Index Type",
                 () -> core.handles()
+                        .sceneMovie()
                         .movieInfoSetFrameIndexType()
                         .invoke(movieInfo(), core.hostFrameIndexType(frameIndexType)),
-                () -> core.frameIndexType(
-                                core.handles().movieInfoFrameIndexType().invoke(movieInfo()))
+                () -> core.frameIndexType(core.handles()
+                                .sceneMovie()
+                                .movieInfoFrameIndexType()
+                                .invoke(movieInfo()))
                         == frameIndexType);
     }
 
@@ -644,7 +713,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.animationTargetVersion(
-                    core.handles().sceneSourceTargetVersion().invoke(sceneSource));
+                    core.handles().sceneMovie().sceneSourceTargetVersion().invoke(sceneSource));
         });
     }
 
@@ -654,10 +723,13 @@ final class ProjectedScene implements AnimationScene {
         editSceneBasicData(
                 "Turboism: Set Scene Target Version",
                 () -> core.handles()
+                        .sceneMovie()
                         .sceneSourceSetTargetVersion()
                         .invoke(sceneSource, core.hostAnimationTargetVersion(targetVersion)),
-                () -> core.animationTargetVersion(
-                                core.handles().sceneSourceTargetVersion().invoke(sceneSource))
+                () -> core.animationTargetVersion(core.handles()
+                                .sceneMovie()
+                                .sceneSourceTargetVersion()
+                                .invoke(sceneSource))
                         == targetVersion);
     }
 
@@ -667,7 +739,8 @@ final class ProjectedScene implements AnimationScene {
             core.requireDurationLockAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().movieInfoDurationLock().invoke(movieInfo()), "Editor animation scene duration lock");
+                    core.handles().sceneMovie().movieInfoDurationLock().invoke(movieInfo()),
+                    "Editor animation scene duration lock");
         });
     }
 
@@ -681,9 +754,12 @@ final class ProjectedScene implements AnimationScene {
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Duration Lock",
-                    () -> core.handles().movieInfoSetDurationLock().invoke(movieInfo(), durationLock),
+                    () -> core.handles().sceneMovie().movieInfoSetDurationLock().invoke(movieInfo(), durationLock),
                     () -> core.flag(
-                                    core.handles().movieInfoDurationLock().invoke(movieInfo()),
+                                    core.handles()
+                                            .sceneMovie()
+                                            .movieInfoDurationLock()
+                                            .invoke(movieInfo()),
                                     "Editor animation scene duration lock")
                             == durationLock);
             return null;
@@ -694,9 +770,12 @@ final class ProjectedScene implements AnimationScene {
     public void setStartFrame(final int newStartFrame) {
         editSceneBasicData(
                 "Turboism: Set Scene Start Frame",
-                () -> core.handles().movieInfoSetStartFrame().invoke(movieInfo(), newStartFrame),
+                () -> core.handles().sceneMovie().movieInfoSetStartFrame().invoke(movieInfo(), newStartFrame),
                 () -> core.intValue(
-                                core.handles().movieInfoStartFrame().invoke(movieInfo()),
+                                core.handles()
+                                        .sceneMovie()
+                                        .movieInfoStartFrame()
+                                        .invoke(movieInfo()),
                                 "Editor animation scene start frame")
                         == newStartFrame);
     }
@@ -708,9 +787,9 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Duration",
-                () -> core.handles().movieInfoSetDuration().invoke(movieInfo(), newDurationFrames),
+                () -> core.handles().sceneMovie().movieInfoSetDuration().invoke(movieInfo(), newDurationFrames),
                 () -> core.intValue(
-                                core.handles().movieInfoDuration().invoke(movieInfo()),
+                                core.handles().sceneMovie().movieInfoDuration().invoke(movieInfo()),
                                 "Editor animation scene duration")
                         == newDurationFrames);
     }
@@ -722,10 +801,13 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene FPS",
-                () -> core.handles().movieInfoSetFps().invoke(movieInfo(), newFps),
+                () -> core.handles().sceneMovie().movieInfoSetFps().invoke(movieInfo(), newFps),
                 () -> Double.compare(
                                 core.doubleValue(
-                                        core.handles().movieInfoFps().invoke(movieInfo()),
+                                        core.handles()
+                                                .sceneMovie()
+                                                .movieInfoFps()
+                                                .invoke(movieInfo()),
                                         "Editor animation scene fps"),
                                 newFps)
                         == 0);
@@ -738,8 +820,10 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Width",
-                () -> core.handles().movieInfoSetWidth().invoke(movieInfo(), newWidth),
-                () -> core.intValue(core.handles().movieInfoWidth().invoke(movieInfo()), "Editor animation scene width")
+                () -> core.handles().sceneMovie().movieInfoSetWidth().invoke(movieInfo(), newWidth),
+                () -> core.intValue(
+                                core.handles().sceneMovie().movieInfoWidth().invoke(movieInfo()),
+                                "Editor animation scene width")
                         == newWidth);
     }
 
@@ -750,9 +834,10 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Height",
-                () -> core.handles().movieInfoSetHeight().invoke(movieInfo(), newHeight),
+                () -> core.handles().sceneMovie().movieInfoSetHeight().invoke(movieInfo(), newHeight),
                 () -> core.intValue(
-                                core.handles().movieInfoHeight().invoke(movieInfo()), "Editor animation scene height")
+                                core.handles().sceneMovie().movieInfoHeight().invoke(movieInfo()),
+                                "Editor animation scene height")
                         == newHeight);
     }
 
@@ -760,9 +845,12 @@ final class ProjectedScene implements AnimationScene {
     public void setLoopMotion(final boolean newLoopMotion) {
         editSceneBasicData(
                 "Turboism: Set Scene Loop Motion",
-                () -> core.handles().movieInfoSetLoopMotion().invoke(movieInfo(), newLoopMotion),
+                () -> core.handles().sceneMovie().movieInfoSetLoopMotion().invoke(movieInfo(), newLoopMotion),
                 () -> core.flag(
-                                core.handles().movieInfoLoopMotion().invoke(movieInfo()),
+                                core.handles()
+                                        .sceneMovie()
+                                        .movieInfoLoopMotion()
+                                        .invoke(movieInfo()),
                                 "Editor animation scene loop motion")
                         == newLoopMotion);
     }
@@ -776,19 +864,21 @@ final class ProjectedScene implements AnimationScene {
                 "Turboism: Set Scene Workspace Range",
                 () -> {
                     final Object info = movieInfo();
-                    core.handles().movieInfoSetWorkspaceStart().invoke(info, newStartFrame);
-                    core.handles().movieInfoSetWorkspaceEnd().invoke(info, newEndFrame);
+                    core.handles().sceneMovie().movieInfoSetWorkspaceStart().invoke(info, newStartFrame);
+                    core.handles().sceneMovie().movieInfoSetWorkspaceEnd().invoke(info, newEndFrame);
                 },
                 () -> {
                     final Object info = movieInfo();
                     return core.intValue(
                                             core.handles()
+                                                    .sceneMovie()
                                                     .movieInfoWorkspaceStart()
                                                     .invoke(info),
                                             "Editor animation scene workspace start")
                                     == newStartFrame
                             && core.intValue(
                                             core.handles()
+                                                    .sceneMovie()
                                                     .movieInfoWorkspaceEnd()
                                                     .invoke(info),
                                             "Editor animation scene workspace end")
@@ -801,10 +891,11 @@ final class ProjectedScene implements AnimationScene {
         final String normalized = (newTag == null || newTag.isBlank()) ? "" : newTag;
         editSceneBasicData(
                 "Turboism: Set Scene Tag",
-                () -> core.handles().sceneSourceSetTag().invoke(sceneSource, normalized),
+                () -> core.handles().sceneMovie().sceneSourceSetTag().invoke(sceneSource, normalized),
                 () -> Objects.equals(
                         normalized,
-                        Objects.toString(core.handles().sceneSourceTag().invoke(sceneSource), "")));
+                        Objects.toString(
+                                core.handles().sceneMovie().sceneSourceTag().invoke(sceneSource), "")));
     }
 
     @Override
@@ -817,7 +908,7 @@ final class ProjectedScene implements AnimationScene {
                 () -> {
                     final HashMap<Integer, String> updated = copyMarkers();
                     updated.put(frame, label);
-                    core.handles().sceneSourceSetMarker().invoke(sceneSource, updated);
+                    core.handles().sceneMovie().sceneSourceSetMarker().invoke(sceneSource, updated);
                 },
                 () -> label.equals(copyMarkers().get(frame)));
     }
@@ -829,7 +920,7 @@ final class ProjectedScene implements AnimationScene {
                 () -> {
                     final HashMap<Integer, String> updated = copyMarkers();
                     updated.remove(frame);
-                    core.handles().sceneSourceSetMarker().invoke(sceneSource, updated);
+                    core.handles().sceneMovie().sceneSourceSetMarker().invoke(sceneSource, updated);
                 },
                 () -> !copyMarkers().containsKey(frame));
     }
@@ -854,14 +945,17 @@ final class ProjectedScene implements AnimationScene {
             final Object rootTrack = rootTrack();
             final Object created = createTrack(core, sceneSource, kind, trackName, false);
             final int insertIndex = core.list(
-                            core.handles().trackGroupChildren().invoke(rootTrack),
+                            core.handles().trackCurve().trackGroupChildren().invoke(rootTrack),
                             "Editor animation root track children")
                     .size();
             core.write(
                     sceneDocument,
                     rootTrack,
                     kind == AnimationTrackKind.GROUP ? "Turboism: Add Group Track" : "Turboism: Add Animation Track",
-                    () -> core.handles().trackGroupAddChild().invoke(rootTrack, created, insertIndex, Boolean.TRUE),
+                    () -> core.handles()
+                            .trackCurve()
+                            .trackGroupAddChild()
+                            .invoke(rootTrack, created, insertIndex, Boolean.TRUE),
                     () -> containsTrack(core, rootTrack, created) && verifyTrackDefaultInvariants(core, created, kind));
             return projector.track(created, sceneSource, fileContent, 1);
         });
@@ -887,7 +981,7 @@ final class ProjectedScene implements AnimationScene {
             final Object rootTrack = rootTrack();
             final Object created = createTrack(core, sceneSource, kind, trackName, true);
             final int insertIndex = core.list(
-                            core.handles().trackGroupChildren().invoke(rootTrack),
+                            core.handles().trackCurve().trackGroupChildren().invoke(rootTrack),
                             "Editor animation root track children")
                     .size();
             core.write(
@@ -896,7 +990,10 @@ final class ProjectedScene implements AnimationScene {
                     "Turboism: Add Bound Animation Track",
                     () -> {
                         applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
-                        core.handles().trackGroupAddChild().invoke(rootTrack, created, insertIndex, Boolean.TRUE);
+                        core.handles()
+                                .trackCurve()
+                                .trackGroupAddChild()
+                                .invoke(rootTrack, created, insertIndex, Boolean.TRUE);
                     },
                     () -> containsTrack(core, rootTrack, created)
                             && verifyTrackAssetBinding(core, created, kind, binding));
@@ -918,7 +1015,8 @@ final class ProjectedScene implements AnimationScene {
             if (target == null) {
                 throw new IllegalArgumentException("Animation track not found: " + trackGuid);
             }
-            final Object parent = core.handles().trackSourceParent().invoke(target);
+            final Object parent =
+                    core.handles().trackCurve().trackSourceParent().invoke(target);
             final Object ownerGroup = parent != null ? parent : rootTrack;
             core.requireInstance(
                     "cubism.editor-model.track-group.class", ownerGroup, "Editor animation parent track is invalid.");
@@ -926,7 +1024,7 @@ final class ProjectedScene implements AnimationScene {
                     sceneDocument,
                     ownerGroup,
                     "Turboism: Remove Track",
-                    () -> core.handles().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
+                    () -> core.handles().trackCurve().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
                     () -> !containsTrack(core, ownerGroup, target));
             return null;
         });
@@ -961,20 +1059,20 @@ final class ProjectedScene implements AnimationScene {
     }
 
     private Object movieInfo() {
-        final Object info = core.handles().sceneSourceMovieInfo().invoke(sceneSource);
+        final Object info = core.handles().sceneMovie().sceneSourceMovieInfo().invoke(sceneSource);
         core.requireInstance(
                 "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
         return info;
     }
 
     Object rootTrack() {
-        final Object root = core.handles().sceneSourceRootTrack().invoke(sceneSource);
+        final Object root = core.handles().sceneMovie().sceneSourceRootTrack().invoke(sceneSource);
         core.requireInstance("cubism.editor-model.track-group.class", root, "Editor animation root track is invalid.");
         return root;
     }
 
     private HashMap<Integer, String> copyMarkers() {
-        final Object raw = core.handles().sceneSourceMarker().invoke(sceneSource);
+        final Object raw = core.handles().sceneMovie().sceneSourceMarker().invoke(sceneSource);
         final HashMap<Integer, String> copy = new HashMap<>();
         if (raw instanceof Map<?, ?> existing) {
             for (Map.Entry<?, ?> entry : existing.entrySet()) {
@@ -988,7 +1086,8 @@ final class ProjectedScene implements AnimationScene {
 
     private List<?> sceneInstances() {
         final List<?> instances = core.list(
-                core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
+                core.handles().sceneMovie().sceneSourceSceneInstances().invoke(sceneSource),
+                "Editor animation scene instances");
         if (instances.isEmpty()) {
             throw new IllegalStateException("Editor animation scene has no live instance.");
         }
@@ -1006,7 +1105,8 @@ final class ProjectedScene implements AnimationScene {
     }
 
     private Object currentTime(final Object instance) {
-        final Object time = core.handles().sceneInstanceCurrentTime().invoke(instance);
+        final Object time =
+                core.handles().sceneMovie().sceneInstanceCurrentTime().invoke(instance);
         if (time == null) {
             throw core.unavailable("Editor animation scene time is invalid.");
         }
@@ -1016,8 +1116,14 @@ final class ProjectedScene implements AnimationScene {
     /** Repaints the canvas through the document's complete pack. */
     void repaint(final Object sceneDocument) {
         core.handles()
+                .editLifecycle()
                 .completePackRepaintCanvas()
-                .invoke(core.handles().sceneDocumentCompletePack().invoke(sceneDocument), Boolean.TRUE);
+                .invoke(
+                        core.handles()
+                                .editLifecycle()
+                                .sceneDocumentCompletePack()
+                                .invoke(sceneDocument),
+                        Boolean.TRUE);
     }
 
     @Override
