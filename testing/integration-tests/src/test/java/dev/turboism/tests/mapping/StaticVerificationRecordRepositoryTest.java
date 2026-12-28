@@ -44,6 +44,7 @@ class StaticVerificationRecordRepositoryTest {
     private static final Path PROJECT_ROOT =
             Paths.get(System.getProperty("projectRoot", System.getProperty("user.dir")));
     private static final Path RECORDS = PROJECT_ROOT.resolve("build/generated/verification");
+    private static final Set<String> DRAFT_PACK_FAMILIES = loadDraftPackFamilies();
     private static final int MAIN_TOOLBAR_SELECTOR_COUNT = 50;
 
     private static final Map<String, SliceExpectation> EXPECTATIONS = withVersionedRecords(withProtectedExports(
@@ -232,6 +233,7 @@ class StaticVerificationRecordRepositoryTest {
         try (Stream<Path> records = Files.list(RECORDS)) {
             for (Path recordPath : records.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .filter(StaticVerificationRecordRepositoryTest::hasDraftPackSource)
                     .sorted()
                     .toList()) {
                 final String repositoryPath = repositoryPath(recordPath);
@@ -243,6 +245,42 @@ class StaticVerificationRecordRepositoryTest {
             throw new ExceptionInInitializerError(failure);
         }
         return Map.copyOf(expectations);
+    }
+
+    /** Loads DRAFT mapping-pack family names from draft sources and retained baselines. */
+    private static Set<String> loadDraftPackFamilies() {
+        final Set<String> families = new HashSet<>();
+        final Path draftSources = PROJECT_ROOT.resolve("compatibility/cubism/draft-src");
+        try (Stream<Path> paths = Files.list(draftSources)) {
+            paths.filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .map(path -> path.getFileName().toString().replace(".json", ""))
+                    .forEach(families::add);
+        } catch (Exception failure) {
+            throw new ExceptionInInitializerError(failure);
+        }
+        final Path baselines = PROJECT_ROOT.resolve("compatibility/cubism/mapping-packs/draft/baseline");
+        if (Files.isDirectory(baselines)) {
+            try (Stream<Path> paths = Files.list(baselines)) {
+                paths.filter(path -> path.getFileName().toString().endsWith(".json"))
+                        .map(path -> path.getFileName().toString().replace(".json", ""))
+                        .forEach(families::add);
+            } catch (Exception failure) {
+                throw new ExceptionInInitializerError(failure);
+            }
+        }
+        families.remove("profiles");
+        return Set.copyOf(families);
+    }
+
+    /** Returns whether a materialized record belongs to a DRAFT mapping-pack slice family. */
+    private static boolean hasDraftPackSource(final Path recordPath) {
+        final String name = recordPath.getFileName().toString().replace(".json", "");
+        final String packId = name.endsWith("-editor-model") ? name + "-read" : name;
+        final int familyStart = packId.indexOf('-', "cubism-".length()) + 1;
+        if (familyStart <= "cubism-".length()) {
+            return false;
+        }
+        return DRAFT_PACK_FAMILIES.contains(packId.substring(familyStart));
     }
 
     private static void addVersionedRecordExpectation(
