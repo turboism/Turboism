@@ -128,8 +128,7 @@ class RuntimeAnimationExporterTest {
         assertEquals(0.0, multiSettings.fadeInTime(), 1e-6);
         assertEquals(2.0, multiSettings.fadeOutTime(), 1e-6);
         assertTrue(multiSettings.areBeziersRestricted());
-        assertEquals(
-                Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.FADE), multiSettings.kinds());
+        assertEquals(Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.FADE), multiSettings.kinds());
 
         // Existing 1-arg motionOnly(String) keeps 0.5 / 0.5 / true defaults
         final var legacyDefaults = RuntimeAnimationExportSettings.motionOnly("Legacy");

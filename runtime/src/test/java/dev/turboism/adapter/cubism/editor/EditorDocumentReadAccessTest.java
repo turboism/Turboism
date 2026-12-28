@@ -2714,7 +2714,8 @@ class EditorDocumentReadAccessTest {
         assertThrows(NullPointerException.class, () -> scene.setTargetVersion(null));
         assertThrows(NullPointerException.class, () -> animDoc.setTargetVersion(null));
 
-        // Pre-5.3 host without duration-lock selectors fails closed for durationLock while keeping 5.0+ metadata working
+        // Pre-5.3 host without duration-lock selectors fails closed for durationLock while keeping 5.0+ metadata
+        // working
         final List<StaticSelector> pre53Selectors = selectors().stream()
                 .filter(s -> !s.alias().contains("duration-lock"))
                 .toList();
@@ -4185,8 +4186,8 @@ class EditorDocumentReadAccessTest {
                 "setFrameIndexType",
                 "(L" + internal(HostFrameIndexType.class) + ";)V"));
         values.add(method("cubism.editor-model.movie-info.duration-lock", MovieInfo.class, "isDurationLock", "()Z"));
-        values.add(method(
-                "cubism.editor-model.movie-info.set-duration-lock", MovieInfo.class, "setDurationLock", "(Z)V"));
+        values.add(
+                method("cubism.editor-model.movie-info.set-duration-lock", MovieInfo.class, "setDurationLock", "(Z)V"));
         values.add(method(
                 "cubism.editor-model.scene-source.target-version",
                 SceneSource.class,

@@ -514,8 +514,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
                 bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-ae-plugin");
         this.frameIndexTypeZeroIndex =
                 bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.zero-index");
-        this.frameIndexTypeOneIndex =
-                bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.one-index");
+        this.frameIndexTypeOneIndex = bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.one-index");
         this.sceneSourceSetTag = bundle.bindOptional("cubism.editor-model.scene-source.set-tag");
         this.sceneSourceTag = bundle.bindOptional("cubism.editor-model.scene-source.tag");
         this.sceneSourceSetMarker = bundle.bindOptional("cubism.editor-model.scene-source.set-marker");
@@ -2066,8 +2065,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite animationSetSmoothCurveLegacyMode() {
-        return require(
-                animationSetSmoothCurveLegacyMode, "cubism.editor-model.animation.set-smooth-curve-legacy-mode");
+        return require(animationSetSmoothCurveLegacyMode, "cubism.editor-model.animation.set-smooth-curve-legacy-mode");
     }
 
     VerifiedClassCheck colorClass() {
@@ -2118,8 +2116,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         return require(frameIndexTypeOneIndex, "cubism.editor-model.frame-index-type.one-index");
     }
 
-    VerifiedFieldHandle animTargetVersionHandle(
-            final dev.turboism.sdk.cubism.model.AnimationTargetVersion version) {
+    VerifiedFieldHandle animTargetVersionHandle(final dev.turboism.sdk.cubism.model.AnimationTargetVersion version) {
         return switch (version) {
             case UNSELECTED -> animTargetVersionUnselected();
             case FOR_MOVIE -> animTargetVersionForMovie();

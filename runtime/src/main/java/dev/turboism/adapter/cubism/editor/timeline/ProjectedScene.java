@@ -620,8 +620,7 @@ final class ProjectedScene implements AnimationScene {
         return EditorHostThread.dispatch("Cubism animation scene read", () -> {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
-            return core.frameIndexType(
-                    core.handles().movieInfoFrameIndexType().invoke(movieInfo()));
+            return core.frameIndexType(core.handles().movieInfoFrameIndexType().invoke(movieInfo()));
         });
     }
 
@@ -667,8 +666,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireDurationLockAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.handles().movieInfoDurationLock().invoke(movieInfo()),
-                    "Editor animation scene duration lock");
+                    core.handles().movieInfoDurationLock().invoke(movieInfo()), "Editor animation scene duration lock");
         });
     }
 

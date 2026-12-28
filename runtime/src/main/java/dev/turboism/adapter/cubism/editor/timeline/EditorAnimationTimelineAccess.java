@@ -375,7 +375,9 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                     () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, smoothCurveLegacyMode),
                     () -> core.handles().animationSetSmoothCurveLegacyMode().invoke(animation, smoothCurveLegacyMode),
                     () -> core.flag(
-                                    core.handles().animationSmoothCurveLegacyMode().invoke(animation),
+                                    core.handles()
+                                            .animationSmoothCurveLegacyMode()
+                                            .invoke(animation),
                                     "Editor animation smooth curve legacy mode")
                             == smoothCurveLegacyMode);
             return null;
