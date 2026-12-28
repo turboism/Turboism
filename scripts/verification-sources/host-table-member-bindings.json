@@ -14606,57 +14606,57 @@
         "kind": "non_host_descriptor"
       },
       "attachTableMethod": {
-        "owner": "@value:deformerPanelOwner",
+        "owner": "@cubism.view.palette.deformer.deformerHandler",
         "memberKind": "method",
         "descriptor": "@value:attachTableDesc"
       },
       "buildTreeMethod": {
-        "owner": "@value:deformerPanelOwner",
+        "owner": "@cubism.view.palette.deformer.deformerHandler",
         "memberKind": "method",
         "descriptor": "@value:buildTreeDesc"
       },
       "nodeGetChildrenMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "()Ljava/util/List;"
       },
       "nodeGetUserObjectMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "()Ljava/lang/Object;"
       },
       "nodeSetChildrenMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/util/List;)V"
       },
       "nodeSetGuidMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetIdMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetLockedMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "nodeSetNameMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;)V"
       },
       "nodeSetUserObjectMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetVisibleMethod": {
-        "owner": "@value:treeNodeBaseClass",
+        "owner": "@ui.treeTable.c",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/Boolean;)V"
       }
