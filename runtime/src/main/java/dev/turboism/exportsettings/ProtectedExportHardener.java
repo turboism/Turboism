@@ -580,14 +580,29 @@ final class ProtectedExportHardener {
             geoCoveredBits = geoStats.coveredBits();
             verifyGeoWatermark = geoCoveredBits == ProtectedExportWatermark.FRAME_BITS;
 
-            for (ProtectedExportTexturePage texPage : texturePages) {
-                if (texPage == null || !texPage.ensureLoaded()) {
+            final List<ProtectedExportWatermark.TextureEmbedStats> texStatsPerPage =
+                    ProtectedExportPageExecutor.executePages(
+                            texturePages.size(),
+                            page -> {
+                                final ProtectedExportTexturePage texPage = texturePages.get(page);
+                                return (texPage != null && !texPage.isLoaded()) ? 16L * 1024L * 1024L : 0L;
+                            },
+                            () -> null,
+                            (page, ignoredWorkspace) -> {
+                                final ProtectedExportTexturePage texPage = texturePages.get(page);
+                                if (texPage == null || !texPage.ensureLoaded()) {
+                                    return null;
+                                }
+                                return ProtectedExportWatermark.embedInPixels(
+                                        texPage.argb(), texPage.width(), texPage.height(), frame);
+                            });
+            for (int page = 0; page < texStatsPerPage.size(); page++) {
+                final ProtectedExportWatermark.TextureEmbedStats texStats = texStatsPerPage.get(page);
+                if (texStats == null) {
                     continue;
                 }
-                final ProtectedExportWatermark.TextureEmbedStats texStats = ProtectedExportWatermark.embedInPixels(
-                        texPage.argb(), texPage.width(), texPage.height(), frame);
                 if (texStats.modifiedPixels() > 0) {
-                    texPage.markDirty();
+                    texturePages.get(page).markDirty();
                 }
                 if (texStats.coveredBits() == ProtectedExportWatermark.FRAME_BITS) {
                     texWatermarkedPages++;

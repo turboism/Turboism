@@ -168,6 +168,21 @@ public final class PluginWorkExecutorRegistry {
     }
 
     /**
+     * Registers callbacks notified whenever the plugin's completion lane releases a queue slot or
+     * closes.
+     *
+     * @param pluginId the owning plugin, must not be blank
+     * @param onSlotReleased callback invoked when a completion-lane queue slot becomes available
+     * @param onLaneClosed callback invoked when this executor shuts down or is discarded
+     * @return an idempotent unsubscribe callback
+     * @throws NullPointerException if any argument is {@code null}
+     * @throws IllegalArgumentException if {@code pluginId} is blank
+     */
+    public Runnable onCompletionLaneActivity(String pluginId, Runnable onSlotReleased, Runnable onLaneClosed) {
+        return claim(pluginId).onCompletionLaneActivity(onSlotReleased, onLaneClosed);
+    }
+
+    /**
      * Removes this plugin's executor set and shuts it down; a later {@link #get} creates a fresh
      * one.
      *
