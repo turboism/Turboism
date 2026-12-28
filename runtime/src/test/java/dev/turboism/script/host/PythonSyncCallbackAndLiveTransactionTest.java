@@ -600,18 +600,35 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                 assert len(conn._callbacks) == 0, f"Python exception exit leaked callbacks: {len(conn._callbacks)}"
 
                 # 3. Host-side mid-batch failure/rollback must close intermediate registration and release all callbacks
-                with authoring_transaction("Host Rollback Batch") as rb_tx:
-                    bus.subscribe(SelectionChangedEvent, lambda e: None)
-                    # Calling find with a missing parameter ID inside batch triggers NoSuchElementException -> ROLLED_BACK
-                    rb_tx.record_overload(
-                        "dev.turboism.sdk.cubism.model.Parameters",
-                        "find",
-                        params._handle_id,
-                        ("NonExistentParam",),
-                    )
-                assert rb_tx.result is not None
-                assert rb_tx.result.outcome == "ROLLED_BACK", f"Expected ROLLED_BACK, got {rb_tx.result.outcome}"
-                assert len(conn._callbacks) == 0, f"Host rollback leaked callbacks: {len(conn._callbacks)}"
+                # deterministically via RES.relCbs on the caller thread without any async CB_RELEASE race/duplicate.
+                import threading
+                rb_release_events = []
+                orig_release = conn._release_callbacks
+                def _trace_release(cb_ids, *args, **kwargs):
+                    rb_release_events.append((threading.get_ident(), list(cb_ids)))
+                    return orig_release(cb_ids, *args, **kwargs)
+                caller_tid = threading.get_ident()
+                conn._release_callbacks = _trace_release
+                try:
+                    with authoring_transaction("Host Rollback Batch") as rb_tx:
+                        bus.subscribe(SelectionChangedEvent, lambda e: None)
+                        # Calling find with a missing parameter ID inside batch triggers NoSuchElementException -> ROLLED_BACK
+                        rb_tx.record_overload(
+                            "dev.turboism.sdk.cubism.model.Parameters",
+                            "find",
+                            params._handle_id,
+                            ("NonExistentParam",),
+                        )
+                    assert rb_tx.result is not None
+                    assert rb_tx.result.outcome == "ROLLED_BACK", f"Expected ROLLED_BACK, got {rb_tx.result.outcome}"
+                    assert len(conn._callbacks) == 0, f"Host rollback leaked callbacks: {len(conn._callbacks)}"
+                    # Round-trip another RPC to flush any stray async frames
+                    assert len(params.all()) == 2
+                    assert len(rb_release_events) == 1, f"Expected single RES.relCbs release, got {rb_release_events}"
+                    assert rb_release_events[0][0] == caller_tid, f"Rollback release must ride RES.relCbs on caller thread, got {rb_release_events}"
+                    assert len(rb_release_events[0][1]) == 1, f"Expected 1 callback ID in RES.relCbs, got {rb_release_events}"
+                finally:
+                    conn._release_callbacks = orig_release
                 print("MIXED_TX_OK")
                 """);
 

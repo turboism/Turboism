@@ -1973,7 +1973,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            cleanupFailedTransactionBatch(batch, operations);
+            cleanupFailedTransactionBatch(batch, operations, true);
             throw failure;
         }
     }
@@ -1985,8 +1985,17 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             throws Exception {
         final boolean successful = txResult.outcome() == AuthoringTransactionOutcome.COMMITTED
                 || txResult.outcome() == AuthoringTransactionOutcome.NO_CHANGE;
-        if (!successful || txResult.value().isEmpty()) {
-            cleanupFailedTransactionBatch(batch, operations);
+        if (!successful) {
+            final List<Integer> releasedCallbacks = cleanupFailedTransactionBatch(batch, operations, false);
+            try {
+                return new InvokeResponse(toWire(txResult), releasedCallbacks);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                notifyReleaseCallbacks(releasedCallbacks);
+                throw failure;
+            }
+        }
+        if (txResult.value().isEmpty()) {
             return new InvokeResponse(toWire(txResult), List.of());
         }
         final List<Object> rawValues = txResult.value().get();
@@ -2024,15 +2033,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return out;
     }
 
-    private void cleanupFailedTransactionBatch(final RecordedBatchExecution batch, final List<?> operations) {
+    private List<Integer> cleanupFailedTransactionBatch(
+            final RecordedBatchExecution batch, final List<?> operations, final boolean sendReleaseNotification) {
         if (!batch.cleanedUp.compareAndSet(false, true)) {
-            return;
+            return List.of();
         }
+        final List<Integer> batchCallbackIds = extractBatchCallbackIds(operations);
         for (CallCallbackContext context : batch.allCallbackContexts) {
             context.disarmPendingCleanables();
         }
         cleanupBatchIntermediateHandles(batch.results);
-        notifyReleaseCallbacks(extractBatchCallbackIds(operations));
+        if (sendReleaseNotification) {
+            notifyReleaseCallbacks(batchCallbackIds);
+        }
+        return batchCallbackIds;
     }
 
     private void cleanupBatchIntermediateHandles(final List<Object> results) {

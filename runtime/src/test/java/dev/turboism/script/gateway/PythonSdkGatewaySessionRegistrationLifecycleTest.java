@@ -28,6 +28,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
@@ -1833,17 +1834,22 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             assertEquals(0, session.liveRegistrationCount());
 
             // Mid-batch failure causing rollback must close intermediate registration, disarm cleaners,
-            // and release all batch callback IDs via notifyReleaseCallbacks.
+            // and carry all batch callback IDs deterministically in RES.relCbs without racing CB_RELEASE.
             releasedCallbacks.clear();
             final List<Map<String, Object>> failingOps = List.of(
                     Map.of("kind", "id", "m", regRbId, "a", List.of(Map.of("$cb", 920))),
                     Map.of("kind", "id", "m", failId, "a", List.of(Map.of("$cb", 921))));
             final PythonSdkGatewaySession.InvokeResponse rbResp =
                     session.handleTransactionBatchWithMetadata("Rollback Batch", failingOps);
-            assertTrue(rbResp.releasedCallbackIds().isEmpty());
+            assertEquals(
+                    List.of(920, 921),
+                    rbResp.releasedCallbackIds(),
+                    "Rollback RES frame must carry all batch callback IDs in relCbs");
+            assertTrue(
+                    releasedCallbacks.isEmpty(),
+                    "Rollback must not send async CB_RELEASE via writer lane when carried in RES.relCbs");
             assertEquals(1, regRollback.closeCount(), "Intermediate registration must be closed on rollback");
             assertEquals(0, session.liveRegistrationCount());
-            assertEquals(List.of(List.of(920, 921)), releasedCallbacks);
 
             final CountDownLatch gcWait = new CountDownLatch(1);
             final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -1853,10 +1859,94 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             }
             System.gc();
             gcWait.await(50, TimeUnit.MILLISECONDS);
+            assertTrue(
+                    releasedCallbacks.isEmpty(),
+                    "Disarmed cleaners must not emit duplicate or ordered-after CB_RELEASE after rollback");
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void handleTransactionBatchWithMetadataDoesNotCleanUpSuccessfulEmptyNoChangeResult() throws Exception {
+        final List<String> closeOrder = new CopyOnWriteArrayList<>();
+        final JournalledRegistration regNoChange = new JournalledRegistration("batch-reg-no-change", closeOrder);
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                try {
+                    bridge.fromWire(args[0], Runnable.class);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return regNoChange;
+            }
+        };
+        final int regId = dispatcher.registerMethod(UiScheduler.class.getName(), "registerNoChange");
+        final AuthoringTransactionService txService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                try {
+                    work.run();
+                } catch (Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+                final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                        "tx-no-change",
+                        options.label(),
+                        HistorySnapshot.unavailable(),
+                        HistorySnapshot.unavailable(),
+                        Optional.empty());
+                return new AuthoringTransactionResult<>(
+                        AuthoringTransactionOutcome.NO_CHANGE,
+                        Optional.empty(),
+                        Optional.of(receipt),
+                        Optional.empty());
+            }
+        };
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final List<List<Integer>> releasedCallbacks = new CopyOnWriteArrayList<>();
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedCallbacks.add(List.copyOf(callbackIds));
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .service(AuthoringTransactionService.class, txService)
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final List<Map<String, Object>> ops =
+                    List.of(Map.of("kind", "id", "m", regId, "a", List.of(Map.of("$cb", 930))));
+            final PythonSdkGatewaySession.InvokeResponse resp =
+                    session.handleTransactionBatchWithMetadata("Empty No-Change Batch", ops);
+            assertTrue(
+                    resp.releasedCallbackIds().isEmpty(),
+                    "Successful empty NO_CHANGE result must not release batch callbacks as failed");
+            assertTrue(releasedCallbacks.isEmpty(), "Successful empty NO_CHANGE result must not send CB_RELEASE");
             assertEquals(
-                    List.of(List.of(920, 921)),
-                    releasedCallbacks,
-                    "Disarmed cleaners must not emit duplicate CB_RELEASE after rollback");
+                    0,
+                    regNoChange.closeCount(),
+                    "Successful empty NO_CHANGE result must not close intermediate handles");
         } finally {
             session.close();
             scope.close();
