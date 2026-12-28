@@ -234,7 +234,6 @@ public final class HostHandleBinder {
      * @throws IllegalAccessException if the constructor cannot be opened or unreflected
      * @throws InstantiationException if the declaring class is abstract
      */
-    @SuppressWarnings("unchecked")
     public static <T> T newInstance(final Constructor<T> constructor, final Object... args)
             throws InvocationTargetException, IllegalAccessException, InstantiationException {
         Objects.requireNonNull(constructor, "constructor");
@@ -243,7 +242,7 @@ public final class HostHandleBinder {
         }
         final BoundMember bound = cachedConstructorHandle(constructor);
         final Object[] effectiveArgs = adaptVarargsIfNeeded(constructor, args);
-        return (T) bound.invoke(null, effectiveArgs);
+        return constructor.getDeclaringClass().cast(bound.invoke(null, effectiveArgs));
     }
 
     private static Object[] adaptVarargsIfNeeded(final Executable executable, final Object[] args) {
@@ -358,119 +357,253 @@ public final class HostHandleBinder {
         return ReflectAccess.open(member);
     }
 
-    /** Returns all fields declared directly on {@code type}. */
+    /**
+     * Returns all fields declared directly on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of declared fields
+     */
     public static List<Field> declaredFields(final Class<?> type) {
         return ReflectAccess.declaredFields(type);
     }
 
-    /** Returns all methods declared directly on {@code type}. */
+    /**
+     * Returns all methods declared directly on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of declared methods
+     */
     public static List<Method> declaredMethods(final Class<?> type) {
         return ReflectAccess.declaredMethods(type);
     }
 
-    /** Returns all public methods on {@code type}. */
+    /**
+     * Returns all public methods on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of public methods
+     */
     public static List<Method> publicMethods(final Class<?> type) {
         return ReflectAccess.publicMethods(type);
     }
 
-    /** Returns all constructors declared directly on {@code type}. */
+    /**
+     * Returns all constructors declared directly on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of declared constructors
+     */
     public static List<Constructor<?>> declaredConstructors(final Class<?> type) {
         return ReflectAccess.declaredConstructors(type);
     }
 
-    /** Returns all public constructors on {@code type}. */
+    /**
+     * Returns all public constructors on {@code type}.
+     *
+     * @param type target class
+     * @return immutable list of public constructors
+     */
     public static List<Constructor<?>> publicConstructors(final Class<?> type) {
         return ReflectAccess.publicConstructors(type);
     }
 
-    /** Returns the immutable superclass chain starting at {@code type}. */
+    /**
+     * Returns the immutable superclass chain starting at {@code type}.
+     *
+     * @param type starting class
+     * @return immutable superclass hierarchy list
+     */
     public static List<Class<?>> hierarchy(final Class<?> type) {
         return ReflectAccess.hierarchy(type);
     }
 
-    /** Returns all fields declared on {@code type} and its non-{@link Object} superclasses. */
+    /**
+     * Returns all fields declared on {@code type} and its non-{@link Object} superclasses.
+     *
+     * @param type target class
+     * @return immutable list of declared fields across the hierarchy
+     */
     public static List<Field> declaredFieldsUp(final Class<?> type) {
         return ReflectAccess.declaredFieldsUp(type);
     }
 
-    /** Returns all methods declared on {@code type} and its superclasses. */
+    /**
+     * Returns all methods declared on {@code type} and its superclasses.
+     *
+     * @param type target class
+     * @return immutable list of declared methods across the hierarchy
+     */
     public static List<Method> declaredMethodsUp(final Class<?> type) {
         return ReflectAccess.declaredMethodsUp(type);
     }
 
-    /** Finds and opens a field declared directly on {@code type}. */
+    /**
+     * Finds and opens a field declared directly on {@code type}.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field
+     * @throws NoSuchFieldException if the field does not exist
+     */
     public static Field declaredField(final Class<?> type, final String name) throws NoSuchFieldException {
         return ReflectAccess.declaredField(type, name);
     }
 
-    /** Finds and opens a field declared directly on {@code type}, or returns {@code null} if absent. */
+    /**
+     * Finds and opens a field declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field, or {@code null} if absent
+     */
     public static Field optionalDeclaredField(final Class<?> type, final String name) {
         return ReflectAccess.optionalDeclaredField(type, name);
     }
 
-    /** Finds a public field on {@code type}. */
+    /**
+     * Finds a public field on {@code type}.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the public field
+     * @throws NoSuchFieldException if the field does not exist
+     */
     public static Field publicField(final Class<?> type, final String name) throws NoSuchFieldException {
         return ReflectAccess.publicField(type, name);
     }
 
-    /** Finds a public field on {@code type}, or returns {@code null} if absent. */
+    /**
+     * Finds a public field on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the public field, or {@code null} if absent
+     */
     public static Field optionalPublicField(final Class<?> type, final String name) {
         return ReflectAccess.optionalPublicField(type, name);
     }
 
-    /** Finds and opens a method declared directly on {@code type}. */
+    /**
+     * Finds and opens a method declared directly on {@code type}.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method
+     * @throws NoSuchMethodException if the method does not exist
+     */
     public static Method declaredMethodMember(final Class<?> type, final String name, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         return ReflectAccess.declaredMethod(type, name, parameterTypes);
     }
 
-    /** Finds and opens a method declared directly on {@code type}, or returns {@code null} if absent. */
+    /**
+     * Finds and opens a method declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method, or {@code null} if absent
+     */
     public static Method optionalDeclaredMethodMember(
             final Class<?> type, final String name, final Class<?>... parameterTypes) {
         return ReflectAccess.optionalDeclaredMethod(type, name, parameterTypes);
     }
 
-    /** Finds a public method on {@code type}. */
+    /**
+     * Finds a public method on {@code type}.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the public method
+     * @throws NoSuchMethodException if the method does not exist
+     */
     public static Method publicMethod(final Class<?> type, final String name, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         return ReflectAccess.publicMethod(type, name, parameterTypes);
     }
 
-    /** Finds a public method on {@code type}, or returns {@code null} if absent. */
+    /**
+     * Finds a public method on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the public method, or {@code null} if absent
+     */
     public static Method optionalPublicMethod(
             final Class<?> type, final String name, final Class<?>... parameterTypes) {
         return ReflectAccess.optionalPublicMethod(type, name, parameterTypes);
     }
 
-    /** Finds and opens a constructor declared directly on {@code type}. */
+    /**
+     * Finds and opens a constructor declared directly on {@code type}.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the opened constructor
+     * @throws NoSuchMethodException if the constructor does not exist
+     */
     public static Constructor<?> declaredConstructorMember(final Class<?> type, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         return ReflectAccess.declaredConstructor(type, parameterTypes);
     }
 
-    /** Finds and opens a constructor declared directly on {@code type}, or returns {@code null} if absent. */
+    /**
+     * Finds and opens a constructor declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the opened constructor, or {@code null} if absent
+     */
     public static Constructor<?> optionalDeclaredConstructorMember(
             final Class<?> type, final Class<?>... parameterTypes) {
         return ReflectAccess.optionalDeclaredConstructor(type, parameterTypes);
     }
 
-    /** Finds a public constructor on {@code type}. */
+    /**
+     * Finds a public constructor on {@code type}.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the public constructor
+     * @throws NoSuchMethodException if the constructor does not exist
+     */
     public static Constructor<?> publicConstructor(final Class<?> type, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         return ReflectAccess.publicConstructor(type, parameterTypes);
     }
 
-    /** Finds a public constructor on {@code type}, or returns {@code null} if absent. */
+    /**
+     * Finds a public constructor on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type target class
+     * @param parameterTypes exact parameter types
+     * @return the public constructor, or {@code null} if absent
+     */
     public static Constructor<?> optionalPublicConstructor(final Class<?> type, final Class<?>... parameterTypes) {
         return ReflectAccess.optionalPublicConstructor(type, parameterTypes);
     }
 
-    /** Finds and opens a field declared by {@code type} or any of its superclasses. */
+    /**
+     * Finds and opens a field declared by {@code type} or any of its superclasses.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field, or {@code null} if absent
+     */
     public static Field findField(final Class<?> type, final String name) {
         return ReflectAccess.findField(type, name);
     }
 
-    /** Reads the value of field {@code name} on {@code target}, tolerating failures. */
+    /**
+     * Reads the value of field {@code name} on {@code target}, tolerating failures.
+     *
+     * @param target receiver instance
+     * @param name field name
+     * @return the field value, or {@code null} on failure
+     */
     public static Object readField(final Object target, final String name) {
         if (target == null || name == null) {
             return null;
@@ -482,13 +615,21 @@ public final class HostHandleBinder {
             } catch (Error error) {
                 throw error;
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 return null;
             }
         }
         return ReflectAccess.readField(target, name);
     }
 
-    /** Finds and opens a method declared by {@code type}, any superclass, or any implemented interface. */
+    /**
+     * Finds and opens a method declared by {@code type}, any superclass, or any implemented interface.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method, or {@code null} if absent
+     */
     public static Method findMethod(final Class<?> type, final String name, final Class<?>... parameterTypes) {
         return ReflectAccess.findMethod(type, name, parameterTypes);
     }

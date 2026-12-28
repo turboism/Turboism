@@ -236,7 +236,9 @@ ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
 ADAPTER_LEGACY_REFLECT_FACADE_PATTERN = re.compile(r"\b(?:ReflectAccess|ReflectHandles)\s*\.")
 ADAPTER_CLASS_FOR_NAME_PATTERN = re.compile(r"\bClass\.forName\s*\(")
 ADAPTER_METHOD_DECL_PATTERN = re.compile(r"\bMethod\s+([A-Za-z_][A-Za-z0-9_]*)\b")
-ADAPTER_CTOR_DECL_PATTERN = re.compile(r"\bConstructor\s*(?:<[^>;]*>)?\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+ADAPTER_CTOR_DECL_PATTERN = re.compile(
+    r"\bConstructor\s*(?:<[^>;]*>)?\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
 ADAPTER_CLASS_VALUE_PATTERN = re.compile(r"\bClassValue\b")
 ADAPTER_SYS_PROPERTIES_PATTERN = re.compile(r"\bSystem\.getProperties\s*\(")
 ADAPTER_CUSTOM_CLASSLOADER_PATTERN = re.compile(r"\bextends\s+ClassLoader\b")
@@ -467,8 +469,12 @@ HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(
     r"|(?<!HostHandles)\.\s*(?:" + "|".join(HOST_CLASS_CACHE_LOAD_METHODS) + r"))\s*\("
 )
 HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
-    r"\b(?:HostHandles\.load|HostClassCache\.(?:" + "|".join(HOST_CLASS_CACHE_LOAD_METHODS) + r")|tryOptionalLoad"
-    r"|(?:HostHandleBinder|ReflectHandles)\.(?:" + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS) + r"))\s*\("
+    r"\b(?:HostHandles\.load|HostClassCache\.(?:"
+    + "|".join(HOST_CLASS_CACHE_LOAD_METHODS)
+    + r")|tryOptionalLoad"
+    r"|(?:HostHandleBinder|ReflectHandles)\.(?:"
+    + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS)
+    + r"))\s*\("
 )
 HOST_EXTERNALIZED_API_PATTERN = re.compile(
     r"\b(?:TargetClassTable|HostSymbols|VerifiedMemberResolver|CubismVersion"

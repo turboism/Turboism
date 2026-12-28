@@ -2757,7 +2757,9 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
         static_hits = checker._find_hardcoded_host_mappings(
             f'HostClassCache.{method_name}(cl, "a.b.c", false);'
         )
-        assert static_hits, f"HostClassCache.{method_name}(cl, ...) must catch hardcoded obfuscated class"
+        assert static_hits, (
+            f"HostClassCache.{method_name}(cl, ...) must catch hardcoded obfuscated class"
+        )
 
 
 def case_host_mapping_rejects_long_host_members_and_kotlin_synthetics(root: Path) -> None:
@@ -2814,7 +2816,9 @@ def case_host_mapping_rejects_long_host_members_and_kotlin_synthetics(root: Path
         "}\n",
     )
     ok = run(root, "host-mapping-externalization")
-    assert ok.returncode == 0, f"standard library and hostSymbol lookups must pass, got:\n{ok.stdout}"
+    assert ok.returncode == 0, (
+        f"standard library and hostSymbol lookups must pass, got:\n{ok.stdout}"
+    )
 
 
 def case_adapter_reflection_guardrail_rejects_legacy_facades_class_for_name_and_reflective_invoke(
