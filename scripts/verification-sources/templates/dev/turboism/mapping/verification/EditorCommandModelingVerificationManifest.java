@@ -336,7 +336,18 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.key-on-parameter.value",
             "cubism.editor-command.modeling.parameter.min-value",
             "cubism.editor-command.modeling.parameter.max-value",
-            "cubism.editor-command.modeling.parameter.default-value");
+            "cubism.editor-command.modeling.parameter.default-value",
+            "cubism.editor-command.modeling.auto-blend.target-type.all-object",
+            "cubism.editor-command.modeling.auto-blend.base-type.use-default-value",
+            "cubism.editor-command.modeling.auto-blend.base-type.use-center",
+            "cubism.editor-command.modeling.auto-blend.setting.base-group",
+            "cubism.editor-command.modeling.auto-blend.base-group.set-base-selection",
+            "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-locked",
+            "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-invisible",
+            "cubism.editor-command.modeling.auto-blend.edit-data.target-objects",
+            "cubism.editor-command.modeling.controllable.get-handler",
+            "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit",
+            "cubism.editor-command.modeling.deformer-source.class");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",

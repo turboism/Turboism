@@ -9414,6 +9414,12 @@
               "order": 7,
               "value": null
             },
+            "base_type": {
+              "annotation": "EditorAutoBlend4CornerRequest.BaseType",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
             "blend_deformer": {
               "annotation": "bool",
               "has_default": true,
@@ -9438,6 +9444,18 @@
               "order": 2,
               "value": null
             },
+            "ignore_invisible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 13,
+              "value": null
+            },
+            "ignore_locked": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
             "parameter1_id": {
               "annotation": "str",
               "has_default": true,
@@ -9448,6 +9466,12 @@
               "annotation": "str",
               "has_default": true,
               "order": 5,
+              "value": null
+            },
+            "target_scope": {
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
+              "has_default": true,
+              "order": 10,
               "value": null
             }
           },
@@ -9470,6 +9494,78 @@
               }
             ]
           }
+        },
+        "EditorAutoBlend4CornerRequest.BaseType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "USE_CENTER_OF_PARAM": {
+              "annotation": "EditorAutoBlend4CornerRequest.BaseType",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$BaseType",
+                "USE_CENTER_OF_PARAM"
+              ]
+            },
+            "USE_DEFAULT_VALUE_OF_PARAM": {
+              "annotation": "EditorAutoBlend4CornerRequest.BaseType",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$BaseType",
+                "USE_DEFAULT_VALUE_OF_PARAM"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorAutoBlend4CornerRequest.TargetType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_DEFORMER": {
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
+                "ALL_DEFORMER"
+              ]
+            },
+            "ALL_DRAWABLE": {
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
+                "ALL_DRAWABLE"
+              ]
+            },
+            "ALL_OBJECT": {
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
+                "ALL_OBJECT"
+              ]
+            },
+            "SELECTED_OBJECT": {
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
+                "SELECTED_OBJECT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorAutoCreateDeformersRequest": {
           "bases": [
@@ -16625,6 +16721,9 @@
         "Axis": {
           "annotation": null
         },
+        "BaseType": {
+          "annotation": null
+        },
         "ConflictPolicy": {
           "annotation": null
         },
@@ -16652,6 +16751,9 @@
         "TargetScope": {
           "annotation": null
         },
+        "TargetType": {
+          "annotation": null
+        },
         "VersionMismatchPolicy": {
           "annotation": null
         },
@@ -16663,6 +16765,7 @@
         "Action",
         "Availability",
         "Axis",
+        "BaseType",
         "ClosableSdkObject",
         "ConflictPolicy",
         "Direction",
@@ -16746,6 +16849,7 @@
         "SourceMode",
         "Status",
         "TargetScope",
+        "TargetType",
         "VersionMismatchPolicy",
         "VideoFormat"
       ],

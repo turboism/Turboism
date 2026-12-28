@@ -74,7 +74,19 @@ final class EditorModelingContractRequestsTest {
         assertTrue(legacy.applyTopRight());
         assertTrue(legacy.applyBottomLeft());
         assertTrue(legacy.applyBottomRight());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT, legacy.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM, legacy.baseType());
+        assertFalse(legacy.ignoreLocked());
+        assertFalse(legacy.ignoreInvisible());
         assertEquals(EditorParameterizedCommand.AUTO_BLEND_4_CORNER, legacy.command());
+
+        var sixArg = new EditorAutoBlend4CornerRequest(true, true, false, false, " ParamAngleX ", " ParamAngleY ");
+        assertEquals("ParamAngleX", sixArg.parameter1Id());
+        assertEquals("ParamAngleY", sixArg.parameter2Id());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT, sixArg.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM, sixArg.baseType());
+        assertFalse(sixArg.ignoreLocked());
+        assertFalse(sixArg.ignoreInvisible());
 
         var explicit = new EditorAutoBlend4CornerRequest(
                 false, false, true, true, " ParamAngleX ", " ParamAngleY ", true, false, false, true);
@@ -84,6 +96,30 @@ final class EditorModelingContractRequestsTest {
         assertFalse(explicit.applyTopRight());
         assertFalse(explicit.applyBottomLeft());
         assertTrue(explicit.applyBottomRight());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT, explicit.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM, explicit.baseType());
+        assertFalse(explicit.ignoreLocked());
+        assertFalse(explicit.ignoreInvisible());
+
+        var full = new EditorAutoBlend4CornerRequest(
+                true,
+                true,
+                true,
+                false,
+                "ParamAngleX",
+                "ParamAngleY",
+                true,
+                true,
+                false,
+                false,
+                EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT,
+                EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
+                true,
+                true);
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT, full.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM, full.baseType());
+        assertTrue(full.ignoreLocked());
+        assertTrue(full.ignoreInvisible());
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -93,6 +129,40 @@ final class EditorModelingContractRequestsTest {
                 IllegalArgumentException.class,
                 () -> new EditorAutoBlend4CornerRequest(
                         true, true, false, false, "ParamAngleX", "  ", true, true, true, true));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorAutoBlend4CornerRequest(
+                        true,
+                        true,
+                        false,
+                        false,
+                        "ParamAngleX",
+                        "ParamAngleY",
+                        true,
+                        true,
+                        true,
+                        true,
+                        null,
+                        EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                        false,
+                        false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorAutoBlend4CornerRequest(
+                        true,
+                        true,
+                        false,
+                        false,
+                        "ParamAngleX",
+                        "ParamAngleY",
+                        true,
+                        true,
+                        true,
+                        true,
+                        EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                        null,
+                        false,
+                        false));
     }
 
     @Test
