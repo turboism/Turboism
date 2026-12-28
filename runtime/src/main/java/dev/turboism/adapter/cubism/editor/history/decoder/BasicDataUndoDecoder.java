@@ -1460,7 +1460,7 @@ final class BasicDataUndoDecoder {
         return PostState.unavailable();
     }
 
-    private static NativeHistoryDecodeResult targetOnlyResult(
+    static NativeHistoryDecodeResult targetOnlyResult(
             final HistoryTarget historyTarget, final String label, final NativeHistoryDecodeContext context) {
         if (historyTarget.id().isEmpty() && historyTarget.displayName().isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_POST_UNAVAILABLE);
@@ -1475,7 +1475,7 @@ final class BasicDataUndoDecoder {
                 Optional.of(DIAGNOSTIC_POST_UNAVAILABLE)));
     }
 
-    private static NativeHistoryDecodeResult finalizeDetail(
+    static NativeHistoryDecodeResult finalizeDetail(
             final HistoryTarget historyTarget,
             final String label,
             final List<HistoryChange> changes,
@@ -1492,6 +1492,39 @@ final class BasicDataUndoDecoder {
                 List.copyOf(changes),
                 Optional.empty(),
                 hasId ? Optional.empty() : Optional.of(DIAGNOSTIC_TARGET_UNRESOLVED)));
+    }
+
+    static void compareString(
+            final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {
+        final String before = ModelTargetProjection.semanticString(beforeRaw);
+        final String after = ModelTargetProjection.semanticString(afterRaw);
+        if (before.isEmpty() || after.isEmpty() || before.equals(after)) {
+            return;
+        }
+        changes.add(new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of(property),
+                Optional.of(before),
+                Optional.of(after),
+                OBJECT_CONTEXT));
+    }
+
+    static void compareBoolean(
+            final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {
+        if (!(beforeRaw instanceof Boolean left) || !(afterRaw instanceof Boolean right)) {
+            return;
+        }
+        if (Objects.equals(left, right)) {
+            return;
+        }
+        changes.add(new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of(property),
+                Optional.of(Boolean.toString(left)),
+                Optional.of(Boolean.toString(right)),
+                OBJECT_CONTEXT));
     }
 
     private static String topologySummary(final int positionFloats, final int indexCount) {
@@ -2181,18 +2214,7 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final String before = ModelTargetProjection.semanticString(beforeRaw);
-                final String after = ModelTargetProjection.semanticString(afterRaw);
-                if (before.isEmpty() || after.isEmpty() || before.equals(after)) {
-                    return;
-                }
-                changes.add(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of(property),
-                        Optional.of(before),
-                        Optional.of(after),
-                        OBJECT_CONTEXT));
+                compareString(changes, property, beforeRaw, afterRaw);
             }
         },
         NULLABLE_STRING {
@@ -2218,19 +2240,7 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                if (!(beforeRaw instanceof Boolean left) || !(afterRaw instanceof Boolean right)) {
-                    return;
-                }
-                if (Objects.equals(left, right)) {
-                    return;
-                }
-                changes.add(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of(property),
-                        Optional.of(Boolean.toString(left)),
-                        Optional.of(Boolean.toString(right)),
-                        OBJECT_CONTEXT));
+                compareBoolean(changes, property, beforeRaw, afterRaw);
             }
         },
         INTEGER {

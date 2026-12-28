@@ -675,4 +675,80 @@ final class PythonPluginManifestReaderTest {
                     "Expected schemaVersion " + schemaVersion + " without turboismApi to be rejected in memory");
         }
     }
+
+    @Test
+    void turboismApiCrossVersionMatrixMatchesContractForSchemas2Through5() throws Exception {
+        final Path pluginsRoot = tempDir.resolve("plugins-matrix");
+        final List<String> cases = List.of("omitted", "null", "blank", "non-string", "valid");
+        for (int schemaVersion : List.of(2, 3, 4, 5)) {
+            for (String inputCase : cases) {
+                final String caseId = "v" + schemaVersion + "-" + inputCase;
+                final Path dir = pluginsRoot.resolve(caseId);
+                Files.createDirectories(dir);
+                Files.writeString(dir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+
+                final String apiLine =
+                        switch (inputCase) {
+                            case "omitted" -> "";
+                            case "null" -> "  \"turboismApi\": null,\n";
+                            case "blank" -> "  \"turboismApi\": \"   \",\n";
+                            case "non-string" -> "  \"turboismApi\": 123,\n";
+                            case "valid" -> "  \"turboismApi\": \"[0.70.17,)\",\n";
+                            default -> throw new AssertionError("Unexpected case: " + inputCase);
+                        };
+                final String categoryLine = schemaVersion >= 3 ? "  \"category\": \"workflow\",\n" : "";
+                final String json = "{\n"
+                        + "  \"schemaVersion\": " + schemaVersion + ",\n"
+                        + "  \"id\": \"dev.turboism.test." + caseId + "\",\n"
+                        + "  \"name\": \"Matrix " + caseId + "\",\n"
+                        + "  \"version\": \"1.0.0\",\n"
+                        + "  \"language\": \"py\",\n"
+                        + "  \"entry\": \"main.py\",\n"
+                        + categoryLine
+                        + apiLine
+                        + "  \"environment\": {\"requiresCubism\": false}\n"
+                        + "}\n";
+                Files.writeString(dir.resolve("plugin.json"), json, StandardCharsets.UTF_8);
+
+                final boolean expectAccept = "valid".equals(inputCase)
+                        || (schemaVersion == 2 && ("omitted".equals(inputCase) || "null".equals(inputCase)));
+
+                if (expectAccept) {
+                    final var parsedDisk = PythonPluginManifestReader.read(pluginsRoot, dir);
+                    final var parsedMem = PythonPluginManifestReader.validateInMemory(
+                            json.getBytes(StandardCharsets.UTF_8),
+                            caseId + ".zip!/plugin.json",
+                            java.util.Set.of("plugin.json", "main.py"),
+                            java.util.Set.of());
+                    final String expectedApi = "valid".equals(inputCase) ? "[0.70.17,)" : "[0.70.0,1.0.0)";
+                    assertEquals(expectedApi, parsedDisk.descriptor().turboismApi(), caseId);
+                    assertEquals(expectedApi, parsedMem.descriptor().turboismApi(), caseId);
+                    if ("valid".equals(inputCase)) {
+                        assertTrue(parsedDisk.warnings().isEmpty(), caseId);
+                        assertTrue(parsedMem.warnings().isEmpty(), caseId);
+                    } else {
+                        assertEquals(1, parsedDisk.warnings().size(), caseId);
+                        assertTrue(parsedDisk.warnings().get(0).contains("turboismApi"), caseId);
+                        assertEquals(1, parsedMem.warnings().size(), caseId);
+                        assertTrue(parsedMem.warnings().get(0).contains("turboismApi"), caseId);
+                    }
+                } else {
+                    final IllegalArgumentException diskErr = assertThrows(
+                            IllegalArgumentException.class,
+                            () -> PythonPluginManifestReader.read(pluginsRoot, dir),
+                            "Expected disk read to reject " + caseId);
+                    assertTrue(diskErr.getMessage().contains("turboismApi"), caseId + ": " + diskErr.getMessage());
+                    final IllegalArgumentException memErr = assertThrows(
+                            IllegalArgumentException.class,
+                            () -> PythonPluginManifestReader.validateInMemory(
+                                    json.getBytes(StandardCharsets.UTF_8),
+                                    caseId + ".zip!/plugin.json",
+                                    java.util.Set.of("plugin.json", "main.py"),
+                                    java.util.Set.of()),
+                            "Expected in-memory validation to reject " + caseId);
+                    assertTrue(memErr.getMessage().contains("turboismApi"), caseId + ": " + memErr.getMessage());
+                }
+            }
+        }
+    }
 }

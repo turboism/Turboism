@@ -250,9 +250,36 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
             final String identity,
             final Object scene,
             final Object model) {
+        return previewBakeForScene(
+                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
+    }
+
+    /**
+     * Runs Parameter Controllers preview bake for a specific animation scene with an optional
+     * post-bake callback invoked on the EDT before semantic commit notification when baking succeeds.
+     *
+     * @param resolver verified member resolver
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
+     * @return preview bake result
+     */
+    public static ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final Runnable afterBakeSucceeded) {
         try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
             return bridge.previewBakeForScene(
-                    modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model);
+                    modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, afterBakeSucceeded);
         }
     }
 
@@ -274,8 +301,39 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
             final String identity,
             final Object scene,
             final Object model) {
+        return previewBakeForScene(modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
+    }
+
+    /**
+     * Runs Parameter Controllers preview bake for a specific animation scene with an optional
+     * post-bake callback invoked on the EDT before semantic commit notification when baking succeeds.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
+     * @return preview bake result
+     */
+    public ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final Runnable afterBakeSucceeded) {
         return super.readPreviewBakeForScene(
-                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model);
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                authoringRuntime,
+                identity,
+                scene,
+                model,
+                afterBakeSucceeded);
     }
 
     /**

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -64,6 +65,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -807,6 +809,262 @@ class WarpDeformEditAccelerationTest {
         }
         assertNull(System.getProperties().get(BezierGridBridge.GET01_EX_QUAD_PROPERTY));
         assertNull(System.getProperties().get(BezierGridBridge.INVERSE_QUAD_PROPERTY));
+    }
+
+    @Test
+    void bezierGridBridgeWithdrawsPublishedSlotsWhenActivationFails() throws Exception {
+        final BezierGridBridge.Handles handles = new BezierGridBridge.Handles(
+                Object.class,
+                Object.class,
+                Object.class,
+                Object.class,
+                5,
+                8,
+                128,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        final AtomicBoolean failActivation = new AtomicBoolean(true);
+        try (BezierGridBridge bridge = new BezierGridBridge(handles, null, () -> {
+            if (failActivation.get()) {
+                throw new IllegalStateException("simulated bezier activation failure");
+            }
+        })) {
+            final IllegalStateException failure = assertThrows(IllegalStateException.class, bridge::install);
+            assertEquals("simulated bezier activation failure", failure.getMessage());
+            assertFalse(bridge.isOperational());
+            assertEquals(0L, bridge.snapshot().get("active"));
+            for (final String key : bridge.slots().keySet()) {
+                assertNull(
+                        System.getProperties().get(key),
+                        "BezierGridBridge.install() must withdraw slot on activation failure: " + key);
+            }
+
+            failActivation.set(false);
+            bridge.install();
+            assertTrue(bridge.isOperational());
+            assertThrows(IllegalStateException.class, bridge::install);
+
+            bridge.close();
+            bridge.close();
+            assertFalse(bridge.isOperational());
+            for (final String key : bridge.slots().keySet()) {
+                assertNull(System.getProperties().get(key), "slot should be withdrawn after close: " + key);
+            }
+        }
+    }
+
+    @Test
+    void editOverlayBridgeWithdrawsPublishedSlotsWhenActivationFails() throws Exception {
+        final AtomicBoolean failActivation = new AtomicBoolean(true);
+        try (EditOverlayBridge bridge = new EditOverlayBridge(null, () -> {
+            if (failActivation.get()) {
+                throw new IllegalStateException("simulated overlay activation failure");
+            }
+        })) {
+            final IllegalStateException failure = assertThrows(IllegalStateException.class, bridge::install);
+            assertEquals("simulated overlay activation failure", failure.getMessage());
+            assertFalse(bridge.isOperational());
+            assertEquals(0L, bridge.snapshot().get("active"));
+            for (final String key : bridge.slots().keySet()) {
+                assertNull(
+                        System.getProperties().get(key),
+                        "EditOverlayBridge.install() must withdraw slot on activation failure: " + key);
+            }
+
+            failActivation.set(false);
+            bridge.install();
+            assertTrue(bridge.isOperational());
+            assertThrows(IllegalStateException.class, bridge::install);
+
+            bridge.close();
+            bridge.close();
+            assertFalse(bridge.isOperational());
+            for (final String key : bridge.slots().keySet()) {
+                assertNull(System.getProperties().get(key), "slot should be withdrawn after close: " + key);
+            }
+        }
+    }
+
+    @Test
+    void editSubtreeBridgeWithdrawsSlotsWithoutReleasingUnacquiredMutationVersionOnActivationFailure()
+            throws Exception {
+        final Object foreignSentinel = new Object();
+        final Object previous =
+                System.getProperties().put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, foreignSentinel);
+        try (EditSubtreeBridge bridge = new EditSubtreeBridge(null, null, null, null)) {
+            assertThrows(IllegalStateException.class, bridge::install);
+            assertFalse(bridge.isOperational());
+            assertSame(
+                    foreignSentinel,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "failed acquire must not release or disturb foreign mutation version slot");
+            for (final String key : bridge.slots().keySet()) {
+                assertNull(
+                        System.getProperties().get(key),
+                        "EditSubtreeBridge.install() must withdraw slot on activation failure: " + key);
+            }
+            bridge.close();
+            assertSame(
+                    foreignSentinel,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "closing after failed activation must not release unacquired mutation version slot");
+        } finally {
+            if (previous == null) {
+                System.getProperties().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, foreignSentinel);
+            } else {
+                System.getProperties().put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, previous);
+            }
+        }
+    }
+
+    @Test
+    void warpDeformEditBridgePreferenceTogglesAndLifecycleContractsHold() throws Exception {
+        final String prevUmbrella = System.getProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+        final String prevSubtree = System.getProperty(EditSubtreeBridge.ENABLE_PROPERTY);
+        final String prevOverlay = System.getProperty(EditOverlayBridge.ENABLE_PROPERTY);
+        final String prevBezier = System.getProperty(BezierGridBridge.ENABLE_PROPERTY);
+        System.clearProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+        System.clearProperty(EditSubtreeBridge.ENABLE_PROPERTY);
+        System.clearProperty(EditOverlayBridge.ENABLE_PROPERTY);
+        System.clearProperty(BezierGridBridge.ENABLE_PROPERTY);
+
+        final BezierGridBridge.Handles emptyHandles = new BezierGridBridge.Handles(
+                Object.class,
+                Object.class,
+                Object.class,
+                Object.class,
+                5,
+                8,
+                128,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        try {
+            // Closing an uninstalled composed bridge must be safe and idempotent.
+            try (WarpDeformEditBridge uninstalled = new WarpDeformEditBridge(
+                    new EditSubtreeBridge(null, null, null, null),
+                    new EditOverlayBridge((EditOverlayElisionCoordinator) null),
+                    new BezierGridBridge(emptyHandles, null),
+                    null)) {
+                uninstalled.close();
+                uninstalled.close();
+            }
+
+            try (WarpDeformEditBridge composed = new WarpDeformEditBridge(
+                    new EditSubtreeBridge(null, null, null, null),
+                    new EditOverlayBridge((EditOverlayElisionCoordinator) null),
+                    new BezierGridBridge(emptyHandles, null),
+                    null)) {
+                composed.install();
+                assertThrows(IllegalStateException.class, composed::install);
+                final AtomicBoolean activeSlot =
+                        (AtomicBoolean) System.getProperties().get(WarpDeformEditBridge.ACTIVE_PROPERTY);
+                assertNotNull(activeSlot);
+                assertTrue(activeSlot.get());
+                assertEquals(1L, composed.snapshot().get("active"));
+
+                EditSubtreeBridge.setConfiguredDefault(false);
+                assertFalse(EditSubtreeBridge.enabledByPreference());
+                assertTrue(EditOverlayBridge.enabledByPreference());
+                assertTrue(BezierGridBridge.enabledByPreference());
+                assertTrue(WarpDeformEditBridge.enabledByPreference());
+                assertTrue(activeSlot.get());
+
+                WarpDeformEditBridge.setConfiguredDefault(false);
+                assertFalse(WarpDeformEditBridge.enabledByPreference());
+                assertFalse(EditSubtreeBridge.enabledByPreference());
+                assertFalse(EditOverlayBridge.enabledByPreference());
+                assertFalse(BezierGridBridge.enabledByPreference());
+                assertFalse(activeSlot.get());
+                assertEquals(0L, composed.snapshot().get("active"));
+
+                WarpDeformEditBridge.setConfiguredDefault(true);
+                assertTrue(WarpDeformEditBridge.enabledByPreference());
+                assertTrue(EditSubtreeBridge.enabledByPreference());
+                assertTrue(EditOverlayBridge.enabledByPreference());
+                assertTrue(BezierGridBridge.enabledByPreference());
+                assertTrue(activeSlot.get());
+                assertEquals(1L, composed.snapshot().get("active"));
+
+                composed.close();
+                composed.close();
+                assertFalse(activeSlot.get());
+                assertNull(System.getProperties().get(WarpDeformEditBridge.ACTIVE_PROPERTY));
+                assertNull(System.getProperties().get(WarpDeformEditBridge.STATS_PROPERTY));
+            }
+        } finally {
+            WarpDeformEditBridge.setConfiguredDefault(true);
+            restoreProperty(WarpDeformEditBridge.ENABLE_PROPERTY, prevUmbrella);
+            restoreProperty(EditSubtreeBridge.ENABLE_PROPERTY, prevSubtree);
+            restoreProperty(EditOverlayBridge.ENABLE_PROPERTY, prevOverlay);
+            restoreProperty(BezierGridBridge.ENABLE_PROPERTY, prevBezier);
+        }
     }
 
     private static void recordEntityEnabled(final boolean[] target, final Object entity, final boolean enabled) {

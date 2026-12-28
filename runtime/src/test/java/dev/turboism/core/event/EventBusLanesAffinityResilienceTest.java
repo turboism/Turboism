@@ -54,6 +54,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -308,6 +309,227 @@ final class EventBusLanesAffinityResilienceTest {
                 IllegalArgumentException.class,
                 () -> new EntrypointSubscriberCatalog().inspect(List.of(new InvalidSyncUiSubscriber())));
         scheduler.shutdown();
+    }
+
+    @Test
+    void awaitPendingDeliveriesOnEdtDrainsUiEventsExactlyOnceAndPreservesQuiescence() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.edt.publisher");
+            final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.edt.subscriber");
+            final AtomicInteger uiDeliveryCount = new AtomicInteger();
+            final AtomicBoolean uiRanOnEdt = new AtomicBoolean();
+            final AtomicInteger asyncDeliveryCount = new AtomicInteger();
+
+            broker.subscribe(subscriber.key(), TestEvent.class, EventPriority.HIGH, EventThreadAffinity.UI, event -> {
+                uiRanOnEdt.set(SwingUtilities.isEventDispatchThread());
+                uiDeliveryCount.incrementAndGet();
+            });
+            broker.subscribe(
+                    subscriber.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        asyncDeliveryCount.incrementAndGet();
+                    });
+            publisher.activate();
+            subscriber.activate();
+
+            final AtomicLong elapsedMillis = new AtomicLong();
+            SwingUtilities.invokeAndWait(() -> {
+                broker.publish(publisher.key(), new TestEvent("edt-drain-1"));
+                broker.publish(publisher.key(), new TestEvent("edt-drain-2"));
+                final long startedNanos = System.nanoTime();
+                broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+                elapsedMillis.set(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+            });
+
+            // Flush Swing's EventQueue so the original invokeLater runnables execute as idempotent no-ops.
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertTrue(uiRanOnEdt.get(), "cooperatively drained UI callback must run on Swing EDT");
+            assertEquals(2, uiDeliveryCount.get(), "UI callbacks must run exactly once with no duplicate delivery");
+            assertEquals(
+                    2, asyncDeliveryCount.get(), "ASYNC callbacks must complete before awaitPendingDeliveries returns");
+            assertTrue(
+                    elapsedMillis.get() < 500L,
+                    () -> "EDT drain must complete well under 1s timeout, took " + elapsedMillis.get() + "ms");
+
+            subscriber.beginClosing();
+            assertTrue(
+                    subscriber.awaitQuiescence(Duration.ofSeconds(1)),
+                    "owner mailbox must remain balanced and quiesce cleanly after cooperative EDT drain");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void awaitPendingDeliveriesContinuesDrainingHealthyMailboxesWhenOneMailboxBlocksUntilTimeout() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
+        final CountDownLatch releaseSlow = new CountDownLatch(1);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.multi.publisher");
+            final RuntimeEventBroker.Owner slowOwner = broker.admit("dev.example.multi.slow");
+            final RuntimeEventBroker.Owner healthyOwner = broker.admit("dev.example.multi.healthy");
+            final CountDownLatch slowEntered = new CountDownLatch(1);
+            final AtomicInteger healthyAsyncCount = new AtomicInteger();
+            final AtomicInteger healthyUiCount = new AtomicInteger();
+            final AtomicBoolean healthyUiOnEdt = new AtomicBoolean();
+
+            broker.subscribe(
+                    slowOwner.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        slowEntered.countDown();
+                        await(releaseSlow);
+                    });
+            broker.subscribe(
+                    healthyOwner.key(), TestEvent.class, EventPriority.HIGH, EventThreadAffinity.ASYNC, event -> {
+                        healthyAsyncCount.incrementAndGet();
+                    });
+            broker.subscribe(
+                    healthyOwner.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                        healthyUiOnEdt.set(SwingUtilities.isEventDispatchThread());
+                        healthyUiCount.incrementAndGet();
+                    });
+            publisher.activate();
+            slowOwner.activate();
+            healthyOwner.activate();
+
+            broker.publish(publisher.key(), new BlockerEvent("stuck"));
+            assertTrue(slowEntered.await(2, TimeUnit.SECONDS));
+
+            SwingUtilities.invokeAndWait(() -> {
+                broker.publish(publisher.key(), new TestEvent("healthy-1"));
+                broker.publish(publisher.key(), new TestEvent("healthy-2"));
+                broker.awaitPendingDeliveries(Duration.ofMillis(200));
+            });
+
+            // Flush Swing EventQueue to verify no duplicate deliveries occurred.
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertEquals(
+                    2, healthyAsyncCount.get(), "healthy async deliveries must finish despite another blocked mailbox");
+            assertEquals(2, healthyUiCount.get(), "healthy UI deliveries must finish despite another blocked mailbox");
+            assertTrue(healthyUiOnEdt.get(), "healthy UI deliveries must execute on EDT");
+        } finally {
+            releaseSlow.countDown();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void awaitPendingDeliveriesOnEdtConvergesWhenInlineUiCallbackThrowsRepublishesOrReenters() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
+        try {
+            final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, diagnostics::add);
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.resilient.publisher");
+            final RuntimeEventBroker.Owner faultyOwner = broker.admit("dev.example.resilient.faulty");
+            final RuntimeEventBroker.Owner loopingOwner = broker.admit("dev.example.resilient.looping");
+            final RuntimeEventBroker.Owner healthyOwner = broker.admit("dev.example.resilient.healthy");
+            final AtomicBoolean reentrantDone = new AtomicBoolean();
+            final AtomicBoolean keepRepublishing = new AtomicBoolean(true);
+            final AtomicInteger healthyUiCount = new AtomicInteger();
+
+            broker.subscribe(
+                    faultyOwner.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                        // Re-entrant awaitPendingDeliveries must return immediately without deadlock.
+                        broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+                        reentrantDone.set(true);
+                        throw new IllegalStateException("inline UI boom");
+                    });
+            broker.subscribe(
+                    loopingOwner.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                        if (keepRepublishing.get()) {
+                            broker.publish(publisher.key(), new BlockerEvent("loop"));
+                        }
+                    });
+            broker.subscribe(
+                    healthyOwner.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                        healthyUiCount.incrementAndGet();
+                    });
+            publisher.activate();
+            faultyOwner.activate();
+            loopingOwner.activate();
+            healthyOwner.activate();
+
+            final AtomicLong elapsedMillis = new AtomicLong();
+            SwingUtilities.invokeAndWait(() -> {
+                broker.publish(publisher.key(), new TestEvent("trigger"));
+                broker.publish(publisher.key(), new BlockerEvent("start-loop"));
+                final long startedNanos = System.nanoTime();
+                broker.awaitPendingDeliveries(Duration.ofMillis(150));
+                elapsedMillis.set(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+            });
+            keepRepublishing.set(false);
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertTrue(reentrantDone.get(), "re-entrant awaitPendingDeliveries must not deadlock");
+            assertEquals(
+                    1,
+                    healthyUiCount.get(),
+                    "healthy owner UI delivery must still drain despite faulty/looping owners");
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED
+                                    && d.owner().equals(faultyOwner.key())),
+                    "exception thrown by inline UI callback must be isolated and diagnosed");
+            assertTrue(
+                    elapsedMillis.get() < 750L,
+                    () -> "self-republishing UI callback must converge within bounded deadline, took "
+                            + elapsedMillis.get() + "ms");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void awaitQuiescenceOnEdtCooperativelyDrainsPendingUiHandoffWithoutDeadlock() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.quiesce.publisher");
+            final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.quiesce.subscriber");
+            final CountDownLatch blockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseBlocker = new CountDownLatch(1);
+            final AtomicInteger uiCallsAfterClose = new AtomicInteger();
+
+            broker.subscribe(
+                    subscriber.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        blockerEntered.countDown();
+                        await(releaseBlocker);
+                    });
+            broker.subscribe(subscriber.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                uiCallsAfterClose.incrementAndGet();
+            });
+            publisher.activate();
+            subscriber.activate();
+
+            broker.publish(publisher.key(), new BlockerEvent("hold-worker"));
+            assertTrue(blockerEntered.await(2, TimeUnit.SECONDS));
+
+            final AtomicBoolean quiesced = new AtomicBoolean();
+            final AtomicLong elapsedMillis = new AtomicLong();
+            SwingUtilities.invokeAndWait(() -> {
+                // While EDT is held here, enqueue a UI delivery behind the blocker, release the blocker so the
+                // worker hands the UI delivery off to EDT, then close and await quiescence directly on EDT.
+                broker.publish(publisher.key(), new TestEvent("pending-ui-on-close"));
+                releaseBlocker.countDown();
+                final long startedNanos = System.nanoTime();
+                subscriber.beginClosing();
+                quiesced.set(subscriber.awaitQuiescence(Duration.ofSeconds(2)));
+                elapsedMillis.set(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+            });
+
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertTrue(quiesced.get(), "awaitQuiescence on EDT must succeed without self-deadlock");
+            assertTrue(
+                    elapsedMillis.get() < 500L,
+                    () -> "awaitQuiescence on EDT must complete quickly, took " + elapsedMillis.get() + "ms");
+            assertEquals(0, uiCallsAfterClose.get(), "UI callback must not execute after owner began closing");
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test
