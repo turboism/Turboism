@@ -205,12 +205,33 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.modeling.auto-blend.setting.option-group";
         static final String MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE =
                 "cubism.editor-command.modeling.auto-blend.option-group.set-target-type";
+        static final String MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_LOCKED =
+                "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-locked";
+        static final String MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_INVISIBLE =
+                "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-invisible";
+        static final String MODELING_AUTO_BLEND_TARGET_TYPE_ALL_OBJECT =
+                "cubism.editor-command.modeling.auto-blend.target-type.all-object";
         static final String MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE =
                 "cubism.editor-command.modeling.auto-blend.target-type.all-drawable";
         static final String MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER =
                 "cubism.editor-command.modeling.auto-blend.target-type.all-deformer";
         static final String MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT =
                 "cubism.editor-command.modeling.auto-blend.target-type.selected-object";
+        static final String MODELING_AUTO_BLEND_SETTING_BASE_GROUP =
+                "cubism.editor-command.modeling.auto-blend.setting.base-group";
+        static final String MODELING_AUTO_BLEND_BASE_GROUP_SET_BASE_SELECTION =
+                "cubism.editor-command.modeling.auto-blend.base-group.set-base-selection";
+        static final String MODELING_AUTO_BLEND_BASE_TYPE_USE_DEFAULT_VALUE =
+                "cubism.editor-command.modeling.auto-blend.base-type.use-default-value";
+        static final String MODELING_AUTO_BLEND_BASE_TYPE_USE_CENTER =
+                "cubism.editor-command.modeling.auto-blend.base-type.use-center";
+        static final String MODELING_AUTO_BLEND_EDIT_DATA_TARGET_OBJECTS =
+                "cubism.editor-command.modeling.auto-blend.edit-data.target-objects";
+        static final String MODELING_CONTROLLABLE_GET_HANDLER =
+                "cubism.editor-command.modeling.controllable.get-handler";
+        static final String MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT =
+                "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit";
+        static final String MODELING_DEFORMER_SOURCE_CLASS = "cubism.editor-command.modeling.deformer-source.class";
         static final String MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP =
                 "cubism.editor-command.modeling.auto-blend.setting.target-key-group";
         static final String MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT =

@@ -92,7 +92,43 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.auto-blend.base-group.set-base-selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.base-type.use-center": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.base-type.use-default-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.edit-data.target-objects": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.auto-blend.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-invisible": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-locked": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -117,6 +153,12 @@
       }
     ],
     "cubism.editor-command.modeling.auto-blend.param-selection.set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.setting.base-group": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -188,7 +230,19 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.auto-blend.target-type.all-object": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.auto-blend.target-type.selected-object": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -201,6 +255,12 @@
       }
     ],
     "cubism.editor-command.modeling.controllable.get-extensions": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.get-handler": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -264,6 +324,12 @@
       {
         "versions": "5.1.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.modeling.deformer-source.guid": [

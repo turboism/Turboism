@@ -23,6 +23,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,30 +120,45 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (blendDrawableProps) {
             support.requireSimpleUndoSelectors();
         }
+        if (blendGeometry) {
+            support.requireResolvable(Aliases.CANVAS_GROUP_ADD);
+        }
         final List<String> requiredAliases = new ArrayList<>(List.of(
                 Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
                 Aliases.MODELING_PARAMETER_ID,
-                Aliases.MODELING_ID_STRING));
+                Aliases.MODELING_ID_STRING,
+                Aliases.MODELING_AUTO_BLEND_SETTING_CTOR,
+                Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP,
+                Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1,
+                Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2,
+                Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET,
+                Aliases.MODELING_AUTO_BLEND_SETTING_BASE_GROUP,
+                Aliases.MODELING_AUTO_BLEND_BASE_GROUP_SET_BASE_SELECTION,
+                Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_DEFAULT_VALUE,
+                Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_CENTER,
+                Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP,
+                Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE,
+                Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_LOCKED,
+                Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_INVISIBLE,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_OBJECT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT,
+                Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT,
+                Aliases.MODELING_AUTO_BLEND_INSTANCE,
+                Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA,
+                Aliases.MODELING_AUTO_BLEND_EDIT_DATA_TARGET_OBJECTS));
         if (blendGeometry) {
             requiredAliases.addAll(List.of(
-                    Aliases.MODELING_AUTO_BLEND_SETTING_CTOR,
-                    Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP,
-                    Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1,
-                    Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2,
-                    Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET,
-                    Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP,
-                    Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT,
-                    Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT,
-                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT,
-                    Aliases.MODELING_AUTO_BLEND_INSTANCE,
-                    Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA,
-                    Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER));
+                    Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER,
+                    Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
+                    Aliases.MODELING_DEFORMER_SOURCE_CLASS,
+                    Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
+                    Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT));
         }
         if (blendDrawableProps) {
             requiredAliases.addAll(List.of(
@@ -164,101 +180,151 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER,
                     Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER));
         }
-        return support.executeSelectedModelingEdit(
-                modelingCommandResolver,
-                request.commandId(),
-                "Auto Blend 4 Corner",
-                (context, selected, groupUndo) -> {
-                    final Object rawParameters = modelingCommandResolver.invoke(
-                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS, context.modelSource());
-                    if (!(rawParameters instanceof List<?> availableParams) || availableParams.size() < 2) {
-                        return false;
-                    }
-                    final Object[] resolvedParams =
-                            resolveAutoBlendParameters(availableParams, request.parameter1Id(), request.parameter2Id());
-                    if (resolvedParams == null) {
-                        return false;
-                    }
-                    final Object resolvedParam1 = resolvedParams[0];
-                    final Object resolvedParam2 = resolvedParams[1];
+        final VerifiedCommandSupport.ModelingEditAction action = (context, selected, groupUndo) -> {
+            final Object rawParameters =
+                    modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS, context.modelSource());
+            if (!(rawParameters instanceof List<?> availableParams) || availableParams.size() < 2) {
+                return false;
+            }
+            final Object[] resolvedParams =
+                    resolveAutoBlendParameters(availableParams, request.parameter1Id(), request.parameter2Id());
+            if (resolvedParams == null) {
+                return false;
+            }
+            final Object resolvedParam1 = resolvedParams[0];
+            final Object resolvedParam2 = resolvedParams[1];
 
-                    if (blendGeometry) {
-                        final Object setting = modelingCommandResolver.construct(
-                                Aliases.MODELING_AUTO_BLEND_SETTING_CTOR, context.editMode(), availableParams);
-                        final Object paramGroup = modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP, setting);
-                        final Object param1 = modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1, paramGroup);
-                        final Object param2 = modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2, paramGroup);
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET, param1, resolvedParam1);
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET, param2, resolvedParam2);
+            final Object setting = modelingCommandResolver.construct(
+                    Aliases.MODELING_AUTO_BLEND_SETTING_CTOR, context.editMode(), availableParams);
+            final Object paramGroup =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP, setting);
+            final Object param1 =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1, paramGroup);
+            final Object param2 =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2, paramGroup);
+            modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET, param1, resolvedParam1);
+            modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET, param2, resolvedParam2);
 
-                        final Object optionGroup = modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP, setting);
-                        final String targetTypeAlias;
-                        if (request.blendMesh() && !request.blendDeformer()) {
-                            targetTypeAlias = Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE;
-                        } else if (!request.blendMesh() && request.blendDeformer()) {
-                            targetTypeAlias = Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER;
-                        } else {
-                            targetTypeAlias = Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT;
+            final Object baseGroup =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_SETTING_BASE_GROUP, setting);
+            final String baseTypeAlias =
+                    switch (request.baseType()) {
+                        case USE_DEFAULT_VALUE_OF_PARAM -> Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_DEFAULT_VALUE;
+                        case USE_CENTER_OF_PARAM -> Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_CENTER;
+                    };
+            final Object baseType = modelingCommandResolver.readStaticField(baseTypeAlias);
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_BASE_GROUP_SET_BASE_SELECTION, baseGroup, baseType);
+
+            final Object optionGroup =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP, setting);
+            final String targetTypeAlias =
+                    switch (request.targetScope()) {
+                        case SELECTED_OBJECT -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT;
+                        case ALL_OBJECT -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_OBJECT;
+                        case ALL_DRAWABLE -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE;
+                        case ALL_DEFORMER -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER;
+                    };
+            final Object targetType = modelingCommandResolver.readStaticField(targetTypeAlias);
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE, optionGroup, targetType);
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_LOCKED, optionGroup, request.ignoreLocked());
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_INVISIBLE,
+                    optionGroup,
+                    request.ignoreInvisible());
+
+            final Object targetKeyGroup =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP, setting);
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT, targetKeyGroup, request.applyTopLeft());
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT,
+                    targetKeyGroup,
+                    request.applyTopRight());
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT,
+                    targetKeyGroup,
+                    request.applyBottomLeft());
+            modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT,
+                    targetKeyGroup,
+                    request.applyBottomRight());
+
+            final Object instance = modelingCommandResolver.readStaticField(Aliases.MODELING_AUTO_BLEND_INSTANCE);
+            final Object editData = modelingCommandResolver.invoke(
+                    Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA, instance, setting, context.editMode(), null);
+            if (editData == null) {
+                return false;
+            }
+            final Object rawTargetObjects =
+                    modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_EDIT_DATA_TARGET_OBJECTS, editData);
+            if (!(rawTargetObjects instanceof List<?> targetObjects) || targetObjects.isEmpty()) {
+                return false;
+            }
+            final List<Object> resolvedTargets = new ArrayList<>(targetObjects);
+
+            boolean geometryApplied = false;
+            if (blendGeometry) {
+                for (Iterator<?> it = targetObjects.iterator(); it.hasNext(); ) {
+                    final Object target = it.next();
+                    if (target == null) {
+                        it.remove();
+                    } else if (!request.blendMesh()
+                            && modelingCommandResolver.isInstance(Aliases.MODELING_DRAWABLE_SOURCE_CLASS, target)) {
+                        it.remove();
+                    } else if (!request.blendDeformer()
+                            && modelingCommandResolver.isInstance(Aliases.MODELING_DEFORMER_SOURCE_CLASS, target)) {
+                        it.remove();
+                    }
+                }
+                if (!targetObjects.isEmpty()) {
+                    if (groupUndo == null) {
+                        throw new IllegalStateException("Active GroupUndo is required before Auto Blend 4 Corner");
+                    }
+                    for (Object target : targetObjects) {
+                        final Object handler =
+                                modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_GET_HANDLER, target);
+                        if (handler == null) {
+                            throw new IllegalStateException(
+                                    "Controllable handler is required to register Auto Blend 4 Corner keyform undo");
                         }
-                        final Object targetType = modelingCommandResolver.readStaticField(targetTypeAlias);
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE, optionGroup, targetType);
-
-                        final Object targetKeyGroup = modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP, setting);
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT,
-                                targetKeyGroup,
-                                request.applyTopLeft());
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT,
-                                targetKeyGroup,
-                                request.applyTopRight());
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT,
-                                targetKeyGroup,
-                                request.applyBottomLeft());
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT,
-                                targetKeyGroup,
-                                request.applyBottomRight());
-
-                        final Object instance =
-                                modelingCommandResolver.readStaticField(Aliases.MODELING_AUTO_BLEND_INSTANCE);
-                        final Object editData = modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA,
-                                instance,
-                                setting,
-                                context.editMode(),
-                                null);
-                        if (editData == null) {
-                            return false;
+                        final Object keyformUndo = modelingCommandResolver.invoke(
+                                Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT,
+                                handler,
+                                "Auto Blend 4 Corner");
+                        if (keyformUndo == null) {
+                            throw new IllegalStateException(
+                                    "Keyform edit undo must not be null for Auto Blend 4 Corner");
                         }
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER,
-                                instance,
-                                setting,
-                                context.editMode(),
-                                editData,
-                                groupUndo);
+                        support.resolver().invoke(Aliases.CANVAS_GROUP_ADD, groupUndo, keyformUndo);
                     }
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER,
+                            instance,
+                            setting,
+                            context.editMode(),
+                            editData,
+                            groupUndo);
+                    geometryApplied = true;
+                }
+            }
 
-                    if (blendDrawableProps) {
-                        final int updatedCorners = applyDrawableProperty4CornerBlend(
-                                selected, resolvedParam1, resolvedParam2, request, groupUndo);
-                        if (!blendGeometry && updatedCorners == 0) {
-                            return false;
-                        }
-                    }
-                    return true;
-                },
-                requiredAliases.toArray(String[]::new));
+            int updatedCorners = 0;
+            if (blendDrawableProps) {
+                updatedCorners = applyDrawableProperty4CornerBlend(
+                        resolvedTargets, resolvedParam1, resolvedParam2, request, groupUndo);
+            }
+            return geometryApplied || updatedCorners > 0;
+        };
+        final String[] aliases = requiredAliases.toArray(String[]::new);
+        if (request.targetScope() == EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT) {
+            return support.executeSelectedModelingEdit(
+                    modelingCommandResolver, request.commandId(), "Auto Blend 4 Corner", action, aliases);
+        }
+        return support.executeModelWideModelingEdit(
+                modelingCommandResolver, request.commandId(), "Auto Blend 4 Corner", action, aliases);
     }
 
     private Object[] resolveAutoBlendParameters(
@@ -319,7 +385,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private int applyDrawableProperty4CornerBlend(
-            final List<?> selected,
+            final List<?> targetObjects,
             final Object param1,
             final Object param2,
             final EditorAutoBlend4CornerRequest request,
@@ -335,6 +401,12 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         final float min2 = (Float) modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_MIN_VALUE, param2);
         final float max2 = (Float) modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_MAX_VALUE, param2);
         final float def2 = (Float) modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_DEFAULT_VALUE, param2);
+        final float base1 = request.baseType() == EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM
+                ? (min1 + max1) / 2f
+                : def1;
+        final float base2 = request.baseType() == EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM
+                ? (min2 + max2) / 2f
+                : def2;
 
         final float[][] corners = {
             {request.applyTopLeft() ? 1f : 0f, min1, max2},
@@ -344,7 +416,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         };
 
         int updated = 0;
-        for (Object obj : selected) {
+        for (Object obj : targetObjects) {
             if (obj == null || !modelingCommandResolver.isInstance(Aliases.MODELING_DRAWABLE_SOURCE_CLASS, obj)) {
                 continue;
             }
@@ -398,7 +470,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 }
             }
             for (List<GridCoordinateEntry> slice : slices.values()) {
-                final Object centerGuid = findFormGuidAt(slice, def1, def2);
+                final Object centerGuid = findFormGuidAt(slice, base1, base2);
                 if (centerGuid == null) {
                     continue;
                 }
@@ -413,8 +485,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     }
                     final float c1 = corner[1];
                     final float c2 = corner[2];
-                    final Object edge1Guid = findFormGuidAt(slice, c1, def2);
-                    final Object edge2Guid = findFormGuidAt(slice, def1, c2);
+                    final Object edge1Guid = findFormGuidAt(slice, c1, base2);
+                    final Object edge2Guid = findFormGuidAt(slice, base1, c2);
                     final Object cornerGuid = findFormGuidAt(slice, c1, c2);
                     if (edge1Guid == null || edge2Guid == null || cornerGuid == null) {
                         continue;
