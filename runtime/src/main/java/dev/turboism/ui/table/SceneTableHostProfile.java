@@ -1,5 +1,6 @@
 package dev.turboism.ui.table;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.MaterializedVerificationRecords;
@@ -7,6 +8,7 @@ import dev.turboism.mapping.verification.StaticSelector;
 import java.io.IOException;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -278,23 +280,22 @@ public final class SceneTableHostProfile {
                     return;
                 }
                 if (selector.kind() == StaticSelector.Kind.FIELD) {
-                    final Field field = owner.getDeclaredField(selector.memberName());
+                    final Field field = ReflectAccess.declaredField(owner, selector.memberName());
                     final Class<?> fieldType = MethodType.fromMethodDescriptorString(
                                     "()" + selector.descriptor(), hostClassLoader)
                             .returnType();
                     requireMemberShape(field.getModifiers(), field.getType().equals(fieldType), selector);
-                    if (!field.trySetAccessible()) throw accessFailure();
                     fields.put(selector.alias(), field);
                     return;
                 }
                 final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
-                final Method method = owner.getDeclaredMethod(selector.memberName(), type.parameterArray());
+                final Method method = ReflectAccess.declaredMethod(owner, selector.memberName(), type.parameterArray());
                 requireMemberShape(method.getModifiers(), method.getReturnType().equals(type.returnType()), selector);
-                if (!method.trySetAccessible()) throw accessFailure();
                 methods.put(selector.alias(), method);
             } catch (ClassNotFoundException
                     | NoSuchFieldException
                     | NoSuchMethodException
+                    | InaccessibleObjectException
                     | IllegalArgumentException
                     | LinkageError
                     | SecurityException failure) {

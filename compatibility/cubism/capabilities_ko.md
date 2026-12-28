@@ -504,6 +504,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpDrawableDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpVisualInspectDomain.java` | `GLUE_WEIGHT_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/externalapp/ExternalAppCallbackHookTarget.java` | `SUPPORTED_VERSIONS` | 5.1.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/extinterpsibling/ExtendedInterpolationSiblingTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |

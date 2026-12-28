@@ -1,0 +1,1098 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "artMesh": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+    "artMeshSource": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+    "drawableSource": "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+    "artMeshForm": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+    "rotationDeformer": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer",
+    "rotationDeformerSource": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource",
+    "rotationDeformerForm": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+    "deformerSource": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
+    "warpDeformerSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
+    "warpDeformerForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+    "warpBezierExtension": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension",
+    "bezierGrid": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid",
+    "bezierPt": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt",
+    "bezierCacheKey": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/d",
+      "overrides": {
+        "5.0.00..5.1.01": {
+          "default": "com/live2d/cubism/doc/model/extension/warpBezier/a"
+        },
+        "5.1.02..5.2.03": {
+          "default": "com/live2d/cubism/doc/model/extension/warpBezier/c"
+        }
+      }
+    },
+    "bezierCache": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/g",
+      "overrides": {
+        "5.0.00..5.1.01": {
+          "default": "com/live2d/cubism/doc/model/extension/warpBezier/d"
+        },
+        "5.1.02..5.2.03": {
+          "default": "com/live2d/cubism/doc/model/extension/warpBezier/f"
+        }
+      }
+    },
+    "controllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+    "controllableHandler": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+    "controllerModifyTarget": "com/live2d/cubism/doc/model/extension/controller/CEAct_Controller_ModifyTarget",
+    "pointRefEx": "com/live2d/doc/selection/IPointRefEx",
+    "vec2": "com/live2d/graphics3d/type/GVector2",
+    "vec4": "com/live2d/graphics3d/type/GVector4",
+    "color": "com/live2d/type/CColor",
+    "entity": "com/live2d/graphics3d/entity/GEntity",
+    "entities": "com/live2d/graphics3d/entity/Entities",
+    "simpleLinesEntity": "com/live2d/graphics3d/geometry/GSimpleLinesEntity",
+    "simplePointsEntity": "com/live2d/graphics3d/geometry/GSimplePointsEntity",
+    "renderer": "com/live2d/graphics3d/component/AGRenderer",
+    "pointRenderer": "com/live2d/graphics3d/component/GPointRenderer",
+    "material": "com/live2d/graphics3d/material/GMaterial",
+    "floatBuffer": "com/live2d/graphics3d/mesh/a/b",
+    "sceneGraph": "com/live2d/graphics3d/sceneGraph/GSceneGraph",
+    "lineShaderHolder": "com/live2d/graphics3d/shader/a",
+    "sortingLayerUi": "com/live2d/graphics3d/component/a/c$c",
+    "pointShaderHolder": {
+      "default": "com/live2d/cubism/setting/em",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "default": "com/live2d/cubism/setting/ec"
+        },
+        "5.1.00..5.1.03": {
+          "default": "com/live2d/cubism/setting/eb"
+        },
+        "5.2.00..5.2.03": {
+          "default": "com/live2d/cubism/setting/ej"
+        },
+        "5.3.00..5.3.02": {
+          "default": "com/live2d/cubism/setting/el"
+        }
+      }
+    },
+    "cursorHolder": {
+      "default": "com/live2d/cubism/setting/T",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "default": "com/live2d/cubism/setting/P"
+        },
+        "5.2.00..5.2.03": {
+          "default": "com/live2d/cubism/setting/Q"
+        },
+        "5.3.00..5.3.02": {
+          "default": "com/live2d/cubism/setting/S"
+        }
+      }
+    },
+    "groupUndo": "com/live2d/undo/GroupUndo",
+    "action": "com/live2d/ui/event/CAction",
+    "viewContext": "com/live2d/cubism/view/context/CEViewContext",
+    "modelingViewContext": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+    "completePack": "com/live2d/cubism/pack/CECompletePack",
+    "actionManagerBase": "com/live2d/cubism/view/context/actionManager/b",
+    "actionManagerAg": "com/live2d/cubism/view/context/actionManager/aG",
+    "actionManagerN": "com/live2d/cubism/view/context/actionManager/N",
+    "handlerManager": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/f",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager"
+        },
+        "5.3.00..5.3.01": {
+          "default": "com/live2d/cubism/view/context/temporaryHandler/g"
+        }
+      }
+    },
+    "handlerInterface": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/d",
+      "overrides": {
+        "5.3.00..5.3.01": {
+          "default": "com/live2d/cubism/view/context/temporaryHandler/e"
+        }
+      }
+    },
+    "handlerType": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type"
+        }
+      }
+    },
+    "toolDetailRoot": {
+      "default": "T",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "default": "af"
+        },
+        "5.2.00..5.3.01": {
+          "default": "X"
+        },
+        "5.3.02..5.3.02": {
+          "default": "Y"
+        }
+      }
+    },
+    "inspectorObject": "com/live2d/inspector/simpleInspectors/CInspector_Object",
+    "inspectorEnum": "com/live2d/inspector/simpleInspectors/CInspector_Enum",
+    "comboBox": "com/live2d/ui/control/CComboBox2",
+    "widget": "com/live2d/ui/CWidget",
+    "button": "com/live2d/ui/control/CButton"
+  },
+  "bindings": {
+    "artMeshGetSource": {
+      "owner": "@class:artMesh",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;",
+      "kind": "virtual"
+    },
+    "artMeshGetAllPointRefEx": {
+      "owner": "@class:artMesh",
+      "member": "getAllPointRefEx",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "drawableSourceGetId": {
+      "owner": "@class:drawableSource",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CDrawableId;",
+      "kind": "virtual"
+    },
+    "drawableSourceGetGuid": {
+      "owner": "@class:drawableSource",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CDrawableGuid;",
+      "kind": "virtual"
+    },
+    "artMeshFormGetAllPointRefEx": {
+      "owner": "@class:artMeshForm",
+      "member": "getAllPointRefEx",
+      "descriptor": "(Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;)Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "rotationDeformerGetSource": {
+      "owner": "@class:rotationDeformer",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource;",
+      "kind": "virtual"
+    },
+    "rotationDeformerGetCurrentKeyform": {
+      "owner": "@class:rotationDeformer",
+      "member": "getCurrentKeyform",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm;",
+      "kind": "virtual"
+    },
+    "rotationDeformerGetInterpolatedForm": {
+      "owner": "@class:rotationDeformer",
+      "member": "getInterpolatedForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm;",
+      "kind": "virtual"
+    },
+    "rotationFormGetOriginX": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "getOriginX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormGetOriginY": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "getOriginY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetOriginX": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "setOriginX",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormSetOriginY": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "setOriginY",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormGetOrigin": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "getOrigin",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "rotationFormGetAngle": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "getAngle",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetAngle": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "setAngle",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormGetScale": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "getScale",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetScale": {
+      "owner": "@class:rotationDeformerForm",
+      "member": "setScale",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "deformerSourceGetId": {
+      "owner": "@class:deformerSource",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CDeformerId;",
+      "kind": "virtual"
+    },
+    "deformerSourceGetUpdateVersion": {
+      "owner": "@class:deformerSource",
+      "member": "getUpdateVersion",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "deformerSourceSetUpdatedFlag": {
+      "owner": "@class:deformerSource",
+      "member": "setUpdatedFlag",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "controllableSourceGetExtensions": {
+      "owner": "@class:controllableSource",
+      "member": "getExtensions",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "controllableSourceGetGuid": {
+      "owner": "@class:controllableSource",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;",
+      "kind": "virtual"
+    },
+    "controllableSourceGetHandler": {
+      "owner": "@class:controllableSource",
+      "member": "getHandler",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
+      "kind": "virtual"
+    },
+    "warpDeformerGetSource": {
+      "owner": "@class:warpDeformer",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;",
+      "kind": "virtual"
+    },
+    "warpDeformerGetAllPointRefEx": {
+      "owner": "@class:warpDeformer",
+      "member": "getAllPointRefEx",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "warpDeformerGetBezierControllerCacheForEditor": {
+      "owner": "@class:warpDeformer",
+      "member": "getBezierControllerCache_forEditor",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "warpDeformerGetBezierControllerCache": {
+      "owner": "@class:warpDeformer",
+      "member": "getBezierControllerCache",
+      "descriptor": "(I)Lcom/live2d/cubism/doc/model/extension/warpBezier/g;",
+      "overrides": {
+        "5.0.00..5.1.01": {
+          "descriptor": "(I)Lcom/live2d/cubism/doc/model/extension/warpBezier/d;"
+        },
+        "5.1.02..5.2.03": {
+          "descriptor": "(I)Lcom/live2d/cubism/doc/model/extension/warpBezier/f;"
+        }
+      },
+      "kind": "virtual"
+    },
+    "warpDeformerSetBezierControllerCache": {
+      "owner": "@class:warpDeformer",
+      "member": "setBezierControllerCache",
+      "descriptor": "(ILcom/live2d/cubism/doc/model/extension/warpBezier/g;)V",
+      "overrides": {
+        "5.0.00..5.1.01": {
+          "descriptor": "(ILcom/live2d/cubism/doc/model/extension/warpBezier/d;)V"
+        },
+        "5.1.02..5.2.03": {
+          "descriptor": "(ILcom/live2d/cubism/doc/model/extension/warpBezier/f;)V"
+        }
+      },
+      "kind": "virtual"
+    },
+    "warpDeformerSourceGetCol": {
+      "owner": "@class:warpDeformerSource",
+      "member": "getCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpDeformerSourceGetRow": {
+      "owner": "@class:warpDeformerSource",
+      "member": "getRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpDeformerFormGetAllPointRefEx": {
+      "owner": "@class:warpDeformerForm",
+      "member": "getAllPointRefEx",
+      "descriptor": "(Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;)Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "warpBezierExtGetCol": {
+      "owner": "@class:warpBezierExtension",
+      "member": "getBezierCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpBezierExtGetRow": {
+      "owner": "@class:warpBezierExtension",
+      "member": "getBezierRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpBezierExtGetEditLevel": {
+      "owner": "@class:warpBezierExtension",
+      "member": "getEditLevel",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpBezierExtSetupBezier": {
+      "owner": "@class:warpBezierExtension",
+      "member": "setupBezier",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/extension/warpBezier/g;Lcom/live2d/cubism/doc/model/extension/warpBezier/d;)Lcom/live2d/cubism/doc/model/extension/warpBezier/g;",
+      "overrides": {
+        "5.0.00..5.1.01": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/extension/warpBezier/d;Lcom/live2d/cubism/doc/model/extension/warpBezier/a;)Lcom/live2d/cubism/doc/model/extension/warpBezier/d;"
+        },
+        "5.1.02..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/extension/warpBezier/f;Lcom/live2d/cubism/doc/model/extension/warpBezier/c;)Lcom/live2d/cubism/doc/model/extension/warpBezier/f;"
+        }
+      },
+      "kind": "virtual"
+    },
+    "bezierCacheKeyCtor": {
+      "owner": "@class:bezierCacheKey",
+      "descriptor": "(IIIIII)V",
+      "kind": "construct"
+    },
+    "bezierCacheGetGrid": {
+      "owner": "@class:bezierCache",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "a"
+        }
+      },
+      "kind": "virtual"
+    },
+    "bezierGridGetBezierPtRef": {
+      "owner": "@class:bezierGrid",
+      "member": "getBezierPtRef",
+      "descriptor": "()[[Lcom/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt;",
+      "kind": "virtual"
+    },
+    "bezierGridSetDirty": {
+      "owner": "@class:bezierGrid",
+      "member": "setDirty",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "bezierGridUpdate": {
+      "owner": "@class:bezierGrid",
+      "member": "update",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "bezierGridCreatePointsOnBezier": {
+      "owner": "@class:bezierGrid",
+      "member": "createPointsOnBezier",
+      "descriptor": "(II)[F",
+      "kind": "virtual"
+    },
+    "bezierPtGetAnchor": {
+      "owner": "@class:bezierPt",
+      "member": "getAnchor",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtSetAnchor": {
+      "owner": "@class:bezierPt",
+      "member": "setAnchor",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V",
+      "kind": "virtual"
+    },
+    "bezierPtGetCn": {
+      "owner": "@class:bezierPt",
+      "member": "getCn",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtSetCn": {
+      "owner": "@class:bezierPt",
+      "member": "setCn",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V",
+      "kind": "virtual"
+    },
+    "bezierPtGetCs": {
+      "owner": "@class:bezierPt",
+      "member": "getCs",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtSetCs": {
+      "owner": "@class:bezierPt",
+      "member": "setCs",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V",
+      "kind": "virtual"
+    },
+    "bezierPtGetCw": {
+      "owner": "@class:bezierPt",
+      "member": "getCw",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtSetCw": {
+      "owner": "@class:bezierPt",
+      "member": "setCw",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V",
+      "kind": "virtual"
+    },
+    "bezierPtGetCe": {
+      "owner": "@class:bezierPt",
+      "member": "getCe",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtSetCe": {
+      "owner": "@class:bezierPt",
+      "member": "setCe",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)V",
+      "kind": "virtual"
+    },
+    "pointRefGetPosition": {
+      "owner": "@class:pointRefEx",
+      "member": "e",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "pointRefSetPosition": {
+      "owner": "@class:pointRefEx",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;F)V",
+      "kind": "virtual"
+    },
+    "vec2Ctor": {
+      "owner": "@class:vec2",
+      "descriptor": "(FF)V",
+      "kind": "construct"
+    },
+    "vec2GetX": {
+      "owner": "@class:vec2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vec2GetY": {
+      "owner": "@class:vec2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vec2SetX": {
+      "owner": "@class:vec2",
+      "member": "setX",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "vec2SetY": {
+      "owner": "@class:vec2",
+      "member": "setY",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "vec4Ctor": {
+      "owner": "@class:vec4",
+      "descriptor": "()V",
+      "kind": "construct"
+    },
+    "vec4Set": {
+      "owner": "@class:vec4",
+      "member": "set",
+      "descriptor": "(IF)V",
+      "kind": "virtual"
+    },
+    "colorCtor": {
+      "owner": "@class:color",
+      "descriptor": "(FFFF)V",
+      "kind": "construct"
+    },
+    "colorToPremultipliedDefault": {
+      "owner": "@class:color",
+      "member": "toPremultiplied$default",
+      "descriptor": "(Lcom/live2d/type/CColor;FFFFILjava/lang/Object;)Lcom/live2d/type/CColor;",
+      "kind": "staticCall"
+    },
+    "simpleLinesEntityCtor": {
+      "owner": "@class:simpleLinesEntity",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/shader/GShader;)V",
+      "kind": "construct"
+    },
+    "simpleLinesSetupFromLines": {
+      "owner": "@class:simpleLinesEntity",
+      "member": "setupLineFromLines",
+      "descriptor": "(Ljava/util/ArrayList;Lcom/live2d/type/CColor;FLcom/live2d/graphics3d/shader/GShader;I)V",
+      "kind": "virtual"
+    },
+    "simplePointsEntityCtor": {
+      "owner": "@class:simplePointsEntity",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/shader/GShader;)V",
+      "kind": "construct"
+    },
+    "simplePointsGetPointRenderer": {
+      "owner": "@class:simplePointsEntity",
+      "member": "getPointRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GPointRenderer;",
+      "kind": "virtual"
+    },
+    "entityGetRenderer": {
+      "owner": "@class:entity",
+      "member": "getRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/AGRenderer;",
+      "kind": "virtual"
+    },
+    "entityGetChildren": {
+      "owner": "@class:entity",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;",
+      "kind": "virtual"
+    },
+    "rendererSetOrderInLayer": {
+      "owner": "@class:renderer",
+      "member": "setOrderInLayer",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "rendererSetSortingLayer": {
+      "owner": "@class:renderer",
+      "member": "setSortingLayer",
+      "descriptor": "(Lcom/live2d/graphics3d/component/a/c;)V",
+      "kind": "virtual"
+    },
+    "rendererGetMaterial": {
+      "owner": "@class:renderer",
+      "member": "getMaterial",
+      "descriptor": "()Lcom/live2d/graphics3d/material/GMaterial;",
+      "kind": "virtual"
+    },
+    "pointRendererSetStep": {
+      "owner": "@class:pointRenderer",
+      "member": "setStep",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetPointCount": {
+      "owner": "@class:pointRenderer",
+      "member": "setPointCount",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetPointSize": {
+      "owner": "@class:pointRenderer",
+      "member": "setPointSize",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetPositions": {
+      "owner": "@class:pointRenderer",
+      "member": "setPositions",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetIndices": {
+      "owner": "@class:pointRenderer",
+      "member": "setIndices",
+      "descriptor": "([I)V",
+      "kind": "virtual"
+    },
+    "pointRendererUpdateMeshData": {
+      "owner": "@class:pointRenderer",
+      "member": "updateMeshData",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "pointRendererGetMeshUpdated": {
+      "owner": "@class:pointRenderer",
+      "member": "getMeshUpdated",
+      "descriptor": "()Lcom/live2d/ui/event/CAction;",
+      "kind": "virtual"
+    },
+    "pointRendererGetPositionsBuffer": {
+      "owner": "@class:pointRenderer",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;",
+      "kind": "virtual"
+    },
+    "floatBufferUpload": {
+      "owner": "@class:floatBuffer",
+      "member": "l",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "actionInvoke": {
+      "owner": "@class:action",
+      "member": "invoke",
+      "descriptor": "(Lcom/live2d/ui/event/a;)V",
+      "kind": "virtual"
+    },
+    "materialSetColor3": {
+      "owner": "@class:material",
+      "member": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetColor2": {
+      "owner": "@class:material",
+      "member": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "materialSetVector4_3": {
+      "owner": "@class:material",
+      "member": "setVector4",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;Ljava/lang/Integer;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetVector4_2": {
+      "owner": "@class:material",
+      "member": "setVector4",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "entitiesAddDefault": {
+      "owner": "@class:entities",
+      "member": "add$default",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/Entities;Lcom/live2d/graphics3d/entity/GEntity;IILjava/lang/Object;)V",
+      "kind": "staticCall"
+    },
+    "entitiesRemove": {
+      "owner": "@class:entities",
+      "member": "remove",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "kind": "virtual"
+    },
+    "sceneGraphSetVolatile": {
+      "owner": "@class:sceneGraph",
+      "member": "setVolatile",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "kind": "virtual"
+    },
+    "lineShaderHolderInstance": {
+      "owner": "@class:lineShaderHolder",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/shader/a;",
+      "kind": "field"
+    },
+    "lineShaderHolderGetShader": {
+      "owner": "@class:lineShaderHolder",
+      "member": "g",
+      "descriptor": "()Lcom/live2d/graphics3d/shader/GShader;",
+      "kind": "virtual"
+    },
+    "sortingLayerUiInstance": {
+      "owner": "@class:sortingLayerUi",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/component/a/c$c;",
+      "kind": "field"
+    },
+    "pointShaderHolderInstance": {
+      "owner": "@class:pointShaderHolder",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/setting/em;",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "descriptor": "Lcom/live2d/cubism/setting/ec;"
+        },
+        "5.1.00..5.1.03": {
+          "descriptor": "Lcom/live2d/cubism/setting/eb;"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/setting/ej;"
+        },
+        "5.3.00..5.3.02": {
+          "descriptor": "Lcom/live2d/cubism/setting/el;"
+        }
+      },
+      "kind": "field"
+    },
+    "pointShaderMethodName": {
+      "owner": "@class:pointShaderHolder",
+      "member": "p",
+      "descriptor": "()Lcom/live2d/graphics3d/shader/GShader;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "j"
+        }
+      },
+      "kind": "virtual"
+    },
+    "cursorHolderInstance": {
+      "owner": "@class:cursorHolder",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/setting/T;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "Lcom/live2d/cubism/setting/P;"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/setting/Q;"
+        },
+        "5.3.00..5.3.02": {
+          "descriptor": "Lcom/live2d/cubism/setting/S;"
+        }
+      },
+      "kind": "field"
+    },
+    "cursorHolderGetMove": {
+      "owner": "@class:cursorHolder",
+      "member": "C",
+      "descriptor": "()Lcom/live2d/b/a/a;",
+      "kind": "virtual"
+    },
+    "cursorHolderGetRotate": {
+      "owner": "@class:cursorHolder",
+      "member": "G",
+      "descriptor": "()Lcom/live2d/b/a/a;",
+      "kind": "virtual"
+    },
+    "controllableHandlerCreateUndoDefault": {
+      "owner": "@class:controllableHandler",
+      "member": "createUndo_forKeyformEdit$default",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;Ljava/lang/String;ILjava/lang/Object;)Lcom/live2d/undo/ACUndoable;",
+      "kind": "staticCall"
+    },
+    "controllerModifyTargetInstance": {
+      "owner": "@class:controllerModifyTarget",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/model/extension/controller/CEAct_Controller_ModifyTarget;",
+      "kind": "field"
+    },
+    "controllerModifyTargetInvoke": {
+      "owner": "@class:controllerModifyTarget",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;)V",
+      "kind": "virtual"
+    },
+    "groupUndoPlusAssign": {
+      "owner": "@class:groupUndo",
+      "member": "plusAssign",
+      "descriptor": "(Lcom/live2d/undo/ACUndoable;)V",
+      "kind": "virtual"
+    },
+    "viewContextGetCompletePack": {
+      "owner": "@class:viewContext",
+      "member": "getCompletePack",
+      "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;",
+      "kind": "virtual"
+    },
+    "viewContextGetSceneGraph": {
+      "owner": "@class:viewContext",
+      "member": "getSceneGraph",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CESceneGraphEx;",
+      "kind": "virtual"
+    },
+    "modelingViewContextGetModel": {
+      "owner": "@class:modelingViewContext",
+      "member": "getModel",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+      "kind": "virtual"
+    },
+    "modelingViewGetTemporaryHandlerManager": {
+      "owner": "@class:modelingViewContext",
+      "member": "getTemporaryHandlerManager",
+      "descriptor": "()Lcom/live2d/cubism/view/context/temporaryHandler/f;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "()Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager;"
+        },
+        "5.3.00..5.3.01": {
+          "descriptor": "()Lcom/live2d/cubism/view/context/temporaryHandler/g;"
+        }
+      },
+      "kind": "virtual"
+    },
+    "completePackUpdateParameter": {
+      "owner": "@class:completePack",
+      "member": "updateParameter",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "completePackUpdateProject": {
+      "owner": "@class:completePack",
+      "member": "updateProject",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "completePackGetEditLevel": {
+      "owner": "@class:completePack",
+      "member": "getEditLevel",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "actionManagerBaseGetModel": {
+      "owner": "@class:actionManagerBase",
+      "member": "i",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+      "kind": "virtual"
+    },
+    "actionManagerBaseGetViewContext": {
+      "owner": "@class:actionManagerBase",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;",
+      "kind": "virtual"
+    },
+    "actionManagerBaseGetSelectedObjects": {
+      "owner": "@class:actionManagerBase",
+      "member": "C",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "actionManagerBaseResolveForm": {
+      "owner": "@class:actionManagerBase",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/type/Guid;Z)Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "actionManagerAgGetEditableObjects": {
+      "owner": "@class:actionManagerAg",
+      "member": "r",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "actionManagerNCreateGroupUndo": {
+      "owner": "@class:actionManagerN",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "kind": "virtual"
+    },
+    "actionManagerNRefreshDefault": {
+      "owner": "@class:actionManagerN",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;ZZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V",
+      "kind": "staticCall"
+    },
+    "actionManagerNRepaintDefault": {
+      "owner": "@class:actionManagerN",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;ZILjava/lang/Object;)V",
+      "kind": "staticCall"
+    },
+    "shiftMethodName": {
+      "owner": "@class:actionManagerN",
+      "member": "aE",
+      "descriptor": "()Z",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "aB"
+        }
+      },
+      "kind": "virtual"
+    },
+    "ctrlMethodName": {
+      "owner": "@class:actionManagerN",
+      "member": "aC",
+      "descriptor": "()Z",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "az"
+        }
+      },
+      "kind": "virtual"
+    },
+    "hitRadiusMethodName": {
+      "owner": "@class:actionManagerN",
+      "member": "aP",
+      "descriptor": "()F",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "aM"
+        }
+      },
+      "kind": "virtual"
+    },
+    "handlerManagerFieldHandler": {
+      "owner": "@class:handlerManager",
+      "member": "b",
+      "descriptor": "Lcom/live2d/cubism/view/context/temporaryHandler/d;",
+      "overrides": {
+        "5.3.00..5.3.01": {
+          "descriptor": "Lcom/live2d/cubism/view/context/temporaryHandler/e;"
+        }
+      },
+      "kind": "field"
+    },
+    "handlerManagerIsActive": {
+      "owner": "@class:handlerManager",
+      "member": "m",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)Z",
+      "kind": "virtual"
+    },
+    "handlerManagerRefresh": {
+      "owner": "@class:handlerManager",
+      "member": "n",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)V",
+      "kind": "virtual"
+    },
+    "handlerManagerClear": {
+      "owner": "@class:handlerManager",
+      "member": "i",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)V",
+      "kind": "virtual"
+    },
+    "handlerManagerGetActionManager": {
+      "owner": "@class:handlerManager",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)Lcom/live2d/cubism/view/context/actionManager/aG;",
+      "kind": "staticCall"
+    },
+    "lockMethodName": {
+      "owner": "@class:handlerManager",
+      "member": "d",
+      "descriptor": "()V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "c"
+        }
+      },
+      "kind": "virtual"
+    },
+    "unlockMethodName": {
+      "owner": "@class:handlerManager",
+      "member": "e",
+      "descriptor": "()V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "d"
+        }
+      },
+      "kind": "virtual"
+    },
+    "handlerTypeWarpHandler": {
+      "owner": "@class:handlerType",
+      "member": "WARP_HANDLER",
+      "descriptor": "Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;"
+        }
+      },
+      "kind": "field"
+    },
+    "toolDetailInspectorField": {
+      "owner": "@class:toolDetailRoot",
+      "member": "a",
+      "descriptor": "Lcom/live2d/inspector/simpleInspectors/CInspector_Object;",
+      "kind": "field"
+    },
+    "toolDetailBodyField": {
+      "owner": "@class:toolDetailRoot",
+      "member": "d",
+      "descriptor": "Lcom/live2d/ui/container/CVBox;",
+      "kind": "field"
+    },
+    "toolDetailButtonField": {
+      "owner": "@class:toolDetailRoot",
+      "member": "f",
+      "descriptor": "Lcom/live2d/ui/control/CButton;",
+      "kind": "field"
+    },
+    "toolDetailFooterField": {
+      "owner": "@class:toolDetailRoot",
+      "member": "m",
+      "descriptor": "Lcom/live2d/ui/container/CHBox;",
+      "kind": "field"
+    },
+    "inspectorObjectGetChildren": {
+      "owner": "@class:inspectorObject",
+      "member": "getChildPropertyAndInspectors",
+      "descriptor": "()Ljava/util/ArrayList;",
+      "kind": "virtual"
+    },
+    "inspectorEnumComboBoxField": {
+      "owner": "@class:inspectorEnum",
+      "member": "comboBox",
+      "descriptor": "Lcom/live2d/ui/control/CComboBox2;",
+      "kind": "field"
+    },
+    "comboBoxOnSelectedField": {
+      "owner": "@class:comboBox",
+      "member": "onSelectedFunc",
+      "descriptor": "Lkotlin/jvm/functions/Function1;",
+      "kind": "field"
+    },
+    "comboBoxSuppressEventField": {
+      "owner": "@class:comboBox",
+      "member": "suppressFiringSelectionEvent",
+      "descriptor": "Z",
+      "kind": "field"
+    },
+    "comboBoxSetOnSelected": {
+      "owner": "@class:comboBox",
+      "member": "setOnSelected",
+      "descriptor": "(Lkotlin/jvm/functions/Function1;)V",
+      "kind": "virtual"
+    },
+    "comboBoxGetModel": {
+      "owner": "@class:comboBox",
+      "member": "getModel",
+      "descriptor": "()Lcom/live2d/ui/control/CComboBox2$a;",
+      "kind": "virtual"
+    },
+    "comboBoxSetSelectedItem": {
+      "owner": "@class:comboBox",
+      "member": "setSelectedItem",
+      "descriptor": "(Ljava/lang/Object;Z)V",
+      "kind": "virtual"
+    },
+    "comboBoxUpdatePopupWidth": {
+      "owner": "@class:comboBox",
+      "member": "updatePopupWidth",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "widgetSetVisible": {
+      "owner": "@class:widget",
+      "member": "setVisible",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "widgetGetJComponent": {
+      "owner": "@class:widget",
+      "member": "getJComponent",
+      "descriptor": "()Ljavax/swing/JComponent;",
+      "kind": "virtual"
+    },
+    "buttonGetJButton": {
+      "owner": "@class:button",
+      "member": "getJButton",
+      "descriptor": "()Lcom/live2d/ui/swingImpl/j;",
+      "kind": "virtual"
+    }
+  }
+}

@@ -2,13 +2,13 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import org.objectweb.asm.*;
 
@@ -26,7 +26,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     private static final String V = "com/live2d/graphics3d/type/GVector2";
     private static final String POINT = "L" + T + ";", CTOR = "(" + POINT + POINT + ")V";
     private static final String PAIR = "(L" + J + ";L" + J + ";)L" + V + ";";
-    private static final String ENDPOINT = "(" + ("L" + V + ";").repeat(4) + ")L" + V + ";";
+    private static final String ENDPOINT = "(L" + V + ";L" + V + ";L" + V + ";L" + V + ";)L" + V + ";";
     private static final String BRIDGE =
             "dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgeBridge";
 
@@ -36,24 +36,27 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
         if (!condition) throw new IllegalArgumentException(reason);
     }
 
-    private record Event(
-            int opcode,
-            int local,
-            String owner,
-            String name,
-            String descriptor,
-            int line,
-            Consumer<MethodVisitor> replay) {}
+    private record Event(InstructionReplayBuffer.Entry entry, int line) {
+        int opcode() {
+            return entry.opcode();
+        }
+
+        int local() {
+            return entry.isVarInsn() ? entry.operand() : -1;
+        }
+    }
 
     private static boolean load(Event event, int local) {
-        return event.opcode == ALOAD && event.local == local;
+        return event.entry().isVarInsn() && event.opcode() == ALOAD && event.local() == local;
     }
 
     private static boolean call(Event event, int opcode, String owner, String name, String descriptor) {
-        return event.opcode == opcode
-                && owner.equals(event.owner)
-                && name.equals(event.name)
-                && descriptor.equals(event.descriptor);
+        final InstructionReplayBuffer.Entry entry = event.entry();
+        return entry.opcode() == opcode
+                && !entry.isInterface()
+                && owner.equals(entry.owner())
+                && name.equals(entry.name())
+                && descriptor.equals(entry.descriptor());
     }
 
     private static void a(MethodVisitor output, int local) {
@@ -69,8 +72,9 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
         output.visitVarInsn(ISTORE, local);
     }
 
-    private static void get(MethodVisitor output, String owner, String name, String descriptor) {
-        output.visitMethodInsn(INVOKEVIRTUAL, owner, name, descriptor, false);
+    private static void clearLocal(MethodVisitor output, int local) {
+        output.visitInsn(ACONST_NULL);
+        output.visitVarInsn(ASTORE, local);
     }
 
     private static void construct(MethodVisitor output, int first, int second, int target) {
@@ -93,9 +97,9 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
         a(output, second);
         output.visitJumpInsn(IFNULL, fail);
         a(output, first);
-        get(output, T, "getIndex", "()I");
+        output.visitMethodInsn(INVOKEVIRTUAL, T, "getIndex", "()I", false);
         a(output, second);
-        get(output, T, "getIndex", "()I");
+        output.visitMethodInsn(INVOKEVIRTUAL, T, "getIndex", "()I", false);
         output.visitJumpInsn(IF_ICMPNE, good);
         output.visitFieldInsn(GETSTATIC, "kotlin/_Assertions", "ENABLED", "Z");
         output.visitJumpInsn(IFEQ, good);
@@ -108,12 +112,12 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     private static void endpointFlag(MethodVisitor output, int first, int second, int flag) {
         output.visitFieldInsn(GETSTATIC, R, OptimizationMeshHostNames.R_FIELD_A, "L" + R + ";");
         a(output, 9);
-        get(output, J, OptimizationMeshHostNames.POINT_ENDPOINT_FLAG_METHOD_A, "()" + POINT);
+        output.visitMethodInsn(INVOKEVIRTUAL, J, OptimizationMeshHostNames.GETTERS_MEMBER_A2, "()" + POINT, false);
         a(output, 9);
-        get(output, J, OptimizationMeshHostNames.POINT_ENDPOINT_FLAG_METHOD_B, "()" + POINT);
+        output.visitMethodInsn(INVOKEVIRTUAL, J, OptimizationMeshHostNames.GETTERS_MEMBER_B2, "()" + POINT, false);
         a(output, first);
         a(output, second);
-        get(output, R, OptimizationMeshHostNames.ENDPOINT_ENDPOINT_FLAG_METHOD_A, ENDPOINT);
+        output.visitMethodInsn(INVOKEVIRTUAL, R, OptimizationMeshHostNames.INTERSECTIONS, ENDPOINT, false);
         Label none = new Label(), done = new Label();
         output.visitJumpInsn(IFNULL, none);
         output.visitInsn(ICONST_1);
@@ -154,6 +158,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     }
 
     private static final class RecordingMethod extends MethodVisitor {
+        private final InstructionReplayBuffer buffer = new InstructionReplayBuffer();
         private final List<Event> events = new ArrayList<>();
         private int sourceLine = -1, maxLocals;
         private final String bridge;
@@ -163,13 +168,8 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
             this.bridge = bridge;
         }
 
-        private void event(
-                int opcode, int local, String owner, String name, String descriptor, Consumer<MethodVisitor> replay) {
-            events.add(new Event(opcode, local, owner, name, descriptor, sourceLine, replay));
-        }
-
-        private void plain(int opcode, Consumer<MethodVisitor> replay) {
-            event(opcode, -1, null, null, null, replay);
+        private void record(InstructionReplayBuffer.Entry entry) {
+            events.add(new Event(entry, sourceLine));
         }
 
         @Override
@@ -179,54 +179,47 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
 
         @Override
         public void visitInsn(int opcode) {
-            plain(opcode, v -> v.visitInsn(opcode));
+            record(buffer.recordInsn(opcode));
         }
 
         @Override
         public void visitIntInsn(int opcode, int operand) {
-            plain(opcode, v -> v.visitIntInsn(opcode, operand));
+            record(buffer.recordIntInsn(opcode, operand));
         }
 
         @Override
         public void visitVarInsn(int opcode, int local) {
-            event(opcode, local, null, null, null, v -> v.visitVarInsn(opcode, local));
+            record(buffer.recordVarInsn(opcode, local));
         }
 
         @Override
         public void visitTypeInsn(int opcode, String type) {
-            event(opcode, -1, type, null, null, v -> v.visitTypeInsn(opcode, type));
+            record(buffer.recordTypeInsn(opcode, type));
         }
 
         @Override
         public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
-            event(opcode, -1, owner, name, descriptor, v -> v.visitFieldInsn(opcode, owner, name, descriptor));
+            record(buffer.recordFieldInsn(opcode, owner, name, descriptor));
         }
 
         @Override
         public void visitMethodInsn(int opcode, String owner, String name, String descriptor, boolean itf) {
-            event(
-                    opcode,
-                    -1,
-                    itf ? null : owner,
-                    name,
-                    descriptor,
-                    v -> v.visitMethodInsn(opcode, owner, name, descriptor, itf));
+            record(buffer.recordMethodInsn(opcode, owner, name, descriptor, itf));
         }
 
         @Override
         public void visitInvokeDynamicInsn(String name, String descriptor, Handle bootstrap, Object... arguments) {
-            Object[] copied = arguments.clone();
-            plain(INVOKEDYNAMIC, v -> v.visitInvokeDynamicInsn(name, descriptor, bootstrap, copied));
+            record(buffer.recordInvokeDynamicInsn(name, descriptor, bootstrap, arguments));
         }
 
         @Override
         public void visitJumpInsn(int opcode, Label label) {
-            plain(opcode, v -> v.visitJumpInsn(opcode, label));
+            record(buffer.recordJumpInsn(opcode, label));
         }
 
         @Override
         public void visitLabel(Label label) {
-            plain(-1, v -> v.visitLabel(label));
+            record(buffer.recordLabel(label));
         }
 
         @Override
@@ -236,30 +229,27 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
 
         @Override
         public void visitLdcInsn(Object value) {
-            plain(LDC, v -> v.visitLdcInsn(value));
+            record(buffer.recordLdcInsn(value));
         }
 
         @Override
         public void visitIincInsn(int local, int increment) {
-            plain(IINC, v -> v.visitIincInsn(local, increment));
+            record(buffer.recordIincInsn(local, increment));
         }
 
         @Override
         public void visitTableSwitchInsn(int min, int max, Label dflt, Label... labels) {
-            Label[] copied = labels.clone();
-            plain(TABLESWITCH, v -> v.visitTableSwitchInsn(min, max, dflt, copied));
+            record(buffer.recordTableSwitchInsn(min, max, dflt, labels));
         }
 
         @Override
         public void visitLookupSwitchInsn(Label dflt, int[] keys, Label[] labels) {
-            int[] copiedKeys = keys.clone();
-            Label[] copiedLabels = labels.clone();
-            plain(LOOKUPSWITCH, v -> v.visitLookupSwitchInsn(dflt, copiedKeys, copiedLabels));
+            record(buffer.recordLookupSwitchInsn(dflt, keys, labels));
         }
 
         @Override
         public void visitMultiANewArrayInsn(String descriptor, int dimensions) {
-            plain(MULTIANEWARRAY, v -> v.visitMultiANewArrayInsn(descriptor, dimensions));
+            record(buffer.recordMultiANewArrayInsn(descriptor, dimensions));
         }
 
         @Override
@@ -270,13 +260,13 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
         @Override
         public void visitLineNumber(int number, Label start) {
             sourceLine = number;
-            plain(-1, v -> v.visitLineNumber(number, start));
+            record(buffer.recordLineNumber(number, start));
         }
 
         @Override
         public void visitLocalVariable(
                 String name, String descriptor, String signature, Label start, Label end, int index) {
-            plain(-1, v -> v.visitLocalVariable(name, descriptor, signature, start, end, index));
+            record(buffer.recordLocalVariable(name, descriptor, signature, start, end, index));
         }
 
         @Override
@@ -308,7 +298,8 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
         @Override
         @SuppressWarnings("ReferenceEquality") // Rewrite this exact recorded event, not a value-equal operation.
         public void visitEnd() {
-            List<Event> original = events.stream().filter(e -> e.opcode >= 0).toList();
+            List<Event> original =
+                    events.stream().filter(e -> e.entry().isInstruction()).toList();
             List<Event> constructors = original.stream()
                     .filter(e -> call(e, INVOKESPECIAL, J, "<init>", CTOR))
                     .toList();
@@ -334,15 +325,15 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                 Event start = original.get(pos - 6), store = original.get(pos + 1);
                 starts[s] = start;
                 require(
-                        start.opcode == NEW
-                                && J.equals(start.owner)
-                                && original.get(pos - 5).opcode == DUP
+                        start.opcode() == NEW
+                                && J.equals(start.entry().owner())
+                                && original.get(pos - 5).opcode() == DUP
                                 && load(original.get(pos - 4), 11)
                                 && call(original.get(pos - 3), INVOKEVIRTUAL, L, getters[s][0], "()" + POINT)
                                 && load(original.get(pos - 2), 11)
                                 && call(original.get(pos - 1), INVOKEVIRTUAL, L, getters[s][1], "()" + POINT)
-                                && store.opcode == ASTORE
-                                && store.local == 12 + s,
+                                && store.opcode() == ASTORE
+                                && store.local() == 12 + s,
                         "constructor stencil " + s);
             }
             int lastFlagStore = -1;
@@ -358,12 +349,12 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                                         "L" + R + ";")
                                 && load(original.get(pos - 2), 9)
                                 && load(original.get(pos - 1), 12 + s)
-                                && original.get(pos + 1).opcode == IFNULL
-                                && original.get(pos + 2).opcode == ICONST_1
-                                && original.get(pos + 3).opcode == GOTO
-                                && original.get(pos + 4).opcode == ICONST_0
-                                && original.get(pos + 5).opcode == ISTORE
-                                && original.get(pos + 5).local == 15 + s,
+                                && original.get(pos + 1).opcode() == IFNULL
+                                && original.get(pos + 2).opcode() == ICONST_1
+                                && original.get(pos + 3).opcode() == GOTO
+                                && original.get(pos + 4).opcode() == ICONST_0
+                                && original.get(pos + 5).opcode() == ISTORE
+                                && original.get(pos + 5).local() == 15 + s,
                         "intersection flag " + s);
                 lastFlagStore = pos + 5;
             }
@@ -372,9 +363,9 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                 boolean found = false;
                 for (int pos = lastFlagStore + 1; pos + 1 < original.size(); pos++) {
                     Event flag = original.get(pos);
-                    if (flag.opcode != ILOAD || flag.local != 15 + s) continue;
+                    if (flag.opcode() != ILOAD || flag.local() != 15 + s) continue;
                     Event branch = original.get(pos + 1);
-                    require(branch.opcode == IFEQ && original.indexOf(constructors.get(3)) > pos, "hit branch " + s);
+                    require(branch.opcode() == IFEQ && original.indexOf(constructors.get(3)) > pos, "hit branch " + s);
                     delayedAt.put(branch, s);
                     found = true;
                     break;
@@ -410,25 +401,46 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     a(mv, 9);
                     mv.visitJumpInsn(IFNULL, eagerStart);
                     constant(mv, 1, lazy);
-                    for (int s = 0; s < 3; s++) {
-                        a(mv, 11);
-                        get(mv, L, getters[s][0], "()" + POINT);
-                        mv.visitVarInsn(ASTORE, points + 2 * s);
-                        a(mv, 11);
-                        get(mv, L, getters[s][1], "()" + POINT);
-                        mv.visitVarInsn(ASTORE, points + 2 * s + 1);
-                        preflight(mv, points + 2 * s, points + 2 * s + 1, 12 + s, constructors.get(s).line);
-                        mv.visitInsn(ACONST_NULL);
-                        mv.visitVarInsn(ASTORE, 12 + s);
-                    }
+                    a(mv, 11);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_A, "()" + POINT, false);
+                    mv.visitVarInsn(ASTORE, points);
+                    a(mv, 11);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_B, "()" + POINT, false);
+                    mv.visitVarInsn(ASTORE, points + 1);
+                    preflight(mv, points, points + 1, 12, constructors.get(0).line);
+                    clearLocal(mv, 12);
+
+                    a(mv, 11);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_B, "()" + POINT, false);
+                    mv.visitVarInsn(ASTORE, points + 2);
+                    a(mv, 11);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_C, "()" + POINT, false);
+                    mv.visitVarInsn(ASTORE, points + 3);
+                    preflight(mv, points + 2, points + 3, 13, constructors.get(1).line);
+                    clearLocal(mv, 13);
+
+                    a(mv, 11);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_C, "()" + POINT, false);
+                    mv.visitVarInsn(ASTORE, points + 4);
+                    a(mv, 11);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_A, "()" + POINT, false);
+                    mv.visitVarInsn(ASTORE, points + 5);
+                    preflight(mv, points + 4, points + 5, 14, constructors.get(2).line);
+                    clearLocal(mv, 14);
                     mv.visitJumpInsn(GOTO, endpointStart);
                     mv.visitLabel(eagerStart);
                     line(mv, eagerStart, starts[0].line);
                     constant(mv, 0, lazy);
                 }
                 // Replay every original event once, in its original order.
-                if (event.opcode == RETURN) mv.visitJumpInsn(GOTO, succeeded);
-                else event.replay.accept(mv);
+                if (event.opcode() == RETURN) mv.visitJumpInsn(GOTO, succeeded);
+                else event.entry().replay(mv);
                 if (event == lastFlag) {
                     mv.visitJumpInsn(GOTO, flagsDone);
                     mv.visitLabel(endpointStart);

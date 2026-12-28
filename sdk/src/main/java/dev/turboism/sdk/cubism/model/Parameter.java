@@ -6,6 +6,7 @@ import dev.turboism.sdk.ui.appearance.model.ParameterAppearance;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * One Cubism parameter.
@@ -102,6 +103,74 @@ public interface Parameter {
      */
     default Optional<Boolean> repeat() {
         return Optional.empty();
+    }
+
+    /**
+     * Returns the parameter's decimal precision, or empty when the backend does not expose it.
+     *
+     * @return an optional decimal precision
+     */
+    default OptionalInt decimalPlaces() {
+        return OptionalInt.empty();
+    }
+
+    /**
+     * Returns the host-derived key snap epsilon ({@code (float) Math.pow(0.1, decimalPlaces)}),
+     * or empty when the backend does not expose it.
+     *
+     * @return an optional snap epsilon
+     */
+    default Optional<Float> snapEpsilon() {
+        return Optional.empty();
+    }
+
+    /**
+     * Returns the host-derived interpolation epsilon ({@code 1.5f * snapEpsilon}), or empty when
+     * the backend does not expose it.
+     *
+     * @return an optional interpolation epsilon
+     */
+    default Optional<Float> interpolationEpsilon() {
+        return Optional.empty();
+    }
+
+    /**
+     * Returns the parameter's description text, or empty when the backend does not expose it.
+     *
+     * <p>An explicit empty string ({@code Optional.of("")}) indicates an exposed but empty
+     * description.</p>
+     *
+     * @return an optional description
+     */
+    default Optional<String> description() {
+        return Optional.empty();
+    }
+
+    /**
+     * Updates this parameter's decimal precision through the Editor authoring undo path.
+     *
+     * <p>{@code decimalPlaces} must lie within {@code [0, 6]} and derive a {@code snapEpsilon}
+     * strictly smaller than {@code maxValue - minValue}.</p>
+     *
+     * @throws IllegalArgumentException when {@code decimalPlaces} is out of range for this parameter
+     * @throws UnsupportedOperationException when the backend does not support decimal precision editing
+     * @param decimalPlaces the decimal precision
+     */
+    default void setDecimalPlaces(final int decimalPlaces) {
+        ParameterMetadata.validateDecimalPlaces(decimalPlaces);
+        throw new UnsupportedOperationException("Parameter decimal precision editing is unavailable for this backend.");
+    }
+
+    /**
+     * Updates this parameter's description text through the Editor authoring undo path.
+     *
+     * @throws NullPointerException when {@code description} is {@code null}
+     * @throws UnsupportedOperationException when the backend does not support description editing
+     * @param description the description text (empty string clears, never {@code null})
+     */
+    default void setDescription(final String description) {
+        Objects.requireNonNull(description, "description");
+        throw new UnsupportedOperationException("Parameter description editing is unavailable for this backend.");
     }
 
     /**
@@ -222,5 +291,28 @@ public interface Parameter {
      */
     default void updateDefinition(final ParameterDefinition definition) {
         throw new UnsupportedOperationException("Parameter definition editing is unavailable for this backend.");
+    }
+
+    /**
+     * Atomically updates this parameter's Editor authoring definition together with optional
+     * decimal precision and description metadata inside a single Editor Undo unit.
+     *
+     * <p>Backends that do not expose an Editor-native definition transaction fail explicitly rather
+     * than mutating detached runtime metadata.</p>
+     *
+     * @throws IllegalArgumentException when the definition or metadata is invalid
+     * @throws UnsupportedOperationException when the backend does not support definition metadata editing
+     * @param definition the definition
+     * @param metadata optional precision and description metadata
+     */
+    default void updateDefinition(final ParameterDefinition definition, final ParameterMetadata metadata) {
+        Objects.requireNonNull(definition, "definition");
+        Objects.requireNonNull(metadata, "metadata");
+        if (metadata.isEmpty()) {
+            updateDefinition(definition);
+            return;
+        }
+        throw new UnsupportedOperationException(
+                "Parameter definition metadata editing is unavailable for this backend.");
     }
 }

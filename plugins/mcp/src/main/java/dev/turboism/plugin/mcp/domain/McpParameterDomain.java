@@ -34,6 +34,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.json.Json;
@@ -101,6 +102,9 @@ public final class McpParameterDomain {
     private static final List<String> PARAMETER_WRITE_OPERATIONS = List.of(
             "set_value",
             "reset_default",
+            "set_decimal_places",
+            "set_description",
+            "set_group_description",
             CREATE,
             MANY,
             "copy",
@@ -361,6 +365,44 @@ public final class McpParameterDomain {
                         },
                         identity -> linked(entry("parameter", parameter(model, id))));
             }
+            case "set_decimal_places" -> {
+                only(operation, OP, PARAMETER, "decimalPlaces");
+                final ParameterId id = parameterId(operation);
+                final Parameter parameter = model.parameters().find(id);
+                final int decimalPlaces = requiredInteger(operation, "decimalPlaces");
+                yield parameterWrite(
+                        () -> {
+                            parameter.setDecimalPlaces(decimalPlaces);
+                            return linked(entry(PARAMETER, id.value()));
+                        },
+                        identity -> linked(entry("parameter", parameter(model, id))));
+            }
+            case "set_description" -> {
+                only(operation, OP, PARAMETER, "description");
+                final ParameterId id = parameterId(operation);
+                final Parameter parameter = model.parameters().find(id);
+                final String description = requiredAllowEmptyString(operation, "description", 1024);
+                yield parameterWrite(
+                        () -> {
+                            parameter.setDescription(description);
+                            return linked(entry(PARAMETER, id.value()));
+                        },
+                        identity -> linked(entry("parameter", parameter(model, id))));
+            }
+            case "set_group_description" -> {
+                only(operation, OP, GROUP, "description");
+                final ParameterGroupId groupId = new ParameterGroupId(requireText(operation.get(GROUP), GROUP, 256));
+                final String description = requiredAllowEmptyString(operation, "description", 1024);
+                final ParameterGroup group = model.parameterGroups().find(groupId);
+                yield parameterWrite(
+                        () -> {
+                            group.setDescription(description);
+                            return linked(entry(GROUP, groupId.value()));
+                        },
+                        identity -> linked(
+                                entry(GROUP, groupId.value()),
+                                entry("description", group.description().orElse(description))));
+            }
             case CREATE -> {
                 final Map<String, Object> fields;
                 if (operation.containsKey(DEFINITION)) {
@@ -371,13 +413,23 @@ public final class McpParameterDomain {
                     fields.remove(OP);
                     fields.remove(GROUP);
                 }
+                final ParameterMetadata metadata = extractOptionalParameterMetadata(fields);
                 final ParameterDefinition definition = definition(normalizeDefinitionFields(fields));
                 final Optional<ParameterGroupId> groupId = optionalGroupId(operation);
+                final boolean hasMetadata = metadata.decimalPlaces().isPresent()
+                        || metadata.description().isPresent();
                 yield parameterWrite(
                         () -> {
-                            final Parameter created = groupId.isPresent()
-                                    ? model.parameters().create(definition, groupId)
-                                    : model.parameters().create(definition);
+                            final Parameter created;
+                            if (hasMetadata) {
+                                created = groupId.isPresent()
+                                        ? model.parameters().create(definition, groupId, metadata)
+                                        : model.parameters().create(definition, metadata);
+                            } else {
+                                created = groupId.isPresent()
+                                        ? model.parameters().create(definition, groupId)
+                                        : model.parameters().create(definition);
+                            }
                             return linked(entry(PARAMETER, created.id().value()));
                         },
                         identity -> linked(
@@ -648,15 +700,22 @@ public final class McpParameterDomain {
                         "INVALID_ARGUMENT",
                         "update_definition arguments must match inputSchema" + (reason == null ? "" : ": " + reason));
             }
-            only(checked, EXPECTED_STATE, PARAMETER, DEFINITION);
+            only(checked, EXPECTED_STATE, PARAMETER, DEFINITION, "decimalPlaces", "description");
             final McpExpectedState.Snapshot before = McpExpectedState.verify(cubism, checked.get(EXPECTED_STATE));
             final CubismModel model = activeModel();
             final ParameterId targetId = parameterId(checked);
             final ParameterDefinition replacement = definition(requiredObject(checked, DEFINITION));
+            final ParameterMetadata metadata = optionalParameterMetadata(checked);
+            final boolean hasMetadata = metadata.decimalPlaces().isPresent()
+                    || metadata.description().isPresent();
             final Parameter parameter = model.parameters().find(targetId);
             final Map<String, Object> result = parameterWrite(
                     () -> {
-                        parameter.updateDefinition(replacement);
+                        if (hasMetadata) {
+                            parameter.updateDefinition(replacement, metadata);
+                        } else {
+                            parameter.updateDefinition(replacement);
+                        }
                         return linked(entry(PARAMETER, replacement.id().value()));
                     },
                     identity -> linked(
@@ -1053,7 +1112,7 @@ public final class McpParameterDomain {
     }
 
     private static Map<String, Object> parameter(final Parameter value, final ParameterDefinition definition) {
-        return linked(
+        final LinkedHashMap<String, Object> result = linked(
                 entry(ID, value.id().value()),
                 entry("name", definition.name()),
                 entry("value", value.getValue()),
@@ -1062,6 +1121,11 @@ public final class McpParameterDomain {
                 entry("maximumValue", value.getMaximumValue()),
                 entry(TYPE, definition.type().name().toLowerCase(Locale.ROOT)),
                 entry(REPEAT, definition.repeat()));
+        value.decimalPlaces().ifPresent(places -> result.put("decimalPlaces", places));
+        value.snapEpsilon().ifPresent(epsilon -> result.put("snapEpsilon", epsilon));
+        value.interpolationEpsilon().ifPresent(epsilon -> result.put("interpolationEpsilon", epsilon));
+        value.description().ifPresent(description -> result.put("description", description));
+        return result;
     }
 
     private static List<Map<String, Object>> parameters(final CubismModel model, final McpListQuery query) {
@@ -1403,6 +1467,18 @@ public final class McpParameterDomain {
                         List.of(PARAMETER, "value")),
                 typedOperation("reset_default", properties(entry(PARAMETER, stringSchema())), List.of(PARAMETER)),
                 typedOperation(
+                        "set_decimal_places",
+                        properties(entry(PARAMETER, stringSchema()), entry("decimalPlaces", decimalPlacesSchema())),
+                        List.of(PARAMETER, "decimalPlaces")),
+                typedOperation(
+                        "set_description",
+                        properties(entry(PARAMETER, stringSchema()), entry("description", descriptionSchema())),
+                        List.of(PARAMETER, "description")),
+                typedOperation(
+                        "set_group_description",
+                        properties(entry(GROUP, stringSchema()), entry("description", descriptionSchema())),
+                        List.of(GROUP, "description")),
+                typedOperation(
                         CREATE,
                         properties(entry(DEFINITION, creationSchema()), entry(GROUP, stringSchema())),
                         List.of(DEFINITION)),
@@ -1477,7 +1553,9 @@ public final class McpParameterDomain {
                 properties(
                         entry(EXPECTED_STATE, McpExpectedState.schema()),
                         entry(PARAMETER, stringSchema()),
-                        entry(DEFINITION, definitionSchema())),
+                        entry(DEFINITION, definitionSchema()),
+                        entry("decimalPlaces", decimalPlacesSchema()),
+                        entry("description", descriptionSchema())),
                 List.of(EXPECTED_STATE, PARAMETER, DEFINITION));
     }
 
@@ -1539,6 +1617,7 @@ public final class McpParameterDomain {
                 entry("removed", booleanSchema()),
                 entry(GROUP, stringSchema()),
                 entry("name", linked(entry("type", "string"))),
+                entry("description", nullableStringSchema()),
                 entry("parentGroupId", nullableStringSchema()),
                 entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, nullableStringSchema()),
                 entry(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR, nullableStringSchema()),
@@ -1635,7 +1714,11 @@ public final class McpParameterDomain {
                         entry("defaultValue", Map.of("type", "number")),
                         entry("maximumValue", Map.of("type", "number")),
                         entry(TYPE, enumSchema(List.of("normal", "blend_shape"))),
-                        entry(REPEAT, booleanSchema())),
+                        entry(REPEAT, booleanSchema()),
+                        entry("decimalPlaces", linked(entry("type", List.of("integer", "null")))),
+                        entry("snapEpsilon", linked(entry("type", List.of("number", "null")))),
+                        entry("interpolationEpsilon", linked(entry("type", List.of("number", "null")))),
+                        entry("description", nullableStringSchema())),
                 List.of(ID, "name", "value", "minimumValue", "defaultValue", "maximumValue", TYPE, REPEAT));
     }
 
@@ -1698,12 +1781,17 @@ public final class McpParameterDomain {
     }
 
     private static Map<String, Object> creationVariant(final String key) {
-        return object(definitionFields(key), List.of(key, "name", "minimumValue", "defaultValue", "maximumValue"));
+        final Map<String, Object> fields = definitionFields(key);
+        fields.put("decimalPlaces", decimalPlacesSchema());
+        fields.put("description", descriptionSchema());
+        return object(fields, List.of(key, "name", "minimumValue", "defaultValue", "maximumValue"));
     }
 
     private static Map<String, Object> flatCreateVariant(final String key) {
         final Map<String, Object> fields = definitionFields(key);
         fields.put(GROUP, stringSchema());
+        fields.put("decimalPlaces", decimalPlacesSchema());
+        fields.put("description", descriptionSchema());
         return typedOperation(CREATE, fields, List.of(key, "name", "minimumValue", "defaultValue", "maximumValue"));
     }
 
@@ -1783,6 +1871,17 @@ public final class McpParameterDomain {
         return linked(entry("type", "string"), entry("minLength", 1), entry("maxLength", 256));
     }
 
+    private static Map<String, Object> decimalPlacesSchema() {
+        return linked(
+                entry("type", "integer"),
+                entry("minimum", ParameterMetadata.MIN_DECIMAL_PLACES),
+                entry("maximum", ParameterMetadata.MAX_DECIMAL_PLACES));
+    }
+
+    private static Map<String, Object> descriptionSchema() {
+        return linked(entry("type", "string"), entry("minLength", 0), entry("maxLength", 1024));
+    }
+
     private static Map<String, Object> nullableStringSchema() {
         return linked(entry("type", List.of("string", "null")));
     }
@@ -1814,6 +1913,41 @@ public final class McpParameterDomain {
         if (!(value instanceof Number number) || !Float.isFinite(number.floatValue()))
             throw new InputException(key + " must be a finite number");
         return number.floatValue();
+    }
+
+    private static int requiredInteger(final Map<String, Object> values, final String key) {
+        final Object value = required(values, key);
+        if (!(value instanceof Number number)) throw new InputException(key + " must be an integer");
+        final double d = number.doubleValue();
+        if (!Double.isFinite(d) || d != Math.rint(d) || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE) {
+            throw new InputException(key + " must be an integer");
+        }
+        return (int) d;
+    }
+
+    private static String requiredAllowEmptyString(
+            final Map<String, Object> values, final String key, final int maximum) {
+        final Object value = required(values, key);
+        if (!(value instanceof String text)) throw new InputException(key + " must be a string");
+        if (text.length() > maximum) throw new InputException(key + " must not exceed " + maximum + " characters");
+        return text;
+    }
+
+    private static ParameterMetadata extractOptionalParameterMetadata(final Map<String, Object> fields) {
+        final ParameterMetadata metadata = optionalParameterMetadata(fields);
+        fields.remove("decimalPlaces");
+        fields.remove("description");
+        return metadata;
+    }
+
+    private static ParameterMetadata optionalParameterMetadata(final Map<String, Object> values) {
+        final java.util.OptionalInt decimalPlaces = values.containsKey("decimalPlaces")
+                ? java.util.OptionalInt.of(requiredInteger(values, "decimalPlaces"))
+                : java.util.OptionalInt.empty();
+        final Optional<String> description = values.containsKey("description")
+                ? Optional.of(requiredAllowEmptyString(values, "description", 1024))
+                : Optional.empty();
+        return new ParameterMetadata(decimalPlaces, description);
     }
 
     private static boolean requiredBoolean(final Map<String, Object> values, final String key) {

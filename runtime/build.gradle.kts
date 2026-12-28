@@ -200,7 +200,7 @@ val generatePythonSdkBindings by
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
-            rootProject.file("scripts/python_sdk_template/_runtime.py"),
+            fileTree(rootProject.file("scripts/python_sdk_template")) { include("_runtime*.py") },
             rootProject.file("scripts/python_sdk_template/plugin_cli.py"),
             rootProject.file(
                 "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
@@ -775,6 +775,13 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
             )
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            includeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest"
+            )
             includeTestsMatching(
                 "dev.turboism.mapping.verification.MediaExportBytecodeSemanticVerificationTest.allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics"
             )
@@ -1029,6 +1036,13 @@ tasks.named<Test>("test") {
         )
         excludeTestsMatching("dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest")
         excludeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+        excludeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
+        excludeTestsMatching(
+            "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
+        )
+        excludeTestsMatching(
+            "dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest"
+        )
     }
 }
 

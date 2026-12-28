@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -1119,6 +1120,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         private final int classVersion;
         private final ClassRewriteTracker tracker;
         private final String bufferOwner;
+        private final InstructionReplayBuffer pendingBuffer = new InstructionReplayBuffer(10);
         private int matchStep;
         private boolean replacedPair;
 
@@ -1141,36 +1143,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         }
 
         private void flushMatchedPrefix() {
-            if (matchStep >= 1) mv.visitVarInsn(Opcodes.ALOAD, SLOT_ARG1);
-            if (matchStep >= 2) mv.visitInsn(Opcodes.ICONST_1);
-            if (matchStep >= 3) mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
-            if (matchStep >= 4) {
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        bufferOwner,
-                        INT_BUFFER_GETTER_METHOD,
-                        INT_BUFFER_GETTER_DESCRIPTOR,
-                        false);
-            }
-            if (matchStep >= 5) {
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEINTERFACE,
-                        MemoryLeakMitigationTarget.GL2ES2_OWNER,
-                        MemoryLeakMitigationTarget.GL_DELETE_BUFFERS_METHOD,
-                        MemoryLeakMitigationTarget.GL_BUFFERS_DESCRIPTOR,
-                        true);
-            }
-            if (matchStep >= 6) mv.visitVarInsn(Opcodes.ALOAD, SLOT_ARG1);
-            if (matchStep >= 7) mv.visitInsn(Opcodes.ICONST_1);
-            if (matchStep >= 8) mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
-            if (matchStep >= 9) {
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        bufferOwner,
-                        INT_BUFFER_GETTER_METHOD,
-                        INT_BUFFER_GETTER_DESCRIPTOR,
-                        false);
-            }
+            pendingBuffer.replayAndClear(mv);
             matchStep = 0;
         }
 
@@ -1178,18 +1151,22 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         public void visitVarInsn(final int opcode, final int var) {
             if (!replacedPair && opcode == Opcodes.ALOAD && var == SLOT_ARG1 && matchStep == 0) {
                 matchStep = 1;
+                pendingBuffer.recordVarInsn(opcode, var);
                 return;
             }
             if (!replacedPair && opcode == Opcodes.ALOAD && var == SLOT_THIS && matchStep == 2) {
                 matchStep = 3;
+                pendingBuffer.recordVarInsn(opcode, var);
                 return;
             }
             if (!replacedPair && opcode == Opcodes.ALOAD && var == SLOT_ARG1 && matchStep == 5) {
                 matchStep = 6;
+                pendingBuffer.recordVarInsn(opcode, var);
                 return;
             }
             if (!replacedPair && opcode == Opcodes.ALOAD && var == SLOT_THIS && matchStep == 7) {
                 matchStep = 8;
+                pendingBuffer.recordVarInsn(opcode, var);
                 return;
             }
             flushMatchedPrefix();
@@ -1200,10 +1177,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         public void visitInsn(final int opcode) {
             if (!replacedPair && opcode == Opcodes.ICONST_1 && matchStep == 1) {
                 matchStep = 2;
+                pendingBuffer.recordInsn(opcode);
                 return;
             }
             if (!replacedPair && opcode == Opcodes.ICONST_1 && matchStep == 6) {
                 matchStep = 7;
+                pendingBuffer.recordInsn(opcode);
                 return;
             }
             flushMatchedPrefix();
@@ -1225,10 +1204,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && INT_BUFFER_GETTER_DESCRIPTOR.equals(descriptor)) {
                 if (matchStep == 3) {
                     matchStep = 4;
+                    pendingBuffer.recordMethodInsn(opcode, methodOwner, name, descriptor, itf);
                     return;
                 }
                 if (matchStep == 8) {
                     matchStep = 9;
+                    pendingBuffer.recordMethodInsn(opcode, methodOwner, name, descriptor, itf);
                     return;
                 }
             }
@@ -1240,6 +1221,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && MemoryLeakMitigationTarget.GL_BUFFERS_DESCRIPTOR.equals(descriptor)
                     && matchStep == 4) {
                 matchStep = 5;
+                pendingBuffer.recordMethodInsn(opcode, methodOwner, name, descriptor, itf);
                 return;
             }
             if (!replacedPair
@@ -1251,6 +1233,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && matchStep == 9) {
                 matchStep = 0;
                 replacedPair = true;
+                pendingBuffer.recordMethodInsn(opcode, methodOwner, name, descriptor, itf);
                 emitPreparedOrOriginalPair();
                 tracker.recordSite();
                 return;
@@ -1283,14 +1266,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             mv.visitLabel(popFallback);
             mv.visitInsn(Opcodes.POP);
             mv.visitLabel(runOriginal);
-            matchStep = 9;
-            flushMatchedPrefix();
-            mv.visitMethodInsn(
-                    Opcodes.INVOKEINTERFACE,
-                    MemoryLeakMitigationTarget.GL2ES2_OWNER,
-                    MemoryLeakMitigationTarget.GL_GEN_BUFFERS_METHOD,
-                    MemoryLeakMitigationTarget.GL_BUFFERS_DESCRIPTOR,
-                    true);
+            pendingBuffer.replayAndClear(mv);
             mv.visitLabel(done);
         }
 
@@ -1732,7 +1708,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         private static final int DROP_DONE = 12;
 
         private final ClassRewriteTracker tracker;
-        private final java.util.List<Runnable> pendingBuffer = new java.util.ArrayList<>();
+        private final InstructionReplayBuffer pendingBuffer = new InstructionReplayBuffer();
 
         private Label entryLoopLabel;
         private Label nonEmptyLabel;
@@ -1790,7 +1766,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             }
             if (entryStage == ENTRY_RETURN && label == nonEmptyLabel) {
                 entryStage = ENTRY_NON_EMPTY_LABEL;
-                pendingBuffer.add(() -> mv.visitLabel(label));
+                pendingBuffer.recordLabel(label);
                 return;
             }
             abortActiveBuffers();
@@ -1827,12 +1803,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             maxVarUsed = Math.max(maxVarUsed, varIndex + width - 1);
             if (entryStage == ENTRY_SEEK && opcode == Opcodes.ALOAD && varIndex == PARTS_LIST_VAR) {
                 entryStage = ENTRY_ALOAD_LIST;
-                pendingBuffer.add(() -> mv.visitVarInsn(opcode, varIndex));
+                pendingBuffer.recordVarInsn(opcode, varIndex);
                 return;
             }
             if (entryStage == ENTRY_NON_EMPTY_LABEL && opcode == Opcodes.ALOAD && varIndex == PARTS_LIST_VAR) {
                 entryStage = ENTRY_SECOND_ALOAD;
-                pendingBuffer.add(() -> mv.visitVarInsn(opcode, varIndex));
+                pendingBuffer.recordVarInsn(opcode, varIndex);
                 return;
             }
             if (entryStage > ENTRY_SEEK && entryStage < ENTRY_DONE) {
@@ -1869,14 +1845,14 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     };
             if (nextStage > 0) {
                 dropStage = nextStage;
-                pendingBuffer.add(() -> mv.visitVarInsn(opcode, varIndex));
+                pendingBuffer.recordVarInsn(opcode, varIndex);
                 return true;
             }
             if (dropStage > DROP_SEEK) {
                 abortDropBuffer();
                 if (opcode == Opcodes.ALOAD && varIndex == PARTS_LIST_VAR) {
                     dropStage = DROP_ALOAD_LIST;
-                    pendingBuffer.add(() -> mv.visitVarInsn(opcode, varIndex));
+                    pendingBuffer.recordVarInsn(opcode, varIndex);
                     return true;
                 }
             }
@@ -1891,7 +1867,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && opcode == Opcodes.CHECKCAST
                     && ITERABLE_OWNER.equals(type)) {
                 dropStage = DROP_CAST_ITERABLE;
-                pendingBuffer.add(() -> mv.visitTypeInsn(opcode, type));
+                pendingBuffer.recordTypeInsn(opcode, type);
                 return;
             }
             abortActiveBuffers();
@@ -1902,12 +1878,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         public void visitInsn(final int opcode) {
             if (entryStage == ENTRY_IFEQ && opcode == Opcodes.RETURN) {
                 entryStage = ENTRY_RETURN;
-                pendingBuffer.add(() -> mv.visitInsn(opcode));
+                pendingBuffer.recordInsn(opcode);
                 return;
             }
             if (entryRewritten && !dropRewritten && dropStage == DROP_CAST_ITERABLE && opcode == Opcodes.ICONST_1) {
                 dropStage = DROP_ICONST_1;
-                pendingBuffer.add(() -> mv.visitInsn(opcode));
+                pendingBuffer.recordInsn(opcode);
                 return;
             }
             abortActiveBuffers();
@@ -1927,7 +1903,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && LIST_IS_EMPTY_METHOD.equals(name)
                     && MemoryLeakMitigationTarget.BOOLEAN_GETTER_DESCRIPTOR.equals(descriptor)) {
                 entryStage = ENTRY_IS_EMPTY;
-                pendingBuffer.add(() -> mv.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                pendingBuffer.recordMethodInsn(opcode, owner, name, descriptor, isInterface);
                 return;
             }
             if (entryStage == ENTRY_SECOND_ALOAD
@@ -1956,7 +1932,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && KOTLIN_DROP_METHOD.equals(name)
                     && KOTLIN_DROP_DESCRIPTOR.equals(descriptor)) {
                 dropStage = DROP_CALL;
-                pendingBuffer.add(() -> mv.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                pendingBuffer.recordMethodInsn(opcode, owner, name, descriptor, isInterface);
                 return;
             }
             abortActiveBuffers();
@@ -1968,7 +1944,7 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             if (entryStage == ENTRY_IS_EMPTY && opcode == Opcodes.IFEQ) {
                 nonEmptyLabel = label;
                 entryStage = ENTRY_IFEQ;
-                pendingBuffer.add(() -> mv.visitJumpInsn(opcode, label));
+                pendingBuffer.recordJumpInsn(opcode, label);
                 return;
             }
             if (entryRewritten
@@ -2060,18 +2036,12 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         }
 
         private void abortEntryBuffer() {
-            for (final Runnable action : pendingBuffer) {
-                action.run();
-            }
-            pendingBuffer.clear();
+            pendingBuffer.replayAndClear(mv);
             entryStage = ENTRY_DONE;
         }
 
         private void abortDropBuffer() {
-            for (final Runnable action : pendingBuffer) {
-                action.run();
-            }
-            pendingBuffer.clear();
+            pendingBuffer.replayAndClear(mv);
             dropStage = DROP_SEEK;
         }
     }

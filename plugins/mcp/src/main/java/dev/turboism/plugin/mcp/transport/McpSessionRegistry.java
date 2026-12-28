@@ -59,14 +59,26 @@ public final class McpSessionRegistry {
      * @return the result
      */
     public synchronized Session create(final String protocolVersion) {
+        return create(protocolVersion, McpSessionToolPolicy.DEFAULT);
+    }
+
+    /**
+     * Creates a new session bound to {@code protocolVersion} and {@code toolPolicy}.
+     *
+     * @param protocolVersion the negotiated MCP protocol version
+     * @param toolPolicy the session-level tool shape, scope, and strictness policy
+     * @return the newly created session
+     */
+    public synchronized Session create(final String protocolVersion, final McpSessionToolPolicy toolPolicy) {
         pruneExpired();
+        final McpSessionToolPolicy checkedPolicy = java.util.Objects.requireNonNull(toolPolicy, "toolPolicy");
         final byte[] bytes = new byte[24];
         String id;
         do {
             random.nextBytes(bytes);
             id = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         } while (sessions.containsKey(id));
-        final Session session = new Session(id, protocolVersion, false);
+        final Session session = new Session(id, protocolVersion, false, checkedPolicy);
         sessions.put(id, new StoredSession(session, clock.instant()));
         return session;
     }
@@ -89,8 +101,11 @@ public final class McpSessionRegistry {
         pruneExpired();
         final StoredSession current = sessions.get(id);
         if (current == null) return false;
+        final Session existing = current.session();
         sessions.put(
-                id, new StoredSession(new Session(id, current.session().protocolVersion(), true), clock.instant()));
+                id,
+                new StoredSession(
+                        new Session(id, existing.protocolVersion(), true, existing.toolPolicy()), clock.instant()));
         return true;
     }
 
@@ -124,8 +139,38 @@ public final class McpSessionRegistry {
         expired.forEach(onExpired);
     }
 
-    /** Cross-package type {@code Session}. */
-    public record Session(String id, String protocolVersion, boolean initialized) {}
+    /**
+     * Cross-package type {@code Session}.
+     *
+     * @param id the session identifier
+     * @param protocolVersion the negotiated protocol version
+     * @param initialized whether the client has sent {@code notifications/initialized}
+     * @param toolPolicy the session-level tool exposure and scope policy
+     */
+    public record Session(String id, String protocolVersion, boolean initialized, McpSessionToolPolicy toolPolicy) {
+        /**
+         * Normalizes a null {@code toolPolicy} to {@link McpSessionToolPolicy#DEFAULT}.
+         *
+         * @param id the session identifier
+         * @param protocolVersion the negotiated protocol version
+         * @param initialized whether the session is initialized
+         * @param toolPolicy the session tool policy
+         */
+        public Session {
+            toolPolicy = toolPolicy == null ? McpSessionToolPolicy.DEFAULT : toolPolicy;
+        }
+
+        /**
+         * Creates a session with {@link McpSessionToolPolicy#DEFAULT}.
+         *
+         * @param id the session identifier
+         * @param protocolVersion the negotiated protocol version
+         * @param initialized whether the session is initialized
+         */
+        public Session(final String id, final String protocolVersion, final boolean initialized) {
+            this(id, protocolVersion, initialized, McpSessionToolPolicy.DEFAULT);
+        }
+    }
 
     private record StoredSession(Session session, Instant lastAccess) {}
 }

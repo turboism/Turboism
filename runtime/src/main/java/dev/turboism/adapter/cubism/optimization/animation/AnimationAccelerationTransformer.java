@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -139,8 +140,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
         movieInfoNegateSubframe =
                 detectSubframeNegation(requireReference(AnimationAccelerationTarget.MOVIE_INFO_OWNER));
-        utilsTimecodeShape =
-                detectUtilsTimecodeShape(requireReference(target.timelineUtilsOwner()), target.timelineUtilsOwner());
+        utilsTimecodeShape = detectUtilsTimecodeShape(requireReference(target.timelineUtilsOwner()), target);
         utilsTimecodeShapeBytes = requireShape(
                 "timelineStatusTimecode", target.timelineUtilsOwner(), utilsTimecodeShape.methodName(), "()V");
         graphDrawCurveShape =
@@ -631,8 +631,10 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private static AnimationMethodEmitters.UtilsTimecodeShape detectUtilsTimecodeShape(
-            final byte[] utilsBytes, final String utilsOwner) {
-        final AnimationMethodEmitters.UtilsTimecodeShape[] found = {null};
+            final byte[] utilsBytes, final AnimationAccelerationTarget target) {
+        final String utilsOwner = target.timelineUtilsOwner();
+        final String[] scanned = new String[5];
+        final boolean[] scannedNeg = {false};
         final ClassReader reader = HostClassWriters.newClassReader(utilsBytes);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
@@ -709,18 +711,52 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                                         && frameMethod != null
                                         && logOwner != null
                                         && lambdaOwner != null) {
-                                    found[0] = new AnimationMethodEmitters.UtilsTimecodeShape(
-                                            utilsOwner, name, sceneMethod, frameMethod, sawNeg, logOwner, lambdaOwner);
+                                    scanned[0] = name;
+                                    scanned[1] = sceneMethod;
+                                    scanned[2] = frameMethod;
+                                    scanned[3] = logOwner;
+                                    scanned[4] = lambdaOwner;
+                                    scannedNeg[0] = sawNeg;
                                 }
                             }
                         };
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        if (found[0] == null) {
+        if (scanned[0] == null) {
             throw new IllegalArgumentException(FAILURE_METHOD_ABSENT + ": " + utilsOwner + " timecode formatter");
         }
-        return found[0];
+        final String declaredUtilsOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "timelineUtilsOwner");
+        final String declaredSceneMethod =
+                TargetClassTable.baselineValue(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "utilsSceneMethod");
+        final String declaredFrameMethod = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "timelineFrameMethod");
+        final String declaredLogOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "utilsLogOwner");
+        final String declaredLambdaOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "utilsLambdaOwner");
+        if (!declaredUtilsOwner.equals(utilsOwner)
+                || !declaredSceneMethod.equals(scanned[1])
+                || !declaredFrameMethod.equals(scanned[2])
+                || !declaredLogOwner.equals(scanned[3])
+                || !declaredLambdaOwner.equals(scanned[4])) {
+            throw new IllegalArgumentException(FAILURE_SHAPE_MISMATCH
+                    + ": "
+                    + utilsOwner
+                    + " timecode formatter symbols mismatch declared target table for "
+                    + target.version());
+        }
+        final String scannedMethodName = scanned[0];
+        final boolean supportsNegative = scannedNeg[0];
+        return new AnimationMethodEmitters.UtilsTimecodeShape(
+                declaredUtilsOwner,
+                scannedMethodName,
+                declaredSceneMethod,
+                declaredFrameMethod,
+                supportsNegative,
+                declaredLogOwner,
+                declaredLambdaOwner);
     }
 
     private static AnimationMethodEmitters.GraphDrawCurveShape detectGraphDrawCurveShape(final byte[] graphBytes) {
@@ -763,7 +799,15 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         if (colorDescs[0] == null || colorDescs[1] == null) {
             throw new IllegalArgumentException(FAILURE_METHOD_ABSENT + ": GraphEditor helper descriptors");
         }
-        return new AnimationMethodEmitters.GraphDrawCurveShape(colorDescs[0], colorDescs[1]);
+        final String declaredPointColor = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "getPointColorDescriptor");
+        final String declaredTextColor = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "getPointTextColorDescriptor");
+        if (!declaredPointColor.equals(colorDescs[0]) || !declaredTextColor.equals(colorDescs[1])) {
+            throw new IllegalArgumentException(
+                    FAILURE_SHAPE_MISMATCH + ": GraphEditor helper descriptors mismatch declared target table");
+        }
+        return new AnimationMethodEmitters.GraphDrawCurveShape(declaredPointColor, declaredTextColor);
     }
 
     private static final class GroupTrackMethodVisitor extends MethodVisitor {

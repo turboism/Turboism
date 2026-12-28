@@ -15703,6 +15703,30 @@
         "template": 53
       }
     ],
+    "cubism.editor-model.parameter-source.interpolation-epsilon": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-source.set-decimal-places": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-source.set-description": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-group.set-description": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 53
+      }
+    ],
     "cubism.editor-model.parameter-group.parent-group-guid": [
       {
         "versions": "5.0.00-5.3.05",
@@ -15923,6 +15947,30 @@
       {
         "versions": "5.3.00-5.3.05",
         "template": 10
+      }
+    ],
+    "cubism.editor-model.layer-input-data.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.model-image.memo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.model-image.reset": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.model-image.set-memo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
       }
     ]
   },

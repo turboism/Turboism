@@ -43,6 +43,7 @@ from sdk_api_baseline_common import (
 )
 from sdk_api_baseline_model import Attributes, ClassInfo, ConstantPool, MethodInfo
 from sdk_api_baseline_parse import load_parsed_classes
+from sdk_api_compat_bridge import resolve_python_runtime_files
 from sdk_api_compat_java import DEPRECATED_DESCRIPTOR, decode_encoded_string
 
 SDK_PREFIX = "dev/turboism/sdk/"
@@ -4283,10 +4284,12 @@ def render_python_sdk_package(
     ]
     (pkg_root / "_dispatch_table.py").write_text("\n".join(dispatch_table_lines), encoding="utf-8")
 
-    # Copy pure-Python runtime core and emit deterministic sdk-files.txt index
-    runtime_src = ROOT / "scripts/python_sdk_template/_runtime.py"
-    if runtime_src.is_file():
-        (pkg_root / "_runtime.py").write_bytes(runtime_src.read_bytes())
+    # Copy pure-Python runtime core (and decomposed _runtime_*.py submodules) and emit sdk-files.txt
+    template_dir = ROOT / "scripts/python_sdk_template"
+    for runtime_file in resolve_python_runtime_files(
+        template_dir / "_runtime.py", require_submodules=True
+    ):
+        (pkg_root / runtime_file.name).write_bytes(runtime_file.read_bytes())
     manifest_entries = sorted(
         path.relative_to(output_dir).as_posix() for path in pkg_root.rglob("*") if path.is_file()
     )

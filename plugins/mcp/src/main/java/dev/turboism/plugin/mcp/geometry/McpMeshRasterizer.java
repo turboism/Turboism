@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -56,9 +57,6 @@ public final class McpMeshRasterizer {
     private static final int[] OVERLAY_PALETTE = {
         0xE53935, 0x1E88E5, 0x43A047, 0xFB8C00, 0x8E24AA, 0x00ACC1, 0xD81B60, 0xF4511E
     };
-    private static final double STRAIN_LOG_SCALE = Math.log(2.0);
-    private static final double HIGH_STRAIN_THRESHOLD = 0.5;
-    private static final double MIN_REST_EDGE_EPSILON = 1.0e-5;
     private static final float WIREFRAME_TARGET_STROKE = 1.15F;
     private static final float WIREFRAME_CONTEXT_STROKE = 0.75F;
     private static final float DEFORMER_GRID_STROKE = 1.25F;
@@ -361,7 +359,55 @@ public final class McpMeshRasterizer {
             boolean isolate,
             boolean dimBackground,
             double backgroundDimOpacity,
-            boolean targetOnly) {
+            boolean targetOnly,
+            boolean weightHeatmap,
+            boolean weightPies,
+            McpWeightOverlayRenderer.WeightOverlayConfig weights) {
+
+        /**
+         * Backward-compatible constructor without weight overlays.
+         *
+         * @param wireframe wireframe flag
+         * @param strain strain heatmap flag
+         * @param deformers deformer overlay flag
+         * @param bounds bounds overlay flag
+         * @param isolate target isolation flag
+         * @param dimBackground background dim flag
+         * @param backgroundDimOpacity background dim opacity
+         * @param targetOnly target-only overlay flag
+         */
+        public InspectOverlays(
+                final boolean wireframe,
+                final boolean strain,
+                final boolean deformers,
+                final boolean bounds,
+                final boolean isolate,
+                final boolean dimBackground,
+                final double backgroundDimOpacity,
+                final boolean targetOnly) {
+            this(
+                    wireframe,
+                    strain,
+                    deformers,
+                    bounds,
+                    isolate,
+                    dimBackground,
+                    backgroundDimOpacity,
+                    targetOnly,
+                    false,
+                    false,
+                    null);
+        }
+
+        /**
+         * Returns whether either weight heatmap or weight pie overlay is enabled.
+         *
+         * @return true when any weight overlay is active
+         */
+        public boolean hasWeightOverlays() {
+            return weightHeatmap || weightPies;
+        }
+
         /**
          * Handles to map.
          *
@@ -377,7 +423,16 @@ public final class McpMeshRasterizer {
             out.put("dimBackground", dimBackground);
             out.put("backgroundDimOpacity", backgroundDimOpacity);
             out.put("targetOnly", targetOnly);
-            return Map.copyOf(out);
+            out.put("weightHeatmap", weightHeatmap);
+            out.put("weightPies", weightPies);
+            if (hasWeightOverlays()) {
+                final McpWeightOverlayRenderer.WeightOverlayConfig effective =
+                        weights != null ? weights : McpWeightOverlayRenderer.WeightOverlayConfig.defaults();
+                out.put("weights", effective.toMap());
+            } else {
+                out.put("weights", null);
+            }
+            return Collections.unmodifiableMap(out);
         }
     }
 
@@ -444,9 +499,10 @@ public final class McpMeshRasterizer {
             StrainSummary strainSummary,
             int renderedDeformerCount,
             McpPixelDiagnostics.Report pixelDiagnostics,
+            McpWeightOverlayRenderer.WeightSummary weightSummary,
             int[] cleanPixels) {
         /**
-         * Creates an inspection result without a separate clean pixel buffer.
+         * Creates an inspection result without a weight summary or separate clean pixel buffer.
          *
          * @param image the rasterized image
          * @param transform the reversible model-to-pixel transform
@@ -462,7 +518,7 @@ public final class McpMeshRasterizer {
                 final StrainSummary strainSummary,
                 final int renderedDeformerCount,
                 final McpPixelDiagnostics.Report pixelDiagnostics) {
-            this(image, transform, meshes, strainSummary, renderedDeformerCount, pixelDiagnostics, null);
+            this(image, transform, meshes, strainSummary, renderedDeformerCount, pixelDiagnostics, null, null);
         }
 
         InspectResult(
@@ -471,7 +527,7 @@ public final class McpMeshRasterizer {
                 final List<RenderedMeshInfo> meshes,
                 final StrainSummary strainSummary,
                 final int renderedDeformerCount) {
-            this(image, transform, meshes, strainSummary, renderedDeformerCount, null, null);
+            this(image, transform, meshes, strainSummary, renderedDeformerCount, null, null, null);
         }
     }
 
@@ -1488,6 +1544,107 @@ public final class McpMeshRasterizer {
             final int paddingPx,
             final InspectOverlays overlays,
             final McpPixelDiagnostics.Request pixelDiagnostics) {
+        return rasterizeFullModelInspect(
+                meshes,
+                artPaths,
+                extraMaskMeshes,
+                deformers,
+                explicitRoi,
+                paddingModel,
+                explicitWidth,
+                explicitHeight,
+                maxDimension,
+                paddingPx,
+                overlays,
+                pixelDiagnostics,
+                null);
+    }
+
+    /**
+     * Composites a full-model software diagnostic view including ArtPaths, clipping masks,
+     * optional same-frame pixel diagnostics, and optional skinning/Glue weight overlays.
+     *
+     * @param meshes evaluated ArtMesh inputs
+     * @param artPaths evaluated ArtPath inputs
+     * @param extraMaskMeshes additional clipping mask meshes keyed by ID
+     * @param deformers deformer overlay nodes
+     * @param explicitRoi optional explicit model-space ROI
+     * @param paddingModel model-space padding around auto-framed bounds
+     * @param explicitWidth optional explicit output image width in pixels
+     * @param explicitHeight optional explicit output image height in pixels
+     * @param maxDimension maximum output image dimension in pixels
+     * @param paddingPx pixel padding around the framed view
+     * @param overlays diagnostic overlay flags
+     * @param pixelDiagnostics optional same-frame pixel diagnostics request
+     * @param weightSnapshot optional immutable EDT snapshot of Glue weight bindings
+     * @return the rasterized inspection result
+     */
+    public static InspectResult rasterizeFullModelInspect(
+            final List<InspectMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final Map<String, RenderMesh> extraMaskMeshes,
+            final List<DeformerOverlayNode> deformers,
+            final ModelRoi explicitRoi,
+            final double paddingModel,
+            final Integer explicitWidth,
+            final Integer explicitHeight,
+            final int maxDimension,
+            final int paddingPx,
+            final InspectOverlays overlays,
+            final McpPixelDiagnostics.Request pixelDiagnostics,
+            final McpWeightOverlayRenderer.WeightSnapshot weightSnapshot) {
+        return rasterizeFullModelInspect(
+                meshes,
+                artPaths,
+                extraMaskMeshes,
+                deformers,
+                explicitRoi,
+                paddingModel,
+                explicitWidth,
+                explicitHeight,
+                maxDimension,
+                paddingPx,
+                overlays,
+                pixelDiagnostics,
+                weightSnapshot,
+                null);
+    }
+
+    /**
+     * Rasterizes full-model inspection output with optional weight overlay snapshot and periodic
+     * cancellation callback.
+     *
+     * @param meshes meshes to render
+     * @param artPaths art paths to render
+     * @param extraMaskMeshes off-target mask meshes needed for clipping
+     * @param deformers deformer overlay nodes
+     * @param explicitRoi optional explicit model-space ROI
+     * @param paddingModel model-space padding around auto-framed bounds
+     * @param explicitWidth optional explicit output image width in pixels
+     * @param explicitHeight optional explicit output image height in pixels
+     * @param maxDimension maximum output image dimension in pixels
+     * @param paddingPx pixel padding around the framed view
+     * @param overlays diagnostic overlay flags
+     * @param pixelDiagnostics optional same-frame pixel diagnostics request
+     * @param weightSnapshot optional immutable EDT snapshot of Glue weight bindings
+     * @param cancellationCheck optional periodic cancellation callback invoked during long loops
+     * @return the rasterized inspection result
+     */
+    public static InspectResult rasterizeFullModelInspect(
+            final List<InspectMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final Map<String, RenderMesh> extraMaskMeshes,
+            final List<DeformerOverlayNode> deformers,
+            final ModelRoi explicitRoi,
+            final double paddingModel,
+            final Integer explicitWidth,
+            final Integer explicitHeight,
+            final int maxDimension,
+            final int paddingPx,
+            final InspectOverlays overlays,
+            final McpPixelDiagnostics.Request pixelDiagnostics,
+            final McpWeightOverlayRenderer.WeightSnapshot weightSnapshot,
+            final Runnable cancellationCheck) {
         final boolean hasTargets = meshes.stream().anyMatch(InspectMesh::isTarget)
                 || deformers.stream().anyMatch(DeformerOverlayNode::isTarget);
         final ModelRoi baseRoi;
@@ -1516,7 +1673,15 @@ public final class McpMeshRasterizer {
         final ViewTransform transform =
                 computeViewTransform(framedRoi, explicitWidth, explicitHeight, maxDimension, paddingPx);
         return rasterizeInspectWithTransform(
-                meshes, artPaths, extraMaskMeshes, deformers, transform, overlays, pixelDiagnostics);
+                meshes,
+                artPaths,
+                extraMaskMeshes,
+                deformers,
+                transform,
+                overlays,
+                pixelDiagnostics,
+                weightSnapshot,
+                cancellationCheck);
     }
 
     /**
@@ -1540,6 +1705,36 @@ public final class McpMeshRasterizer {
             final ViewTransform transform,
             final InspectOverlays overlays,
             final McpPixelDiagnostics.Request pixelDiagnostics) {
+        return rasterizeInspectWithTransform(
+                meshes, artPaths, extraMaskMeshes, deformers, transform, overlays, pixelDiagnostics, null, null);
+    }
+
+    /**
+     * Composites a software diagnostic view using an explicit {@link ViewTransform} with optional
+     * Glue/skinning weight overlays and periodic cancellation checks, returning both the final
+     * image (with any requested overlays) and the clean pre-overlay ARGB pixel array.
+     *
+     * @param meshes evaluated ArtMesh inputs
+     * @param artPaths evaluated ArtPath inputs
+     * @param extraMaskMeshes additional clipping mask meshes keyed by ID
+     * @param deformers deformer overlay nodes
+     * @param transform exact model-to-pixel view transform
+     * @param overlays diagnostic overlay flags
+     * @param pixelDiagnostics optional same-frame pixel diagnostics request
+     * @param weightSnapshot optional immutable EDT snapshot of Glue weight bindings
+     * @param cancellationCheck optional periodic cancellation callback invoked during long loops
+     * @return the rasterized inspection result with pre-overlay {@code cleanPixels}
+     */
+    public static InspectResult rasterizeInspectWithTransform(
+            final List<InspectMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final Map<String, RenderMesh> extraMaskMeshes,
+            final List<DeformerOverlayNode> deformers,
+            final ViewTransform transform,
+            final InspectOverlays overlays,
+            final McpPixelDiagnostics.Request pixelDiagnostics,
+            final McpWeightOverlayRenderer.WeightSnapshot weightSnapshot,
+            final Runnable cancellationCheck) {
         final boolean hasTargets = meshes.stream().anyMatch(InspectMesh::isTarget)
                 || deformers.stream().anyMatch(DeformerOverlayNode::isTarget);
         final int outWidth = transform.imageWidth();
@@ -1830,6 +2025,18 @@ public final class McpMeshRasterizer {
         final BufferedImage out = new BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB);
         out.setRGB(0, 0, outWidth, outHeight, canvas, 0, outWidth);
 
+        final McpWeightOverlayRenderer.PreparedWeights preparedWeights = overlays.hasWeightOverlays()
+                ? McpWeightOverlayRenderer.prepare(
+                        projectedMeshes,
+                        weightSnapshot,
+                        overlays.weights(),
+                        hasTargets && overlays.targetOnly(),
+                        cancellationCheck)
+                : null;
+        if (preparedWeights != null && overlays.weightHeatmap()) {
+            McpWeightOverlayRenderer.drawWeightHeatmap(
+                    out, projectedMeshes, preparedWeights, hasTargets && overlays.targetOnly(), cancellationCheck);
+        }
         StrainSummary strainSummary = null;
         if (overlays.strain()) {
             strainSummary = drawStrainOverlay(out, projectedMeshes, hasTargets && overlays.targetOnly());
@@ -1841,9 +2048,15 @@ public final class McpMeshRasterizer {
         if (overlays.deformers() && !deformers.isEmpty()) {
             renderedDeformerCount = drawDeformerOverlay(out, deformers, transform, hasTargets && overlays.targetOnly());
         }
+        if (preparedWeights != null && overlays.weightPies()) {
+            McpWeightOverlayRenderer.drawWeightPies(
+                    out, projectedMeshes, preparedWeights, hasTargets && overlays.targetOnly(), cancellationCheck);
+        }
         if (overlays.bounds()) {
             drawBoundsOverlay(out, renderedInfos);
         }
+        final McpWeightOverlayRenderer.WeightSummary weightSummary =
+                preparedWeights == null ? null : preparedWeights.toSummary();
         return new InspectResult(
                 out,
                 transform,
@@ -1851,6 +2064,7 @@ public final class McpMeshRasterizer {
                 strainSummary,
                 renderedDeformerCount,
                 pixelDiagnosticsReport,
+                weightSummary,
                 cleanCanvas);
     }
 
@@ -2221,7 +2435,7 @@ public final class McpMeshRasterizer {
     private record InspectDrawEntry(
             int drawOrder, int kindOrder, int stableOrder, InspectMesh inspectMesh, RenderArtPath artPath) {}
 
-    private record ProjectedInspectMesh(InspectMesh mesh, double[] sx, double[] sy, int vertexCount) {}
+    record ProjectedInspectMesh(InspectMesh mesh, double[] sx, double[] sy, int vertexCount) {}
 
     private static final class ClosestTriangleScratch {
         double x;
@@ -2375,92 +2589,36 @@ public final class McpMeshRasterizer {
                 final float[] evalPos = pm.mesh().renderMesh().positions();
                 final float[] restPos = pm.mesh().restPositions();
                 final int[] indices = pm.mesh().renderMesh().indices();
-                if (restPos == null || restPos.length != evalPos.length || indices.length < 3) {
-                    continue;
+                final McpEvaluatedMeshQuality.MeshQualityReport report = McpEvaluatedMeshQuality.evaluateMesh(
+                        pm.mesh().renderMesh().id(),
+                        pm.mesh().renderMesh().name(),
+                        evalPos,
+                        restPos,
+                        indices,
+                        McpEvaluatedMeshQuality.Thresholds.defaults(),
+                        0,
+                        (triIndex, i0, i1, i2, inverted, degenerate, strain, stretch, minAngle, aspect) -> {
+                            final Path2D.Double tri = new Path2D.Double();
+                            tri.moveTo(pm.sx()[i0], pm.sy()[i0]);
+                            tri.lineTo(pm.sx()[i1], pm.sy()[i1]);
+                            tri.lineTo(pm.sx()[i2], pm.sy()[i2]);
+                            tri.closePath();
+                            g.setColor(strainHeatmapColor(strain, inverted));
+                            g.fill(tri);
+                        });
+                evaluatedCount += report.evaluatedTriangleCount();
+                strainSum += report.strainSum();
+                if (report.maxStrain() > maxStrain) {
+                    maxStrain = report.maxStrain();
                 }
-                for (int t = 0; t + 2 < indices.length; t += 3) {
-                    final int i0 = indices[t];
-                    final int i1 = indices[t + 1];
-                    final int i2 = indices[t + 2];
-                    if (i0 < 0
-                            || i1 < 0
-                            || i2 < 0
-                            || i0 >= pm.vertexCount()
-                            || i1 >= pm.vertexCount()
-                            || i2 >= pm.vertexCount()) {
-                        continue;
-                    }
-                    final double rx0 = restPos[i0 * 2];
-                    final double ry0 = restPos[i0 * 2 + 1];
-                    final double rx1 = restPos[i1 * 2];
-                    final double ry1 = restPos[i1 * 2 + 1];
-                    final double rx2 = restPos[i2 * 2];
-                    final double ry2 = restPos[i2 * 2 + 1];
-                    final double ex0 = evalPos[i0 * 2];
-                    final double ey0 = evalPos[i0 * 2 + 1];
-                    final double ex1 = evalPos[i1 * 2];
-                    final double ey1 = evalPos[i1 * 2 + 1];
-                    final double ex2 = evalPos[i2 * 2];
-                    final double ey2 = evalPos[i2 * 2 + 1];
-
-                    final double restArea = edgeFunction(rx0, ry0, rx1, ry1, rx2, ry2);
-                    final double evalArea = edgeFunction(ex0, ey0, ex1, ey1, ex2, ey2);
-                    if (!Double.isFinite(restArea) || !Double.isFinite(evalArea)) {
-                        continue;
-                    }
-                    final boolean inverted = Math.abs(restArea) > MIN_AREA_EPSILON
-                            && ((restArea > 0.0 && evalArea < -MIN_AREA_EPSILON)
-                                    || (restArea < 0.0 && evalArea > MIN_AREA_EPSILON));
-                    final double strain;
-                    if (inverted) {
-                        strain = 1.0;
-                        invertedCount++;
-                    } else {
-                        final double s01 = edgeLogStretch(rx0, ry0, rx1, ry1, ex0, ey0, ex1, ey1);
-                        final double s12 = edgeLogStretch(rx1, ry1, rx2, ry2, ex1, ey1, ex2, ey2);
-                        final double s20 = edgeLogStretch(rx2, ry2, rx0, ry0, ex2, ey2, ex0, ey0);
-                        strain = clamp01(Math.max(s01, Math.max(s12, s20)) / STRAIN_LOG_SCALE);
-                    }
-                    evaluatedCount++;
-                    strainSum += strain;
-                    if (strain > maxStrain) {
-                        maxStrain = strain;
-                    }
-                    if (strain >= HIGH_STRAIN_THRESHOLD) {
-                        highStrainCount++;
-                    }
-                    final Path2D.Double tri = new Path2D.Double();
-                    tri.moveTo(pm.sx()[i0], pm.sy()[i0]);
-                    tri.lineTo(pm.sx()[i1], pm.sy()[i1]);
-                    tri.lineTo(pm.sx()[i2], pm.sy()[i2]);
-                    tri.closePath();
-                    g.setColor(strainHeatmapColor(strain, inverted));
-                    g.fill(tri);
-                }
+                highStrainCount += report.highStrainTriangles();
+                invertedCount += report.flippedTriangles();
             }
         } finally {
             g.dispose();
         }
         final double meanStrain = evaluatedCount > 0 ? strainSum / evaluatedCount : 0.0;
         return new StrainSummary(maxStrain, meanStrain, evaluatedCount, highStrainCount, invertedCount);
-    }
-
-    private static double edgeLogStretch(
-            final double rx0,
-            final double ry0,
-            final double rx1,
-            final double ry1,
-            final double ex0,
-            final double ey0,
-            final double ex1,
-            final double ey1) {
-        final double restLen = Math.hypot(rx1 - rx0, ry1 - ry0);
-        if (restLen < MIN_REST_EDGE_EPSILON) {
-            return 0.0;
-        }
-        final double evalLen = Math.hypot(ex1 - ex0, ey1 - ey0);
-        final double ratio = Math.max(1.0e-4, evalLen / restLen);
-        return Math.abs(Math.log(ratio));
     }
 
     private static java.awt.Color strainHeatmapColor(final double strain, final boolean inverted) {

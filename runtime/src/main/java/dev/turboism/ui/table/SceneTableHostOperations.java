@@ -3,6 +3,7 @@ package dev.turboism.ui.table;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.profile.CubismSceneTableProfile;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -1290,7 +1291,7 @@ public final class SceneTableHostOperations
                     return false;
                 }
                 final java.lang.reflect.Method addEdit =
-                        editGroup.getClass().getMethod(METHOD_ADD_EDIT, undoBase, boolean.class);
+                        ReflectAccess.publicMethod(editGroup.getClass(), METHOD_ADD_EDIT, undoBase, boolean.class);
                 final Object result = addEdit.invoke(editGroup, undoable, Boolean.TRUE);
                 return !Boolean.FALSE.equals(result);
             } catch (Exception | LinkageError failure) {
@@ -1313,7 +1314,7 @@ public final class SceneTableHostOperations
                 try {
                     final Class<?> listUndo = Class.forName(CubismSceneTableProfile.LIST_UNDO_CLASS, false, loader);
                     final java.lang.reflect.Constructor<?> ctor =
-                            listUndo.getConstructor(String.class, ArrayList.class);
+                            ReflectAccess.publicConstructor(listUndo, String.class, ArrayList.class);
                     final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, animationScenes);
                     attachUndoListener(undo, () -> {
                         syncSceneDocsToSources(liveSceneDocs, animationScenes, bindings);
@@ -1415,7 +1416,8 @@ public final class SceneTableHostOperations
                 final Object target, final String methodName, final Class<?>[] types, final Object... args) {
             if (target == null) return null;
             try {
-                final java.lang.reflect.Method method = target.getClass().getMethod(methodName, types);
+                final java.lang.reflect.Method method =
+                        ReflectAccess.publicMethod(target.getClass(), methodName, types);
                 return method.invoke(target, args);
             } catch (Exception | LinkageError ignored) {
                 return null;

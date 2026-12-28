@@ -125,7 +125,7 @@ val checkSdkApiCompatibilitySelfTest by
             cubismReviewedReleases,
             pythonSdkApiCurrent,
             pythonBridgeWireContract,
-            "scripts/python_sdk_template/_runtime.py",
+            fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
             "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java",
             "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java",
         )
@@ -158,7 +158,7 @@ val checkSdkApiCompatibility by
             cubismReviewedReleases,
             pythonSdkApiCurrent,
             pythonBridgeWireContract,
-            "scripts/python_sdk_template/_runtime.py",
+            fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
             "scripts/python_sdk_template/plugin_cli.py",
             "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java",
             "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java",
@@ -218,7 +218,7 @@ val checkPythonSdkApiCurrent by
         inputs.files(
             sdkApiCompatFiles,
             pythonSdkApiCurrent,
-            "scripts/python_sdk_template/_runtime.py",
+            fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
             "scripts/python_sdk_template/plugin_cli.py",
         )
         inputs.dir(generatedPythonSdkDir)
