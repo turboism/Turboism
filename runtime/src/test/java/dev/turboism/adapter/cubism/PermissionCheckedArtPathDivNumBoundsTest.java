@@ -7,6 +7,7 @@ import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.writePermissi
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.adapter.cubism.permission.PermissionCheckedTestWrappers;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.model.ArtPath;
@@ -16,7 +17,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
-/** Verifies fail-closed {@code [1, 200]} {@code divNum} bounds enforcement on {@link PermissionCheckedArtPath}. */
+/** Verifies fail-closed {@code [1, 200]} {@code divNum} bounds enforcement on permission-checked {@link ArtPath}. */
 final class PermissionCheckedArtPathDivNumBoundsTest {
 
     @Test
@@ -45,7 +46,8 @@ final class PermissionCheckedArtPathDivNumBoundsTest {
                     }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        final PermissionCheckedArtPath checked = new PermissionCheckedArtPath(facade, new Object(), delegate);
+        final ArtPath checked =
+                PermissionCheckedTestWrappers.wrapArtPath(facade.permissionSupport(), new Object(), delegate);
 
         for (final int invalid : new int[] {0, -1, -50, 201, 999}) {
             final IllegalArgumentException error =
