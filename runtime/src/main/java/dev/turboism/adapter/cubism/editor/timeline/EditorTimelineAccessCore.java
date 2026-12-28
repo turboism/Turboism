@@ -46,7 +46,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
     private static final String UNDO_GROUP_UNDO = "cubism.editor-model.undo.group-undo";
-    private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
+    static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
     private static final String COMPLETE_PACK_UPDATE_PROJECT = "cubism.editor-model.complete-pack.update-project";
     private static final String COMPLETE_PACK_REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
     private static final String SCENE_DOCUMENT_UPDATE_MODIFIED = "cubism.editor-model.scene-document.update-modified";
@@ -164,6 +164,18 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         return modelGuard;
     }
 
+    EditorModelGuard sceneDocumentGuard(final Object fileContent, final Object sceneSource) {
+        Objects.requireNonNull(fileContent, "fileContent");
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        return (expectedIdentity, expectedModel) -> {
+            if (!identity.equals(expectedIdentity) || model != expectedModel) {
+                throw new IllegalStateException(
+                        "Cubism animation scene reference is stale for the bound Editor model.");
+            }
+            sceneDocument(fileContent, sceneSource);
+        };
+    }
+
     String identity() {
         return identity;
     }
@@ -178,6 +190,36 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;
+    }
+
+    PhysicsAuthoringRuntime sceneParameterControllerRuntime(final Object fileContent, final Object sceneSource) {
+        Objects.requireNonNull(fileContent, "fileContent");
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        final SceneDocumentAuthoringWriter writer = new SceneDocumentAuthoringWriter(this, fileContent, sceneSource);
+        return new PhysicsAuthoringRuntime(writer, resolver, (subjectId, label) -> {
+            if (physicsAuthoringRuntime != null) {
+                physicsAuthoringRuntime.notifyCommitted(subjectId, label);
+            }
+        });
+    }
+
+    void refreshCompletePack(final Object completePack) {
+        if (completePack == null) {
+            return;
+        }
+        handles().completePackUpdateProject().invoke(completePack);
+        handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+    }
+
+    void refreshAndMarkSceneDocumentModified(final Object sceneDocument, final Object completePack) {
+        refreshCompletePack(completePack);
+        handles().sceneDocumentUpdateModified().invoke(sceneDocument);
+    }
+
+    void refreshAndMarkSceneDocumentForSource(final Object fileContent, final Object sceneSource) {
+        final Object sceneDocument = sceneDocument(fileContent, sceneSource);
+        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        refreshAndMarkSceneDocumentModified(sceneDocument, completePack);
     }
 
     void requireCurrent() {
@@ -362,9 +404,13 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     boolean parameterControllerWriteAuthorized() {
         return resolver.authorizesFeature(
-                EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
-                EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
-                EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES);
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
+                        EditorAnimationTimelineEditSelectorContract.ENVELOPE_ALIASES);
     }
 
     boolean parameterControllerTimelineAuthorized() {
@@ -695,10 +741,25 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final boolean completed,
             final boolean undoAdmitted,
             final Throwable primaryFailure) {
+        finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure, null, null);
+    }
+
+    void finishEdit(
+            final Object editMode,
+            final Object edit,
+            final String label,
+            final boolean completed,
+            final boolean undoAdmitted,
+            final Throwable primaryFailure,
+            final Runnable onGroupUndoApplied,
+            final Runnable afterRollbackAbort) {
         Throwable cleanupFailure = null;
         if (!completed && undoAdmitted) {
             try {
                 handles().undoGroupUndo().invoke(edit);
+                if (onGroupUndoApplied != null) {
+                    onGroupUndoApplied.run();
+                }
             } catch (Throwable rollbackFailure) {
                 // @containment-exempt: edit-mode end must run before rethrowing with fatal error prioritized
                 cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, rollbackFailure);
@@ -709,6 +770,14 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         } catch (Throwable endFailure) {
             // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
             cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
+        }
+        if (!completed && undoAdmitted && afterRollbackAbort != null) {
+            try {
+                afterRollbackAbort.run();
+            } catch (Throwable compensationFailure) {
+                // @containment-exempt: rollback verification failure merged with fatal error prioritized before rethrow
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, compensationFailure);
+            }
         }
         if (cleanupFailure != null) {
             if (primaryFailure != null) {
