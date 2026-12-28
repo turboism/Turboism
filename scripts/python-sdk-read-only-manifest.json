@@ -350,18 +350,6 @@
     "method": "command",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "equals",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "hashCode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "toString",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
     "method": "available",
     "readOnly": true
