@@ -564,8 +564,7 @@ public final class HistoryPanelService {
                 || (change.operation() != HistoryChange.Operation.MOVE
                         && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
                                         && detail.group().isEmpty())
-                                || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
-                                        && change.context().coordinates().isEmpty())))) {
+                                || isIncompleteKeyformContext(change.context())))) {
             return Optional.empty();
         }
         final HistoryTarget target = detail.targets().get(0);
@@ -843,24 +842,27 @@ public final class HistoryPanelService {
         return switch (context.kind()) {
             case OBJECT, DOCUMENT, UNKNOWN -> Optional.empty();
             case DEFAULT_FORM -> Optional.of(localization.text("history.entry.action.context.default-form"));
-            case KEYFORM -> {
-                if (context.coordinates().isEmpty()) {
-                    yield Optional.empty();
-                }
-                final List<String> coordinates = new ArrayList<>();
-                for (final var coordinate : context.coordinates()) {
-                    final Optional<String> parameter =
-                            coordinate.parameter().displayName().or(coordinate.parameter()::id);
-                    if (parameter.isEmpty()) {
-                        yield Optional.empty();
-                    }
-                    coordinates.add(localization.format(
-                            "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
-                }
-                yield Optional.of(
-                        localization.format("history.entry.action.context.keyform", String.join(", ", coordinates)));
-            }
+            case KEYFORM, MORPH_KEYFORM ->
+                formattedKeyformCoordinates(context)
+                        .map(joined -> localization.format("history.entry.action.context.keyform", joined));
         };
+    }
+
+    private Optional<String> formattedKeyformCoordinates(final HistoryEditContext context) {
+        if (context.coordinates().isEmpty()) {
+            return Optional.empty();
+        }
+        final List<String> coordinates = new ArrayList<>();
+        for (final var coordinate : context.coordinates()) {
+            final Optional<String> parameter =
+                    coordinate.parameter().displayName().or(coordinate.parameter()::id);
+            if (parameter.isEmpty()) {
+                return Optional.empty();
+            }
+            coordinates.add(localization.format(
+                    "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
+        }
+        return Optional.of(String.join(", ", coordinates));
     }
 
     private String localizeValue(final String raw) {
@@ -1078,8 +1080,7 @@ public final class HistoryPanelService {
         if (change.operation() != HistoryChange.Operation.MOVE
                 && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
                                 && detail.group().isEmpty())
-                        || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
-                                && change.context().coordinates().isEmpty()))) {
+                        || isIncompleteKeyformContext(change.context()))) {
             return Optional.empty();
         }
         if (isVertexMoveChange(change, detail.targets())) {
@@ -1089,6 +1090,12 @@ public final class HistoryPanelService {
             return Optional.of(localization.text(CONTROL_POINT_EDIT_KEY));
         }
         return detailed ? richAction(change) : conciseRichAction(change);
+    }
+
+    private static boolean isIncompleteKeyformContext(final HistoryEditContext context) {
+        return (context.kind() == HistoryEditContext.Kind.KEYFORM
+                        || context.kind() == HistoryEditContext.Kind.MORPH_KEYFORM)
+                && context.coordinates().isEmpty();
     }
 
     private static boolean isVertexMoveChange(final HistoryChange change, final List<HistoryTarget> targets) {
@@ -1190,22 +1197,9 @@ public final class HistoryPanelService {
         return switch (context.kind()) {
             case OBJECT, DOCUMENT -> Optional.of("");
             case DEFAULT_FORM -> Optional.of(localization.text("history.entry.context.default-form"));
-            case KEYFORM -> {
-                if (context.coordinates().isEmpty()) {
-                    yield Optional.empty();
-                }
-                final List<String> coordinates = new ArrayList<>();
-                for (final var coordinate : context.coordinates()) {
-                    final Optional<String> parameter =
-                            coordinate.parameter().displayName().or(coordinate.parameter()::id);
-                    if (parameter.isEmpty()) {
-                        yield Optional.empty();
-                    }
-                    coordinates.add(localization.format(
-                            "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
-                }
-                yield Optional.of(localization.format("history.entry.context.keyform", String.join(", ", coordinates)));
-            }
+            case KEYFORM, MORPH_KEYFORM ->
+                formattedKeyformCoordinates(context)
+                        .map(joined -> localization.format("history.entry.context.keyform", joined));
             case UNKNOWN -> Optional.empty();
         };
     }

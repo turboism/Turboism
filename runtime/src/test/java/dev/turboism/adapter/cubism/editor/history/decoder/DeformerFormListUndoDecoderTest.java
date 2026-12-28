@@ -7,9 +7,11 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -378,7 +380,111 @@ class DeformerFormListUndoDecoderTest {
         return new RotationForm(source, new Guid(guid), 1.0F, angle, originX, originY, 1.0F, false, false);
     }
 
+    @Test
+    void warpMorphKeyformCreationDistinguishesRegularFromOpacityMorphKeyform() {
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendWarp"), "Blend Warp");
+        final MorphTargetSet morphSet = new MorphTargetSet(List.of(
+                new MorphTarget(new Guid("warp-morph-regular"), 1.0F, blendParam),
+                new MorphTarget(new Guid("warp-morph-opacity"), 0.5F, blendParam)));
+        final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()), morphSet);
+        final WarpForm base = warp(source, "form-default", 1.0F, QUAD);
+        final WarpForm regularMorph = warp(source, "warp-morph-regular", 1.0F, QUAD);
+        final WarpForm opacityMorph = warp(source, "warp-morph-opacity", 0.5F, null);
+
+        final var regularDetail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(),
+                        new ListEntry(List.of(base), List.of(base, regularMorph)),
+                        "Add Warp Morph")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, regularDetail.detailLevel());
+        assertEquals(HistoryChange.Operation.ADD, regularDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                regularDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                regularDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                NativeHistoryOperations.resolve(regularDetail).operation());
+
+        final var opacityDetail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(),
+                        new ListEntry(List.of(base), List.of(base, opacityMorph)),
+                        "Add Warp Opacity Morph")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, opacityDetail.detailLevel());
+        assertEquals(HistoryChange.Operation.ADD, opacityDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                opacityDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("OPACITY_VALUE", "0.5"),
+                opacityDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
+                NativeHistoryOperations.resolve(opacityDetail).operation());
+    }
+
+    @Test
+    void rotationMorphKeyformCreationDistinguishesRegularFromOpacityMorphKeyform() {
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendRot"), "Blend Rot");
+        final MorphTargetSet morphSet = new MorphTargetSet(List.of(
+                new MorphTarget(new Guid("rot-morph-regular"), 1.0F, blendParam),
+                new MorphTarget(new Guid("rot-morph-opacity"), 0.5F, blendParam)));
+        final Source source = new Source("Rot1", "Arm rotation", new Grid(List.of(), Map.of()), morphSet);
+        final RotationForm base = rotation(source, "form-default", 0.0F, 0.0F, 0.0F);
+        final RotationForm regularMorph =
+                new RotationForm(source, new Guid("rot-morph-regular"), 1.0F, 15.0F, 0.0F, 0.0F, 1.0F, false, false);
+        final RotationForm opacityMorph =
+                new RotationForm(source, new Guid("rot-morph-opacity"), 0.4F, 0.0F, 0.0F, 0.0F, 1.0F, false, false);
+
+        final var regularDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(), new ListEntry(List.of(base), List.of(base, regularMorph)), "Add Rot Morph")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, regularDetail.detailLevel());
+        assertEquals(HistoryChange.Operation.ADD, regularDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                regularDetail.changes().get(0).context().kind());
+        assertEquals(
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                NativeHistoryOperations.resolve(regularDetail).operation());
+
+        final var opacityDetail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(),
+                        new ListEntry(List.of(base), List.of(base, opacityMorph)),
+                        "Add Rot Opacity Morph")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, opacityDetail.detailLevel());
+        assertEquals(HistoryChange.Operation.ADD, opacityDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                opacityDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("OPACITY_VALUE", "0.4"),
+                opacityDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
+                NativeHistoryOperations.resolve(opacityDetail).operation());
+    }
+
     private static VerifiedMemberResolver resolver() {
+        return resolverWithMorph(false);
+    }
+
+    private static VerifiedMemberResolver resolverWithMorph() {
+        return resolverWithMorph(true);
+    }
+
+    private static VerifiedMemberResolver resolverWithMorph(final boolean includeMorphSelectors) {
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(
                 StaticSelector.classSelector("cubism.editor-history.semantic.group.class", internal(GroupEntry.class)));
@@ -479,6 +585,29 @@ class DeformerFormListUndoDecoderTest {
         selectors.add(method("cubism.editor-model.parameter-source.id", Parameter.class, "id", desc(HostId.class)));
         selectors.add(
                 method("cubism.editor-model.parameter-source.name", Parameter.class, "name", "()Ljava/lang/String;"));
+        if (includeMorphSelectors) {
+            selectors.add(method(
+                    "cubism.editor-model.parameter-controllable.morph-target-set",
+                    Source.class,
+                    "morphTargetSet",
+                    desc(MorphTargetSet.class)));
+            selectors.add(method(
+                    "cubism.editor-model.morph-target-set.morph-targets",
+                    MorphTargetSet.class,
+                    "targets",
+                    "()Ljava/util/List;"));
+            selectors.add(method(
+                    "cubism.editor-model.morph-target.keyform-guid",
+                    MorphTarget.class,
+                    "keyformGuid",
+                    desc(Guid.class)));
+            selectors.add(method("cubism.editor-model.morph-target.key-value", MorphTarget.class, "keyValue", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.morph-target.parameter-source",
+                    MorphTarget.class,
+                    "parameterSource",
+                    desc(Parameter.class)));
+        }
         return TestVerifiedResolvers.create(
                 "5.3.02",
                 "adapter.editor-model.readwrite",
@@ -624,11 +753,19 @@ class DeformerFormListUndoDecoderTest {
         }
     }
 
-    record Source(HostId id, String name, Grid grid) {
+    record Source(HostId id, String name, Grid grid, MorphTargetSet morphTargetSet) {
         Source(final String id, final String name, final Grid grid) {
-            this(new HostId(id), name, grid);
+            this(new HostId(id), name, grid, null);
+        }
+
+        Source(final String id, final String name, final Grid grid, final MorphTargetSet morphTargetSet) {
+            this(new HostId(id), name, grid, morphTargetSet);
         }
     }
+
+    record MorphTargetSet(List<MorphTarget> targets) {}
+
+    record MorphTarget(Guid keyformGuid, float keyValue, Parameter parameterSource) {}
 
     record Guid(String value) {}
 

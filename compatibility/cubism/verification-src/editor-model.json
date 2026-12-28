@@ -98977,6 +98977,44 @@
           "id": "cubism.mapping.v5_3_05.editor_model.method.parameter_row_main_widget"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target.parameter-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget",
+        "memberName": "getParameterSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.morph-target_parameter-source"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.morph-target_parameter-source"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.morph-target_parameter-source"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -101106,7 +101144,8 @@
         2667,
         2668,
         2672,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -103237,7 +103276,8 @@
         2667,
         2668,
         2672,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -105369,7 +105409,8 @@
         2667,
         2669,
         2673,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -107502,7 +107543,8 @@
         2667,
         2669,
         2673,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -109731,7 +109773,8 @@
         2667,
         2670,
         2673,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -111965,7 +112008,8 @@
         2667,
         2670,
         2673,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -114199,7 +114243,8 @@
         2667,
         2670,
         2673,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -116573,7 +116618,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -118947,7 +118993,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -121415,7 +121462,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -123891,7 +123939,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -126367,7 +126416,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -128843,7 +128893,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     },
     {
@@ -131319,7 +131370,8 @@
         2667,
         2671,
         2674,
-        2675
+        2675,
+        2676
       ]
     }
   ],

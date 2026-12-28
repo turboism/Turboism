@@ -18,8 +18,10 @@ import java.util.Set;
  */
 public final class SemanticHistoryOperationCatalog {
 
-    private static final Set<HistoryEditContext.Kind> FORM_SCOPES =
-            Set.of(HistoryEditContext.Kind.DEFAULT_FORM, HistoryEditContext.Kind.KEYFORM);
+    private static final Set<HistoryEditContext.Kind> FORM_SCOPES = Set.of(
+            HistoryEditContext.Kind.DEFAULT_FORM,
+            HistoryEditContext.Kind.KEYFORM,
+            HistoryEditContext.Kind.MORPH_KEYFORM);
     private static final Set<HistoryEditContext.Kind> OBJECT_SCOPE = Set.of(HistoryEditContext.Kind.OBJECT);
     private static final Set<HistoryEditContext.Kind> DOCUMENT_SCOPE = Set.of(HistoryEditContext.Kind.DOCUMENT);
 
@@ -193,7 +195,8 @@ public final class SemanticHistoryOperationCatalog {
                             Set.of(
                                     HistoryEditContext.Kind.OBJECT,
                                     HistoryEditContext.Kind.DEFAULT_FORM,
-                                    HistoryEditContext.Kind.KEYFORM),
+                                    HistoryEditContext.Kind.KEYFORM,
+                                    HistoryEditContext.Kind.MORPH_KEYFORM),
                             ValueKind.NUMBER)),
             object("GLUE", "drawableA", ValueKind.TARGET_ID),
             object("GLUE", "drawableB", ValueKind.TARGET_ID),
