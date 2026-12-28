@@ -3,6 +3,8 @@ package dev.turboism.mapping.verification;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -17,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /**
@@ -103,10 +107,77 @@ public final class ArtifactJarSession implements AutoCloseable {
         Objects.requireNonNull(artifact, "artifact");
         final Binding active = CURRENT.get();
         if (active == null) {
-            return new JarHandle(new JarFile(artifact.toFile(), false), true);
+            return new JarHandle(new JarFile(artifact.toFile(), false), null, true);
         }
         final CachedArchive cached = active.state.acquire(artifact);
-        return new JarHandle(cached.jar, false);
+        return new JarHandle(cached.jar, cached, false);
+    }
+
+    /**
+     * Reads the uncompressed bytes of {@code entryName} from {@code jar}, reusing the active
+     * session's per-archive bytecode cache when {@code jar} belongs to the current
+     * {@link ArtifactJarSession}.
+     *
+     * <p>Returned arrays are defensive copies so callers cannot mutate cached entries. Returns
+     * {@code null} when {@code entryName} does not exist in {@code jar}.</p>
+     *
+     * @param jar open archive to read from
+     * @param entryName JAR entry path (e.g. {@code com/example/Foo.class})
+     * @return a defensive copy of the entry bytes, or {@code null} if absent
+     * @throws IOException when reading the entry from the archive fails
+     */
+    public static byte[] readClassBytes(final JarFile jar, final String entryName) throws IOException {
+        Objects.requireNonNull(jar, "jar");
+        Objects.requireNonNull(entryName, "entryName");
+        final Binding active = CURRENT.get();
+        if (active != null) {
+            final CachedArchive cached = active.state.findByJar(jar);
+            if (cached != null) {
+                return cached.readClassBytes(entryName);
+            }
+        }
+        return readEntryUncached(jar, entryName);
+    }
+
+    /**
+     * Reads the uncompressed bytes of {@code entryName} from {@code artifact}, reusing the active
+     * session's per-archive bytecode cache when a session is open on the calling thread.
+     *
+     * @param artifact JAR path to read from
+     * @param entryName JAR entry path (e.g. {@code com/example/Foo.class})
+     * @return a defensive copy of the entry bytes, or {@code null} if absent
+     * @throws IOException when opening or reading the archive fails
+     */
+    public static byte[] readClassBytes(final Path artifact, final String entryName) throws IOException {
+        Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(entryName, "entryName");
+        final Binding active = CURRENT.get();
+        if (active == null) {
+            try (JarFile standalone = new JarFile(artifact.toFile(), false)) {
+                return readEntryUncached(standalone, entryName);
+            }
+        }
+        final CachedArchive cached = active.state.acquire(artifact);
+        return cached.readClassBytes(entryName);
+    }
+
+    /** Package-private diagnostic helper returning the number of underlying JAR stream reads for {@code artifact}. */
+    static int classByteStreamReads(final Path artifact) throws IOException {
+        final Binding active = CURRENT.get();
+        if (active == null) {
+            return 0;
+        }
+        return active.state.acquire(artifact).streamReadCount.get();
+    }
+
+    private static byte[] readEntryUncached(final JarFile jar, final String entryName) throws IOException {
+        final JarEntry entry = jar.getJarEntry(entryName);
+        if (entry == null) {
+            return null;
+        }
+        try (InputStream input = jar.getInputStream(entry)) {
+            return input.readAllBytes();
+        }
     }
 
     /**
@@ -223,17 +294,38 @@ public final class ArtifactJarSession implements AutoCloseable {
     /** Closeable wrapper around a borrowed or standalone {@link JarFile}. */
     public static final class JarHandle implements AutoCloseable {
         private final JarFile jar;
+        private final CachedArchive cachedArchive;
         private final boolean closeUnderlying;
         private boolean closed;
 
-        private JarHandle(final JarFile jar, final boolean closeUnderlying) {
+        private JarHandle(final JarFile jar, final CachedArchive cachedArchive, final boolean closeUnderlying) {
             this.jar = jar;
+            this.cachedArchive = cachedArchive;
             this.closeUnderlying = closeUnderlying;
         }
 
         /** @return the open archive */
         public JarFile jar() {
             return jar;
+        }
+
+        /**
+         * Reads {@code entryName} through this handle, hitting the session bytecode cache when
+         * backed by an active {@link ArtifactJarSession}.
+         *
+         * @param entryName JAR entry path (e.g. {@code com/example/Foo.class})
+         * @return a defensive copy of the entry bytes, or {@code null} if absent
+         * @throws IOException when reading the entry fails
+         */
+        public byte[] readClassBytes(final String entryName) throws IOException {
+            Objects.requireNonNull(entryName, "entryName");
+            if (closed) {
+                throw new IOException("JarHandle is closed");
+            }
+            if (cachedArchive != null) {
+                return cachedArchive.readClassBytes(entryName);
+            }
+            return readEntryUncached(jar, entryName);
         }
 
         @Override
@@ -259,9 +351,15 @@ public final class ArtifactJarSession implements AutoCloseable {
 
     private static final class SessionState {
         private final Map<Path, CachedArchive> archives = new ConcurrentHashMap<>();
+        private final Map<JarFile, CachedArchive> archivesByJar = new ConcurrentHashMap<>();
+        private final Map<Path, Path> realPathByNormalized = new ConcurrentHashMap<>();
         private final Object lifecycleLock = new Object();
         private ExecutorService verificationLane;
         private boolean closed;
+
+        private CachedArchive findByJar(final JarFile jar) {
+            return archivesByJar.get(jar);
+        }
 
         private ExecutorService verificationLane() {
             synchronized (lifecycleLock) {
@@ -289,8 +387,36 @@ public final class ArtifactJarSession implements AutoCloseable {
         }
 
         private CachedArchive acquire(final Path artifact) throws IOException {
-            final Path realPath = artifact.toRealPath();
-            final ArchiveStamp stamp = ArchiveStamp.from(realPath);
+            final Path normalized = artifact.toAbsolutePath().normalize();
+            final boolean symlink = Files.isSymbolicLink(normalized);
+            Path realPath = symlink ? null : realPathByNormalized.get(normalized);
+            final ArchiveStamp stamp;
+            if (realPath == null) {
+                realPath = artifact.toRealPath();
+                if (!symlink) {
+                    realPathByNormalized.put(normalized, realPath);
+                } else {
+                    realPathByNormalized.remove(normalized);
+                }
+                stamp = ArchiveStamp.from(realPath);
+            } else {
+                ArchiveStamp resolvedStamp;
+                try {
+                    resolvedStamp = ArchiveStamp.from(normalized);
+                } catch (IOException stalePath) {
+                    realPath = artifact.toRealPath();
+                    realPathByNormalized.put(normalized, realPath);
+                    resolvedStamp = ArchiveStamp.from(realPath);
+                }
+                final CachedArchive fast = archives.get(realPath);
+                if (fast != null && fast.stamp.equals(resolvedStamp)) {
+                    return fast;
+                }
+                // Stamp changed or archive not yet open: re-resolve in case a parent directory symlink moved.
+                realPath = artifact.toRealPath();
+                realPathByNormalized.put(normalized, realPath);
+                stamp = ArchiveStamp.from(realPath);
+            }
             final CachedArchive fast = archives.get(realPath);
             if (fast != null && fast.stamp.equals(stamp)) {
                 return fast;
@@ -302,10 +428,13 @@ public final class ArtifactJarSession implements AutoCloseable {
                 }
                 if (existing != null) {
                     archives.remove(realPath);
+                    archivesByJar.remove(existing.jar);
                     existing.close();
                 }
-                final CachedArchive opened = new CachedArchive(stamp, new JarFile(realPath.toFile(), false));
+                final JarFile openedJar = new JarFile(realPath.toFile(), false);
+                final CachedArchive opened = new CachedArchive(stamp, openedJar);
                 archives.put(realPath, opened);
+                archivesByJar.put(openedJar, opened);
                 return opened;
             }
         }
@@ -336,6 +465,8 @@ public final class ArtifactJarSession implements AutoCloseable {
                     }
                 }
                 archives.clear();
+                archivesByJar.clear();
+                realPathByNormalized.clear();
             }
             if (failure != null) {
                 if (failure instanceof IOException ioe) {
@@ -365,12 +496,45 @@ public final class ArtifactJarSession implements AutoCloseable {
         private final ArchiveStamp stamp;
         private final JarFile jar;
         private final Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache = new ConcurrentHashMap<>();
+        private final Map<String, byte[]> classBytesCache = new ConcurrentHashMap<>();
+        private final AtomicInteger streamReadCount = new AtomicInteger();
         private final Map<ClassLoader, Set<String>> attestedOwnersByLoader =
                 Collections.synchronizedMap(new IdentityHashMap<>());
+        private volatile boolean closed;
 
         private CachedArchive(final ArchiveStamp stamp, final JarFile jar) {
             this.stamp = stamp;
             this.jar = jar;
+        }
+
+        private byte[] readClassBytes(final String entryName) throws IOException {
+            if (closed) {
+                throw new IOException("Cached artifact archive is closed");
+            }
+            final byte[] cached = classBytesCache.get(entryName);
+            if (cached != null) {
+                return cached.clone();
+            }
+            try {
+                final byte[] loaded = classBytesCache.computeIfAbsent(entryName, key -> {
+                    if (closed) {
+                        throw new UncheckedIOException(new IOException("Cached artifact archive is closed"));
+                    }
+                    final JarEntry entry = jar.getJarEntry(key);
+                    if (entry == null) {
+                        return null;
+                    }
+                    streamReadCount.incrementAndGet();
+                    try (InputStream input = jar.getInputStream(entry)) {
+                        return input.readAllBytes();
+                    } catch (IOException ioe) {
+                        throw new UncheckedIOException(ioe);
+                    }
+                });
+                return loaded == null ? null : loaded.clone();
+            } catch (UncheckedIOException wrapped) {
+                throw wrapped.getCause();
+            }
         }
 
         private Set<String> attestedOwners(final ClassLoader hostClassLoader) {
@@ -382,10 +546,12 @@ public final class ArtifactJarSession implements AutoCloseable {
 
         @Override
         public void close() throws IOException {
+            closed = true;
             try {
                 jar.close();
             } finally {
                 metadataCache.clear();
+                classBytesCache.clear();
                 attestedOwnersByLoader.clear();
             }
         }

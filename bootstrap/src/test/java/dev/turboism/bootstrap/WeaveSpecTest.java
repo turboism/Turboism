@@ -1,7 +1,10 @@
 package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -243,6 +246,48 @@ class WeaveSpecTest {
         assertRow(VerifiedAnimationAccelerationInstaller.ADMISSION, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
         assertRow(VerifiedAnimationBakingInstaller.ADMISSION, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
         assertRow(VerifiedPhysicsAccelerationInstaller.ADMISSION, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
+    }
+
+    @Test
+    void onlyAuditedReadOnlySpecsOptIntoParallelPrepare() {
+        // Default 2-arg WeavePlan stays serial so un-audited hooks never silently race.
+        final WeavePlan<Object> defaultPlan =
+                new WeavePlan<>((contract, source) -> List.of(), WeavePlan.PostCheck.NONE);
+        assertFalse(defaultPlan.parallelPrepare(), "default WeavePlan must stay on the serial prepare path");
+
+        // Deferred GL error check reads earlier hooks' side effects and must remain serial.
+        assertFalse(
+                VerifiedDeferredGlErrorCheckInstaller.SPEC.plan().parallelPrepare(),
+                VerifiedDeferredGlErrorCheckInstaller.HOOK_ID);
+        assertFalse(
+                VerifiedDeferredGlErrorCheckInstaller.STANDALONE_SPEC.plan().parallelPrepare(),
+                VerifiedDeferredGlErrorCheckInstaller.HOOK_ID + " (standalone)");
+
+        // Audited static-SPEC installers proven to have read-only target factories explicitly opt in.
+        final List<WeaveSpec<?>> auditedParallelSpecs = List.of(
+                VerifiedAsyncReadbackInstaller.SPEC,
+                VerifiedTextureUploadPreparationInstaller.SPEC,
+                VerifiedFloatArrayParseCacheInstaller.SPEC,
+                VerifiedSortingInfoCacheInstaller.SPEC,
+                VerifiedParameterRowRepaintInstaller.SPEC,
+                VerifiedGlGetErrorElisionInstaller.SPEC,
+                VerifiedRenderPassTraversalInstaller.SPEC,
+                VerifiedWarpGridInterpolationInstaller.SPEC,
+                VerifiedExtendedInterpolationSiblingInstaller.SPEC,
+                VerifiedMeshHitTestInstaller.SPEC,
+                VerifiedPsdPassThroughBlendInstaller.SPEC,
+                VerifiedClipMaskPickerInstaller.SPEC,
+                VerifiedWarpNormalPointElisionInstaller.SPEC,
+                VerifiedWarpPositionProjectionInstaller.SPEC,
+                VerifiedAtlasInteractiveRenderInstaller.SPEC,
+                VerifiedReinitPairElisionInstaller.SPEC,
+                VerifiedImageArchiveReuseInstaller.SPEC);
+        for (final WeaveSpec<?> spec : auditedParallelSpecs) {
+            assertTrue(
+                    spec.plan().parallelPrepare(),
+                    "audited read-only spec must explicitly opt into parallelPrepare: "
+                            + spec.admission().hookId());
+        }
     }
 
     private static void assertRow(final Admission admission, final PolicyCheck policyCheck, final JvmCheck jvmCheck) {
