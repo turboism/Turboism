@@ -625,6 +625,146 @@ class RuntimeExportPreflightEngineTest {
         });
     }
 
+    @Test
+    void motion3PreflightReportsLoopValueAndTangentDiscontinuitiesAndClearsWhenClosed() {
+        final Fixture f = Fixture.clean();
+        final List<AnimationKeyframe> unclosedBezier = List.of(
+                AnimationKeyframe.scalar(
+                        0,
+                        0.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.empty(),
+                        Optional.of(new dev.turboism.sdk.cubism.model.AnimationBezierHandle(10.0f, 12.0f, false))),
+                AnimationKeyframe.scalar(
+                        30,
+                        15.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.of(new dev.turboism.sdk.cubism.model.AnimationBezierHandle(20.0f, 15.0f, false)),
+                        Optional.of(new dev.turboism.sdk.cubism.model.AnimationBezierHandle(40.0f, 15.0f, false))),
+                AnimationKeyframe.scalar(
+                        60,
+                        5.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.of(new dev.turboism.sdk.cubism.model.AnimationBezierHandle(50.0f, -3.0f, false)),
+                        Optional.empty()));
+        final AnimationScene nonLoopScene = fakeScene(
+                "scene-nonloop",
+                "NonLoop",
+                30.0,
+                List.of(fakeTrack(
+                        "track-1",
+                        "ModelTrack",
+                        AnimationTrackKind.LIVE2D_MODEL,
+                        List.of(fakeAttr(
+                                "ParamAngleX",
+                                "Angle X",
+                                Optional.of(new ParameterId("ParamAngleX")),
+                                unclosedBezier)))));
+        final AnimationScene loopScene = proxy(AnimationScene.class, (m, a) -> switch (m.getName()) {
+            case "loopMotion" -> true;
+            case "durationFrames" -> 60;
+            case "guid" -> "scene-loop";
+            case "name" -> "LoopIdle";
+            case "framesPerSecond" -> 30.0;
+            case "startFrame" -> 0;
+            case "tracks" -> nonLoopScene.tracks();
+            case "markers", "userDataEvents" -> List.of();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+
+        // Non-looping scene with default options: no loop seam warnings
+        final RuntimeExportPreflightReport defaultNonLoop = RuntimeExportPreflightEngine.evaluate(
+                f.buildModel(),
+                List.of(nonLoopScene),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-nonloop",
+                RuntimeExportPreflightOptions.defaults().withStages(Set.of(RuntimeExportPreflightStage.MOTION3)),
+                () -> false);
+        assertTrue(defaultNonLoop.issues().stream().noneMatch(i -> i.code().startsWith("MOTION3_LOOP_")));
+
+        // Non-looping scene with checkLoopContinuity=true: reports loop seam warnings
+        final RuntimeExportPreflightReport optInNonLoop = RuntimeExportPreflightEngine.evaluate(
+                f.buildModel(),
+                List.of(nonLoopScene),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-optin",
+                RuntimeExportPreflightOptions.defaults()
+                        .withStages(Set.of(RuntimeExportPreflightStage.MOTION3))
+                        .withCheckLoopContinuity(true),
+                () -> false);
+        assertTrue(optInNonLoop.issues().stream().anyMatch(i -> "MOTION3_LOOP_VALUE_DISCONTINUITY".equals(i.code())));
+
+        // Looping scene: automatically reports value and tangent discontinuity warnings
+        final RuntimeExportPreflightReport loopReport = RuntimeExportPreflightEngine.evaluate(
+                f.buildModel(),
+                List.of(loopScene),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-loop",
+                RuntimeExportPreflightOptions.defaults().withStages(Set.of(RuntimeExportPreflightStage.MOTION3)),
+                () -> false);
+        assertTrue(loopReport.issues().stream()
+                .anyMatch(i -> "MOTION3_LOOP_VALUE_DISCONTINUITY".equals(i.code())
+                        && i.severity() == RuntimeExportPreflightSeverity.WARNING));
+        assertTrue(loopReport.issues().stream()
+                .anyMatch(i -> "MOTION3_LOOP_TANGENT_DISCONTINUITY".equals(i.code())
+                        && i.severity() == RuntimeExportPreflightSeverity.WARNING));
+
+        // After closing the loop with C1 tangents: both warnings clear to 0
+        final var closure = dev.turboism.sdk.cubism.model.AnimationCurveTools.closeScalarLoop(
+                unclosedBezier, 0, 60, dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE, true);
+        final List<AnimationKeyframe> closedBezier = List.of(
+                AnimationKeyframe.scalar(
+                        0,
+                        closure.closedValue(),
+                        AnimationCurveType.BEZIER,
+                        Optional.empty(),
+                        closure.startOutHandle()),
+                unclosedBezier.get(1),
+                AnimationKeyframe.scalar(
+                        60, closure.closedValue(), AnimationCurveType.BEZIER, closure.endInHandle(), Optional.empty()));
+        final AnimationScene closedLoopScene = proxy(AnimationScene.class, (m, a) -> switch (m.getName()) {
+            case "loopMotion" -> true;
+            case "durationFrames" -> 60;
+            case "guid" -> "scene-loop-closed";
+            case "name" -> "LoopIdleClosed";
+            case "framesPerSecond" -> 30.0;
+            case "startFrame" -> 0;
+            case "tracks" ->
+                List.of(fakeTrack(
+                        "track-1",
+                        "ModelTrack",
+                        AnimationTrackKind.LIVE2D_MODEL,
+                        List.of(fakeAttr(
+                                "ParamAngleX", "Angle X", Optional.of(new ParameterId("ParamAngleX")), closedBezier))));
+            case "markers", "userDataEvents" -> List.of();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+        final RuntimeExportPreflightReport closedReport = RuntimeExportPreflightEngine.evaluate(
+                f.buildModel(),
+                List.of(closedLoopScene),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-closed",
+                RuntimeExportPreflightOptions.defaults().withStages(Set.of(RuntimeExportPreflightStage.MOTION3)),
+                () -> false);
+        assertTrue(closedReport.issues().stream().noneMatch(i -> i.code().startsWith("MOTION3_LOOP_")));
+    }
+
     // -------------------------------------------------------------------------
     // Minimal proxy-based test fixture
     // -------------------------------------------------------------------------

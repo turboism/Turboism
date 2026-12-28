@@ -47,7 +47,8 @@ import sys
 from pathlib import Path
 
 from turboism_dev import class_pins
-from turboism_dev.alias_vocabulary import VocabularyError, constants as vocabulary_constants
+from turboism_dev.alias_vocabulary import VocabularyError
+from turboism_dev.alias_vocabulary import constants as vocabulary_constants
 from turboism_dev.alias_vocabulary import declaration as vocabulary_declaration
 from turboism_dev.json_io import read_json
 from turboism_dev.paths import repo_root
@@ -770,7 +771,7 @@ def extract(root: Path) -> int:
             record = records[name]
             for field in SCALAR_FIELDS:
                 value = record_field(record, field, name)
-                value_map.setdefault(value, "${record:%s:%s}" % (name, field))
+                value_map.setdefault(value, f"${{record:{name}:{field}}}")
         edits = []
         for start, end, content in literal_spans(masked):
             if content in value_map:

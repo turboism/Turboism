@@ -37,8 +37,7 @@ from pathlib import Path
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
-from turboism_dev.alias_vocabulary import RESERVED_NAMES
-from turboism_dev.alias_vocabulary import VocabularyError
+from turboism_dev.alias_vocabulary import RESERVED_NAMES, VocabularyError
 from turboism_dev.alias_vocabulary import constants as vocabulary_constants
 from turboism_dev.alias_vocabulary import declaration as vocabulary_declaration
 from turboism_dev.json_io import read_json

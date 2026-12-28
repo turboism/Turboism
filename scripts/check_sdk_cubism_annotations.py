@@ -317,7 +317,7 @@ class SdkTypeIndex:
             stripped = strip_java(text)
             spans = type_spans(stripped)
             relative = path.relative_to(root).as_posix()
-            for kind, name, start, end in spans:
+            for kind, name, start, _end in spans:
                 enclosing = sorted((s for s in spans if s[2] < start < s[3]), key=lambda s: s[2])
                 chain = [s[1] for s in enclosing] + [name]
                 fqn = package + "." + ".".join(chain)

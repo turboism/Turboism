@@ -1301,6 +1301,7 @@ public final class EditorDocumentTestFixtures {
         boolean visible = true;
         boolean mute = false;
         boolean repeat = false;
+        boolean guide = false;
         boolean soloSwitch = false;
         int internalOffset = 0;
         GVector2 originPoint = new GVector2(0.0F, 0.0F);
@@ -1387,6 +1388,14 @@ public final class EditorDocumentTestFixtures {
 
         public void setRepeat(final boolean value) {
             this.repeat = value;
+        }
+
+        public boolean guide() {
+            return guide;
+        }
+
+        public void setGuide(final boolean value) {
+            this.guide = value;
         }
 
         public boolean soloSwitch() {
@@ -1481,7 +1490,8 @@ public final class EditorDocumentTestFixtures {
                 internalOffset,
                 visualEffect,
                 soundEffect,
-                dirty
+                dirty,
+                guide
             };
         }
 
@@ -1501,6 +1511,7 @@ public final class EditorDocumentTestFixtures {
             this.visualEffect = (VisualDefaultEffect) arr[10];
             this.soundEffect = (SoundDefaultEffect) arr[11];
             this.dirty = (Boolean) arr[12];
+            this.guide = (Boolean) arr[13];
         }
     }
 
@@ -3533,7 +3544,8 @@ public final class EditorDocumentTestFixtures {
                     frame,
                     new BezierPt(
                             point.prev() == null ? null : point.prev().copy(),
-                            point.next() == null ? null : point.next().copy())));
+                            point.next() == null ? null : point.next().copy(),
+                            point.forceFixSmoothHandle())));
             return new Object[] {new LinkedHashMap<>(curveTypes), pointCopies};
         }
 
@@ -3553,10 +3565,16 @@ public final class EditorDocumentTestFixtures {
     public static final class BezierPt {
         final CtrlPt prev;
         final CtrlPt next;
+        boolean forceFixSmoothHandle;
 
         BezierPt(final CtrlPt prev, final CtrlPt next) {
+            this(prev, next, false);
+        }
+
+        BezierPt(final CtrlPt prev, final CtrlPt next, final boolean forceFixSmoothHandle) {
             this.prev = prev;
             this.next = next;
+            this.forceFixSmoothHandle = forceFixSmoothHandle;
         }
 
         public CtrlPt prev() {
@@ -3565,6 +3583,14 @@ public final class EditorDocumentTestFixtures {
 
         public CtrlPt next() {
             return next;
+        }
+
+        public boolean forceFixSmoothHandle() {
+            return forceFixSmoothHandle;
+        }
+
+        public void setForceFixSmoothHandle(final boolean value) {
+            this.forceFixSmoothHandle = value;
         }
     }
 

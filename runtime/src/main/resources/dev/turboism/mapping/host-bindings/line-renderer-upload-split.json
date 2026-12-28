@@ -4,10 +4,10 @@
   "supportedSince": "5.0.00",
   "classes": {
     "renderer": {
-      "default": "com/live2d/graphics3d/component/GLineRenderer"
+      "default": "@graphics3d.component.GLineRenderer"
     },
     "bufferBase": {
-      "default": "com/live2d/graphics3d/mesh/a/a"
+      "default": "@graphics3d.mesh.a.a"
     }
   },
   "bindings": {

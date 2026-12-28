@@ -13,7 +13,6 @@ from typing import Any
 from .contracts import ReleaseError, plan_id, validate_document
 from .versions import compare_versions
 
-
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -406,7 +405,7 @@ def _steps(
                 ("release.verify", ["website.verify"]),
             ]
         )
-    seed = hashlib.sha256(f"{version}:{channel}:{intent}".encode("utf-8")).hexdigest()
+    seed = hashlib.sha256(f"{version}:{channel}:{intent}".encode()).hexdigest()
     return [
         {
             "id": step_id,

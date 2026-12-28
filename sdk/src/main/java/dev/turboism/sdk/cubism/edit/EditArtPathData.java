@@ -31,6 +31,7 @@ import java.util.Optional;
  * @param screenColor optional screen (effect) color
  * @param userData optional user data text
  * @param lineAlignment optional stroke alignment relative to the curve
+ * @param divNum optional curve subdivision density
  */
 @CubismEditor(from = "5.0.00", to = "5.3.99")
 public record EditArtPathData(
@@ -47,8 +48,60 @@ public record EditArtPathData(
         Optional<Color> multiplyColor,
         Optional<Color> screenColor,
         Optional<String> userData,
-        Optional<ArtPathLineAlignment> lineAlignment)
+        Optional<ArtPathLineAlignment> lineAlignment,
+        Optional<Integer> divNum)
         implements EditObjectData {
+
+    /**
+     * Compatibility constructor without subdivision density.
+     *
+     * @param name ArtPath display name
+     * @param parentId containing Part ID, or empty when attached to the root part
+     * @param parentDeformerId parent Deformer ID, or empty when undeformed
+     * @param drawOrder ArtPath draw order
+     * @param opacity finite ArtPath opacity
+     * @param brushGuid assigned brush GUID, or empty when unset
+     * @param curveType curve algorithm name, or empty when unavailable
+     * @param controlPointCount non-negative control-point count
+     * @param labelColor palette label color
+     * @param blendMode optional color blend mode
+     * @param multiplyColor optional multiply color
+     * @param screenColor optional screen color
+     * @param userData optional user data text
+     * @param lineAlignment optional stroke alignment
+     */
+    public EditArtPathData(
+            final String name,
+            final Optional<PartId> parentId,
+            final Optional<DeformerId> parentDeformerId,
+            final int drawOrder,
+            final double opacity,
+            final Optional<String> brushGuid,
+            final Optional<String> curveType,
+            final int controlPointCount,
+            final EditLabelColor labelColor,
+            final Optional<BlendMode> blendMode,
+            final Optional<Color> multiplyColor,
+            final Optional<Color> screenColor,
+            final Optional<String> userData,
+            final Optional<ArtPathLineAlignment> lineAlignment) {
+        this(
+                name,
+                parentId,
+                parentDeformerId,
+                drawOrder,
+                opacity,
+                brushGuid,
+                curveType,
+                controlPointCount,
+                labelColor,
+                blendMode,
+                multiplyColor,
+                screenColor,
+                userData,
+                lineAlignment,
+                Optional.empty());
+    }
 
     /**
      * Compatibility constructor without line alignment.
@@ -155,6 +208,7 @@ public record EditArtPathData(
      * @param screenColor optional screen color
      * @param userData optional user data text
      * @param lineAlignment optional stroke alignment
+     * @param divNum optional curve subdivision density
      */
     public EditArtPathData {
         Objects.requireNonNull(name, "name");
@@ -174,6 +228,13 @@ public record EditArtPathData(
         Objects.requireNonNull(screenColor, "screenColor");
         Objects.requireNonNull(userData, "userData");
         Objects.requireNonNull(lineAlignment, "lineAlignment");
+        Objects.requireNonNull(divNum, "divNum");
+        if (divNum.isPresent()) {
+            final int value = divNum.orElseThrow();
+            if (value < 1 || value > 200) {
+                throw new IllegalArgumentException("divNum must be in [1, 200], got: " + value);
+            }
+        }
     }
 
     @Override

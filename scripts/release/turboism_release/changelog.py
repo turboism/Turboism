@@ -190,7 +190,7 @@ def compare_semver(left: str, right: str) -> int:
         return 1
     if not right_pre:
         return -1
-    for left_token, right_token in zip(left_pre, right_pre):
+    for left_token, right_token in zip(left_pre, right_pre, strict=False):
         if left_token == right_token:
             continue
         left_num = bool(DIGITS_RE.fullmatch(left_token))

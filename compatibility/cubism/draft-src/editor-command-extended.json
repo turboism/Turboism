@@ -212,6 +212,42 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.clipboard-blend-shape.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.clipboard-blend-shape.get-copy-data-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.clipboard-transferable.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.clipboard-transferable.get-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.clipboard-transferable.get-flavor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.complete-pack.get-clipboard": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.complete-pack.get-update-manager": [
       {
         "versions": "5.0.00-5.3.05",
@@ -225,6 +261,12 @@
       }
     ],
     "cubism.editor-command.extended.controllable-instance.get-current-keyform": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.controllable-instance.get-interpolated-form": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -266,6 +308,90 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.copy-paste.util-instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.copy-paste.v50.blend-paste": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.copy-paste.v50.blend-shape-entry": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.copy-paste.v52.apply-map": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.copy-paste.v52.blend-shape-entry": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.copy-paste.v52.cache-entry-ctor": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.copyable.copy-default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.get-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.get-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.get-screen-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.set-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.set-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer-form.set-screen-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.deformer-id.ctor": [
       {
         "versions": "5.0.00-5.3.05",
@@ -279,6 +405,60 @@
       }
     ],
     "cubism.editor-command.extended.deformer.set-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.get-draw-order": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.get-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.get-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.get-screen-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.set-draw-order": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.set-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.set-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-form.set-screen-color": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -302,6 +482,42 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.float-color.get-a": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.float-color.get-b": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.float-color.get-g": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.float-color.get-r": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.float-color.set-rgba": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.form.apply-blending": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.form.get-all-point-ref": [
       {
         "versions": "5.0.00-5.3.05",
@@ -309,6 +525,30 @@
       }
     ],
     "cubism.editor-command.extended.form.interpolate": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.form.property-enum": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.glue-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.glue-form.get-intensity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.glue-form.set-intensity": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -782,6 +1022,120 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.point-ref.move-to-on-local": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.get-angle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.get-origin-x": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.get-origin-y": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.get-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.is-reflect-x": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.is-reflect-y": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.set-angle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.set-origin-x": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.set-origin-y": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.set-reflect-x": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.set-reflect-y": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.rotation-deformer-form.set-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.shape-copy-data.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.shape-copy-data.get-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.shape-copy-data.is-compatible": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.shape-copy-data.v50.set-dst-backup": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.shape-copy-data.v50.set-dst-cache": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.texture-atlas.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -873,6 +1227,12 @@
       }
     ],
     "cubism.editor-command.extended.validate-parameter-mapping-dialog": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.vector2.ctor": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

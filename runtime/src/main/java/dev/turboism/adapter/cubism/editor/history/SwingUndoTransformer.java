@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -56,13 +55,6 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BI_CONSUMER_ACCEPT = "accept";
     private static final String BI_CONSUMER_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
-    private static final String PALETTE_HOST_TABLE = "palette-host";
-    private static final String PRIMARY_UNDO_MANAGER_OWNER =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoManagerOwner");
-    private static final String PRIMARY_UNDO_RECORDING_FIELD =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoRecordingField");
-    private static final String PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoRecordingFieldDescriptor");
     private static final String ADD_EDIT_METHOD = "addEdit";
     private static final String ADD_EDIT_DESCRIPTOR = "(Ljavax/swing/undo/UndoableEdit;)Z";
 
@@ -143,20 +135,45 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
     }
 
     /**
+     * Verified non-static boolean field guard checked on {@code this} before reporting {@code addEdit}
+     * returns.
+     *
+     * @param ownerInternalName JVM internal name of the host undo manager class declaring the field
+     * @param fieldName verified boolean field name
+     * @param fieldDescriptor verified field descriptor ({@code "Z"})
+     */
+    public record RecordingFieldGuard(String ownerInternalName, String fieldName, String fieldDescriptor) {
+        /**
+         * Validates non-blank owner, field name, and {@code "Z"} boolean descriptor.
+         *
+         * @param ownerInternalName JVM internal name of the host undo manager class declaring the field
+         * @param fieldName verified boolean field name
+         * @param fieldDescriptor verified field descriptor ({@code "Z"})
+         */
+        public RecordingFieldGuard {
+            ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");
+            fieldName = Requirements.text(fieldName, "fieldName");
+            fieldDescriptor = Requirements.text(fieldDescriptor, "fieldDescriptor");
+            if (!"Z".equals(fieldDescriptor)) {
+                throw new IllegalArgumentException("recordingEnabledFieldDescriptor must be Z: " + fieldDescriptor);
+            }
+        }
+    }
+
+    /**
      * All verified normal-return and/or call-site targets belonging to one host class.
      *
      * @param ownerInternalName JVM internal name of the host class
      * @param methodTargets normal-return method targets on {@code ownerInternalName}
      * @param callSiteTargets call-site targets inside methods of {@code ownerInternalName}
-     * @param recordingEnabledFieldName optional verified boolean field name guarding {@code addEdit}
-     * @param recordingEnabledFieldDescriptor optional verified field descriptor ({@code "Z"})
+     * @param recordingFieldGuard optional verified boolean field guard checked before reporting
+     *     {@code addEdit} returns
      */
     public record ClassTarget(
             String ownerInternalName,
             List<MethodTarget> methodTargets,
             List<CallSiteTarget> callSiteTargets,
-            String recordingEnabledFieldName,
-            String recordingEnabledFieldDescriptor) {
+            RecordingFieldGuard recordingFieldGuard) {
         /**
          * Creates a class target without a recording-enabled field guard.
          *
@@ -168,7 +185,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                 final String ownerInternalName,
                 final List<MethodTarget> methodTargets,
                 final List<CallSiteTarget> callSiteTargets) {
-            this(ownerInternalName, methodTargets, callSiteTargets, null, null);
+            this(ownerInternalName, methodTargets, callSiteTargets, null);
         }
 
         /**
@@ -177,8 +194,8 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
          * @param ownerInternalName JVM internal name of the host class
          * @param methodTargets normal-return method targets
          * @param callSiteTargets call-site targets
-         * @param recordingEnabledFieldName optional verified boolean field name guarding {@code addEdit}
-         * @param recordingEnabledFieldDescriptor optional verified field descriptor ({@code "Z"})
+         * @param recordingFieldGuard optional verified boolean field guard checked before reporting
+         *     {@code addEdit} returns
          */
         public ClassTarget {
             ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");
@@ -188,14 +205,9 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                 throw new IllegalArgumentException(
                         "ClassTarget must declare at least one method or call-site target: " + ownerInternalName);
             }
-            if (recordingEnabledFieldName != null || recordingEnabledFieldDescriptor != null) {
-                recordingEnabledFieldName = Requirements.text(recordingEnabledFieldName, "recordingEnabledFieldName");
-                recordingEnabledFieldDescriptor =
-                        Requirements.text(recordingEnabledFieldDescriptor, "recordingEnabledFieldDescriptor");
-                if (!"Z".equals(recordingEnabledFieldDescriptor)) {
-                    throw new IllegalArgumentException(
-                            "recordingEnabledFieldDescriptor must be Z: " + recordingEnabledFieldDescriptor);
-                }
+            if (recordingFieldGuard != null && !ownerInternalName.equals(recordingFieldGuard.ownerInternalName())) {
+                throw new IllegalArgumentException("recordingFieldGuard owner mismatch: expected " + ownerInternalName
+                        + ", got " + recordingFieldGuard.ownerInternalName());
             }
         }
     }
@@ -204,8 +216,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             String ownerInternalName,
             Map<String, MethodTarget> methodTargetsByKey,
             Map<String, Map<String, CallSiteTarget>> callSiteTargetsByEnclosingKey,
-            String recordingEnabledFieldName,
-            String recordingEnabledFieldDescriptor) {
+            RecordingFieldGuard recordingFieldGuard) {
         int totalCallSiteSpecs() {
             int total = 0;
             for (final Map<String, CallSiteTarget> calls : callSiteTargetsByEnclosingKey.values()) {
@@ -222,52 +233,6 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
     private final ClassLoader expectedClassLoader;
     private final String callbackKey;
     private final AtomicLong successfulTransformations = new AtomicLong();
-
-    /**
-     * Creates a single-owner transformer for verified Swing {@code UndoManager} methods without an
-     * additional recording-enabled field guard.
-     *
-     * @param ownerInternalName JVM internal name of the verified host {@code UndoManager} class
-     * @param targets exact method targets to instrument on {@code ownerInternalName}
-     * @param expectedClassLoader defining loader to match, or {@code null} to match any loader
-     * @param callbackKey system-property key holding the loader-neutral {@link BiConsumer}
-     */
-    public SwingUndoTransformer(
-            final String ownerInternalName,
-            final List<MethodTarget> targets,
-            final ClassLoader expectedClassLoader,
-            final String callbackKey) {
-        this(ownerInternalName, targets, expectedClassLoader, callbackKey, null, null);
-    }
-
-    /**
-     * Creates a single-owner transformer for verified Swing {@code UndoManager} methods with an
-     * optional boolean field guard checked before reporting {@code addEdit} returns.
-     *
-     * @param ownerInternalName JVM internal name of the verified host {@code UndoManager} class
-     * @param targets exact method targets to instrument on {@code ownerInternalName}
-     * @param expectedClassLoader defining loader to match, or {@code null} to match any loader
-     * @param callbackKey system-property key holding the loader-neutral {@link BiConsumer}
-     * @param recordingEnabledFieldName optional verified boolean field name guarding {@code addEdit}
-     * @param recordingEnabledFieldDescriptor optional verified field descriptor ({@code "Z"})
-     */
-    public SwingUndoTransformer(
-            final String ownerInternalName,
-            final List<MethodTarget> targets,
-            final ClassLoader expectedClassLoader,
-            final String callbackKey,
-            final String recordingEnabledFieldName,
-            final String recordingEnabledFieldDescriptor) {
-        this(
-                List.of(new ClassTarget(
-                        Requirements.text(ownerInternalName, "ownerInternalName"),
-                        Objects.requireNonNull(targets, "targets"),
-                        List.of(),
-                        recordingEnabledFieldName,
-                        recordingEnabledFieldDescriptor)),
-                expectedClassLoader,
-                callbackKey);
-    }
 
     /**
      * Creates a multi-target transformer covering one or more verified host classes.
@@ -312,8 +277,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                     classTarget.ownerInternalName(),
                     Map.copyOf(methodMap),
                     Map.copyOf(immutableCallSiteMap),
-                    classTarget.recordingEnabledFieldName(),
-                    classTarget.recordingEnabledFieldDescriptor());
+                    classTarget.recordingFieldGuard());
             if (ownerMap.put(compiled.ownerInternalName(), compiled) != null) {
                 throw new IllegalArgumentException("duplicate class target: " + compiled.ownerInternalName());
             }
@@ -426,20 +390,14 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         if (!classTarget.ownerInternalName().equals(reader.getClassName())) {
             return new ScanResult(false, Map.of());
         }
-        if (classTarget.recordingEnabledFieldName() != null
-                && (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
-                                classTarget.recordingEnabledFieldDescriptor()))) {
-            return new ScanResult(false, Map.of());
-        }
         final Map<String, Integer> methodEntryMatches = new LinkedHashMap<>();
         final Map<String, Boolean> methodHasCode = new LinkedHashMap<>();
         final Map<String, Set<String>> matchedCallSites = new LinkedHashMap<>();
         final Map<String, Integer> maxLocalsByEnclosingKey = new LinkedHashMap<>();
         final boolean[] valid = {true};
         final boolean[] alreadyInstrumented = {false};
-        final boolean[] recordingFieldMatched = {classTarget.recordingEnabledFieldName() == null};
+        final RecordingFieldGuard recordingGuard = classTarget.recordingFieldGuard();
+        final boolean[] recordingFieldMatched = {recordingGuard == null};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override
@@ -449,9 +407,9 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                             final String descriptor,
                             final String signature,
                             final Object value) {
-                        if (classTarget.recordingEnabledFieldName() != null
-                                && classTarget.recordingEnabledFieldName().equals(name)
-                                && classTarget.recordingEnabledFieldDescriptor().equals(descriptor)
+                        if (recordingGuard != null
+                                && recordingGuard.fieldName().equals(name)
+                                && recordingGuard.fieldDescriptor().equals(descriptor)
                                 && (access & Opcodes.ACC_STATIC) == 0) {
                             recordingFieldMatched[0] = true;
                         }
@@ -580,20 +538,14 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             // Stack on entry: [boolean return value]
             visitInsn(Opcodes.DUP);
             visitJumpInsn(Opcodes.IFEQ, done);
-            if (classTarget.recordingEnabledFieldName() != null) {
-                if (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
-                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
-                                classTarget.recordingEnabledFieldDescriptor())) {
-                    throw new IllegalStateException(
-                            "Unsupported recording-enabled field selector for " + classTarget.ownerInternalName());
-                }
+            final RecordingFieldGuard recordingGuard = classTarget.recordingFieldGuard();
+            if (recordingGuard != null) {
                 visitVarInsn(Opcodes.ALOAD, 0);
                 visitFieldInsn(
                         Opcodes.GETFIELD,
-                        PRIMARY_UNDO_MANAGER_OWNER,
-                        PRIMARY_UNDO_RECORDING_FIELD,
-                        PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR);
+                        recordingGuard.ownerInternalName(),
+                        recordingGuard.fieldName(),
+                        recordingGuard.fieldDescriptor());
                 visitJumpInsn(Opcodes.IFEQ, done);
             }
             final Label fallback = new Label();

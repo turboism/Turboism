@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 224 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 227 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -221,7 +221,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.capabilities.read` | 读取操作效果、版本支持、事务资格和 SDK 覆盖账本。 |
 | `turboism.editor_commands.execute` | 执行可发现的直接与已验证类型化非文件 Editor 命令（如 `canvas_settings`、`external_app_settings`、`grid_settings`、`resize_model`、`modeling_reflection`、`new_animation` 及已验证的 Wave 1/2 建模与动画命令，动态列于 `turboism://host/editor-commands`）。 |
 | `turboism.physics.presets` | 列出、编辑、应用和重置物理预设，并导入或导出预设 XML。 |
-| `turboism.physics.simulate` | 模拟物理扫描、校准输出倍率并交换 `.physics3.json`。 |
+| `turboism.physics.simulate` | 模拟物理扫描、执行 60Hz 瞬态与释放响应审计（`audit_transient`、`audit_release_response`）、校准输出倍率并交换 `.physics3.json`。 |
 | `turboism.physics.window` | 控制物理模拟器窗口、光标追踪、播放列表与场景分组。 |
 | `turboism.animation.read` | 在 Cubism 5.0.00–5.3.05 中读取活动 `.can3` 动画场景、轨道、属性、关键帧、标记与用户数据事件。 |
 | `turboism.animation.scene.write` | 修改动画场景与轨道，包括 `addTrack`、`addChildTrack`、`setTrackUserDataEvent` 与 `removeTrackUserDataEvent`。 |
@@ -294,6 +294,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | 带原生 Undo 重塑曲面变形器的贝塞尔/转换分割网格并保持子对象形变。 |
 | `turboism.deformer.original_shape` | 带原生 Undo 重置或恢复变形器的原始未变形形态。 |
 | `turboism.deformer.add_rotation_parameter` | 带原生 Undo 为旋转变形器创建并绑定旋转参数。 |
+| `turboism.rig.rotation_chain.solve_preview` | 以零 Undo 污染的试运行模式求解 2D 旋转变形器链的 IK（1 骨/2 骨）或父级优先 FK 姿态，并返回求解后的角度、画布坐标与残差。 |
+| `turboism.rig.rotation_chain.apply_pose` | 在单个原生 Undo 分组（或加入外层事务/草稿）中原子应用 2D 旋转变形器链的 IK/FK 姿态，并支持可选的 CAS 快照校验。 |
 | `turboism.deformer.validate_containment` | 检查子 ArtMesh 和变形器是否完全位于其父级曲面变形器边界之内。 |
 | `turboism.deformer.delete_and_reflect` | 在单次原生 Undo 步骤中删除变形器并将其当前形变反映到子对象上。 |
 | `turboism.draft.reset_from_baseline` | 将已打开的会话独占草稿的所有暂存步骤清空或原子替换回其固定的 `baseState`，不修改 Cubism 状态或 Undo 历史。 |
@@ -342,6 +344,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.pick` | 在显式画布坐标上对可见 ArtMesh 和变形器执行命中测试，不修改选区或状态。 |
 | `turboism.validation.check` | 无需预先获取快照令牌，直接对最多 64 个活动模型对象执行曲面雅可比折叠检查、ArtMesh 拓扑/重叠检查与关键形斜率连续性检查。 |
 | `turboism.validation.interval_scan` | 只读无光栅化自适应区间扫描工具，沿参数路径或动画时间轴检测中间姿态的 ArtMesh 翻转、退化、边拉伸与追踪顶点轨迹偏差。 |
+| `turboism.validation.vts_audit` | 只读确定性 60Hz VTube Studio（`.vtube.json`）闭环面捕审计工具，检查点头口型泄漏、16 种极端单眼闭合姿态的眼白溢出、视线极性、快速眨眼与说话响应及俯仰/眉毛增益（G-VTS1..G-VTS5）。 |
 | `turboism.shape.copy` | 不打开对话框也不修改系统剪贴板，将显式指定模型对象 ID 的当前插值形状复制到无头会话快照中。 |
 | `turboism.shape.blend_paste` | 在单次原子原生 Undo 事务中，将已复制的形状会话以混合粘贴方式应用到单个或多个目标对象。 |
 | `turboism.shape.mapped_paste` | 在单次原子原生 Undo 事务中执行显式源到目标的多对象映射形状粘贴（Cubism `5.2.00+`；`5.3.00+` 支持 `CPart` 与 `CAlias`）。 |
@@ -450,7 +453,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 224 个类型化工具工作流。 |
+| `mcp.tools` | 发布 227 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

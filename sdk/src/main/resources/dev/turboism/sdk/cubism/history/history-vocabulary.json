@@ -77,6 +77,21 @@
     "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.morph-target"
   }, {
+    "type": "DRAWABLE_MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.drawable-morph-target"
+  }, {
+    "type": "WARP_MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.warp-morph-target"
+  }, {
+    "type": "ROTATION_MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.rotation-morph-target"
+  }, {
     "type": "FORM_ANIMATION",
     "category": "CORE",
     "operations": [ "SET" ],
@@ -119,7 +134,7 @@
   }, {
     "type": "DEFORM_PATH",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.deform-path"
   }, {
     "type": "BLEND_SHAPE_BINDING",
@@ -231,6 +246,16 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.target.temporary-transform-handle"
+  }, {
+    "type": "WARP_BEZIER_EXTENSION",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.warp-bezier-extension"
+  }, {
+    "type": "MESH_GENERATE_SETTING",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.mesh-generate-setting"
   }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
@@ -928,6 +953,11 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.keyform"
   }, {
+    "name": "parameterBookmark",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parameter-bookmark"
+  }, {
     "name": "rotate3d",
     "category": "DOMAIN",
     "operations": [ "SET" ],
@@ -1047,6 +1077,16 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.motion-sync-track-ids"
+  }, {
+    "name": "bezierDivision",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bezier-division"
+  }, {
+    "name": "meshGenerateSetting",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.mesh-generate-setting"
   }, {
     "name": "affineMatrix",
     "category": "SWING_TIER2",
@@ -2198,6 +2238,14 @@
     "arity": 1,
     "i18nKey": "history.value.domain.bindings"
   }, {
+    "name": "DOMAIN_BEZIER_COL",
+    "arity": 1,
+    "i18nKey": "history.value.domain.bezier-col"
+  }, {
+    "name": "DOMAIN_BEZIER_ROW",
+    "arity": 1,
+    "i18nKey": "history.value.domain.bezier-row"
+  }, {
     "name": "DOMAIN_BLEND_PERCENTAGE",
     "arity": 1,
     "i18nKey": "history.value.domain.blend-percentage"
@@ -2233,6 +2281,10 @@
     "name": "DOMAIN_CUSTOMIZED",
     "arity": 1,
     "i18nKey": "history.value.domain.customized"
+  }, {
+    "name": "DOMAIN_DENSITY_SCALE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.density-scale"
   }, {
     "name": "DOMAIN_DEPTH_ESTIMATION",
     "arity": 1,
@@ -2298,6 +2350,14 @@
     "arity": 1,
     "i18nKey": "history.value.domain.height"
   }, {
+    "name": "DOMAIN_INNER_DENSITY",
+    "arity": 1,
+    "i18nKey": "history.value.domain.inner-density"
+  }, {
+    "name": "DOMAIN_INNER_MARGIN",
+    "arity": 1,
+    "i18nKey": "history.value.domain.inner-margin"
+  }, {
     "name": "DOMAIN_INPUTS",
     "arity": 1,
     "i18nKey": "history.value.domain.inputs"
@@ -2322,6 +2382,10 @@
     "arity": 1,
     "i18nKey": "history.value.domain.making-curve"
   }, {
+    "name": "DOMAIN_MARGIN",
+    "arity": 1,
+    "i18nKey": "history.value.domain.margin"
+  }, {
     "name": "DOMAIN_MEMO",
     "arity": 1,
     "i18nKey": "history.value.domain.memo"
@@ -2329,6 +2393,14 @@
     "name": "DOMAIN_MIC_INPUT",
     "arity": 1,
     "i18nKey": "history.value.domain.mic-input"
+  }, {
+    "name": "DOMAIN_MIN_BOUNDS_PT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.min-bounds-pt"
+  }, {
+    "name": "DOMAIN_MIN_MARGIN",
+    "arity": 1,
+    "i18nKey": "history.value.domain.min-margin"
   }, {
     "name": "DOMAIN_MODEL_TRACK_ID",
     "arity": 1,
@@ -2349,6 +2421,10 @@
     "name": "DOMAIN_NAME",
     "arity": 1,
     "i18nKey": "history.value.domain.name"
+  }, {
+    "name": "DOMAIN_OUTER_DENSITY",
+    "arity": 1,
+    "i18nKey": "history.value.domain.outer-density"
   }, {
     "name": "DOMAIN_OUTPUTS",
     "arity": 1,
@@ -2465,6 +2541,10 @@
     "name": "DOMAIN_TEMPORARY",
     "arity": 1,
     "i18nKey": "history.value.domain.temporary"
+  }, {
+    "name": "DOMAIN_THRESHOLD_ALPHA",
+    "arity": 1,
+    "i18nKey": "history.value.domain.threshold-alpha"
   }, {
     "name": "DOMAIN_TOTAL_ANGLE",
     "arity": 1,
@@ -2993,7 +3073,7 @@
   }, {
     "domain": "BLEND_SHAPE",
     "i18nKey": "history.sub-editor.blend-shape",
-    "targetTypes": [ "BLEND_SHAPE_BINDING", "BLEND_SHAPE_KEYFORM", "MORPH_TARGET" ]
+    "targetTypes": [ "BLEND_SHAPE_BINDING", "BLEND_SHAPE_KEYFORM", "MORPH_TARGET", "DRAWABLE_MORPH_TARGET", "WARP_MORPH_TARGET", "ROTATION_MORPH_TARGET" ]
   }, {
     "domain": "AUTO_YURE",
     "i18nKey": "history.target.auto-yure",

@@ -682,4 +682,66 @@ class ReviewedHostContractTest {
             assertEquals(1L, ReviewedMethodShape.fingerprintCountForTests() - fingerprintsBefore);
         }
     }
+
+    @Test
+    void digestOnlyBytecodeContractFeedsMethodShapeSpecsAndEnforcesResolveExpected() throws Exception {
+        final byte[] reviewed = shapedClassBytes(SHAPED_OWNER, "reviewed", false);
+        final byte[] patched = shapedClassBytes(SHAPED_OWNER, "patched", false);
+        final byte[] changed = shapedClassBytes(SHAPED_OWNER, "changed", true);
+
+        final List<String> shape = ReviewedMethodShape.read(reviewed, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR);
+        final String digest = ReviewedMethodShape.digest(shape);
+        final String contractJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "synthetic-digest-only",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.04",
+                  "methods": {
+                    "tick": {
+                      "owner": "%s",
+                      "method": "%s",
+                      "descriptor": "%s",
+                      "expectedShapeSha256": "%s"
+                    }
+                  }
+                }
+                """.formatted(SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR, digest);
+
+        final BytecodeContractTable.BytecodeContract contract =
+                BytecodeContractTable.parse(contractJson, "synthetic-digest-only");
+        final BytecodeContractTable.MethodContract methodContract = contract.method("tick");
+        assertEquals(
+                shape,
+                ReviewedMethodShape.resolveExpected(
+                        methodContract, reviewed, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+        assertEquals(
+                null,
+                ReviewedMethodShape.resolveExpected(
+                        methodContract, changed, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+        assertEquals(
+                null,
+                ReviewedMethodShape.resolveExpected(
+                        methodContract, null, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+
+        final List<MethodShapeSpec> specs = ReviewedMethodShape.methodShapeSpecs(contract, "5.3.04");
+        assertEquals(1, specs.size());
+        assertEquals(digest, specs.get(0).expectedShapeSha256());
+        assertTrue(specs.get(0).expectedShape().isEmpty());
+
+        final Candidate<String> candidate = new Candidate<>("5.3.04", "digest-5.3.04", List.of(SHAPED_OWNER), specs);
+
+        final Path matchingJar =
+                hostJar(ZERO_DAY_VERSION, ZERO_DAY_BUILD, Map.of(SHAPED_OWNER + ".class", patched), Map.of());
+        final Bound<String> bound =
+                assertInstanceOf(Bound.class, ReviewedHostContract.resolve(matchingJar, List.of(candidate)));
+        assertEquals("5.3.04", bound.sourceVersion());
+
+        final Path alteredJar =
+                hostJar(ZERO_DAY_VERSION, ZERO_DAY_BUILD, Map.of(SHAPED_OWNER + ".class", changed), Map.of());
+        final Refused<?> refused =
+                assertInstanceOf(Refused.class, ReviewedHostContract.resolve(alteredJar, List.of(candidate)));
+        assertTrue(refused.reason().contains("shape mismatch"), refused.reason());
+    }
 }

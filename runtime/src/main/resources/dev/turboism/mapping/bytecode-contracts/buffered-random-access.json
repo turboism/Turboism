@@ -17,7 +17,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:1", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:21:4", "jump:153:36", "var:21:2", "var:54:6", "var:21:2", "var:21:3", "op:96", "op:4", "op:100", "var:54:7", "var:21:6", "var:21:7", "jump:163:36", "var:25:1", "var:21:6", "field:178:Y29tL2xpdmUyZC9zZXJpYWxpemUvYXJjaGl2ZXIvQXJjaGl2ZUZvcm1hdA==:SU5TVEFOQ0U=:TGNvbS9saXZlMmQvc2VyaWFsaXplL2FyY2hpdmVyL0FyY2hpdmVGb3JtYXQ7", "var:58:8", "var:25:1", "var:21:6", "op:51", "var:54:9", "op:3", "var:54:10", "var:21:9", "var:21:4", "op:130", "op:145", "op:84", "var:21:6", "var:21:7", "jump:159:36", "inc:6:1", "jump:167:16", "var:25:0", "field:180:Y29tL2xpdmUyZC9zZXJpYWxpemUvYXJjaGl2ZXIvUmFuZG9tQWNjZXNzJGQ=:Yg==:TGphdmEvaW8vUmFuZG9tQWNjZXNzRmlsZTs=", "var:25:1", "var:21:2", "var:21:3", "call:182:amF2YS9pby9SYW5kb21BY2Nlc3NGaWxl:d3JpdGU=:KFtCSUkpVg==:false", "var:21:4", "jump:153:77", "var:21:5", "jump:153:77", "var:21:2", "var:54:6", "var:21:2", "var:21:3", "op:96", "op:4", "op:100", "var:54:7", "var:21:6", "var:21:7", "jump:163:77", "var:25:1", "var:21:6", "field:178:Y29tL2xpdmUyZC9zZXJpYWxpemUvYXJjaGl2ZXIvQXJjaGl2ZUZvcm1hdA==:SU5TVEFOQ0U=:TGNvbS9saXZlMmQvc2VyaWFsaXplL2FyY2hpdmVyL0FyY2hpdmVGb3JtYXQ7", "var:58:8", "var:25:1", "var:21:6", "op:51", "var:54:9", "op:3", "var:54:10", "var:21:9", "var:21:4", "op:130", "op:145", "op:84", "var:21:6", "var:21:7", "jump:159:77", "inc:6:1", "jump:167:57", "op:177" ]
+      "expectedShapeSha256": "71d6f895be316ad0ab1d9d9ed2945de02f01d1dac769671521c5d3d309ba5983"
     }
   },
   "metadata": {

@@ -467,6 +467,89 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorInversionOfMovementRequest("ParamDoesNotExist", true, false))
                         .status());
 
+        // Multi-parameter atomic inversion + OptionSetting controls on 5.3.00+
+        int beforeMultiReflectionCalls = host.reflectionCalls;
+        int beforeMultiBeginEditCalls = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX", "ParamAngleY"), true, true, true, Optional.of(false)))
+                        .status());
+        assertEquals(beforeMultiReflectionCalls + 1, host.reflectionCalls);
+        assertEquals(beforeMultiBeginEditCalls + 1, host.editMode.beginEditCalls);
+        assertTrue(host.lastReflectH);
+        assertTrue(host.lastReflectV);
+        assertEquals(Set.of(host.paramAngleX, host.paramAngleY), host.lastReflectedParams);
+        assertTrue(host.lastSkipSetupCulling);
+        assertFalse(host.lastReflectRotDeformerPosition);
+        assertEquals(1, host.lastReflectRotDeformerPositionSetCalls);
+
+        // Explicit reflectRotDeformerPosition = true on 5.3.00+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX"), false, true, false, Optional.of(true)))
+                        .status());
+        assertFalse(host.lastSkipSetupCulling);
+        assertTrue(host.lastReflectRotDeformerPosition);
+        assertEquals(1, host.lastReflectRotDeformerPositionSetCalls);
+
+        // Omitted reflectRotDeformerPosition preserves host default (true) without invoking setter
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX"), true, false, true, Optional.empty()))
+                        .status());
+        assertTrue(host.lastSkipSetupCulling);
+        assertTrue(host.lastReflectRotDeformerPosition);
+        assertEquals(0, host.lastReflectRotDeformerPositionSetCalls);
+
+        // Partial missing parameter fails atomically without invoking ModelingUtil_Reflection.a
+        int beforePartialMissingCalls = host.reflectionCalls;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX", "ParamDoesNotExist"), true, false, false, Optional.empty()))
+                        .status());
+        assertEquals(beforePartialMissingCalls, host.reflectionCalls);
+
+        // Pre-5.3.00 host: omitted reflectRotDeformerPosition succeeds with multi-param + skipSetupCulling
+        VerifiedEditorCommandAdapter adapter52 = host.adapter("5.2.03");
+        int before52ReflectionCalls = host.reflectionCalls;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter52
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX", "ParamAngleY"), true, false, true, Optional.empty()))
+                        .status());
+        assertEquals(before52ReflectionCalls + 1, host.reflectionCalls);
+        assertEquals(Set.of(host.paramAngleX, host.paramAngleY), host.lastReflectedParams);
+        assertTrue(host.lastSkipSetupCulling);
+        assertEquals(0, host.lastReflectRotDeformerPositionSetCalls);
+
+        // Pre-5.3.00 host: explicit reflectRotDeformerPosition fails fast with UNSUPPORTED_VERSION before edit
+        // transaction
+        int beforeUnsupportedBeginEdit = host.editMode.beginEditCalls;
+        int beforeUnsupportedReflection = host.reflectionCalls;
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter52
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX"), true, false, false, Optional.of(false)))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter52
+                        .execute(new EditorInversionOfMovementRequest(
+                                List.of("ParamAngleX"), true, false, false, Optional.of(true)))
+                        .status());
+        assertEquals(beforeUnsupportedBeginEdit, host.editMode.beginEditCalls);
+        assertEquals(beforeUnsupportedReflection, host.reflectionCalls);
+
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
@@ -1268,6 +1351,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         int reflectionCalls;
         boolean lastReflectH;
         boolean lastReflectV;
+        boolean lastSkipSetupCulling;
+        boolean lastReflectRotDeformerPosition;
+        int lastReflectRotDeformerPositionSetCalls;
         Set<Object> lastReflectedParams = Set.of();
         List<?> lastReflectedTargetGuids = List.of();
         int reverseCalls;
@@ -1512,6 +1598,7 @@ class VerifiedWave1Wave2ExecutorsTest {
             String refDataC = internalName(FakeReflectData.class);
             String refSetC = internalName(FakeReflectionSetting.class);
             String refMainC = internalName(FakeReflectionMainSetting.class);
+            String refOptC = internalName(FakeReflectionOptionSetting.class);
             String refPsC = internalName(FakeReflectParamSelector.class);
             String wdC = internalName(FakeWarpDeformer.class);
             String ctrlC = internalName(FakeControllable.class);
@@ -1855,6 +1942,18 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "()L" + refMainC + ";",
                             PUB),
                     StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_SETTING_OPTION_SETTING,
+                            refSetC,
+                            "getOptionSetting",
+                            "()L" + refOptC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING,
+                            refOptC,
+                            "setSkipSetupCulling",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
                             Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
                             refMainC,
                             "setReflectH",
@@ -1945,6 +2044,12 @@ class VerifiedWave1Wave2ExecutorsTest {
             }
 
             if (is53) {
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION,
+                        refOptC,
+                        "setReflectRotDeformerPosition",
+                        "(Z)V",
+                        PUB));
                 selectors.add(StaticSelector.method(
                         Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
                         puC,
@@ -2949,8 +3054,24 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeReflectionOptionSetting {
+        boolean skipSetupCulling;
+        boolean reflectRotDeformerPosition = true;
+        int reflectRotDeformerPositionSetCalls;
+
+        public void setSkipSetupCulling(final boolean v) {
+            skipSetupCulling = v;
+        }
+
+        public void setReflectRotDeformerPosition(final boolean v) {
+            reflectRotDeformerPosition = v;
+            reflectRotDeformerPositionSetCalls++;
+        }
+    }
+
     public static final class FakeReflectionSetting {
         final FakeReflectionMainSetting mainSetting = new FakeReflectionMainSetting();
+        final FakeReflectionOptionSetting optionSetting = new FakeReflectionOptionSetting();
 
         public FakeReflectionSetting(final FakeEditMode editMode) {
             Objects.requireNonNull(editMode, "editMode");
@@ -2958,6 +3079,10 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public FakeReflectionMainSetting getMainSetting() {
             return mainSetting;
+        }
+
+        public FakeReflectionOptionSetting getOptionSetting() {
+            return optionSetting;
         }
     }
 
@@ -2973,6 +3098,10 @@ class VerifiedWave1Wave2ExecutorsTest {
             Objects.requireNonNull(groupUndo, "groupUndo");
             FakeModelingHost.CURRENT.lastReflectH = setting.mainSetting.reflectH;
             FakeModelingHost.CURRENT.lastReflectV = setting.mainSetting.reflectV;
+            FakeModelingHost.CURRENT.lastSkipSetupCulling = setting.optionSetting.skipSetupCulling;
+            FakeModelingHost.CURRENT.lastReflectRotDeformerPosition = setting.optionSetting.reflectRotDeformerPosition;
+            FakeModelingHost.CURRENT.lastReflectRotDeformerPositionSetCalls =
+                    setting.optionSetting.reflectRotDeformerPositionSetCalls;
             FakeModelingHost.CURRENT.lastReflectedParams = Set.copyOf(setting.mainSetting.paramSelector.selectedParams);
             FakeModelingHost.CURRENT.lastReflectedTargetGuids = List.copyOf(targetGuids);
             FakeModelingHost.CURRENT.reflectionCalls++;

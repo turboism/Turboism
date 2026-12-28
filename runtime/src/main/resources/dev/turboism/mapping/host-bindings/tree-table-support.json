@@ -4,24 +4,24 @@
   "supportedSince": "5.0.00",
   "classes": {
     "keyRegistry": {
-      "default": "com/live2d/util/f/n",
+      "default": "@util.f.n",
       "overrides": {
         "5.0.00..5.0.02": {
-          "default": "com/live2d/util/d/m"
+          "default": "@util.d.m"
         },
         "5.0.03..5.2.03": {
-          "default": "com/live2d/util/e/m"
+          "default": "@util.e.m"
         }
       }
     },
     "treeTable": {
-      "default": "com/live2d/ui/treeTable/CTreeTable"
+      "default": "@ui.treeTable.CTreeTable"
     },
     "widget": {
-      "default": "com/live2d/ui/CWidget"
+      "default": "@ui.CWidget"
     },
     "uiEventHandler": {
-      "default": "com/live2d/ui/m"
+      "default": "@ui.m"
     }
   },
   "bindings": {

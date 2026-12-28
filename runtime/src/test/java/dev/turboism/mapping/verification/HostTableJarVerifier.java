@@ -1434,9 +1434,11 @@ final class HostTableJarVerifier {
             final JsonNode hostSymbolsRoot,
             final JsonNode catalogSymbols,
             final Map<MissingKey, List<String>> missingByKey) {
-        final Map<String, String> resolvedValues = resolveValues(targetTableRoot.get("values"), version);
-        final Map<String, String> resolvedHostSymbols =
-                hostSymbolsRoot != null ? resolveValues(hostSymbolsRoot.get("values"), version) : Map.of();
+        final Map<String, String> resolvedValues =
+                resolveValues(targetTableRoot.get("values"), version, catalogSymbols);
+        final Map<String, String> resolvedHostSymbols = hostSymbolsRoot != null
+                ? resolveValues(hostSymbolsRoot.get("values"), version, catalogSymbols)
+                : Map.of();
         final Map<String, HostBindingTable.BindingSpec> bindings = bindingTable.bindingsForVersion(version);
         final Set<String> transformerOnlyKeys = TRANSFORMER_ONLY_SHARED_SIDECAR_KEYS.getOrDefault(tableName, Set.of());
 
@@ -1828,9 +1830,10 @@ final class HostTableJarVerifier {
                 }
             }
 
-            final Map<String, String> resolvedValues = resolveValues(table.get("values"), version);
-            final Map<String, String> resolvedHostSymbols =
-                    hostSymbolsTable != null ? resolveValues(hostSymbolsTable.get("values"), version) : Map.of();
+            final Map<String, String> resolvedValues = resolveValues(table.get("values"), version, catalogSymbols);
+            final Map<String, String> resolvedHostSymbols = hostSymbolsTable != null
+                    ? resolveValues(hostSymbolsTable.get("values"), version, catalogSymbols)
+                    : Map.of();
             for (Map.Entry<String, String> valEntry : resolvedValues.entrySet()) {
                 final String key = valEntry.getKey();
                 final String value = valEntry.getValue();
@@ -2204,9 +2207,10 @@ final class HostTableJarVerifier {
             if (!verifyValues) {
                 continue;
             }
-            final Map<String, String> resolvedValues = resolveValues(table.get("values"), version);
-            final Map<String, String> resolvedHostSymbols =
-                    hostSymbolsTable != null ? resolveValues(hostSymbolsTable.get("values"), version) : Map.of();
+            final Map<String, String> resolvedValues = resolveValues(table.get("values"), version, catalogSymbols);
+            final Map<String, String> resolvedHostSymbols = hostSymbolsTable != null
+                    ? resolveValues(hostSymbolsTable.get("values"), version, catalogSymbols)
+                    : Map.of();
             for (Map.Entry<String, String> valEntry : resolvedValues.entrySet()) {
                 final String key = valEntry.getKey();
                 final String value = valEntry.getValue();
@@ -3986,7 +3990,8 @@ final class HostTableJarVerifier {
         return readStringArray(table.get("default"));
     }
 
-    private static Map<String, String> resolveValues(final JsonNode valuesNode, final String version) {
+    private static Map<String, String> resolveValues(
+            final JsonNode valuesNode, final String version, final JsonNode catalogSymbols) {
         if (valuesNode == null || !valuesNode.isObject()) {
             return Map.of();
         }
@@ -4021,7 +4026,69 @@ final class HostTableJarVerifier {
                 }
             }
         }
-        return merged;
+        if (catalogSymbols == null || !catalogSymbols.isObject()) {
+            return merged;
+        }
+        final Map<String, String> expanded = new LinkedHashMap<>(merged.size());
+        for (final Map.Entry<String, String> entry : merged.entrySet()) {
+            final String raw = entry.getValue();
+            if (raw == null || raw.indexOf('@') < 0) {
+                expanded.put(entry.getKey(), raw);
+            } else {
+                expanded.put(entry.getKey(), resolveValueCatalogRefs(raw, version, catalogSymbols));
+            }
+        }
+        return expanded;
+    }
+
+    private static String resolveValueCatalogRefs(
+            final String raw, final String version, final JsonNode catalogSymbols) {
+        if (raw.startsWith("@binary:")) {
+            final String symId = raw.substring("@binary:".length());
+            final JsonNode spec = catalogSymbols.get(symId);
+            if (spec == null) {
+                return raw;
+            }
+            final String resolved = resolveCatalogSymbol(spec, version);
+            return resolved == null ? null : resolved.replace('/', '.');
+        }
+        if (raw.charAt(0) == '@' && !raw.startsWith("@{")) {
+            final String symId = raw.substring(1);
+            final JsonNode spec = catalogSymbols.get(symId);
+            if (spec == null) {
+                return raw;
+            }
+            return resolveCatalogSymbol(spec, version);
+        }
+        if (!raw.contains("@{")) {
+            return raw;
+        }
+        final StringBuilder sb = new StringBuilder(raw.length() + 32);
+        int cursor = 0;
+        while (cursor < raw.length()) {
+            final int start = raw.indexOf("@{", cursor);
+            if (start < 0) {
+                sb.append(raw, cursor, raw.length());
+                break;
+            }
+            sb.append(raw, cursor, start);
+            final int end = raw.indexOf('}', start + 2);
+            if (end < 0) {
+                return raw;
+            }
+            final String symId = raw.substring(start + 2, end);
+            final JsonNode spec = catalogSymbols.get(symId);
+            if (spec == null) {
+                return raw;
+            }
+            final String resolved = resolveCatalogSymbol(spec, version);
+            if (resolved == null) {
+                return null;
+            }
+            sb.append(resolved);
+            cursor = end + 1;
+        }
+        return sb.toString();
     }
 
     private static List<String> extractReferencedHostClasses(final String value) {

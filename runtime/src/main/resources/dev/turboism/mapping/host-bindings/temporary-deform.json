@@ -3,145 +3,132 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
-    "artMesh": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
-    "artMeshSource": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
-    "drawableSource": "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
-    "artMeshForm": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
-    "rotationDeformer": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer",
-    "rotationDeformerSource": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource",
-    "rotationDeformerForm": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
-    "deformerSource": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
-    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
-    "warpDeformerSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
-    "warpDeformerForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
-    "warpBezierExtension": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension",
-    "bezierGrid": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid",
-    "bezierPt": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt",
+    "artMesh": "@cubism.doc.model.drawable.artMesh.CArtMesh",
+    "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
+    "drawableSource": "@cubism.doc.model.drawable.ACDrawableSource",
+    "artMeshForm": "@cubism.doc.model.drawable.artMesh.CArtMeshForm",
+    "rotationDeformer": "@cubism.doc.model.deformer.rotation.CRotationDeformer",
+    "rotationDeformerSource": "@cubism.doc.model.deformer.rotation.CRotationDeformerSource",
+    "rotationDeformerForm": "@cubism.doc.model.deformer.rotation.CRotationDeformerForm",
+    "deformerSource": "@cubism.doc.model.deformer.ACDeformerSource",
+    "warpDeformer": "@cubism.doc.model.deformer.warp.CWarpDeformer",
+    "warpDeformerSource": "@cubism.doc.model.deformer.warp.CWarpDeformerSource",
+    "warpDeformerForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "warpBezierExtension": "@cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension",
+    "bezierGrid": "@cubism.doc.model.deformer.warp.bezier.CBezierGrid",
+    "bezierPt": "@cubism.doc.model.deformer.warp.bezier.CBezierPt",
     "bezierCacheKey": {
-      "default": "com/live2d/cubism/doc/model/extension/warpBezier/d",
+      "default": "@cubism.doc.model.extension.warpBezier.d",
       "overrides": {
         "5.0.00..5.1.01": {
-          "default": "com/live2d/cubism/doc/model/extension/warpBezier/a"
+          "default": "@cubism.doc.model.extension.warpBezier.a"
         },
         "5.1.02..5.2.03": {
-          "default": "com/live2d/cubism/doc/model/extension/warpBezier/c"
+          "default": "@cubism.doc.model.extension.warpBezier.c"
         }
       }
     },
     "bezierCache": {
-      "default": "com/live2d/cubism/doc/model/extension/warpBezier/g",
+      "default": "@cubism.doc.model.extension.warpBezier.g",
       "overrides": {
         "5.0.00..5.1.01": {
-          "default": "com/live2d/cubism/doc/model/extension/warpBezier/d"
+          "default": "@cubism.doc.model.extension.warpBezier.d"
         },
         "5.1.02..5.2.03": {
-          "default": "com/live2d/cubism/doc/model/extension/warpBezier/f"
+          "default": "@cubism.doc.model.extension.warpBezier.f"
         }
       }
     },
-    "controllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
-    "controllableHandler": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
-    "controllerModifyTarget": "com/live2d/cubism/doc/model/extension/controller/CEAct_Controller_ModifyTarget",
-    "pointRefEx": "com/live2d/doc/selection/IPointRefEx",
-    "vec2": "com/live2d/graphics3d/type/GVector2",
-    "vec4": "com/live2d/graphics3d/type/GVector4",
-    "color": "com/live2d/type/CColor",
-    "entity": "com/live2d/graphics3d/entity/GEntity",
-    "entities": "com/live2d/graphics3d/entity/Entities",
-    "simpleLinesEntity": "com/live2d/graphics3d/geometry/GSimpleLinesEntity",
-    "simplePointsEntity": "com/live2d/graphics3d/geometry/GSimplePointsEntity",
-    "renderer": "com/live2d/graphics3d/component/AGRenderer",
-    "pointRenderer": "com/live2d/graphics3d/component/GPointRenderer",
-    "material": "com/live2d/graphics3d/material/GMaterial",
-    "floatBuffer": "com/live2d/graphics3d/mesh/a/b",
-    "sceneGraph": "com/live2d/graphics3d/sceneGraph/GSceneGraph",
-    "lineShaderHolder": "com/live2d/graphics3d/shader/a",
-    "sortingLayerUi": "com/live2d/graphics3d/component/a/c$c",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "controllableHandler": "@cubism.doc.model.ACParameterControllableHandler",
+    "controllerModifyTarget": "@cubism.doc.model.extension.controller.CEAct_Controller_ModifyTarget",
+    "pointRefEx": "@doc.selection.IPointRefEx",
+    "vec2": "@graphics3d.type.GVector2",
+    "vec4": "@graphics3d.type.GVector4",
+    "color": "@type.CColor",
+    "entity": "@graphics3d.entity.GEntity",
+    "entities": "@graphics3d.entity.Entities",
+    "simpleLinesEntity": "@graphics3d.geometry.GSimpleLinesEntity",
+    "simplePointsEntity": "@graphics3d.geometry.GSimplePointsEntity",
+    "renderer": "@graphics3d.component.AGRenderer",
+    "pointRenderer": "@graphics3d.component.GPointRenderer",
+    "material": "@graphics3d.material.GMaterial",
+    "floatBuffer": "@graphics3d.mesh.a.b",
+    "sceneGraph": "@graphics3d.sceneGraph.GSceneGraph",
+    "lineShaderHolder": "@graphics3d.shader.a",
+    "sortingLayerUi": "@graphics3d.component.a.c.c",
     "pointShaderHolder": {
-      "default": "com/live2d/cubism/setting/em",
+      "default": "@cubism.setting.em",
       "overrides": {
         "5.0.00..5.0.06": {
-          "default": "com/live2d/cubism/setting/ec"
+          "default": "@cubism.setting.ec"
         },
         "5.1.00..5.1.03": {
-          "default": "com/live2d/cubism/setting/eb"
+          "default": "@cubism.setting.eb"
         },
         "5.2.00..5.2.03": {
-          "default": "com/live2d/cubism/setting/ej"
+          "default": "@cubism.setting.ej"
         },
         "5.3.00..5.3.02": {
-          "default": "com/live2d/cubism/setting/el"
+          "default": "@cubism.setting.el"
         }
       }
     },
     "cursorHolder": {
-      "default": "com/live2d/cubism/setting/T",
+      "default": "@cubism.setting.T",
       "overrides": {
         "5.0.00..5.1.03": {
-          "default": "com/live2d/cubism/setting/P"
+          "default": "@cubism.setting.P"
         },
         "5.2.00..5.2.03": {
-          "default": "com/live2d/cubism/setting/Q"
+          "default": "@cubism.setting.Q"
         },
         "5.3.00..5.3.02": {
-          "default": "com/live2d/cubism/setting/S"
+          "default": "@cubism.setting.S"
         }
       }
     },
-    "groupUndo": "com/live2d/undo/GroupUndo",
-    "action": "com/live2d/ui/event/CAction",
-    "viewContext": "com/live2d/cubism/view/context/CEViewContext",
-    "modelingViewContext": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
-    "completePack": "com/live2d/cubism/pack/CECompletePack",
-    "actionManagerBase": "com/live2d/cubism/view/context/actionManager/b",
-    "actionManagerAg": "com/live2d/cubism/view/context/actionManager/aG",
-    "actionManagerN": "com/live2d/cubism/view/context/actionManager/N",
+    "groupUndo": "@undo.GroupUndo",
+    "action": "@ui.event.CAction",
+    "viewContext": "@cubism.view.context.CEViewContext",
+    "modelingViewContext": "@cubism.view.context.CEViewContext_ModelingView",
+    "completePack": "@cubism.pack.CECompletePack",
+    "actionManagerBase": "@cubism.view.context.actionManager.b",
+    "actionManagerAg": "@cubism.view.context.actionManager.aG",
+    "actionManagerN": "@cubism.view.context.actionManager.N",
     "handlerManager": {
-      "default": "com/live2d/cubism/view/context/temporaryHandler/f",
+      "default": "@cubism.view.context.temporaryHandler.f",
       "overrides": {
         "5.0.00..5.2.03": {
-          "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager"
+          "default": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager"
         },
         "5.3.00..5.3.01": {
-          "default": "com/live2d/cubism/view/context/temporaryHandler/g"
+          "default": "@cubism.view.context.temporaryHandler.g"
         }
       }
     },
     "handlerInterface": {
-      "default": "com/live2d/cubism/view/context/temporaryHandler/d",
+      "default": "@cubism.view.context.temporaryHandler.d",
       "overrides": {
         "5.3.00..5.3.01": {
-          "default": "com/live2d/cubism/view/context/temporaryHandler/e"
+          "default": "@cubism.view.context.temporaryHandler.e"
         }
       }
     },
     "handlerType": {
-      "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+      "default": "@cubism.view.context.temporaryHandler.TemporaryHandlerType",
       "overrides": {
         "5.0.00..5.2.03": {
-          "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type"
+          "default": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager.Type"
         }
       }
     },
-    "toolDetailRoot": {
-      "default": "T",
-      "overrides": {
-        "5.0.00..5.1.03": {
-          "default": "af"
-        },
-        "5.2.00..5.3.01": {
-          "default": "X"
-        },
-        "5.3.02..5.3.02": {
-          "default": "Y"
-        }
-      }
-    },
-    "inspectorObject": "com/live2d/inspector/simpleInspectors/CInspector_Object",
-    "inspectorEnum": "com/live2d/inspector/simpleInspectors/CInspector_Enum",
-    "comboBox": "com/live2d/ui/control/CComboBox2",
-    "widget": "com/live2d/ui/CWidget",
-    "button": "com/live2d/ui/control/CButton"
+    "toolDetailRoot": "@cubism.view.context.temporaryDeformRoot",
+    "inspectorObject": "@inspector.simpleInspectors.CInspector_Object",
+    "inspectorEnum": "@inspector.simpleInspectors.CInspector_Enum",
+    "comboBox": "@ui.control.CComboBox2",
+    "widget": "@ui.CWidget",
+    "button": "@ui.control.CButton"
   },
   "bindings": {
     "artMeshGetSource": {

@@ -2,19 +2,19 @@
   "format": "turboism.host-bindings/v1",
   "schemaVersion": 1,
   "classes": {
-    "warpForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
-    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
-    "warpSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
-    "simpleGrid": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
-    "gridTransform": "com/live2d/cubism/doc/model/deformer/warp/grid/CGridTransform",
-    "icGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/ICGrid",
-    "rectangleGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/boxGrid/CRectangleGrid",
-    "bezierGrid": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid",
-    "bezierPt": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt",
-    "rect": "com/live2d/graphics3d/type/GRectF",
-    "vec2": "com/live2d/graphics3d/type/GVector2",
-    "legacyGrid": "jp/noids/grid/bezierGrid/SimpleGrid",
-    "debugFlag": "jp/live2d/cubism/aE"
+    "warpForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "warpDeformer": "@cubism.doc.model.deformer.warp.CWarpDeformer",
+    "warpSource": "@cubism.doc.model.deformer.warp.CWarpDeformerSource",
+    "simpleGrid": "@cubism.doc.model.deformer.warp.bezier.CSimpleGrid",
+    "gridTransform": "@cubism.doc.model.deformer.warp.grid.CGridTransform",
+    "icGrid": "@cubism.doc.model.deformer.warp.grid.ICGrid",
+    "rectangleGrid": "@cubism.doc.model.deformer.warp.grid.boxGrid.CRectangleGrid",
+    "bezierGrid": "@cubism.doc.model.deformer.warp.bezier.CBezierGrid",
+    "bezierPt": "@cubism.doc.model.deformer.warp.bezier.CBezierPt",
+    "rect": "@graphics3d.type.GRectF",
+    "vec2": "@graphics3d.type.GVector2",
+    "legacyGrid": "@jp.noids.grid.bezierGrid.SimpleGrid",
+    "debugFlag": "@jp.live2d.cubism.aE"
   },
   "bindings": {
     "formGetGridTestImpl": {

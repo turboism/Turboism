@@ -5,7 +5,7 @@
   "default": [ "@cubism.doc.webSocket.server" ],
   "values": {
     "default": {
-      "serverOwner": "com/live2d/cubism/doc/webSocket/l",
+      "serverOwner": "@cubism.doc.webSocket.server",
       "setCallbackMethod": "a",
       "setCallbackDescriptor": "(Lkotlin/jvm/functions/Function0;)V",
       "callbackField": "f",

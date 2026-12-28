@@ -5901,6 +5901,36 @@
           "id": "cubism.mapping.editor_file_commands.media_sound_track_entry_effective_start_frame_f"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.movie-info.set-bezier-restricted",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberName": "setBezierRestricted",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.movie_info_set_bezier_restricted"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -6060,7 +6090,8 @@
         186,
         187,
         188,
-        189
+        189,
+        196
       ]
     },
     {
@@ -6235,7 +6266,8 @@
         186,
         187,
         188,
-        189
+        189,
+        196
       ]
     },
     {
@@ -6410,7 +6442,8 @@
         186,
         187,
         188,
-        189
+        189,
+        196
       ]
     },
     {
@@ -6586,7 +6619,8 @@
         186,
         190,
         191,
-        192
+        192,
+        196
       ]
     },
     {
@@ -6762,7 +6796,8 @@
         186,
         193,
         194,
-        195
+        195,
+        196
       ]
     },
     {
@@ -6940,7 +6975,8 @@
         186,
         190,
         191,
-        192
+        192,
+        196
       ]
     },
     {
@@ -7121,7 +7157,8 @@
         186,
         190,
         191,
-        192
+        192,
+        196
       ]
     }
   ],

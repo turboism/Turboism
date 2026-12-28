@@ -14,7 +14,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsaW5nL3VpL3ZpZXdlckZvck9yaWdpbmFsV29ya2Zsb3cvcHJldmlldy9PV1ByZXZpZXdXaWRnZXQ=:Y2FtZXJhTWFuYWdlcg==:TGNvbS9saXZlMmQvZ3JhcGhpY3MzZC9zY2VuZUdyYXBoL0dDYW1lcmFNYW5hZ2VyOw==", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL3NjZW5lR3JhcGgvR0NhbWVyYU1hbmFnZXI=:c2V0T25DYW1lcmFTY2FsZUNoYW5nZWQ=:KExrb3RsaW4vanZtL2Z1bmN0aW9ucy9GdW5jdGlvbjE7KVY=:false", "op:177" ]
+      "expectedShapeSha256": "f17cd1b34ebefbc96d95c8140e36b44cfb73d3d5be7931d47a5c25f4e72ad87a"
     }
   },
   "metadata": {

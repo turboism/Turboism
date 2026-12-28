@@ -22,6 +22,11 @@ module-boundary gates.
 The module half is authoritative because Gradle reports it, including edges that
 convention plugins add and that no `build.gradle.kts` scan can see.
 
+`dependencyInventoryRaw` reads declared project dependencies, not resolved artifacts.
+The inventory omits modules without outgoing edges, so `:sdk` appears only as a target.
+`--report` separates production configurations from test configurations.
+See `structuralBaseline` in `design-matrix.json` for current counts.
+
 ## Regenerating
 
 ```bash
@@ -35,17 +40,15 @@ python3 scripts/dev/dependency_inventory.py --write \
 `checkDependencyInventory` runs the `--check` mode inside `devCheck`: a new
 module edge, a new `:runtime` package cycle, or a removed cycle fails the build
 until `docs/architecture/dependency-inventory.json` is regenerated in a reviewed
-commit. `--report` prints the fan-in/fan-out analysis without writing.
+commit. `--report` prints that split plus the fan-in/fan-out analysis, without
+writing.
 
 ## Recorded baseline
 
-- 50 Gradle graph nodes (`settings.gradle.kts` includes 50 subprojects, including
-  40 `:plugins:*` modules; 49 declare outgoing project edges in
-  `dependency-inventory.json`, with `:sdk` as the dependency-free sink), with 93
-  non-test configuration edges (including convention-supplied `compileOnly :sdk`
-  and `annotationProcessor :event-processor` edges) and 99 test-only
-  configuration edges. `:event-processor` (compile-time `@SubscribeEvent`
-  subscriber-catalog generator) depends only on `:sdk`.
+- `:sdk` is the dependency-free sink. `:event-processor` (compile-time
+  `@SubscribeEvent` subscriber-catalog generator) depends only on `:sdk`. Deployable
+  plugins inherit the convention-supplied `compileOnly :sdk` and
+  `annotationProcessor :event-processor` edges.
 - Two extracted modules: `:persistence-core` (typed-config codec/schema/migration
   kernel) and `:compatibility-policy` (reviewed release matrix, exact
   reviewed-release predicate, `@CubismEditor` rules and selector admission), both
@@ -56,16 +59,15 @@ commit. `--report` prints the fan-in/fan-out analysis without writing.
   so its cycle surface is the module edge itself. `:bootstrap` declares
   `:compatibility-policy` only as a `testImplementation` for the repacked-host
   admission test.
-- `:runtime`: 36 top-level `dev.turboism.*` packages, 177 top-level package
-  edges (including inline `dev.turboism.*` FQN references), **0 top-level cycles**,
+- `:runtime`: one `dev.turboism.*` package tree with **0 top-level cycles** and
   **0 leaf-package cycles** (6 before the `#70` step 3a pilot; see below for how
-  each was removed). `dev.turboism.core` imports
-  no feature, adapter, UI, or composition package: plugin service wiring lives in
+  each was removed). `dev.turboism.core` imports no feature, adapter, UI, or
+  composition package: plugin service wiring lives in
   `dev.turboism.kernel.context`, PSD services live in `dev.turboism.psd`, and
   `RuntimeConfigValidator` lives in `dev.turboism.config`.
-- Production code has no dependency on `:plugins:*`; runtime test code does
-  (`testImplementation` only), which the inventory keeps as a separate
-  configuration instead of folding into the production graph.
+- `:runtime` has no production dependency on `:plugins:*`.
+  Deployable plugins can declare `pluginShared` dependencies on `:plugins:shared:*` libraries.
+  The plugin convention adds these libraries to the production compile classpath and packages them into the consuming plugin JAR.
 
 ## Cycles to break before any extraction
 

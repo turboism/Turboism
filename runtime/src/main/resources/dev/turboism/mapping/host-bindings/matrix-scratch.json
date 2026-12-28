@@ -2,14 +2,14 @@
   "format": "turboism.host-bindings/v1",
   "schemaVersion": 1,
   "classes": {
-    "transform": "com/live2d/graphics3d/component/GTransform",
-    "entity": "com/live2d/graphics3d/entity/GEntity",
-    "vector3": "com/live2d/graphics3d/type/GVector3",
-    "matrix": "com/live2d/graphics3d/type/GMatrix44",
-    "meshRenderer": "com/live2d/graphics3d/component/GMeshRenderer",
-    "meshContainer": "com/live2d/graphics3d/component/GMeshContainer",
-    "mesh": "com/live2d/graphics3d/mesh/a",
-    "camera": "com/live2d/graphics3d/GCamera"
+    "transform": "@graphics3d.component.GTransform",
+    "entity": "@graphics3d.entity.GEntity",
+    "vector3": "@graphics3d.type.GVector3",
+    "matrix": "@graphics3d.type.GMatrix44",
+    "meshRenderer": "@graphics3d.component.GMeshRenderer",
+    "meshContainer": "@graphics3d.component.GMeshContainer",
+    "mesh": "@graphics3d.mesh.a",
+    "camera": "@graphics3d.GCamera"
   },
   "bindings": {
     "transformGetEntity": {

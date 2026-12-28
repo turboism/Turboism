@@ -3,13 +3,13 @@
 
 import copy
 import hashlib
-from functools import lru_cache
 import importlib.util
-from pathlib import Path
 import struct
 import sys
 import unittest
 import zlib
+from functools import lru_cache
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 
@@ -157,10 +157,10 @@ def _history(position):
         "entries": [
             {
                 "index": i,
-                "label": "entry-%d" % i,
+                "label": f"entry-{i}",
                 "significant": True,
-                "entryId": "history-%d" % i,
-                "transactionId": "tx-%d" % i,
+                "entryId": f"history-{i}",
+                "transactionId": f"tx-{i}",
             }
             for i in range(4)
         ],
@@ -264,7 +264,7 @@ def _frame_row(pose, blob):
         "stateAfter": _state(pose),
         "historyRevisionBefore": 9,
         "historyRevisionAfter": 9,
-        "artifact": "pixel-sampling/%s.png" % pose,
+        "artifact": f"pixel-sampling/{pose}.png",
         "artifactSha256": hashlib.sha256(blob).hexdigest(),
         "artifactBytes": len(blob),
     }

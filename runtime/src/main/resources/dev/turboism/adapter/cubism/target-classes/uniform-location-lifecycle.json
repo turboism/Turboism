@@ -1,21 +1,21 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.view.gl.SGFramework.g", "@graphics3d.a", "com/live2d/graphics3d/shader/GShader", "@graphics3d.shader.errorOwner" ],
+  "default": [ "@cubism.view.gl.SGFramework.g", "@graphics3d.a", "@graphics3d.shader.GShader", "@graphics3d.shader.errorOwner" ],
   "overrides": {
-    "5.3.00..5.3.05": [ "@cubism.view.gl.SGFramework.g", "@graphics3d.a", "@graphics3d.shader.errorOwner", "com/live2d/graphics3d/shader/GShader" ]
+    "5.3.00..5.3.05": [ "@cubism.view.gl.SGFramework.g", "@graphics3d.a", "@graphics3d.shader.errorOwner", "@graphics3d.shader.GShader" ]
   },
   "values": {
     "default": {
-      "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
-      "errorOwner": "com/live2d/graphics3d/shader/w"
+      "frameOwner": "@cubism.view.gl.SGFramework.g",
+      "errorOwner": "@graphics3d.shader.w"
     },
     "overrides": {
       "5.2.00..5.2.03": {
-        "errorOwner": "com/live2d/graphics3d/shader/y"
+        "errorOwner": "@graphics3d.shader.y"
       },
       "5.3.00..5.3.05": {
-        "errorOwner": "com/live2d/graphics3d/shader/A"
+        "errorOwner": "@graphics3d.shader.A"
       }
     }
   }
