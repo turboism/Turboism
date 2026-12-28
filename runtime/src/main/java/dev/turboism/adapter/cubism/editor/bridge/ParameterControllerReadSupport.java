@@ -234,7 +234,14 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         }
         if (result.succeeded()) {
             if (afterBakeSucceeded != null) {
-                afterBakeSucceeded.run();
+                try {
+                    afterBakeSucceeded.run();
+                } catch (RuntimeException failure) {
+                    dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                            "parameter-controller",
+                            "Post-bake scene refresh failed safely after preview bake",
+                            failure);
+                }
             }
             if (authoringRuntime != null) {
                 authoringRuntime.notifyCommitted(

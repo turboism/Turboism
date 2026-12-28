@@ -191,7 +191,7 @@ final class ProjectedScene implements AnimationScene {
         core.requireParameterControllerWriteAuthorization();
         NativeParameterControllerBridge.setCalculationOrderForScene(
                 core.resolver,
-                core.modelGuard(),
+                core.sceneDocumentGuard(fileContent, sceneSource),
                 core.sceneParameterControllerRuntime(fileContent, sceneSource),
                 core.identity(),
                 sceneSource,
@@ -204,7 +204,7 @@ final class ProjectedScene implements AnimationScene {
         core.requireParameterControllerWriteAuthorization();
         return NativeParameterControllerBridge.previewBakeForScene(
                 core.resolver,
-                core.modelGuard(),
+                core.sceneDocumentGuard(fileContent, sceneSource),
                 core.authoringCoordinator(),
                 core.sceneParameterControllerRuntime(fileContent, sceneSource),
                 core.identity(),

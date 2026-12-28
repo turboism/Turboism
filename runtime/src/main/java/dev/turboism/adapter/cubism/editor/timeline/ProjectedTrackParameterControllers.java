@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -225,6 +226,10 @@ final class ProjectedTrackParameterControllers {
             return core.sceneParameterControllerRuntime(fileContent, sceneSource);
         }
 
+        private EditorModelGuard sceneGuard() {
+            return core.sceneDocumentGuard(fileContent, sceneSource);
+        }
+
         @Override
         public List<ParameterControllerMarker> controllers() {
             return EditorHostThread.dispatch("Cubism animation track parameter controllers read", () -> {
@@ -247,7 +252,7 @@ final class ProjectedTrackParameterControllers {
         public String upsertPoint(final PointSpec spec) {
             core.requireParameterControllerWriteAuthorization();
             return NativeParameterControllerBridge.upsertPointForTrack(
-                    core.resolver, core.modelGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), spec);
+                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), spec);
         }
 
         @Override
@@ -255,7 +260,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.movePointForTrack(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     sceneRuntime(),
                     core.identity(),
                     trackSource,
@@ -268,13 +273,7 @@ final class ProjectedTrackParameterControllers {
         public void removePoint(final String pointGuid) {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.removePointForTrack(
-                    core.resolver,
-                    core.modelGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    trackSource,
-                    core.model(),
-                    pointGuid);
+                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), pointGuid);
         }
 
         @Override
@@ -282,7 +281,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.upsertControllerForTrack(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     sceneRuntime(),
                     core.identity(),
                     sceneSource,
@@ -296,7 +295,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.removeControllerForTrack(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     sceneRuntime(),
                     core.identity(),
                     sceneSource,
@@ -318,7 +317,7 @@ final class ProjectedTrackParameterControllers {
         public void importJson(final String json) {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.importJsonForTrack(
-                    core.resolver, core.modelGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), json);
+                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), json);
         }
 
         @Override
@@ -326,7 +325,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             return NativeParameterControllerBridge.convertToLineControllerForTrack(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     sceneRuntime(),
                     core.identity(),
                     sceneSource,
@@ -341,7 +340,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             return NativeParameterControllerBridge.splitLineControllerForTrack(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     sceneRuntime(),
                     core.identity(),
                     sceneSource,
@@ -355,7 +354,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             return NativeParameterControllerBridge.reverseLineControllerDirectionForTrack(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     sceneRuntime(),
                     core.identity(),
                     sceneSource,
@@ -377,13 +376,7 @@ final class ProjectedTrackParameterControllers {
         public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.setCalculationOrderForScene(
-                    core.resolver,
-                    core.modelGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    sceneSource,
-                    core.model(),
-                    order);
+                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), sceneSource, core.model(), order);
         }
 
         @Override
@@ -391,7 +384,7 @@ final class ProjectedTrackParameterControllers {
             core.requireParameterControllerWriteAuthorization();
             return NativeParameterControllerBridge.previewBakeForScene(
                     core.resolver,
-                    core.modelGuard(),
+                    sceneGuard(),
                     core.authoringCoordinator(),
                     sceneRuntime(),
                     core.identity(),

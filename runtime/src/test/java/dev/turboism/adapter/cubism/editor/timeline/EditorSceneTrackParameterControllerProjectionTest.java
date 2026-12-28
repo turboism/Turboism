@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -308,17 +309,20 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
     @Test
     void allThirteenSceneAndTrackWritesBindTargetSceneDocumentRegardlessOfActiveTab() {
-        exerciseAllThirteenWrites(true);
-        exerciseAllThirteenWrites(false);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_3, true);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_3, false);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_2, true);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_2, false);
     }
 
-    private static void exerciseAllThirteenWrites(final boolean activeTabIsAnimation) {
-        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
-        host.activeTabIsAnimation = activeTabIsAnimation;
+    private static void exerciseAllThirteenWrites(final VersionProfile profile, final boolean activeTabIsAnimation) {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(profile);
         final EditorAnimationTimelineAccess access = host.timelineAccess();
         final AnimationScene sceneA = access.scene(host.sceneA, host.fileContent);
         final ParameterControllers trackPc =
                 sceneA.parameterControllerTracks().get(0).parameterControllers().orElseThrow();
+        host.activeTabIsAnimation = activeTabIsAnimation;
+        final FakeModelTrack modelTrack1 = (FakeModelTrack) host.sceneA.rootTrack.children.get(0);
         final FakeSceneDoc docA = host.sceneDocA;
         final FakeSceneDoc docB = host.sceneDocB;
 
@@ -411,16 +415,18 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         expectedRepaints++;
         expectedNotifications++;
 
-        final String singleAGuid = trackPc.controllers().stream()
-                .filter(c -> "SingleA".equals(c.name()))
+        final String singleAGuid = modelTrack1.groupSet.markers.stream()
+                .filter(c -> "SingleA".equals(c.name))
                 .findFirst()
                 .orElseThrow()
-                .guid();
-        final String singleBGuid = trackPc.controllers().stream()
-                .filter(c -> "SingleB".equals(c.name()))
+                .guid
+                .value;
+        final String singleBGuid = modelTrack1.groupSet.markers.stream()
+                .filter(c -> "SingleB".equals(c.name))
                 .findFirst()
                 .orElseThrow()
-                .guid();
+                .guid
+                .value;
 
         // 4. convertToLineController
         final String lineGuid = trackPc.convertToLineController(singleAGuid, singleBGuid);
@@ -769,6 +775,152 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         assertThrows(
                 UnsupportedOperationException.class, () -> sceneA.setParameterControllerCalculationOrder(List.of()));
         assertThrows(UnsupportedOperationException.class, sceneA::previewBakeParameterControllers);
+    }
+
+    @Test
+    void sceneDocumentGuardFailsClosedWhenTargetSceneDocumentIsStale() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+        final ParameterControllers trackPc =
+                sceneA.parameterControllerTracks().get(0).parameterControllers().orElseThrow();
+        host.activeTabIsAnimation = true;
+        host.fileContent.sceneDocs.remove(host.sceneDocA);
+
+        final IllegalStateException writeEx = assertThrows(
+                IllegalStateException.class,
+                () -> trackPc.upsertPoint(new ParameterControllers.PointSpec(
+                        null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(1f, 2f))));
+        assertTrue(writeEx.getMessage().contains("stale"), "Expected stale scene doc error: " + writeEx.getMessage());
+
+        final IllegalStateException bakeEx =
+                assertThrows(IllegalStateException.class, sceneA::previewBakeParameterControllers);
+        assertTrue(bakeEx.getMessage().contains("stale"), "Expected stale scene doc error: " + bakeEx.getMessage());
+    }
+
+    @Test
+    void sceneDocumentAuthoringWriterContainsAfterCommitRuntimeException() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        host.activeTabIsAnimation = true;
+        final EditorTimelineAccessCore core = host.accessCore(null);
+        final SceneDocumentAuthoringWriter writer =
+                new SceneDocumentAuthoringWriter(core, host.fileContent, host.sceneA);
+        final FakeSceneDoc docA = host.sceneDocA;
+        final AtomicBoolean afterCommitInvoked = new AtomicBoolean(false);
+
+        writer.apply(EditorAuthoringWrite.of("test.after-commit.throws", "Turboism: After Commit Failure")
+                .subject("scene-a:test")
+                .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                .mutate(() -> {})
+                .verifyApplied(() -> true)
+                .afterCommit(() -> {
+                    afterCommitInvoked.set(true);
+                    throw new IllegalStateException("recursive lifecycle guard");
+                })
+                .build());
+
+        assertTrue(afterCommitInvoked.get());
+        assertEquals(1, docA.beginEditCount);
+        assertEquals(1, docA.endEditCommitCount);
+        assertEquals(0, docA.endEditAbortCount);
+        assertEquals(1, docA.updateModifiedCount);
+    }
+
+    @Test
+    void sceneDocumentAuthoringWriterHonorsRollbackRestoredAndCompensationContract() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        host.activeTabIsAnimation = true;
+        final EditorTimelineAccessCore core = host.accessCore(null);
+        final SceneDocumentAuthoringWriter writer =
+                new SceneDocumentAuthoringWriter(core, host.fileContent, host.sceneA);
+        final FakeSceneDoc docA = host.sceneDocA;
+
+        // Case 1: restored() initially false -> compensation runs AFTER groupUndo and endEdit(abort=true)
+        final List<String> events = new ArrayList<>();
+        docA.eventLog = events;
+        final AtomicBoolean restoredFlag = new AtomicBoolean(false);
+        final IllegalStateException failure1 = assertThrows(
+                IllegalStateException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.rollback.compensate", "Turboism: Compensate")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                        .mutate(() -> {
+                            throw new IllegalStateException("mutation-failed");
+                        })
+                        .verifyApplied(() -> true)
+                        .restored(() -> {
+                            events.add("restored:" + restoredFlag.get());
+                            return restoredFlag.get();
+                        })
+                        .compensate(() -> {
+                            events.add("compensate");
+                            restoredFlag.set(true);
+                        })
+                        .build()));
+        assertEquals("mutation-failed", failure1.getMessage());
+        assertEquals(0, failure1.getSuppressed().length);
+        assertEquals(List.of("groupUndo", "endEdit:abort", "restored:false", "compensate", "restored:true"), events);
+
+        // Case 2: restored() remains false after compensation -> verification failure attached as suppressed
+        events.clear();
+        final IllegalStateException failure2 = assertThrows(
+                IllegalStateException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.rollback.unrestored", "Turboism: Unrestored")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                        .mutate(() -> {
+                            throw new IllegalStateException("mutation-failed-2");
+                        })
+                        .verifyApplied(() -> true)
+                        .restored(() -> {
+                            events.add("restored:false");
+                            return false;
+                        })
+                        .compensate(() -> events.add("compensate"))
+                        .build()));
+        assertEquals("mutation-failed-2", failure2.getMessage());
+        assertEquals(1, failure2.getSuppressed().length);
+        assertTrue(failure2.getSuppressed()[0].getMessage().contains("Authoring rollback verification failed"));
+        assertEquals(List.of("groupUndo", "endEdit:abort", "restored:false", "compensate", "restored:false"), events);
+
+        // Case 3: contribution construction failure happens BEFORE editModeBaseBegin (no leaked bracket)
+        final int beginBefore = docA.beginEditCount;
+        final dev.turboism.sdk.cubism.history.HistoryEntryDetail mismatchedDetail =
+                new dev.turboism.sdk.cubism.history.HistoryEntryDetail(
+                        "Mismatch",
+                        dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.PARTIAL,
+                        dev.turboism.sdk.cubism.history.HistoryOrigin.turboism("dev.turboism.runtime", "other.op"),
+                        List.of(new dev.turboism.sdk.cubism.history.HistoryTarget(
+                                "EDITOR_OBJECT", Optional.of("scene-a:test"), Optional.empty())),
+                        List.of(new dev.turboism.sdk.cubism.history.HistoryChange(
+                                dev.turboism.sdk.cubism.history.HistoryChange.Operation.UNKNOWN,
+                                Optional.of(0),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())),
+                        Optional.empty(),
+                        Optional.of("test.mismatch"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.bad-contribution", "Turboism: Bad Contribution")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> {})
+                        .mutate(() -> {})
+                        .verifyApplied(() -> true)
+                        .detail(mismatchedDetail)
+                        .build()));
+        assertEquals(beginBefore, docA.beginEditCount, "editModeBaseBegin must not run when contribution fails");
+    }
+
+    @Test
+    void previewBakeContainsAfterBakeRefreshFailureAndStillNotifiesCommitted() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+        host.activeTabIsAnimation = true;
+        host.sceneDocA.completePack.failUpdateProject = true;
+
+        final ParameterControllers.PreviewBakeResult result = sceneA.previewBakeParameterControllers();
+        assertTrue(result.succeeded());
+        assertEquals(1, host.committedNotifications.size());
     }
 
     private static final class StubCoordinatorHost implements EditorAuthoringTransactionCoordinator.Host {
@@ -1718,6 +1870,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
     public static final class FakeEdit extends FakeUndoable {
         final List<Object> undos = new ArrayList<>();
         int groupUndoCount;
+        FakeSceneDoc owner;
 
         public boolean addUndo(final Object undo, final boolean flag) {
             undos.add(undo);
@@ -1726,6 +1879,9 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
         public void groupUndo() {
             groupUndoCount++;
+            if (owner != null && owner.eventLog != null) {
+                owner.eventLog.add("groupUndo");
+            }
         }
     }
 
@@ -1747,6 +1903,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
     public static final class FakeCompletePack {
         int repaintCanvasCount;
         int updateProjectCount;
+        boolean failUpdateProject;
 
         public void repaintCanvas(final boolean immediate) {
             repaintCanvasCount++;
@@ -1754,6 +1911,9 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
         public void updateProject() {
             updateProjectCount++;
+            if (failUpdateProject) {
+                throw new IllegalStateException("Simulated post-bake completePack refresh failure");
+            }
         }
     }
 
@@ -1761,6 +1921,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         final FakeScene scene;
         final FakeCompletePack completePack = new FakeCompletePack();
         final FakeEdit edit = new FakeEdit();
+        List<String> eventLog;
         int getCurrentEditModeCount;
         int beginEditCount;
         int endEditCommitCount;
@@ -1769,6 +1930,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
         FakeSceneDoc(final FakeScene scene) {
             this.scene = scene;
+            this.edit.owner = this;
         }
 
         public FakeScene getSceneSource() {
@@ -1792,8 +1954,14 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         public void endEdit(final boolean cancel, final Object ignored) {
             if (cancel) {
                 endEditAbortCount++;
+                if (eventLog != null) {
+                    eventLog.add("endEdit:abort");
+                }
             } else {
                 endEditCommitCount++;
+                if (eventLog != null) {
+                    eventLog.add("endEdit:commit");
+                }
             }
         }
 
@@ -1896,7 +2064,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         final FakeSceneDoc sceneDocA;
         final FakeSceneDoc sceneDocB;
         final List<String> committedNotifications = new ArrayList<>();
-        boolean activeTabIsAnimation = true;
+        boolean activeTabIsAnimation = false;
         boolean authorizeTimelineWriteEnvelope = true;
         int modelingUndoCount;
         int modelingDirtyCount;
@@ -1957,10 +2125,23 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             fileContent.sceneDocs.add(sceneDocB);
         }
 
+        private EditorModelGuard modelingDocumentGuard() {
+            return (id, m) -> {
+                if (activeTabIsAnimation) {
+                    throw new IllegalStateException("The active Cubism document is not a modeling document.");
+                }
+            };
+        }
+
         EditorTimelineAccessCore accessCore(final EditorAuthoringTransactionCoordinator coordinator) {
             final VerifiedMemberResolver resolver = resolver();
             return new EditorTimelineAccessCore(
-                    resolver, (id, m) -> {}, "model-1", modelSource1, coordinator, modelingAuthoringRuntime(resolver));
+                    resolver,
+                    modelingDocumentGuard(),
+                    "model-1",
+                    modelSource1,
+                    coordinator,
+                    modelingAuthoringRuntime(resolver));
         }
 
         private PhysicsAuthoringRuntime modelingAuthoringRuntime(final VerifiedMemberResolver resolver) {
@@ -1978,7 +2159,12 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         EditorAnimationTimelineAccess timelineAccess() {
             final VerifiedMemberResolver resolver = resolver();
             return new EditorAnimationTimelineAccess(
-                    resolver, (id, m) -> {}, "model-1", modelSource1, null, modelingAuthoringRuntime(resolver));
+                    resolver,
+                    modelingDocumentGuard(),
+                    "model-1",
+                    modelSource1,
+                    null,
+                    modelingAuthoringRuntime(resolver));
         }
 
         VerifiedMemberResolver resolver() {

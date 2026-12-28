@@ -46,7 +46,6 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
 
     private void applyOnHostThread(final EditorAuthoringWrite write) {
         EditorHostThread.requireHostThread("Cubism animation scene authoring write " + write.operationId());
-        core.requireCurrent();
         final EditorAuthoringTransactionCoordinator coordinator = core.authoringCoordinator();
         if (coordinator != null) {
             coordinator.requireNoAmbientTransaction(write.refusalLabel());
@@ -58,12 +57,12 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
         }
         final Object completePack = core.handles().sceneDocumentCompletePack().invoke(sceneDocument);
         final String label = write.label();
+        final boolean[] groupUndoApplied = {false};
+        final EditorUndoContribution contribution = write.contribution(() -> groupUndoApplied[0]);
         final Object edit = core.handles().editModeBaseBegin().invoke(editMode, label);
         if (edit == null) {
             throw new IllegalStateException("Editor animation scene edit did not begin: " + label);
         }
-        final boolean[] groupUndoApplied = {false};
-        final EditorUndoContribution contribution = write.contribution(() -> groupUndoApplied[0]);
         boolean admitAttempted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
@@ -90,8 +89,15 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
             throw failure;
         } finally {
             core.finishEdit(
-                    editMode, edit, label, completed, admitAttempted, primaryFailure, () -> groupUndoApplied[0] = true);
+                    editMode,
+                    edit,
+                    label,
+                    completed,
+                    admitAttempted,
+                    primaryFailure,
+                    () -> groupUndoApplied[0] = true,
+                    contribution::verifyRestoredOrCompensate);
         }
-        contribution.afterCommit().run();
+        contribution.runAfterCommitSafely();
     }
 }

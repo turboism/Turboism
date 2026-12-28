@@ -165,6 +165,18 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         return modelGuard;
     }
 
+    EditorModelGuard sceneDocumentGuard(final Object fileContent, final Object sceneSource) {
+        Objects.requireNonNull(fileContent, "fileContent");
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        return (expectedIdentity, expectedModel) -> {
+            if (!identity.equals(expectedIdentity) || model != expectedModel) {
+                throw new IllegalStateException(
+                        "Cubism animation scene reference is stale for the bound Editor model.");
+            }
+            sceneDocument(fileContent, sceneSource);
+        };
+    }
+
     String identity() {
         return identity;
     }
@@ -730,7 +742,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final boolean completed,
             final boolean undoAdmitted,
             final Throwable primaryFailure) {
-        finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure, null);
+        finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure, null, null);
     }
 
     void finishEdit(
@@ -740,7 +752,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final boolean completed,
             final boolean undoAdmitted,
             final Throwable primaryFailure,
-            final Runnable onGroupUndoApplied) {
+            final Runnable onGroupUndoApplied,
+            final Runnable afterRollbackAbort) {
         Throwable cleanupFailure = null;
         if (!completed && undoAdmitted) {
             try {
@@ -758,6 +771,14 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         } catch (Throwable endFailure) {
             // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
             cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
+        }
+        if (!completed && undoAdmitted && afterRollbackAbort != null) {
+            try {
+                afterRollbackAbort.run();
+            } catch (Throwable compensationFailure) {
+                // @containment-exempt: rollback verification failure merged with fatal error prioritized before rethrow
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, compensationFailure);
+            }
         }
         if (cleanupFailure != null) {
             if (primaryFailure != null) {
