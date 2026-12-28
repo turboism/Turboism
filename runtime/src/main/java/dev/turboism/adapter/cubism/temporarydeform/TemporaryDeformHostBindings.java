@@ -459,6 +459,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact();
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -467,6 +468,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact(receiver);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -475,6 +477,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(receiver);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -483,6 +486,7 @@ final class TemporaryDeformHostBindings {
         try {
             return (int) handle.invokeExact(receiver);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -491,6 +495,7 @@ final class TemporaryDeformHostBindings {
         try {
             return (float) handle.invokeExact(receiver);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -499,6 +504,7 @@ final class TemporaryDeformHostBindings {
         try {
             return (boolean) handle.invokeExact(receiver);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -508,6 +514,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact(arg0, arg1);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -517,6 +524,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(arg0, arg1);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -526,6 +534,7 @@ final class TemporaryDeformHostBindings {
         try {
             return (boolean) handle.invokeExact(arg0, arg1);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -535,6 +544,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(receiver, value);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -544,6 +554,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(receiver, value);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -553,6 +564,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact(receiver, value);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -562,6 +574,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(receiver, value);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -572,6 +585,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact(receiver, arg1, arg2);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -582,6 +596,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(receiver, arg1, arg2);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -591,6 +606,7 @@ final class TemporaryDeformHostBindings {
         try {
             handle.invokeExact(receiver, arg1, arg2);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -600,6 +616,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact(x, y);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -609,6 +626,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeExact(r, g, b, a);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
@@ -617,6 +635,7 @@ final class TemporaryDeformHostBindings {
         try {
             return handle.invokeWithArguments(args);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw unwrapInvokeFailure(failure);
         }
     }
