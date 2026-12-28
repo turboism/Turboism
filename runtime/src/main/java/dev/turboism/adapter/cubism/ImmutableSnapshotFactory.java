@@ -18,9 +18,22 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-final class ImmutableSnapshotFactory {
+/** Projects mutable host snapshot records into immutable SDK snapshot values. */
+public final class ImmutableSnapshotFactory {
 
-    CubismRuntimeSnapshot runtime(
+    /** Creates an immutable snapshot factory. */
+    public ImmutableSnapshotFactory() {}
+
+    /**
+     * Builds an immutable runtime snapshot from mutable host snapshot parts.
+     *
+     * @param project optional active project
+     * @param document optional active document
+     * @param model optional active model
+     * @param selection current selection state
+     * @return immutable runtime snapshot
+     */
+    public CubismRuntimeSnapshot runtime(
             final Optional<HostSnapshotSource.HostProject> project,
             final Optional<HostSnapshotSource.HostDocument> document,
             final Optional<HostSnapshotSource.HostModel> model,
