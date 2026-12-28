@@ -792,6 +792,44 @@ class McpDocumentFileDomainTest {
         var addOpts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
         assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addOpts.mode());
         assertTrue(addOpts.targetRawImageIds().isEmpty());
+        assertEquals(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, addOpts.blendModePolicy());
+
+        // 2b. ADD_AS_NEW_LAYERED_IMAGE with explicit FORCE_5_2_EARLIER blendModePolicy
+        var addForce52Args = Map.<String, Object>of(
+                "operationId",
+                "reimport-add-force52",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "ADD_AS_NEW_LAYERED_IMAGE",
+                "blendModePolicy",
+                "FORCE_5_2_EARLIER");
+        var addForce52Out = f.call(McpDocumentFileDomain.REIMPORT_PSD, addForce52Args);
+        assertEquals("EXECUTED", addForce52Out.get("outcome"), addForce52Out.toString());
+        assertEquals(3, f.saves);
+        var addForce52Opts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(PsdBlendModePolicy.FORCE_5_2_EARLIER, addForce52Opts.blendModePolicy());
+
+        // 2c. REPLACE_RAW_IMAGES rejects explicit FORCE_5_2_EARLIER
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.REIMPORT_PSD,
+                        Map.of(
+                                "operationId",
+                                "reimport-replace-force52",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("psd")),
+                                "expectedState",
+                                fstate(),
+                                "mode",
+                                "REPLACE_RAW_IMAGES",
+                                "rawImageIds",
+                                List.of("raw-1"),
+                                "blendModePolicy",
+                                "FORCE_5_2_EARLIER")));
 
         // 3. Stale expectedState rejected without mutating
         var staleState = new LinkedHashMap<>(fstate());
@@ -809,7 +847,7 @@ class McpDocumentFileDomainTest {
                         "ADD_AS_NEW_LAYERED_IMAGE"));
         assertEquals("NOT_APPLIED", staleOut.get("outcome"));
         assertEquals("STALE_STATE", staleOut.get("code"));
-        assertEquals(2, f.saves);
+        assertEquals(3, f.saves);
 
         // 4. Non-PSD grant and non-READ grant rejected without mutating
         var wrongExtOut = f.call(
@@ -824,7 +862,7 @@ class McpDocumentFileDomainTest {
                         "mode",
                         "ADD_AS_NEW_LAYERED_IMAGE"));
         assertEquals("NOT_APPLIED", wrongExtOut.get("outcome"));
-        assertEquals(2, f.saves);
+        assertEquals(3, f.saves);
 
         var wrongModeGrantOut = f.call(
                 McpDocumentFileDomain.REIMPORT_PSD,
@@ -838,7 +876,7 @@ class McpDocumentFileDomainTest {
                         "mode",
                         "ADD_AS_NEW_LAYERED_IMAGE"));
         assertEquals("NOT_APPLIED", wrongModeGrantOut.get("outcome"));
-        assertEquals(2, f.saves);
+        assertEquals(3, f.saves);
 
         // 5. Invalid target combinations rejected before mutation
         assertThrows(
@@ -869,7 +907,63 @@ class McpDocumentFileDomainTest {
                                 "ADD_AS_NEW_LAYERED_IMAGE",
                                 "rawImageIds",
                                 List.of("raw-1"))));
-        assertEquals(2, f.saves);
+        assertEquals(3, f.saves);
+    }
+
+    @Test
+    void importPsdPassesOptionalBlendModePolicyAndPreviewReductionRatio() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.OPEN;
+        f.commandId = EditorFileCommand.OPEN.id();
+
+        // 1. Omitted optional arguments preserve empty options (default behavior)
+        var defaultOut = f.call(
+                McpDocumentFileDomain.IMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "import-psd-default",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("psd")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("EXECUTED", defaultOut.get("outcome"), defaultOut.toString());
+        assertTrue(f.lastRequest.options().isEmpty());
+
+        // 2. Explicit blendModePolicy and previewReductionRatio build EditorPsdImportOptions
+        var explicitOut = f.call(
+                McpDocumentFileDomain.IMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "import-psd-explicit",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("psd")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "blendModePolicy",
+                        "FORCE_5_2_EARLIER",
+                        "previewReductionRatio",
+                        4));
+        assertEquals("EXECUTED", explicitOut.get("outcome"), explicitOut.toString());
+        var explicitOpts = (EditorPsdImportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(PsdBlendModePolicy.FORCE_5_2_EARLIER, explicitOpts.blendModePolicy());
+        assertEquals(java.util.OptionalInt.of(4), explicitOpts.previewReductionRatio());
+
+        // 3. previewReductionRatio alone defaults blendModePolicy to FOLLOW_TARGET_VERSION
+        var ratioOnlyOut = f.call(
+                McpDocumentFileDomain.IMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "import-psd-ratio-only",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("psd")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "previewReductionRatio",
+                        2));
+        assertEquals("EXECUTED", ratioOnlyOut.get("outcome"), ratioOnlyOut.toString());
+        var ratioOnlyOpts = (EditorPsdImportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, ratioOnlyOpts.blendModePolicy());
+        assertEquals(java.util.OptionalInt.of(2), ratioOnlyOpts.previewReductionRatio());
     }
 
     @Test

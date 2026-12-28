@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
+import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.util.*;
 
@@ -90,10 +91,16 @@ final class McpDocumentFileSchemas {
             case McpDocumentFileDomain.IMPORT_PSD -> {
                 input.put("grantId", text(128));
                 input.put("documentSnapshotId", text(128));
+                input.put(
+                        "blendModePolicy",
+                        enumSchema(Arrays.stream(PsdBlendModePolicy.values())
+                                .map(Enum::name)
+                                .toList()));
+                input.put("previewReductionRatio", Map.of("type", "integer", "enum", List.of(1, 2, 4, 8)));
                 required.addAll(List.of("grantId", "documentSnapshotId"));
                 title = "Import authorized PSD into a new model";
                 description =
-                        "Import an authorized PSD file directly into a new Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd] and a current documents.read snapshot. Automatically selects the recommended preview reduction ratio for large PSDs, creates Parts, ArtMeshes, default meshes, clipping masks, and standard parameters, and opens the new model document. Rediscover documents and spatial summary after EXECUTED.";
+                        "Import an authorized PSD file directly into a new Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd] and a current documents.read snapshot. Optional blendModePolicy selects FOLLOW_TARGET_VERSION (default) or FORCE_5_2_EARLIER (Cubism 5.3.01+ only); optional previewReductionRatio overrides the automatic preview ratio with 1, 2, 4, or 8. Creates Parts, ArtMeshes, default meshes, clipping masks, and standard parameters, and opens the new model document. Rediscover documents and spatial summary after EXECUTED.";
             }
             case McpDocumentFileDomain.REIMPORT_PSD -> {
                 input.put("grantId", text(128));
@@ -116,10 +123,15 @@ final class McpDocumentFileSchemas {
                                 256,
                                 "uniqueItems",
                                 true));
+                input.put(
+                        "blendModePolicy",
+                        enumSchema(Arrays.stream(PsdBlendModePolicy.values())
+                                .map(Enum::name)
+                                .toList()));
                 required.addAll(List.of("grantId", "expectedState", "mode"));
                 title = "Re-import authorized PSD into active model";
                 description =
-                        "Re-imports an authorized external PSD file into the expected active Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd], expectedState (six-field modeling state), and mode (REPLACE_RAW_IMAGES with target rawImageIds, or ADD_AS_NEW_LAYERED_IMAGE to add layers into the active model under Undo). Validates expectedState before grant consumption and immediately before dispatch. Exact operationId replay returns retained outcome without re-running; query documents.file_result on timeout. No raw paths/handles.";
+                        "Re-imports an authorized external PSD file into the expected active Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd], expectedState (six-field modeling state), and mode (REPLACE_RAW_IMAGES with target rawImageIds, or ADD_AS_NEW_LAYERED_IMAGE to add layers into the active model under Undo). Optional blendModePolicy selects FOLLOW_TARGET_VERSION (default) or FORCE_5_2_EARLIER (ADD_AS_NEW_LAYERED_IMAGE on Cubism 5.3.01+ only). Validates expectedState before grant consumption and immediately before dispatch. Exact operationId replay returns retained outcome without re-running; query documents.file_result on timeout. No raw paths/handles.";
             }
             case McpDocumentFileDomain.CSV_IMPORT_MODEL_IDS -> {
                 input.put("grantId", text(128));

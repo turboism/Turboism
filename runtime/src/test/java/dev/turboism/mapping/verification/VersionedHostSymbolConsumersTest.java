@@ -26,7 +26,12 @@ final class VersionedHostSymbolConsumersTest {
         assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.05", "chooserView")
                 .isPresent());
 
-        // PSD import mode enum was introduced in 5.3.01.
+        // PSD import mode enum and 5-arg overload were introduced in 5.3.01; 4-arg overload exists on 5.0.00..5.3.00.
+        assertEquals("a", ReviewedResourceTable.hostSymbol("5.0.00", "psdImportSingletonField"));
+        assertEquals("a", ReviewedResourceTable.hostSymbol("5.3.00", "psdImportSingletonField"));
+        assertEquals("a", ReviewedResourceTable.hostSymbol("5.3.01", "psdImportSingletonField"));
+        assertEquals("a", ReviewedResourceTable.hostSymbol("5.3.05", "psdImportSingletonField"));
+
         assertTrue(ReviewedResourceTable.optionalHostSymbol("5.0.00", "psdImportModeClass")
                 .isEmpty());
         assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.00", "psdImportModeClass")
@@ -35,6 +40,58 @@ final class VersionedHostSymbolConsumersTest {
                 .isPresent());
         assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.05", "psdImportModeClass")
                 .isPresent());
+
+        assertEquals(
+                "a",
+                ReviewedResourceTable.optionalHostSymbol("5.0.00", "psdImportFourArgMethod")
+                        .orElseThrow());
+        assertEquals(
+                "a",
+                ReviewedResourceTable.optionalHostSymbol("5.3.00", "psdImportFourArgMethod")
+                        .orElseThrow());
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.01", "psdImportFourArgMethod")
+                .isEmpty());
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.05", "psdImportFourArgMethod")
+                .isEmpty());
+
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.0.00", "psdImportFiveArgMethod")
+                .isEmpty());
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.00", "psdImportFiveArgMethod")
+                .isEmpty());
+        assertEquals(
+                "a",
+                ReviewedResourceTable.optionalHostSymbol("5.3.01", "psdImportFiveArgMethod")
+                        .orElseThrow());
+        assertEquals(
+                "a",
+                ReviewedResourceTable.optionalHostSymbol("5.3.05", "psdImportFiveArgMethod")
+                        .orElseThrow());
+
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.0.00", "psdImportModeFollowTargetField")
+                .isEmpty());
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.00", "psdImportModeFollowTargetField")
+                .isEmpty());
+        assertEquals(
+                "a",
+                ReviewedResourceTable.optionalHostSymbol("5.3.01", "psdImportModeFollowTargetField")
+                        .orElseThrow());
+        assertEquals(
+                "a",
+                ReviewedResourceTable.optionalHostSymbol("5.3.05", "psdImportModeFollowTargetField")
+                        .orElseThrow());
+
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.0.00", "psdImportModeForce52EarlierField")
+                .isEmpty());
+        assertTrue(ReviewedResourceTable.optionalHostSymbol("5.3.00", "psdImportModeForce52EarlierField")
+                .isEmpty());
+        assertEquals(
+                "b",
+                ReviewedResourceTable.optionalHostSymbol("5.3.01", "psdImportModeForce52EarlierField")
+                        .orElseThrow());
+        assertEquals(
+                "b",
+                ReviewedResourceTable.optionalHostSymbol("5.3.05", "psdImportModeForce52EarlierField")
+                        .orElseThrow());
 
         // Edit API dispatch / toggle owners are absent on 5.0.00..5.0.06.
         assertTrue(ReviewedResourceTable.optionalHostSymbol("5.0.00", "dispatchOwner")
