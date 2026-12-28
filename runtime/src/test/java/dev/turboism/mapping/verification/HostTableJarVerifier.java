@@ -1662,8 +1662,26 @@ final class HostTableJarVerifier {
         int catalogSymbolCount = 0;
         final Iterator<Map.Entry<String, JsonNode>> symIt = symbolsNode.fields();
         while (symIt.hasNext()) {
-            symIt.next();
+            final Map.Entry<String, JsonNode> symEntry = symIt.next();
+            final String symbolId = symEntry.getKey();
+            final JsonNode spec = symEntry.getValue();
             catalogSymbolCount++;
+            if (spec != null && spec.isObject()) {
+                for (final String version : allVersions) {
+                    final String resolved = resolveCatalogSymbol(spec, version);
+                    if (resolved != null
+                            && (resolved.isBlank()
+                                    || resolved.contains("@")
+                                    || !HostTableValidator.isValidInternalClassName(resolved))) {
+                        recordMissing(
+                                missingByKey,
+                                catalogPath.getFileName().toString(),
+                                symbolId,
+                                "<invalid catalog symbol target '" + resolved + "'>",
+                                version);
+                    }
+                }
+            }
         }
 
         if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
@@ -3684,10 +3702,22 @@ final class HostTableJarVerifier {
             final Map<MissingKey, List<String>> missingByKey,
             final String version)
             throws IOException {
-        if (rawRef.startsWith(VALUE_REF_PREFIX) || rawRef.startsWith(HOST_SYMBOL_REF_PREFIX)) {
-            return true;
-        }
-        if (rawRef.startsWith("@")) {
+        final boolean canonicalSymbolRef = rawRef.startsWith("@")
+                && !rawRef.startsWith(VALUE_REF_PREFIX)
+                && !rawRef.startsWith(HOST_SYMBOL_REF_PREFIX);
+        if (canonicalSymbolRef) {
+            if (resolvedInternalName == null
+                    || resolvedInternalName.isBlank()
+                    || resolvedInternalName.contains("@")
+                    || !HostTableValidator.isValidInternalClassName(resolvedInternalName)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid catalog symbol target '" + resolvedInternalName + "' for '" + rawRef + "'>",
+                        version);
+                return false;
+            }
             if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
                 final String symbolId = rawRef.substring(1);
                 final JsonNode catalogContractSpec = sidecarCatalogNode.get(symbolId);
@@ -3739,7 +3769,7 @@ final class HostTableJarVerifier {
                     resolvedInternalName
                             + "<semantic_contract: raw obfuscated sidecar "
                             + role
-                            + " must reference a @catalog symbol in host-class-catalog.json, @value:, or @hostSymbol:>",
+                            + " must reference a @catalog symbol in host-class-catalog.json>",
                     version);
             return false;
         }

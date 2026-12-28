@@ -643,6 +643,149 @@ final class HostTableSidecarBindingsOfflineTest {
         assertFalse(summary.contains("values.catalogMethod"), summary);
     }
 
+    @Test
+    void offlineGateRejectsUnknownSymbolNestedCycleObfuscatedIndirectionAndWeakContractOwner(
+            @TempDir final Path tempDir) throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path hostSymbols = tempDir.resolve("host-symbols.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cycle.a": { "default": "@cycle.b" },
+                    "cycle.b": { "default": "@cycle.a" },
+                    "weak.owner": { "default": "com/live2d/util/f/w" }
+                  }
+                }
+                """);
+        Files.writeString(hostSymbols, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "obfHostClass": "com/live2d/cubism/appCtrlImpl/a",
+                      "canonicalHostClass": "com/live2d/cubism/CEAppCtrl"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/ui/SamplePanel"],
+                  "values": {
+                    "default": {
+                      "obfOwnerVal": "com/live2d/cubism/appCtrlImpl/a",
+                      "canonicalOwnerVal": "com/live2d/cubism/ui/SamplePanel",
+                      "unknownSymMethod": "a",
+                      "cyclicSymMethod": "b",
+                      "obfViaValueMethod": "c",
+                      "obfViaHostSymbolMethod": "d",
+                      "weakContractMethod": "e",
+                      "canonicalViaValueMethod": "refresh",
+                      "canonicalViaHostSymbolMethod": "run"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "cycle.a": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "b", "descriptor": "()V" }
+                      ]
+                    },
+                    "cycle.b": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "b", "descriptor": "()V" }
+                      ]
+                    },
+                    "weak.owner": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
+                  "tables": {
+                    "host-symbols.json": {},
+                    "sample.json": {
+                      "unknownSymMethod": {
+                        "owner": "@does.not.exist",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "cyclicSymMethod": {
+                        "owner": "@cycle.a",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "obfViaValueMethod": {
+                        "owner": "@value:obfOwnerVal",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "obfViaHostSymbolMethod": {
+                        "owner": "@hostSymbol:obfHostClass",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "weakContractMethod": {
+                        "owner": "@weak.owner",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "canonicalViaValueMethod": {
+                        "owner": "@value:canonicalOwnerVal",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "canonicalViaHostSymbolMethod": {
+                        "owner": "@hostSymbol:canonicalHostClass",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, hostSymbols, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected all four fail-closed negative cases to be rejected offline");
+        final String summary = result.formatFailureSummary();
+        assertTrue(
+                summary.contains("values.unknownSymMethod")
+                        && summary.contains("<unresolved sidecar owner '@does.not.exist'>"),
+                summary);
+        assertTrue(
+                summary.contains("values.cyclicSymMethod")
+                        && summary.contains("<invalid catalog symbol target '@cycle/b' for '@cycle.a'>"),
+                summary);
+        assertTrue(
+                summary.contains("values.obfViaValueMethod")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.obfViaHostSymbolMethod")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.weakContractMethod")
+                        && summary.contains("weak ClassIdentityContract for catalog symbol '@weak.owner'"),
+                summary);
+        assertFalse(summary.contains("values.canonicalViaValueMethod"), summary);
+        assertFalse(summary.contains("values.canonicalViaHostSymbolMethod"), summary);
+    }
+
     private static List<String> readReviewedVersions(final Path reviewedReleasesPath) throws Exception {
         final JsonNode root = MAPPER.readTree(reviewedReleasesPath.toFile());
         final JsonNode releases = root.path("releases");

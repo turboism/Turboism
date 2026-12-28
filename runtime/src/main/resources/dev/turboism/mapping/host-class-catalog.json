@@ -453,6 +453,9 @@
         "5.0.00..5.0.06": null
       }
     },
+    "cubism.doc.modeling.ui.viewer.ViewerUI_Panel.d": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$d"
+    },
     "cubism.doc.modeling.ui.viewer.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/c"
     },
@@ -467,6 +470,50 @@
         "5.0.06..5.1.01": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cM",
         "5.1.02..5.2.03": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cN",
         "5.3.00..5.3.02": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cS"
+      }
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.c": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/c"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewerDropFrame.companion": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame$b",
+      "overrides": {
+        "5.0.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame$a"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.appProject": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.2.02": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.appProjectExprEntry": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$d",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.2.02": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$d"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.appProjectPhysicsHolder": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$f",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.2.02": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$f"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.appProjectPoseHolder": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$h",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.2.02": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$h"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.appProjectUserDataHolder": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$j",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.2.02": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$j"
       }
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.d": {
@@ -624,6 +671,19 @@
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motionSync.l": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/l"
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.exprSdkWrapper": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/d",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/c"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.poseRow": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/OWPoseEditableEntry$c",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/pose/OWData_Pose$a"
+      }
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.b": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/b",
       "overrides": {
@@ -634,6 +694,31 @@
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/c",
       "overrides": {
         "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.projectMotionSyncOwner": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
+        "5.2.00..5.2.02": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.sdkWrapperParam": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/f",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression$d",
+        "5.1.00..5.1.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression$b",
+        "5.2.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/e"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.uiModel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aN",
+      "overrides": {
+        "5.0.00..5.0.05": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aq",
+        "5.0.06..5.1.01": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/ar",
+        "5.1.02..5.1.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aD",
+        "5.2.00..5.2.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aK",
+        "5.3.00..5.3.01": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aL"
       }
     },
     "cubism.doc.resources.g": {
@@ -667,6 +752,15 @@
       "default": "com/live2d/cubism/process/psd/CEPsdImport_Import$a",
       "overrides": {
         "5.0.00..5.3.00": null
+      }
+    },
+    "cubism.setting.temporaryDeformPointShader": {
+      "default": "com/live2d/cubism/setting/em",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/setting/ec",
+        "5.1.00..5.1.03": "com/live2d/cubism/setting/eb",
+        "5.2.00..5.2.03": "com/live2d/cubism/setting/ej",
+        "5.3.00..5.3.02": "com/live2d/cubism/setting/el"
       }
     },
     "cubism.view.context.CEViewContext_ModelingView.c": {
@@ -1375,6 +1469,9 @@
     "graphics3d.type.f": {
       "default": "com/live2d/graphics3d/type/f"
     },
+    "graphics3d.view.glWrapper.GLJPanelWrapper.b": {
+      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b"
+    },
     "graphics3d.view.glWrapper.GLJPanelWrapper.c": {
       "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c"
     },
@@ -1437,6 +1534,9 @@
     },
     "jp.noids.util.ap": {
       "default": "jp/noids/util/ap"
+    },
+    "noids.ui.l.n": {
+      "default": "jp/noids/ui/l/n"
     },
     "serialize.archiver.ArchiveFormat.b": {
       "default": "com/live2d/serialize/archiver/ArchiveFormat$b"
@@ -1521,6 +1621,12 @@
       "overrides": {
         "5.0.00..5.0.04": "com/live2d/ui/control/a/a/g"
       }
+    },
+    "ui.dock.tab.c": {
+      "default": "com/live2d/ui/dock/tab/c"
+    },
+    "ui.dock.tab.d": {
+      "default": "com/live2d/ui/dock/tab/d"
     },
     "ui.event.a.a": {
       "default": "com/live2d/ui/event/a/a"
