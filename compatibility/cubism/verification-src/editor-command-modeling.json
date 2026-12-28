@@ -1224,12 +1224,12 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-command.modeling.extended-interp.types",
-        "kind": "method",
+        "alias": "cubism.editor-command.modeling.extended-interp.type.linear",
+        "kind": "field",
         "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
-        "memberName": "values",
-        "descriptor": "()[Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;",
-        "requiredAccessFlags": 9,
+        "memberName": "LINEAR",
+        "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;",
+        "requiredAccessFlags": 25,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
       },
@@ -3621,6 +3621,66 @@
           "id": "cubism.mapping.editor_command_modeling.110"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.extended-interp.type.ellipse",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+        "memberName": "ELLIPSE",
+        "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.111"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.extended-interp.type.sns-curve",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+        "memberName": "SNS_CURVE",
+        "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.112"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3659,6 +3719,8 @@
         38,
         39,
         40,
+        120,
+        121,
         41,
         42,
         44,
@@ -3765,6 +3827,8 @@
         38,
         39,
         40,
+        120,
+        121,
         41,
         42,
         44,
@@ -3871,6 +3935,8 @@
         38,
         39,
         40,
+        120,
+        121,
         41,
         42,
         44,
@@ -3985,6 +4051,8 @@
         38,
         39,
         40,
+        120,
+        121,
         41,
         43,
         44,
