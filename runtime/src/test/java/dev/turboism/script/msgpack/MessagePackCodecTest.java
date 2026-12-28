@@ -10,6 +10,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
@@ -17,6 +21,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 final class MessagePackCodecTest {
@@ -114,6 +123,162 @@ final class MessagePackCodecTest {
 
         assertThrows(IOException.class, () -> MessagePackCodec.encode(BigInteger.valueOf(1234567890123456789L)));
         assertThrows(IOException.class, () -> MessagePackCodec.encode(new BigDecimal("12345.67890123456789")));
+    }
+
+    @Test
+    void writeFrameAndWriteResponseFrameEmitCompleteFrameInSingleWriteCallAndMatchByteForByte() throws Exception {
+        final CountingOutputStream frameOut = new CountingOutputStream();
+        final Map<String, Object> responseMap = new LinkedHashMap<>();
+        responseMap.put("t", "RES");
+        responseMap.put("id", 12345L);
+        responseMap.put("ok", Boolean.TRUE);
+        responseMap.put("v", List.of("ParamAngleX", 0.75d, Map.of("$h", 99L), "日本語🚀"));
+        MessagePackCodec.writeFrame(frameOut, responseMap);
+        assertEquals(1, frameOut.writeCalls(), "writeFrame must emit length prefix + payload in one write call");
+        assertEquals(1, frameOut.flushCalls());
+
+        final CountingOutputStream directOut = new CountingOutputStream();
+        MessagePackCodec.writeResponseFrame(
+                directOut, 12345L, List.of("ParamAngleX", 0.75d, Map.of("$h", 99L), "日本語🚀"), List.of());
+        assertEquals(
+                1, directOut.writeCalls(), "writeResponseFrame must emit length prefix + payload in one write call");
+        assertEquals(1, directOut.flushCalls());
+        assertArrayEquals(frameOut.toByteArray(), directOut.toByteArray());
+
+        // With inline relCbs
+        final CountingOutputStream mapRelOut = new CountingOutputStream();
+        responseMap.put("relCbs", List.of(7, 8, 9));
+        MessagePackCodec.writeFrame(mapRelOut, responseMap);
+
+        final CountingOutputStream directRelOut = new CountingOutputStream();
+        MessagePackCodec.writeResponseFrame(
+                directRelOut, 12345L, List.of("ParamAngleX", 0.75d, Map.of("$h", 99L), "日本語🚀"), List.of(7, 8, 9));
+        assertEquals(1, directRelOut.writeCalls());
+        assertArrayEquals(mapRelOut.toByteArray(), directRelOut.toByteArray());
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> decoded =
+                (Map<String, Object>) MessagePackCodec.readFrame(new ByteArrayInputStream(directRelOut.toByteArray()));
+        assertEquals("RES", decoded.get("t"));
+        assertEquals(12345L, ((Number) decoded.get("id")).longValue());
+        assertEquals(Boolean.TRUE, decoded.get("ok"));
+        assertEquals(List.of(7L, 8L, 9L), decoded.get("relCbs"));
+    }
+
+    @Test
+    void readFrameHandlesChunkedHeaderReadsAndLargePayloadsAboveReusableBufferCap() throws Exception {
+        final ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        final String largeAscii = "A".repeat(128 * 1024);
+        MessagePackCodec.writeResponseFrame(raw, 1L, largeAscii, null);
+        MessagePackCodec.writeResponseFrame(raw, 2L, "small-after-large", List.of(42));
+
+        // Feed 1 byte at a time to exercise partial header & payload reads
+        final InputStream trickleIn = new InputStream() {
+            private final byte[] bytes = raw.toByteArray();
+            private int pos;
+
+            @Override
+            public int read() {
+                return pos < bytes.length ? (bytes[pos++] & 0xFF) : -1;
+            }
+
+            @Override
+            public int read(final byte[] b, final int off, final int len) {
+                if (pos >= bytes.length) {
+                    return -1;
+                }
+                b[off] = bytes[pos++];
+                return 1;
+            }
+        };
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> first = (Map<String, Object>) MessagePackCodec.readFrame(trickleIn);
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> second = (Map<String, Object>) MessagePackCodec.readFrame(trickleIn);
+        assertNull(MessagePackCodec.readFrame(trickleIn));
+
+        assertEquals(largeAscii, first.get("v"));
+        assertEquals("small-after-large", second.get("v"));
+        assertEquals(List.of(42L), second.get("relCbs"));
+    }
+
+    @Test
+    void concurrentFullDuplexReadAndWriteFramesPreserveIntegrity() throws Exception {
+        final int frameCount = 200;
+        final PipedOutputStream pipeOut = new PipedOutputStream();
+        final PipedInputStream pipeIn = new PipedInputStream(pipeOut, 16 * 1024);
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            final Future<Void> writer = pool.submit((Callable<Void>) () -> {
+                for (int i = 0; i < frameCount; i++) {
+                    MessagePackCodec.writeResponseFrame(pipeOut, i, "part-" + i, i % 10 == 0 ? List.of(i) : List.of());
+                }
+                pipeOut.close();
+                return null;
+            });
+            final Future<Integer> reader = pool.submit(() -> {
+                int count = 0;
+                while (true) {
+                    @SuppressWarnings("unchecked")
+                    final Map<String, Object> frame = (Map<String, Object>) MessagePackCodec.readFrame(pipeIn);
+                    if (frame == null) {
+                        break;
+                    }
+                    assertEquals("RES", frame.get("t"));
+                    assertEquals((long) count, ((Number) frame.get("id")).longValue());
+                    assertEquals("part-" + count, frame.get("v"));
+                    if (count % 10 == 0) {
+                        assertEquals(List.of((long) count), frame.get("relCbs"));
+                    } else {
+                        assertNull(frame.get("relCbs"));
+                    }
+                    count++;
+                }
+                return count;
+            });
+            writer.get();
+            assertEquals(frameCount, reader.get());
+        } finally {
+            pool.shutdownNow();
+            pipeIn.close();
+            pipeOut.close();
+        }
+    }
+
+    private static final class CountingOutputStream extends OutputStream {
+        private final ByteArrayOutputStream delegate = new ByteArrayOutputStream();
+        private final AtomicInteger writes = new AtomicInteger();
+        private final AtomicInteger flushes = new AtomicInteger();
+
+        @Override
+        public void write(final int b) {
+            writes.incrementAndGet();
+            delegate.write(b);
+        }
+
+        @Override
+        public void write(final byte[] b, final int off, final int len) {
+            writes.incrementAndGet();
+            delegate.write(b, off, len);
+        }
+
+        @Override
+        public void flush() {
+            flushes.incrementAndGet();
+        }
+
+        private int writeCalls() {
+            return writes.get();
+        }
+
+        private int flushCalls() {
+            return flushes.get();
+        }
+
+        private byte[] toByteArray() {
+            return delegate.toByteArray();
+        }
     }
 
     private static byte[] assertDoesNotThrowEncode(final Object value) {
