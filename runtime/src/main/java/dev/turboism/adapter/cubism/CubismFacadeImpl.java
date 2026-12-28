@@ -1713,7 +1713,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PhysicsApplyResult applyPhysicsToModel(final float deltaTimeSeconds) {
                 requireOwWrite(OW_MODEL_SETTINGS_WRITE);
                 if (!source.isHostPresent()) return unavailable.applyPhysicsToModel(deltaTimeSeconds);
-                return live.applyPhysicsToModel(deltaTimeSeconds);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.APPLY_OW_PHYSICS_TO_MODEL,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        "dt:" + deltaTimeSeconds,
+                        "Apply OW Physics To Model",
+                        () -> live.applyPhysicsToModel(deltaTimeSeconds));
             }
 
             @Override
@@ -1727,7 +1732,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ModelSettingsSnapshot updateModelSettings(final ModelSettingsUpdateRequest request) {
                 requireOwWrite(OW_MODEL_SETTINGS_WRITE);
                 if (!source.isHostPresent()) return unavailable.updateModelSettings(request);
-                return live.updateModelSettings(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UPDATE_OW_MODEL_SETTINGS,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        null,
+                        "Update OW Model Settings",
+                        () -> live.updateModelSettings(request));
             }
 
             @Override
@@ -1745,12 +1755,23 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     requireFileRead(OW_MODEL_SETTINGS_WRITE);
                 }
                 if (!source.isHostPresent()) return unavailable.updateTextureSettings(request);
+                final String subjectId = request.textureIndex() == null ? null : "texture:" + request.textureIndex();
                 if (request.replacementTexture() != null) {
                     final java.nio.file.Path resolved = resolveOwReadSource(request.replacementTexture());
-                    return editorBridgeServices.updateTextureSettingsResolved(
-                            live, request.mipmapEnabled(), request.textureIndex(), resolved);
+                    return runOwWrite(
+                            dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UPDATE_OW_TEXTURE_SETTINGS,
+                            CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                            subjectId,
+                            "Update OW Texture Settings",
+                            () -> editorBridgeServices.updateTextureSettingsResolved(
+                                    live, request.mipmapEnabled(), request.textureIndex(), resolved));
                 }
-                return live.updateTextureSettings(request);
+                return runOwWrite(
+                        dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.UPDATE_OW_TEXTURE_SETTINGS,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        subjectId,
+                        "Update OW Texture Settings",
+                        () -> live.updateTextureSettings(request));
             }
         };
     }

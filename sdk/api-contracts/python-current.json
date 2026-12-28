@@ -24315,6 +24315,15 @@
                 "UPDATE_MORPH_EDITOR"
               ]
             },
+            "UPDATE_OW_MODEL_SETTINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 136,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_OW_MODEL_SETTINGS"
+              ]
+            },
             "UPDATE_OW_PROJECT": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -29425,6 +29434,15 @@
             "SdkEnum"
           ],
           "fields": {
+            "APPLY_OW_PHYSICS_TO_MODEL": {
+              "annotation": "OwViewerLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 44,
+              "value": [
+                "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$Operation",
+                "APPLY_OW_PHYSICS_TO_MODEL"
+              ]
+            },
             "ASSIGN_OW_MOTION_GROUP": {
               "annotation": "OwViewerLifecycleEvent.Operation",
               "has_default": false,
@@ -29803,6 +29821,15 @@
                 "UPDATE_EXPRESSION"
               ]
             },
+            "UPDATE_OW_MODEL_SETTINGS": {
+              "annotation": "OwViewerLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 45,
+              "value": [
+                "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$Operation",
+                "UPDATE_OW_MODEL_SETTINGS"
+              ]
+            },
             "UPDATE_OW_MOTION_SETTINGS": {
               "annotation": "OwViewerLifecycleEvent.Operation",
               "has_default": false,
@@ -29810,6 +29837,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$Operation",
                 "UPDATE_OW_MOTION_SETTINGS"
+              ]
+            },
+            "UPDATE_OW_TEXTURE_SETTINGS": {
+              "annotation": "OwViewerLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 46,
+              "value": [
+                "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$Operation",
+                "UPDATE_OW_TEXTURE_SETTINGS"
               ]
             },
             "UPDATE_POSE": {

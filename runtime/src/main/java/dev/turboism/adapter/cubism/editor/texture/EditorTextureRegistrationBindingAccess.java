@@ -402,12 +402,12 @@ final class EditorTextureRegistrationBindingAccess {
             final Object meshSource = resolveArtMeshSource(source, target);
             final Object extension = requireRebindableExtension(meshSource);
             final Object targetAtlas = findUniqueTextureAtlas(source, atlas);
-            final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
-            final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
-            final Object targetState = resolver.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
             final dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation operation =
                     dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.REBIND_TEXTURE_ATLAS_REGION;
             vetoOrThrow(operation, "Rebind ArtMesh Texture Atlas Region");
+            final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
+            final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
+            final Object targetState = resolver.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events = lifecycleEvents;
             if (events != null) {
                 events.before(operation, Optional.empty());

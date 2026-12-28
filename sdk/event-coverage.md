@@ -107,9 +107,17 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `turboism.cubism.animation-resource.intercept`.
 - `sdk.cubism.event.OwViewerLifecycleEvent` — Cubism Viewer (OW) and MotionSync
   preset write operations across Expression/Pose, MotionSync presets/OW audio,
-  OW hit areas, OW motions, OW user data, and OW project persistence/dirty
+  OW hit areas, OW motions, OW user data, OW model settings (`applyPhysicsToModel`,
+  `updateModelSettings`, `updateTextureSettings`), and OW project persistence/dirty
   state; the observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires `turboism.cubism.ow-viewer.intercept`.
+  Transient view-only viewport controls on `OwPreviewService` (`setCameraScale`,
+  `showFullModel`, `centerCamera`, `clearMouseMotion`, `setBackgroundColor`,
+  `setTranslucentBackgroundColor`, `setTranslucent`, `setFps`) are intentionally
+  excluded because they do not mutate OW document/preset state (camera scale
+  changes are observable via `OwPreviewService.onCameraScaleChanged`), whereas
+  Expression/Pose window open/close and expression/pose/motion preview operations
+  are included for session-lifecycle consistency.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
   parameter-group structure edits (`CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
@@ -125,7 +133,13 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   mutations (`ADD_TEXTURE_ATLAS`, `REMOVE_TEXTURE_ATLAS`, `RESIZE_TEXTURE_ATLAS`,
   `APPEND_TEXTURE_ATLAS_PAGES`, `REBIND_TEXTURE_ATLAS_REGION`); the observation
   phases require `turboism.cubism.model.observe` and the synchronous `BeforeVeto`
-  state requires `turboism.cubism.texture-atlas.intercept`.
+  state requires `turboism.cubism.texture-atlas.intercept`. Scope is limited to
+  atlas-layout, atlas-page, mode/preview-ratio, atlas-restore, and atlas-region
+  rebind mutations; model-image/raw-image membership and model-image binding/input
+  writes (`addModelImageGroup`, `removeModelImage`, `removeRawImage`,
+  `registerImageAndBind`, `bindModelImage`, `rebindModelImage`, and model-image
+  input writes such as `EditorTextureModelImageInputAccess`) are intentionally
+  outside atlas-layout scope and do not emit `TextureAtlasLifecycleEvent`.
 - `sdk.cubism.event.ExternalAppLinkLifecycleEvent` — write operations on the
   Cubism Editor external-application WebSocket link service (`BeforeVeto`,
   `Before`, `On`, `After`, with redacted-only descriptors); the observation
@@ -290,8 +304,9 @@ synchronous subtypes.
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
   and `MOVE_PARAMETER`; and `OwViewerLifecycleEvent.BeforeVeto` covers all OW
   viewer and MotionSync preset write operations across Expression/Pose,
-  MotionSync presets/OW audio, OW hit areas, OW motions, OW user data, and OW
-  project persistence/dirty state.
+  MotionSync presets/OW audio, OW hit areas, OW motions, OW user data, OW model
+  settings, and OW project persistence/dirty state (excluding view-only
+  `OwPreviewService` camera/background/FPS controls).
   Each requires its own interception permission
   (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
   `turboism.cubism.texture-atlas.intercept`,

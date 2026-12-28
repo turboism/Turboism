@@ -290,7 +290,9 @@ public enum CubismOperation {
     /** Imports or unloads Cubism Viewer (OW) user data. */
     MANAGE_OW_USER_DATA("cubism.ow.user-data.manage"),
     /** Saves or updates dirty state for a Cubism Viewer (OW) project. */
-    UPDATE_OW_PROJECT("cubism.ow.project.update");
+    UPDATE_OW_PROJECT("cubism.ow.project.update"),
+    /** Applies physics or updates model, part, or texture settings in Cubism Viewer (OW). */
+    UPDATE_OW_MODEL_SETTINGS("cubism.ow.model-settings.update");
 
     private final String id;
 

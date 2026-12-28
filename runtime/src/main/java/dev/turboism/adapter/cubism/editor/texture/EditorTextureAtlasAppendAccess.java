@@ -231,6 +231,10 @@ final class EditorTextureAtlasAppendAccess {
             }
         }
 
+        final TextureAtlasLifecycleEvent.Operation operation =
+                TextureAtlasLifecycleEvent.Operation.APPEND_TEXTURE_ATLAS_PAGES;
+        vetoOrThrow(operation, "Append Texture Atlas Pages");
+
         // Capture before-state of all art mesh texture inputs to verify applied and restored bindings
         final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
         for (final Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
@@ -281,9 +285,6 @@ final class EditorTextureAtlasAppendAccess {
         final Object app = resolver.invokeStatic(APP_INSTANCE);
         final Object completePack = app == null ? null : resolver.invoke(COMPLETE_PACK, app);
 
-        final TextureAtlasLifecycleEvent.Operation operation =
-                TextureAtlasLifecycleEvent.Operation.APPEND_TEXTURE_ATLAS_PAGES;
-        vetoOrThrow(operation, "Append Texture Atlas Pages");
         final TextureAtlasLifecycleEvents events = lifecycleEvents;
         if (events != null) {
             events.before(operation, Optional.empty());
@@ -423,6 +424,10 @@ final class EditorTextureAtlasAppendAccess {
             }
         }
 
+        final TextureAtlasLifecycleEvent.Operation operation =
+                TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS;
+        vetoOrThrow(operation, "Resize Texture Atlas");
+
         final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
         for (final Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
             if (resolver.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
@@ -452,9 +457,6 @@ final class EditorTextureAtlasAppendAccess {
         final Object completePack = app == null ? null : resolver.invoke(COMPLETE_PACK, app);
         final int finalTargetIndex = targetIndex;
 
-        final TextureAtlasLifecycleEvent.Operation operation =
-                TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS;
-        vetoOrThrow(operation, "Resize Texture Atlas");
         final TextureAtlasLifecycleEvents events = lifecycleEvents;
         if (events != null) {
             events.before(operation, Optional.empty());

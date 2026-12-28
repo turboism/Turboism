@@ -9,6 +9,21 @@ import java.util.Optional;
 /**
  * Typed lifecycle states of Cubism Viewer (OW) and MotionSync preset write operations.
  *
+ * <p>Covers document and session write operations across Expression/Pose, MotionSync presets and
+ * OW audio, OW hit areas, OW motions, OW user data, OW model settings (physics apply, model/part
+ * settings, and texture settings), and OW project persistence/dirty state. Transient view-only
+ * preview controls on {@code OwPreviewService} ({@code setCameraScale}, {@code showFullModel},
+ * {@code centerCamera}, {@code clearMouseMotion}, {@code setBackgroundColor},
+ * {@code setTranslucentBackgroundColor}, {@code setTranslucent}, and {@code setFps}) are
+ * intentionally excluded because they adjust viewport rendering state without mutating OW document
+ * or preset data (camera scale changes are observable via
+ * {@code OwPreviewService.onCameraScaleChanged}); window and playback operations that belong to
+ * Expression/Pose or Motion session workflows ({@link Operation#OPEN_EXPRESSION_POSE_WINDOW},
+ * {@link Operation#CLOSE_EXPRESSION_POSE_WINDOW}, {@link Operation#PREVIEW_EXPRESSION},
+ * {@link Operation#SYNC_POSE_PREVIEW}, {@link Operation#PLAY_OW_MOTION_PREVIEW},
+ * {@link Operation#STOP_OW_MOTION_PREVIEW}, and {@link Operation#CONTROL_OW_AUDIO}) remain
+ * included for session-lifecycle consistency.</p>
+ *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
  * before the host OW or MotionSync preset write begins, so a subscriber holding
@@ -126,7 +141,13 @@ public sealed interface OwViewerLifecycleEvent extends TurboismEvent
         /** Saves the active OW project to a target path. */
         SAVE_OW_PROJECT_AS,
         /** Updates the dirty flag of the active OW project. */
-        SET_OW_PROJECT_DIRTY
+        SET_OW_PROJECT_DIRTY,
+        /** Applies a physics evaluation step to the active OW model. */
+        APPLY_OW_PHYSICS_TO_MODEL,
+        /** Updates model-level or part-opacity settings on the active OW model. */
+        UPDATE_OW_MODEL_SETTINGS,
+        /** Updates texture settings (mipmap or texture replacement) on the active OW model. */
+        UPDATE_OW_TEXTURE_SETTINGS
     }
 
     /**

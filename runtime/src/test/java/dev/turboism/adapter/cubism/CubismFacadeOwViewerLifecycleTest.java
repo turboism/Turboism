@@ -44,8 +44,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Verifies 4-phase {@link OwViewerLifecycleEvent} and paired {@link CubismOperationLifecycleEvent}
  * publication, {@link OwViewerLifecycleEvent.BeforeVeto} short-circuiting, failure settlement, and
- * {@code turboism.cubism.ow-viewer.intercept} permission enforcement across all 6 OW & MotionSync
- * preset write services.
+ * {@code turboism.cubism.ow-viewer.intercept} permission enforcement across all 7 OW & MotionSync
+ * preset/model-settings write services.
  */
 final class CubismFacadeOwViewerLifecycleTest {
 
@@ -124,7 +124,73 @@ final class CubismFacadeOwViewerLifecycleTest {
                 harness, OwViewerLifecycleEvent.Operation.SET_OW_PROJECT_DIRTY, CubismOperation.UPDATE_OW_PROJECT);
         assertEquals(Optional.of("dirty:true"), harness.lastOwSubjectId);
 
-        assertEquals(11, harness.delegateCalls.get());
+        // 7. OwModelSettingsService
+        harness.clear();
+        harness.facade.owModelSettings().applyPhysicsToModel(1f / 60f);
+        assertFourPhase(
+                harness,
+                OwViewerLifecycleEvent.Operation.APPLY_OW_PHYSICS_TO_MODEL,
+                CubismOperation.UPDATE_OW_MODEL_SETTINGS);
+
+        harness.clear();
+        harness.facade
+                .owModelSettings()
+                .updateModelSettings(
+                        new OwModelSettingsService.ModelSettingsUpdateRequest(Boolean.TRUE, false, List.of()));
+        assertFourPhase(
+                harness,
+                OwViewerLifecycleEvent.Operation.UPDATE_OW_MODEL_SETTINGS,
+                CubismOperation.UPDATE_OW_MODEL_SETTINGS);
+
+        harness.clear();
+        harness.facade
+                .owModelSettings()
+                .updateTextureSettings(new OwModelSettingsService.TextureSettingsUpdateRequest(Boolean.TRUE, 0, null));
+        assertFourPhase(
+                harness,
+                OwViewerLifecycleEvent.Operation.UPDATE_OW_TEXTURE_SETTINGS,
+                CubismOperation.UPDATE_OW_MODEL_SETTINGS);
+        assertEquals(Optional.of("texture:0"), harness.lastOwSubjectId);
+
+        assertEquals(14, harness.delegateCalls.get());
+    }
+
+    @Test
+    void beforeVetoBlocksOwModelSettingsWritesAndSuppressesAllSubsequentPhases() {
+        final Harness harness = new Harness();
+        harness.shouldVeto.set(true);
+
+        final IllegalStateException physicsVeto = assertThrows(
+                IllegalStateException.class,
+                () -> harness.facade.owModelSettings().applyPhysicsToModel(1f / 60f));
+        assertTrue(physicsVeto.getMessage().contains("blocked-by-ow-policy"));
+        assertEquals(0, harness.delegateCalls.get());
+        assertEquals(List.of("BeforeVeto:APPLY_OW_PHYSICS_TO_MODEL"), harness.owPhases);
+        assertTrue(harness.opPhases.isEmpty());
+
+        harness.clear();
+        final IllegalStateException modelSettingsVeto = assertThrows(
+                IllegalStateException.class,
+                () -> harness.facade
+                        .owModelSettings()
+                        .updateModelSettings(new OwModelSettingsService.ModelSettingsUpdateRequest(
+                                Boolean.FALSE, false, List.of())));
+        assertTrue(modelSettingsVeto.getMessage().contains("blocked-by-ow-policy"));
+        assertEquals(0, harness.delegateCalls.get());
+        assertEquals(List.of("BeforeVeto:UPDATE_OW_MODEL_SETTINGS"), harness.owPhases);
+        assertTrue(harness.opPhases.isEmpty());
+
+        harness.clear();
+        final IllegalStateException textureSettingsVeto = assertThrows(
+                IllegalStateException.class,
+                () -> harness.facade
+                        .owModelSettings()
+                        .updateTextureSettings(
+                                new OwModelSettingsService.TextureSettingsUpdateRequest(Boolean.TRUE, 1, null)));
+        assertTrue(textureSettingsVeto.getMessage().contains("blocked-by-ow-policy"));
+        assertEquals(0, harness.delegateCalls.get());
+        assertEquals(List.of("BeforeVeto:UPDATE_OW_TEXTURE_SETTINGS"), harness.owPhases);
+        assertTrue(harness.opPhases.isEmpty());
     }
 
     @Test
@@ -327,6 +393,7 @@ final class CubismFacadeOwViewerLifecycleTest {
         private final OwHitAreaService owHitAreas;
         private final OwMotionService owMotions;
         private final OwUserDataService owUserData;
+        private final OwModelSettingsService owModelSettings;
         private final OwProjectService owProject;
 
         StubBridgePort(final AtomicInteger delegateCalls, final AtomicBoolean throwOnDelegate) {
@@ -335,6 +402,7 @@ final class CubismFacadeOwViewerLifecycleTest {
             this.owHitAreas = recordingProxy(OwHitAreaService.class, delegateCalls, throwOnDelegate);
             this.owMotions = recordingProxy(OwMotionService.class, delegateCalls, throwOnDelegate);
             this.owUserData = recordingProxy(OwUserDataService.class, delegateCalls, throwOnDelegate);
+            this.owModelSettings = recordingProxy(OwModelSettingsService.class, delegateCalls, throwOnDelegate);
             this.owProject = recordingProxy(OwProjectService.class, delegateCalls, throwOnDelegate);
         }
 
@@ -399,7 +467,7 @@ final class CubismFacadeOwViewerLifecycleTest {
 
         @Override
         public OwModelSettingsService owModelSettings() {
-            return OwModelSettingsService.unavailable();
+            return owModelSettings;
         }
 
         @Override
