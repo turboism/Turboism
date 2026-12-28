@@ -601,15 +601,30 @@ public final class TriangulationEdgeIndexPatcher {
 
     /** Emits {@code aload_v; l.<getter>(); TriPoint.getIndex()} for the vertex getters a/b/c. */
     private static void emitVertexIndices(final MethodVisitor mv, final int variable) {
-        for (final String getter : new String[] {
-            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_A,
-            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_B,
-            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_C
-        }) {
-            mv.visitVarInsn(Opcodes.ALOAD, variable);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, TRIANGLE, getter, "()" + POINT_DESC, false);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
-        }
+        mv.visitVarInsn(Opcodes.ALOAD, variable);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                TRIANGLE,
+                OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_A,
+                "()" + POINT_DESC,
+                false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
+        mv.visitVarInsn(Opcodes.ALOAD, variable);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                TRIANGLE,
+                OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_B,
+                "()" + POINT_DESC,
+                false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
+        mv.visitVarInsn(Opcodes.ALOAD, variable);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                TRIANGLE,
+                OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_C,
+                "()" + POINT_DESC,
+                false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
     }
 
     /**
