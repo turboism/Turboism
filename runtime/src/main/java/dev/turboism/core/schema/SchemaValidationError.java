@@ -13,6 +13,15 @@ public final class SchemaValidationError {
     private final String path;
     private final String source;
 
+    /**
+     * Creates a new {@code SchemaValidationError} instance.
+     *
+     * @param code the code
+     * @param severity the severity
+     * @param message the message
+     * @param path the path
+     * @param source the source
+     */
     public SchemaValidationError(String code, Severity severity, String message, String path, String source) {
         this.code = Objects.requireNonNull(code, "code");
         this.severity = Objects.requireNonNull(severity, "severity");
@@ -64,8 +73,11 @@ public final class SchemaValidationError {
 
     /** How serious a finding is; only {@link #ERROR} blocks the validated artifact. */
     public enum Severity {
+        /** Error. */
         ERROR,
+        /** Warning. */
         WARNING,
+        /** Info. */
         INFO
     }
 }

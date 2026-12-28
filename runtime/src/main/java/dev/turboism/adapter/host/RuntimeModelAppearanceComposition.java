@@ -15,6 +15,15 @@ public final class RuntimeModelAppearanceComposition {
     private final NativeLabelColorAuthoring nativeLabelColorAuthoring;
     private final boolean available;
 
+    /**
+     * Creates a new {@code RuntimeModelAppearanceComposition} instance.
+     *
+     * @param coordinator the coordinator
+     * @param modelGeneration the model generation
+     * @param hostGeneration the host generation
+     * @param providerGeneration the provider generation
+     * @param nativeLabelColorAuthoring the native label color authoring
+     */
     public RuntimeModelAppearanceComposition(
             final PaletteAppearanceCoordinator coordinator,
             final LongSupplier modelGeneration,

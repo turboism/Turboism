@@ -25,13 +25,21 @@ import java.util.Optional;
  */
 public final class ParameterCsvService {
 
+    /** Export action id. */
     public static final String EXPORT_ACTION_ID = "parameter.csv.export";
+    /** Import action id. */
     public static final String IMPORT_ACTION_ID = "parameter.csv.import";
+    /** Export completed. */
     public static final String EXPORT_COMPLETED = "parameter.csv.export.completed";
+    /** Export unavailable. */
     public static final String EXPORT_UNAVAILABLE = "parameter.csv.export.unavailable";
+    /** Import completed. */
     public static final String IMPORT_COMPLETED = "parameter.csv.import.completed";
+    /** Import cancelled. */
     public static final String IMPORT_CANCELLED = "parameter.csv.import.cancelled";
+    /** Import unavailable. */
     public static final String IMPORT_UNAVAILABLE = "parameter.csv.import.unavailable";
+    /** Import failed. */
     public static final String IMPORT_FAILED = "parameter.csv.import.failed";
 
     static final int MAX_CSV_CHARACTERS = 1_000_000;
@@ -44,11 +52,26 @@ public final class ParameterCsvService {
 
     private String lastExportCsv = "";
 
+    /**
+     * Creates a new {@code ParameterCsvService} instance.
+     *
+     * @param cubism the cubism
+     * @param pluginContext the plugin context
+     * @param uiHost the ui host
+     */
     public ParameterCsvService(
             final CubismFacade cubism, final PluginContext pluginContext, final UiHostCapabilityService uiHost) {
         this(cubism, pluginContext, uiHost, CsvContentProvider.unavailable());
     }
 
+    /**
+     * Creates a new {@code ParameterCsvService} instance.
+     *
+     * @param cubism the cubism
+     * @param pluginContext the plugin context
+     * @param uiHost the ui host
+     * @param csvContentProvider the csv content provider
+     */
     public ParameterCsvService(
             final CubismFacade cubism,
             final PluginContext pluginContext,

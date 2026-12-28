@@ -16,7 +16,9 @@ import java.util.function.Consumer;
 /** Runtime-owned lifecycle coordinator for the semantic Part opacity operation. */
 public final class PartLifecycleCoordinator implements AutoCloseable {
 
+    /** Operation id. */
     public static final String OPERATION_ID = "cubism.model.part.set-opacity";
+    /** Name operation id. */
     public static final String NAME_OPERATION_ID = "cubism.model.part.set-name";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
@@ -25,10 +27,16 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     private final LifecycleReentrancyGuard nameGuard =
             new LifecycleReentrancyGuard("Recursive Cubism Part name lifecycle is not allowed.");
 
+    /** Creates a new {@code PartLifecycleCoordinator} instance. */
     public PartLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
+    /**
+     * Creates a new {@code PartLifecycleCoordinator} instance.
+     *
+     * @param executors the executors
+     */
     public PartLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
         this.registrations = new LifecycleRegistrationSupport<>(
                 "Part",
@@ -40,7 +48,11 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
-    /** Attaches the session event broker used by the preview plugin runtime. */
+    /**
+     * Attaches the session event broker used by the preview plugin runtime.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         registrations.attachEventBroker(broker);
     }
@@ -397,6 +409,15 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             this(descriptor, entrypoints, logger, true, true);
         }
 
+        /**
+         * Creates a new {@code PluginHooks} instance.
+         *
+         * @param descriptor the descriptor
+         * @param entrypoints the entrypoints
+         * @param logger the logger
+         * @param interceptAllowed whether intercept allowed is enabled
+         * @param observeAllowed whether observe allowed is enabled
+         */
         public PluginHooks {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             entrypoints = List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));

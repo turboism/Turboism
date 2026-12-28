@@ -24,22 +24,42 @@ public final class ParameterSyncEngine {
 
     private final ProgrammaticSuppressionGuard suppressionGuard;
 
+    /** Creates a new {@code ParameterSyncEngine} instance. */
     public ParameterSyncEngine() {
         this(new ProgrammaticSuppressionGuard());
     }
 
+    /**
+     * Creates a new {@code ParameterSyncEngine} instance.
+     *
+     * @param suppressionGuard the suppression guard
+     */
     public ParameterSyncEngine(final ProgrammaticSuppressionGuard suppressionGuard) {
         this.suppressionGuard = Objects.requireNonNull(suppressionGuard, "suppressionGuard");
     }
 
-    /** Returns the guard used to suppress synchronization feedback from programmatic writes. */
+    /**
+     * Returns the guard used to suppress synchronization feedback from programmatic writes.
+     *
+     * @return the suppression guard
+     */
     public ProgrammaticSuppressionGuard suppressionGuard() {
         return suppressionGuard;
     }
 
-    /** Planned parameter values associated with a triggering value change. */
+    /**
+     * Planned parameter values associated with a triggering value change.
+     *
+     * @param triggerId the trigger id
+     * @param triggerValue the trigger value
+     * @param plannedValues the planned values
+     */
     public record SyncPlan(String triggerId, float triggerValue, Map<String, Float> plannedValues) {
-        /** Returns whether the plan contains no target parameter changes. */
+        /**
+         * Returns whether the plan contains no target parameter changes.
+         *
+         * @return {@code true} if is empty
+         */
         public boolean isEmpty() {
             return plannedValues.isEmpty();
         }
@@ -47,6 +67,12 @@ public final class ParameterSyncEngine {
 
     /**
      * Calculates the synchronized values for all other synchronized parameters in the active set.
+     *
+     * @param changedParamId the changed param id
+     * @param newValue the new value
+     * @param ruleSet the rule set
+     * @param parameterLookup the parameter lookup
+     * @return the plan sync
      */
     public SyncPlan planSync(
             final String changedParamId,
@@ -101,6 +127,12 @@ public final class ParameterSyncEngine {
 
     /**
      * Executes synchronization, registering every written value in the suppression guard.
+     *
+     * @param changedParamId the changed param id
+     * @param newValue the new value
+     * @param ruleSet the rule set
+     * @param parameterLookup the parameter lookup
+     * @return the execute sync
      */
     public Map<String, Float> executeSync(
             final String changedParamId,

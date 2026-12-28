@@ -12,6 +12,7 @@ import java.util.Optional;
  */
 public interface UiHostStateSource {
 
+    /** Default. */
     UiHostStateSource DEFAULT = new UiHostStateSource() {};
 
     /**
@@ -43,6 +44,9 @@ public interface UiHostStateSource {
     /**
      * Fake-first confirmation seam. Defaults to confirmed so existing
      * openDialog-only callers keep working; tests and host adapters can override.
+     *
+     * @param request the request
+     * @return {@code true} if confirm dialog succeeds
      */
     default boolean confirmDialog(DialogRequest request) {
         return true;
@@ -51,6 +55,8 @@ public interface UiHostStateSource {
     /**
      * Detects the host color mode from the running UIManager; falls back to light.
      * Uses the same luminance heuristic as the legacy theme system.
+     *
+     * @return the current color mode
      */
     default dev.turboism.sdk.ui.UiHostColorMode currentColorMode() {
         final java.awt.Color background = javax.swing.UIManager.getColor("Panel.background");
@@ -65,12 +71,18 @@ public interface UiHostStateSource {
     /**
      * Resolves the Cubism UI language the host applied from its Environment
      * Settings, normalized for zh scripts (see {@code CubismHostLocale}).
+     *
+     * @return the host locale
      */
     default java.util.Locale hostLocale() {
         return CubismHostLocale.resolve();
     }
 
-    /** Opens the host file manager at a plugin storage directory; fail-closed by default. */
+    /**
+     * Opens the host file manager at a plugin storage directory; fail-closed by default.
+     *
+     * @param directory the directory
+     */
     default void openDirectory(final dev.turboism.sdk.storage.StoragePath directory) {
         // no-op unless a runtime adapter resolves storage roots
     }

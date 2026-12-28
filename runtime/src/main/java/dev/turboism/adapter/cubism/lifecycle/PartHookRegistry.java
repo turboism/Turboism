@@ -17,7 +17,9 @@ import java.util.Objects;
 /** Adapts legacy Part hook overrides onto the unified Runtime event broker. */
 public final class PartHookRegistry {
 
+    /** Observe permission. */
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
+    /** Intercept permission. */
     public static final String INTERCEPT_PERMISSION = ParameterHookRegistry.INTERCEPT_PERMISSION;
 
     /** Declaring classes whose callback counts as the inherited no-op, not an override. */
@@ -28,6 +30,11 @@ public final class PartHookRegistry {
     private final PartLifecycleCoordinator coordinator;
     private final HookRegistrySupport<PartLifecycleCoordinator.PluginHooks> support;
 
+    /**
+     * Creates a new {@code PartHookRegistry} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public PartHookRegistry(final PartLifecycleCoordinator coordinator) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.support = new HookRegistrySupport<>(
@@ -40,12 +47,23 @@ public final class PartHookRegistry {
                 this.coordinator::unregister);
     }
 
-    /** Returns the shared coordinator that owns Part lifecycle delivery. */
+    /**
+     * Returns the shared coordinator that owns Part lifecycle delivery.
+     *
+     * @return the coordinator
+     */
     public PartLifecycleCoordinator coordinator() {
         return coordinator;
     }
 
-    /** Scope-bound compatibility registration retained outside Preview composition. */
+    /**
+     * Scope-bound compatibility registration retained outside Preview composition.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param scope the scope
+     */
     @SuppressWarnings("deprecation") // Retains legacy PartHooks compatibility registration
     public void register(
             final PluginDescriptor descriptor,
@@ -66,6 +84,13 @@ public final class PartHookRegistry {
     /**
      * Registers legacy overrides as broker subscribers owned by the exact plugin generation.
      * An entrypoint that also declares an annotated handler for a state is not adapted for that state.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param scope the scope
+     * @param broker the broker
+     * @param owner the owner
      */
     @SuppressWarnings("deprecation") // Adapts legacy PartHooks overrides onto RuntimeEventBroker
     public void register(
@@ -163,12 +188,20 @@ public final class PartHookRegistry {
         support.registerAdapters(eventOwner, installed, scope);
     }
 
-    /** Removes legacy Part hooks registered for the plugin identifier. */
+    /**
+     * Removes legacy Part hooks registered for the plugin identifier.
+     *
+     * @param pluginId the plugin id
+     */
     public void unregister(final String pluginId) {
         support.unregister(pluginId);
     }
 
-    /** Removes Part event adapters owned by the exact plugin generation. */
+    /**
+     * Removes Part event adapters owned by the exact plugin generation.
+     *
+     * @param owner the owner
+     */
     public void unregister(final PluginEventOwnerKey owner) {
         support.unregister(owner);
     }

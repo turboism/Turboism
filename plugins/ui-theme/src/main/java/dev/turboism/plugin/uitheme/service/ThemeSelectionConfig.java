@@ -17,9 +17,13 @@ import java.util.concurrent.CompletionStage;
 /** Typed persisted selection for the UI theme plugin. */
 public final class ThemeSelectionConfig implements ThemeSelectionService.SelectionStore {
 
+    /** Config id. */
     public static final String CONFIG_ID = "ui-theme.selection";
+    /** Config path. */
     public static final String CONFIG_PATH = "ui-theme/selection.cfg";
+    /** Native id. */
     public static final String NATIVE_ID = dev.turboism.sdk.appearance.AppearanceRequest.NATIVE_ID;
+
     private static final int MAX_COLOR_LENGTH = 64;
     private static final String COLOR_START = "#";
     private static final ConfigKey<List<String>> NATIVE_COLORS = new ConfigKey<>(
@@ -39,6 +43,11 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
     private long revision;
     private boolean initialized;
 
+    /**
+     * Creates a new {@code ThemeSelectionConfig} instance.
+     *
+     * @param registry the registry
+     */
     public ThemeSelectionConfig(final PluginConfigRegistry registry) {
         this.registry = Objects.requireNonNull(registry, "registry");
     }

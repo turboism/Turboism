@@ -10,10 +10,16 @@ public final class SwingEditSessionUiLockFactory implements EditSessionUiLockFac
 
     private final EditSessionDialogPrimitives primitives;
 
+    /** Creates a new {@code SwingEditSessionUiLockFactory} instance. */
     public SwingEditSessionUiLockFactory() {
         this(new SwingEditSessionDialogPrimitives());
     }
 
+    /**
+     * Creates a new {@code SwingEditSessionUiLockFactory} instance.
+     *
+     * @param primitives the primitives
+     */
     public SwingEditSessionUiLockFactory(final EditSessionDialogPrimitives primitives) {
         this.primitives = Objects.requireNonNull(primitives, "primitives");
     }

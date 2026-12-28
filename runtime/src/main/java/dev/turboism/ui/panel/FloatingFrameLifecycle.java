@@ -83,7 +83,11 @@ public final class FloatingFrameLifecycle {
         return List.copyOf(result);
     }
 
-    /** Removes one palette from its frame without starting a frame close. */
+    /**
+     * Removes one palette from its frame without starting a frame close.
+     *
+     * @param palette the palette
+     */
     public synchronized void forget(final Object palette) {
         Objects.requireNonNull(palette, "palette");
         final Object frame = frameByPalette.remove(palette);
@@ -109,6 +113,13 @@ public final class FloatingFrameLifecycle {
      *     recorded
      */
     public record Entry(Object palette, Object siblingAnchor, Object originalBox) {
+        /**
+         * Creates a new {@code Entry} instance.
+         *
+         * @param palette the palette
+         * @param siblingAnchor the sibling anchor
+         * @param originalBox the original box
+         */
         public Entry {
             Objects.requireNonNull(palette, "palette");
         }

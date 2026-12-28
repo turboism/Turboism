@@ -19,6 +19,7 @@ public sealed interface DispatchOutcome
 
     /** The host runs its own generator body unchanged. */
     enum Unhandled implements DispatchOutcome {
+        /** Instance. */
         INSTANCE
     }
 
@@ -30,6 +31,12 @@ public sealed interface DispatchOutcome
      */
     record Refused(String reasonCode, String message) implements DispatchOutcome {
 
+        /**
+         * Creates a new {@code Refused} instance.
+         *
+         * @param reasonCode the reason code
+         * @param message the message
+         */
         public Refused {
             reasonCode = Objects.requireNonNull(reasonCode, "reasonCode");
             message = Objects.requireNonNull(message, "message");
@@ -43,6 +50,11 @@ public sealed interface DispatchOutcome
      */
     record Started(Run run) implements DispatchOutcome {
 
+        /**
+         * Creates a new {@code Started} instance.
+         *
+         * @param run the run
+         */
         public Started {
             Objects.requireNonNull(run, "run");
         }

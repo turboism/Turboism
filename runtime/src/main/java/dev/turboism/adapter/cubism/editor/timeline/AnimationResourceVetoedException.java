@@ -12,6 +12,7 @@ import java.util.Objects;
  */
 public final class AnimationResourceVetoedException extends IllegalStateException {
 
+    /** Veto reason. */
     private final String vetoReason;
 
     /**

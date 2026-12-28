@@ -15218,6 +15218,105 @@
             ]
           }
         },
+        "EditorPsdImportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "blend_mode_policy": {
+              "annotation": "PsdBlendModePolicy",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "preview_reduction_ratio": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorPsdImportOptions"
+              }
+            ],
+            "is_valid_preview_reduction_ratio": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "ratio"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "with_blend_mode_policy": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PsdBlendModePolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_mode_policy"
+                  }
+                ],
+                "return_annotation": "EditorPsdImportOptions"
+              }
+            ],
+            "with_preview_reduction_ratio": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preview_reduction_ratio"
+                  }
+                ],
+                "return_annotation": "EditorPsdImportOptions"
+              }
+            ]
+          }
+        },
         "EditorPsdReimportOptions": {
           "bases": [
             "SdkRecord",
@@ -15232,6 +15331,12 @@
             "slots": false
           },
           "fields": {
+            "blend_mode_policy": {
+              "annotation": "PsdBlendModePolicy",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
             "mode": {
               "annotation": "EditorPsdReimportOptions.Mode",
               "has_default": true,
@@ -15252,6 +15357,19 @@
                 "is_async": false,
                 "kind": "staticmethod",
                 "params": [],
+                "return_annotation": "EditorPsdReimportOptions"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PsdBlendModePolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_mode_policy"
+                  }
+                ],
                 "return_annotation": "EditorPsdReimportOptions"
               }
             ],
@@ -16053,6 +16171,33 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "PsdBlendModePolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "FOLLOW_TARGET_VERSION": {
+              "annotation": "PsdBlendModePolicy",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.PsdBlendModePolicy",
+                "FOLLOW_TARGET_VERSION"
+              ]
+            },
+            "FORCE_5_2_EARLIER": {
+              "annotation": "PsdBlendModePolicy",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.PsdBlendModePolicy",
+                "FORCE_5_2_EARLIER"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         }
       },
       "constants": {
@@ -16162,6 +16307,7 @@
         "EditorParameterizedRequest",
         "EditorPasteBlendSettingRequest",
         "EditorPngSequenceExportOptions",
+        "EditorPsdImportOptions",
         "EditorPsdReimportOptions",
         "EditorReflectFadeRequest",
         "EditorResizeArtMeshWithScaleRequest",
@@ -16177,6 +16323,7 @@
         "MtnMotionNormalizer",
         "NormalizedMotion",
         "Property",
+        "PsdBlendModePolicy",
         "SdkEnum",
         "SdkException",
         "SdkObject",

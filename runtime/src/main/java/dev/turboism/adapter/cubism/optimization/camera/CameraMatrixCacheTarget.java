@@ -12,6 +12,9 @@ import java.util.Optional;
  * <p>{@code GCamera.getWorldToCameraMatrix()} recomputes the transform's world matrix and allocates
  * an inverted {@code GMatrix44} on every shader draw call even when camera position, Euler angles,
  * and scale remain unchanged across the frame.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record CameraMatrixCacheTarget(HostArtifactDigest digest, String version) {
 
@@ -84,12 +87,23 @@ public record CameraMatrixCacheTarget(HostArtifactDigest digest, String version)
     /** Field descriptor of {@link #STATIC_MATRIX_FIELD}. */
     public static final String MATRIX_FIELD_DESCRIPTOR = "Lcom/live2d/graphics3d/type/GMatrix44;";
 
+    /**
+     * Creates a new {@code CameraMatrixCacheTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public CameraMatrixCacheTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<CameraMatrixCacheTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -116,7 +130,11 @@ public record CameraMatrixCacheTarget(HostArtifactDigest digest, String version)
         return ReviewedHostArtifacts.allReviewed(CameraMatrixCacheTarget::of);
     }
 
-    /** Returns all host methods read by {@link CameraMatrixCacheBridge}. */
+    /**
+     * Returns all host methods read by {@link CameraMatrixCacheBridge}.
+     *
+     * @return the dependencies
+     */
     public List<Dep> dependencies() {
         return List.of(
                 new Dep(CAMERA_OWNER, GET_TRANSFORM_METHOD, GET_TRANSFORM_DESCRIPTOR),
@@ -131,8 +149,21 @@ public record CameraMatrixCacheTarget(HostArtifactDigest digest, String version)
                 new Dep(VECTOR3_OWNER, GET_Z_METHOD, FLOAT_GETTER_DESCRIPTOR));
     }
 
-    /** Identifies one reviewed dependency method verified before arming the weave. */
+    /**
+     * Identifies one reviewed dependency method verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code Dep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

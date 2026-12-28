@@ -9,6 +9,11 @@ package dev.turboism.adapter.cubism.edit;
 @FunctionalInterface
 public interface EditSessionUiLockFactory {
 
-    /** Creates the lock instance for one session; called on the host UI thread. */
+    /**
+     * Creates the lock instance for one session; called on the host UI thread.
+     *
+     * @param context the context
+     * @return the create
+     */
     EditSessionUiLock create(EditSessionUiLockContext context);
 }

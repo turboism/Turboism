@@ -10,11 +10,22 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Version-independent size and SHA-256 digest of a local host artifact. */
+/**
+ * Version-independent size and SHA-256 digest of a local host artifact.
+ *
+ * @param size the size
+ * @param sha256 the sha256
+ */
 public record HostArtifactDigest(long size, String sha256) {
 
     private static final int STREAM_BUFFER_BYTES = 131_072;
 
+    /**
+     * Creates a new {@code HostArtifactDigest} instance.
+     *
+     * @param size the size
+     * @param sha256 the sha256
+     */
     public HostArtifactDigest {
         if (size < 0) {
             throw new IllegalArgumentException("size must not be negative");

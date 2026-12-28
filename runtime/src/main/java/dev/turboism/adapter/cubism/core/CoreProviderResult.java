@@ -3,9 +3,21 @@ package dev.turboism.adapter.cubism.core;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Closed success/failure result that never carries raw Cubism Core objects. */
+/**
+ * Closed success/failure result that never carries raw Cubism Core objects.
+ *
+ * @param <T> the element or value type
+ * @param value the value
+ * @param failure the failure
+ */
 public record CoreProviderResult<T>(Optional<T> value, Optional<CoreProviderFailure> failure) {
 
+    /**
+     * Creates a new {@code CoreProviderResult} instance.
+     *
+     * @param value the value
+     * @param failure the failure
+     */
     public CoreProviderResult {
         value = Objects.requireNonNull(value, "value");
         failure = Objects.requireNonNull(failure, "failure");

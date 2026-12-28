@@ -77,6 +77,13 @@ public final class FrameMeshAssembler {
 
     /**
      * Compatibility helper returning ArtMeshGeometry combining source and default placements.
+     *
+     * @param width the width
+     * @param height the height
+     * @param anchor the anchor
+     * @param centerX the center x
+     * @param centerY the center y
+     * @return the created geometry
      */
     public static ArtMeshGeometry createGeometry(
             final float width, final float height, final AnchorPoint anchor, final float centerX, final float centerY) {
@@ -85,6 +92,14 @@ public final class FrameMeshAssembler {
 
     /**
      * Compatibility helper returning ArtMeshGeometry combining source and default placements.
+     *
+     * @param width the width
+     * @param height the height
+     * @param anchor the anchor
+     * @param centerX the center x
+     * @param centerY the center y
+     * @param flipVertical whether flip vertical is enabled
+     * @return the created geometry
      */
     public static ArtMeshGeometry createGeometry(
             final float width,

@@ -15,7 +15,11 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean captured;
 
-    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    /**
+     * Attaches the session broker used for runtime-owned texture-atlas observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
     }

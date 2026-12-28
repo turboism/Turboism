@@ -157,7 +157,14 @@ public final class DerivedCacheSerializationBridge {
         var scopes = SCOPES.get();
         return enabled && scopes != null && !scopes.isEmpty() && scopes.peek();
     }
-    /** Mutable Kotlin property result projection; the original getter always executes unchanged. */
+    /**
+     * Mutable Kotlin property result projection; the original getter always executes unchanged.
+     *
+     * @param value the value
+     * @param field the field
+     * @param receiver the receiver
+     * @return the getter value
+     */
     public static Object getterValue(Object value, java.lang.reflect.Field field, Object receiver) {
         if (projectCache()
                 && gridEnabled
@@ -174,7 +181,14 @@ public final class DerivedCacheSerializationBridge {
         }
         return value;
     }
-    /** Called at the pinned PropertySet field-read site, after official accessibility checks. */
+    /**
+     * Called at the pinned PropertySet field-read site, after official accessibility checks.
+     *
+     * @param field the field
+     * @param receiver the receiver
+     * @return the field value
+     * @throws java.lang.IllegalAccessException if an error occurs
+     */
     public static Object fieldValue(java.lang.reflect.Field field, Object receiver) throws IllegalAccessException {
         if (projectCache()
                 && receiver != null

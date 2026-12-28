@@ -49,6 +49,9 @@ public final class CoreEvaluatedJoin {
      * <p>First access for an identity takes the one bulk snapshot; later accesses
      * are O(1) generation validations. A Core generation change for the same
      * identity fails closed instead of silently re-snapshotting.</p>
+     *
+     * @param identity the identity
+     * @return the evaluated
      */
     public CoreEvaluatedSnapshot evaluated(final String identity) {
         Objects.requireNonNull(identity, "identity");
@@ -76,6 +79,8 @@ public final class CoreEvaluatedJoin {
      * <p>Only profiles whose exact selectors are admitted can expose the MOC
      * version (5.3.02); other profiles fail closed. Byte-level consistency is
      * not reachable from a borrowed model and stays {@link MocConsistency#UNKNOWN}.</p>
+     *
+     * @return the moc info
      */
     public MocInfo mocInfo() {
         return mocInfo(null);
@@ -85,6 +90,9 @@ public final class CoreEvaluatedJoin {
      * Returns MOC metadata of the active borrowed Core model for one binding read
      * identity. A refused publication identity (or any identity derived from it)
      * fails closed instead of reading whatever unrelated model the source still holds.
+     *
+     * @param identity the identity
+     * @return the moc info
      */
     public MocInfo mocInfo(final String identity) {
         synchronized (cacheLock) {
@@ -121,6 +129,10 @@ public final class CoreEvaluatedJoin {
      * closed for every join on that source instead of tracing whatever unrelated model
      * happens to remain published. A later accepted publication under the same identity
      * clears the refusal inside the source transition.</p>
+     *
+     * @param model the model
+     * @param identity the identity
+     * @return {@code true} if try publish succeeds
      */
     public boolean tryPublish(final Object model, final String identity) {
         // Only a receiver of the verified Core model type may be published; anything
@@ -223,9 +235,20 @@ public final class CoreEvaluatedJoin {
         return new IllegalStateException(prefix + message);
     }
 
-    /** Adapter-owned, generation-pinned evaluated snapshot projection. */
+    /**
+     * Adapter-owned, generation-pinned evaluated snapshot projection.
+     *
+     * @param generation the generation
+     * @param drawablesById the drawables by id
+     */
     public record CoreEvaluatedSnapshot(long generation, Map<String, CoreDrawableDefinition> drawablesById) {
 
+        /**
+         * Creates a new {@code CoreEvaluatedSnapshot} instance.
+         *
+         * @param generation the generation
+         * @param drawablesById the drawables by id
+         */
         public CoreEvaluatedSnapshot {
             if (generation < 0) {
                 throw new IllegalArgumentException("generation must not be negative");
@@ -233,7 +256,12 @@ public final class CoreEvaluatedJoin {
             drawablesById = Map.copyOf(Objects.requireNonNull(drawablesById, "drawablesById"));
         }
 
-        /** Joins one drawable by stable ID; fails closed when absent. */
+        /**
+         * Joins one drawable by stable ID; fails closed when absent.
+         *
+         * @param id the id
+         * @return the drawable
+         */
         public CoreDrawableDefinition drawable(final String id) {
             final CoreDrawableDefinition drawable = drawablesById.get(id);
             if (drawable == null) {

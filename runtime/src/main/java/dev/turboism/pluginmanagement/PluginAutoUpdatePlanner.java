@@ -44,12 +44,23 @@ public final class PluginAutoUpdatePlanner {
     private final Optional<PluginVersion> targetApiVersion;
     private final Path turboismHome;
 
-    /** Creates a planner for the given framework channel and optional exact host Cubism version. */
+    /**
+     * Creates a planner for the given framework channel and optional exact host Cubism version.
+     *
+     * @param channel the channel
+     * @param cubismVersion the cubism version
+     */
     public PluginAutoUpdatePlanner(final FrameworkBuildInfo.Channel channel, final Optional<String> cubismVersion) {
         this(channel, cubismVersion, DEFAULT_TURBOISM_API_VERSION, Optional.empty(), null);
     }
 
-    /** Creates a planner with an explicit runtime Turboism API version for focused testing. */
+    /**
+     * Creates a planner with an explicit runtime Turboism API version for focused testing.
+     *
+     * @param channel the channel
+     * @param cubismVersion the cubism version
+     * @param turboismApiVersion the turboism api version
+     */
     public PluginAutoUpdatePlanner(
             final FrameworkBuildInfo.Channel channel,
             final Optional<String> cubismVersion,
@@ -57,7 +68,14 @@ public final class PluginAutoUpdatePlanner {
         this(channel, cubismVersion, turboismApiVersion, Optional.empty(), null);
     }
 
-    /** Creates a planner with dual API versions (current runtime and prospective target). */
+    /**
+     * Creates a planner with dual API versions (current runtime and prospective target).
+     *
+     * @param channel the channel
+     * @param cubismVersion the cubism version
+     * @param turboismApiVersion the turboism api version
+     * @param targetApiVersion the target api version
+     */
     public PluginAutoUpdatePlanner(
             final FrameworkBuildInfo.Channel channel,
             final Optional<String> cubismVersion,
@@ -90,7 +108,12 @@ public final class PluginAutoUpdatePlanner {
         this.turboismHome = turboismHome;
     }
 
-    /** Returns whether {@code pluginId} is an eligible first-party official plugin identifier. */
+    /**
+     * Returns whether {@code pluginId} is an eligible first-party official plugin identifier.
+     *
+     * @param pluginId the plugin id
+     * @return {@code true} if is first party official id
+     */
     public static boolean isFirstPartyOfficialId(final String pluginId) {
         return pluginId != null
                 && pluginId.startsWith(FIRST_PARTY_ID_PREFIX)
@@ -263,7 +286,12 @@ public final class PluginAutoUpdatePlanner {
         }
     }
 
-    /** Returns whether {@code release} requires the target API but is incompatible with the current API (rollback unsafe). */
+    /**
+     * Returns whether {@code release} requires the target API but is incompatible with the current API (rollback unsafe).
+     *
+     * @param release the release
+     * @return {@code true} if is future only
+     */
     public boolean isFutureOnly(final CatalogRelease release) {
         if (targetApiVersion.isEmpty()) return false;
         try {
@@ -274,7 +302,12 @@ public final class PluginAutoUpdatePlanner {
         }
     }
 
-    /** Returns whether {@code release} is dual-compatible with both current and target API. */
+    /**
+     * Returns whether {@code release} is dual-compatible with both current and target API.
+     *
+     * @param release the release
+     * @return {@code true} if is dual compatible
+     */
     public boolean isDualCompatible(final CatalogRelease release) {
         return turboismApiAccepted(release);
     }
@@ -350,6 +383,14 @@ public final class PluginAutoUpdatePlanner {
      */
     public record PlannedUpdate(
             CatalogPlugin plugin, CatalogRelease release, PluginVersion installedVersion, PluginVersion targetVersion) {
+        /**
+         * Creates a new {@code PlannedUpdate} instance.
+         *
+         * @param plugin the plugin
+         * @param release the release
+         * @param installedVersion the installed version
+         * @param targetVersion the target version
+         */
         public PlannedUpdate {
             plugin = Objects.requireNonNull(plugin, "plugin");
             release = Objects.requireNonNull(release, "release");
@@ -357,12 +398,20 @@ public final class PluginAutoUpdatePlanner {
             targetVersion = Objects.requireNonNull(targetVersion, "targetVersion");
         }
 
-        /** Returns the plugin identifier (`plugin.id()`). */
+        /**
+         * Returns the plugin identifier (`plugin.id()`).
+         *
+         * @return the plugin id
+         */
         public String pluginId() {
             return plugin.id();
         }
 
-        /** Returns the composite release key (`pluginId@version`). */
+        /**
+         * Returns the composite release key (`pluginId@version`).
+         *
+         * @return the release key
+         */
         public String releaseKey() {
             return plugin.id() + "@" + release.version();
         }

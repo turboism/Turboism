@@ -55,6 +55,11 @@ public final class StructuredChangelogClient {
      * Fetches localized Markdown changes strictly after {@code fromVersion} up to {@code toVersion}.
      *
      * <p>Returns empty when versions share the same core semver, are invalid, or the network is unavailable.</p>
+     *
+     * @param fromVersion the from version
+     * @param toVersion the to version
+     * @param locale the locale
+     * @return the fetch range
      */
     public Optional<String> fetchRange(final String fromVersion, final String toVersion, final Locale locale) {
         final Optional<URI> uri = buildRangeUri(fromVersion, toVersion, locale);

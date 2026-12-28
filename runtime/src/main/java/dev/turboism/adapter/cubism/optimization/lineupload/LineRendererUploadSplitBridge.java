@@ -74,6 +74,7 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
     /**
      * Resolves the reviewed renderer and buffer members on the admitted loader.
      *
+     * @param loader the loader
      * @throws ReflectiveOperationException when a reviewed member is absent
      */
     public LineRendererUploadSplitBridge(final ClassLoader loader) throws ReflectiveOperationException {
@@ -262,6 +263,8 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
      * <p>Every key the pre-merge bridge reported is still present. The colors and indices baselines
      * now share one table, so {@code colorEntries} and {@code indexEntries} both answer that table's
      * live entry count.</p>
+     *
+     * @return the snapshot
      */
     public Map<String, Long> snapshot() {
         final Map<String, Long> map = new LinkedHashMap<>();

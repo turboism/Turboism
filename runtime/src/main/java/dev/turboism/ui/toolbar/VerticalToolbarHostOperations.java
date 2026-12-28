@@ -12,6 +12,7 @@ public interface VerticalToolbarHostOperations {
      *
      * @param descriptor contribution descriptor
      * @param click       button action-id -> click callback
+     * @return the attach
      */
     Registration attach(VerticalToolbarContributionDescriptor descriptor, Consumer<String> click);
 

@@ -19,7 +19,11 @@ public final class EditorForegroundState {
 
     private EditorForegroundState() {}
 
-    /** Returns whether any showing top-level window in this process is active. */
+    /**
+     * Returns whether any showing top-level window in this process is active.
+     *
+     * @return {@code true} if is foreground
+     */
     public static boolean isForeground() {
         if (GraphicsEnvironment.isHeadless()) {
             return false;

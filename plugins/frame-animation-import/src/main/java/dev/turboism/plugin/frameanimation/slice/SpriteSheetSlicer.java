@@ -31,7 +31,15 @@ public final class SpriteSheetSlicer {
 
     private static final int FIRST = 0;
 
-    /** Reports each extracted frame and permits cancellation between frames. */
+    /**
+     * Reports each extracted frame and permits cancellation between frames.
+     *
+     * @param sheet the sheet
+     * @param config the config
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @return the slice
+     */
     public static List<FrameItem> slice(
             final BufferedImage sheet,
             final SpriteSheetConfig config,

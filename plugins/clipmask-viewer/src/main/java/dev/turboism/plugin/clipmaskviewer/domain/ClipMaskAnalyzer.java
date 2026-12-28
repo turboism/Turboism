@@ -19,7 +19,12 @@ public final class ClipMaskAnalyzer {
 
     private ClipMaskAnalyzer() {}
 
-    /** Fast index keyed by GUID, which keeps the first-seen order. */
+    /**
+     * Fast index keyed by GUID, which keeps the first-seen order.
+     *
+     * @param records the records
+     * @return the index by guid
+     */
     public static Map<String, ClipMaskRecord> indexByGuid(final List<ClipMaskRecord> records) {
         final Map<String, ClipMaskRecord> map = new LinkedHashMap<>();
         if (records == null) {
@@ -33,7 +38,12 @@ public final class ClipMaskAnalyzer {
         return map;
     }
 
-    /** Counts the distinct masking ArtMeshes, which is the number of unique GUIDs used as a mask. */
+    /**
+     * Counts the distinct masking ArtMeshes, which is the number of unique GUIDs used as a mask.
+     *
+     * @param records the records
+     * @return the count unique masks
+     */
     public static int countUniqueMasks(final List<ClipMaskRecord> records) {
         if (records == null || records.isEmpty()) {
             return 0;
@@ -47,7 +57,12 @@ public final class ClipMaskAnalyzer {
         return set.size();
     }
 
-    /** Reverse index from a mask GUID to the ArtMeshes that use it, in the original record order. */
+    /**
+     * Reverse index from a mask GUID to the ArtMeshes that use it, in the original record order.
+     *
+     * @param records the records
+     * @return the built mask users
+     */
     public static Map<String, List<ClipMaskRecord>> buildMaskUsers(final List<ClipMaskRecord> records) {
         final Map<String, List<ClipMaskRecord>> out = new LinkedHashMap<>();
         if (records == null) {
@@ -70,6 +85,7 @@ public final class ClipMaskAnalyzer {
      *
      * @return key = the sorted GUID list joined with ";" plus the inverted flag; value = the users
      *     that hit that key, where a size of 2 or more counts as a suspected duplicate
+     * @param records the records
      */
     public static Map<String, List<ClipMaskRecord>> groupByUnorderedMaskSet(final List<ClipMaskRecord> records) {
         final Map<String, List<ClipMaskRecord>> groups = new LinkedHashMap<>();
@@ -94,7 +110,12 @@ public final class ClipMaskAnalyzer {
         return dupes;
     }
 
-    /** Counts the users whose mask set agrees but whose order differs, for the window header hint. */
+    /**
+     * Counts the users whose mask set agrees but whose order differs, for the window header hint.
+     *
+     * @param records the records
+     * @return the count order conflicts
+     */
     public static int countOrderConflicts(final List<ClipMaskRecord> records) {
         final Map<String, List<ClipMaskRecord>> dupes = groupByUnorderedMaskSet(records);
         int count = 0;

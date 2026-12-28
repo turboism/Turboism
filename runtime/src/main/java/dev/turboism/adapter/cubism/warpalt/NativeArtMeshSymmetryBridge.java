@@ -142,12 +142,20 @@ public final class NativeArtMeshSymmetryBridge {
     private static volatile ArtMeshMirrorAxisStore axisStore;
     private static final RuntimeArtMeshMirrorService SERVICE = new RuntimeArtMeshMirrorService();
 
-    /** Returns the participation service for independent ArtMesh mirror editing. */
+    /**
+     * Returns the participation service for independent ArtMesh mirror editing.
+     *
+     * @return the service
+     */
     public static RuntimeArtMeshMirrorService service() {
         return SERVICE;
     }
 
-    /** Binds the runtime directory used to persist per-ArtMesh mirror axis states across restarts. */
+    /**
+     * Binds the runtime directory used to persist per-ArtMesh mirror axis states across restarts.
+     *
+     * @param runtimeDataDir the runtime data dir
+     */
     public static void bindPersistenceDirectory(Path runtimeDataDir) {
         ArtMeshMirrorAxisStore previous = axisStore;
         axisStore = runtimeDataDir == null ? null : ArtMeshMirrorAxisStore.at(runtimeDataDir);
@@ -300,7 +308,13 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    /** Called before native input dispatch. Only a hit on the axis controls captures a gesture. */
+    /**
+     * Called before native input dispatch. Only a hit on the axis controls captures a gesture.
+     *
+     * @param view the view
+     * @param event the event
+     * @return {@code true} if input succeeds
+     */
     public static boolean input(Object view, Object event) {
         try {
             if (!enabled() || view == null || event == null) {
@@ -681,7 +695,11 @@ public final class NativeArtMeshSymmetryBridge {
                 : null;
     }
 
-    /** Model-anchored controls painted in the native component layer, with bounded draw work. */
+    /**
+     * Model-anchored controls painted in the native component layer, with bounded draw work.
+     *
+     * @param view the view
+     */
     public static void draw(Object view) {
         try {
             State state = state(view);
@@ -784,7 +802,14 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    /** Returns true only when this tick already wrote this selected counterpart. */
+    /**
+     * Returns true only when this tick already wrote this selected counterpart.
+     *
+     * @param ref the ref
+     * @param target the target
+     * @param weight the weight
+     * @return {@code true} if move succeeds
+     */
     public static boolean move(Object ref, Object target, float weight) {
         if (!enabled() || APPLYING.get() || !Float.isFinite(weight) || weight <= 0) return false;
         State state = CURRENT.get();

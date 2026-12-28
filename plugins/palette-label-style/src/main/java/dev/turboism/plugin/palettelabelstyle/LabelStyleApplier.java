@@ -34,9 +34,20 @@ import java.util.Optional;
  */
 public final class LabelStyleApplier {
 
-    /** One user color choice: a preset key ({@code none} included) or a custom color. */
+    /**
+     * One user color choice: a preset key ({@code none} included) or a custom color.
+     *
+     * @param key the key
+     * @param color the color
+     */
     public record ColorChoice(String key, Optional<UiColor> color) {
 
+        /**
+         * Creates a new {@code ColorChoice} instance.
+         *
+         * @param key the key
+         * @param color the color
+         */
         public ColorChoice {
             Objects.requireNonNull(key, "key");
             color = Objects.requireNonNull(color, "color");
@@ -81,16 +92,29 @@ public final class LabelStyleApplier {
         void save(Location palette, String objectId, String property, Optional<String> hex);
     }
 
+    /** Noop sink. */
     public static final ColorSink NOOP_SINK = (palette, objectId, property, hex) -> {};
 
     private final Map<String, Registration> active = new HashMap<>();
 
-    /** Active override registrations keyed by {@code <PALETTE>:<objectId>:<property>}. */
+    /**
+     * Active override registrations keyed by {@code <PALETTE>:<objectId>:<property>}.
+     *
+     * @return the active registrations
+     */
     public Map<String, Registration> activeRegistrations() {
         return Map.copyOf(active);
     }
 
-    /** Applies a choice to every item of the selection. */
+    /**
+     * Applies a choice to every item of the selection.
+     *
+     * @param model the model
+     * @param selection the selection
+     * @param property the property
+     * @param choice the choice
+     * @param sink the sink
+     */
     public void apply(
             final CubismModel model,
             final ContextMenuSelection selection,
@@ -107,7 +131,16 @@ public final class LabelStyleApplier {
         }
     }
 
-    /** Replays one persisted entry, resolving the object kind by model membership. */
+    /**
+     * Replays one persisted entry, resolving the object kind by model membership.
+     *
+     * @param model the model
+     * @param palette the palette
+     * @param objectId the object id
+     * @param property the property
+     * @param color the color
+     * @param sink the sink
+     */
     public void replay(
             final CubismModel model,
             final Location palette,

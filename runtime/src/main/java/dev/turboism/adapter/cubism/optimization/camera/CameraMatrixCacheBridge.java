@@ -188,7 +188,11 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
         }
     }
 
-    /** Returns an immutable snapshot of cache counters. */
+    /**
+     * Returns an immutable snapshot of cache counters.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final long hitCount = hits.sum();
         final long missCount = misses.sum();

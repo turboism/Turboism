@@ -21,6 +21,9 @@ import java.util.Optional;
  * and 5.0.x/5.1.x on a third. The reviewed
  * {@code target-classes/skipped-frame-upload-elision} table selects that helper per
  * generation, so this record never restates a version range.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record SkippedFrameUploadElisionTarget(HostArtifactDigest digest, String version) {
 
@@ -71,17 +74,32 @@ public record SkippedFrameUploadElisionTarget(HostArtifactDigest digest, String 
     public static final String PAYLOAD_SIZE_METHOD =
             TargetClassTable.baselineValue(TARGET_TABLE_NAME, PAYLOAD_SIZE_METHOD_ID);
 
+    /**
+     * Creates a new {@code SkippedFrameUploadElisionTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public SkippedFrameUploadElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Returns the generation's shader helper class owning {@code a(Buffer)J}. */
+    /**
+     * Returns the generation's shader helper class owning {@code a(Buffer)J}.
+     *
+     * @return the size owner
+     */
     public String sizeOwner() {
         return TargetClassTable.value(TARGET_TABLE_NAME, version, SIZE_OWNER);
     }
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<SkippedFrameUploadElisionTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)

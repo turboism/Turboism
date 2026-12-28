@@ -14,7 +14,9 @@ import java.util.Optional;
  */
 public interface ClipMaskReadAdapter {
 
+    /** Capability id. */
     String CAPABILITY_ID = "cubism.clipmask.read";
+    /** Adapter slice id. */
     String ADAPTER_SLICE_ID = "adapter.clipmask.readonly";
 
     /**

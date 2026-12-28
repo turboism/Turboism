@@ -72,7 +72,18 @@ public final class PluginLongLane {
                 createMonitor(pluginId));
     }
 
-    /** Creates a long-task lane that owns and shuts down the supplied diagnostic timer. */
+    /**
+     * Creates a long-task lane that owns and shuts down the supplied diagnostic timer.
+     *
+     * @param pluginId the plugin id
+     * @param concurrency the concurrency
+     * @param queueCapacity the queue capacity
+     * @param longRunningThreshold the long running threshold
+     * @param reportInterval the report interval
+     * @param diagnosticSink the diagnostic sink
+     * @param shutdownTimeout the shutdown timeout
+     * @param monitor the monitor
+     */
     public PluginLongLane(
             String pluginId,
             int concurrency,

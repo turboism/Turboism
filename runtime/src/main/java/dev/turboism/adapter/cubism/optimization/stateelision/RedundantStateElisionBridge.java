@@ -35,6 +35,11 @@ public final class RedundantStateElisionBridge {
     private final MethodHandle invalidate;
     private final MethodHandle exception;
 
+    /**
+     * Creates a new {@code RedundantStateElisionBridge} instance.
+     *
+     * @throws java.lang.ReflectiveOperationException if binding method handles fails
+     */
     public RedundantStateElisionBridge() throws ReflectiveOperationException {
         this(new RedundantStateTracker());
     }
@@ -73,7 +78,11 @@ public final class RedundantStateElisionBridge {
         HostSlotRegistry.remove(properties, STATS_PROPERTY);
     }
 
-    /** Exposes the tracker for installer wiring (invalidator site names). */
+    /**
+     * Exposes the tracker for installer wiring (invalidator site names).
+     *
+     * @return the tracker
+     */
     public RedundantStateTracker tracker() {
         return tracker;
     }

@@ -154,12 +154,20 @@ public final class EditSubtreeBridge implements AutoCloseable {
     private final LongAdder findKeyformFastCalls = new LongAdder();
     private final LongAdder failures = new LongAdder();
 
-    /** Updates the default enable state used when explicit system properties are unset. */
+    /**
+     * Updates the default enable state used when explicit system properties are unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         PREFERENCE.setConfiguredDefault(enabled);
     }
 
-    /** Returns whether subtree acceleration is enabled by explicit property or configured default. */
+    /**
+     * Returns whether subtree acceleration is enabled by explicit property or configured default.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return PREFERENCE.isEnabled();
     }
@@ -293,7 +301,11 @@ public final class EditSubtreeBridge implements AutoCloseable {
         }
     }
 
-    /** Returns immutable telemetry counters for subtree deformation and keyform fast paths. */
+    /**
+     * Returns immutable telemetry counters for subtree deformation and keyform fast paths.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> counters = new LinkedHashMap<>();
         counters.put(STAT_ACTIVE, isOperational() ? 1L : 0L);

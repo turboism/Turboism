@@ -49,6 +49,12 @@ public final class RuntimePsdReplaceService implements AutoCloseable {
     /**
      * Production composition: the registry is the one owned by this plugin's export service, so a
      * file handle or revision issued there is the only accepted authority here.
+     *
+     * @param pluginId the plugin id
+     * @param permissionChecker the permission checker
+     * @param activeScope the active scope
+     * @param pluginTasks the plugin tasks
+     * @param owner the owner
      */
     public RuntimePsdReplaceService(
             final String pluginId,
@@ -87,6 +93,10 @@ public final class RuntimePsdReplaceService implements AutoCloseable {
      * Schedules one explicit-target replacement for a revision issued by this plugin's registry.
      *
      * @return a plugin-facing stage that completes once the outcome is known
+     * @param host the host
+     * @param target the target
+     * @param file the file
+     * @param revision the revision
      */
     public CompletionStage<PsdReplaceResult> replaceRawImagePsd(
             final PsdReplaceHost host,

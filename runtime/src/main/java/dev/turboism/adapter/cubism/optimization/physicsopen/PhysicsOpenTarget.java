@@ -83,6 +83,18 @@ public record PhysicsOpenTarget(
     private static final CubismVersionAdapter<PhysicsOpenTarget> TARGETS =
             CubismVersionAdapter.ofFullRuntimeTable(TARGET_CLASSES_RESOURCE, PhysicsOpenTarget::reviewed);
 
+    /**
+     * Creates a new {@code PhysicsOpenTarget} instance.
+     *
+     * @param version the version
+     * @param previewHolderOwner the preview holder owner
+     * @param previewHolderConstructorDescriptor the preview holder constructor descriptor
+     * @param unusedRenderWrapperOwner the unused render wrapper owner
+     * @param unusedRenderWrapperField the unused render wrapper field
+     * @param unusedRenderWrapperFieldDescriptor the unused render wrapper field descriptor
+     * @param unusedRenderWrapperConstructorDescriptor the unused render wrapper constructor descriptor
+     * @param targetClasses the target classes
+     */
     public PhysicsOpenTarget {
         Requirements.text(version, "version");
         Requirements.text(previewHolderOwner, "previewHolderOwner");

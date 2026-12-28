@@ -193,6 +193,7 @@ public final class EditorKeyformWriteSupport {
      * @param formGuidExtractor form guid extractor
      * @param restorable restorable
      * @return has unprotected drift result
+     * @param <F> the f type
      */
     public static <F> boolean hasUnprotectedDrift(
             final EditorKeyformWriter writer,
@@ -226,6 +227,7 @@ public final class EditorKeyformWriteSupport {
      * @param mutation mutation
      * @param readSnapshot read snapshot
      * @param restore restore
+     * @param <S> the s type
      */
     public static <S> void writeSingleField(
             final EditorKeyformWriter writer,
@@ -267,6 +269,7 @@ public final class EditorKeyformWriteSupport {
      * @param readSnapshot read snapshot
      * @param stale stale
      * @param restore restore
+     * @param <S> the s type
      */
     public static <S> void writeBatch(
             final EditorKeyformWriter writer,

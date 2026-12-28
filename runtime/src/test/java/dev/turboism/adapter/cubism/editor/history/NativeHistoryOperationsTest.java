@@ -1087,7 +1087,7 @@ class NativeHistoryOperationsTest {
                 CubismOperation.CREATE_DEFORM_PATH,
                 CubismOperation.DELETE_DEFORM_PATH);
         assertTyped(
-                "ANIMATION_SCENE", "scene-1", "parameterBookmark", CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK);
+                "ANIMATION_SCENE", "scene-1", "parameterBookmark", CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS);
         assertTyped("ANIMATION_SCENE", "scene-1", "scene", CubismOperation.UPDATE_ANIMATION_SCENE);
         assertAddRemove(
                 "DRAWABLE_MORPH_TARGET",
@@ -1203,6 +1203,132 @@ class NativeHistoryOperationsTest {
                 NativeHistoryOperations.resolve(group(
                         leaf("ANIMATION_SCENE", "scene-1", "scene"),
                         leaf("ANIMATION_SCENE", "scene-1", "parameterBookmark"))));
+
+        // 3d-bis. Animation parameter bookmark family + UPDATE_ANIMATION_TRACK & copy/track combos
+        assertAddRemove(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                Optional.of("track-1:BookmarkA"),
+                Optional.empty(),
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK);
+        assertTyped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "track-1:BookmarkA",
+                "bookmarkTitle",
+                CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK);
+        assertTyped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "track-1:BookmarkA",
+                "bookmarkParameters",
+                CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS);
+        assertTyped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "track-1:BookmarkA",
+                "bookmarkPosition",
+                CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION);
+        assertTyped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "track-1:BookmarkA",
+                "bookmarkOrder",
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK);
+        assertTyped(
+                "ANIMATION_PARAMETER_BOOKMARK",
+                "track-1:BookmarkA",
+                "bookmarkCopy",
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS);
+        assertTyped(
+                "ANIMATION_PARAMETER_BOOKMARK_TRACK",
+                "track-1",
+                "bookmarkTrackOrder",
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK);
+
+        // Every bookmark op combined with UPDATE_ANIMATION_TRACK (from trackSource in GroupUndo) -> bookmark op
+        assertEquals(
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                NativeHistoryOperations.resolve(group(
+                                addRemoveLeaf(
+                                        "ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", HistoryChange.Operation.ADD),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        assertEquals(
+                CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_TRACK", "track-1", "track"),
+                                addRemoveLeaf(
+                                        "ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", HistoryChange.Operation.REMOVE)))
+                        .operation());
+        assertEquals(
+                CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkTitle"),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkParameters"),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkPosition"),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        assertEquals(
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkOrder"),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        assertEquals(
+                CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK_TRACK", "track-1", "bookmarkTrackOrder"),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        assertEquals(
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkCopy"),
+                                leaf("ANIMATION_TRACK", "track-1", "track")))
+                        .operation());
+        // Copy combinations: COPY + CREATE -> COPY, COPY + UPDATE_PARAMETERS -> COPY, MOVE_TRACK + CREATE -> COPY
+        assertEquals(
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkCopy"),
+                                addRemoveLeaf(
+                                        "ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm2", HistoryChange.Operation.ADD)))
+                        .operation());
+        assertEquals(
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkCopy"),
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm2", "bookmarkParameters")))
+                        .operation());
+        // Track + bookmark combinations: MOVE_TRACK + CREATE -> CREATE, MOVE_TRACK + DELETE -> DELETE, MOVE_TRACK +
+        // COPY -> COPY
+        assertEquals(
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK_TRACK", "track-1", "bookmarkTrackOrder"),
+                                addRemoveLeaf(
+                                        "ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", HistoryChange.Operation.ADD)))
+                        .operation());
+        assertEquals(
+                CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK_TRACK", "track-1", "bookmarkTrackOrder"),
+                                addRemoveLeaf(
+                                        "ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", HistoryChange.Operation.REMOVE)))
+                        .operation());
+        assertEquals(
+                CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ANIMATION_PARAMETER_BOOKMARK_TRACK", "track-1", "bookmarkTrackOrder"),
+                                leaf("ANIMATION_PARAMETER_BOOKMARK", "track-1:Bm1", "bookmarkCopy")))
+                        .operation());
 
         // 3e. Morph keyform creation family -> UPDATE_BLEND_SHAPE_BINDING
         assertEquals(

@@ -245,7 +245,11 @@ public final class CubismVersionSidecar {
 
     /** Presence and verdict of one sidecar. */
     public sealed interface Read {
-        /** Sidecar present and fully valid. */
+        /**
+         * Sidecar present and fully valid.
+         *
+         * @param declaration the declaration
+         */
         record Declared(Declaration declaration) implements Read {}
 
         /** No sidecar entry: undeclared, which is not malformed. */
@@ -258,6 +262,12 @@ public final class CubismVersionSidecar {
          * @param detail human-readable reason naming the violating field
          */
         record Malformed(String code, String detail) implements Read {
+            /**
+             * Creates a new {@code Malformed} instance.
+             *
+             * @param code the code
+             * @param detail the detail
+             */
             public Malformed {
                 Objects.requireNonNull(code, "code");
                 Objects.requireNonNull(detail, "detail");
@@ -274,6 +284,13 @@ public final class CubismVersionSidecar {
      */
     public record Declaration(
             String pluginId, List<String> supportedVersions, Optional<List<String>> fullFeatureVersions) {
+        /**
+         * Creates a new {@code Declaration} instance.
+         *
+         * @param pluginId the plugin id
+         * @param supportedVersions the supported versions
+         * @param fullFeatureVersions the full feature versions
+         */
         public Declaration {
             Objects.requireNonNull(pluginId, "pluginId");
             supportedVersions = List.copyOf(supportedVersions);

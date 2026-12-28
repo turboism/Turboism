@@ -20,8 +20,15 @@ public final class SyncRuleSet {
      */
     private volatile boolean locallyModified;
 
+    /** Creates a new {@code SyncRuleSet} instance. */
     public SyncRuleSet() {}
 
+    /**
+     * Creates a new {@code SyncRuleSet} instance.
+     *
+     * @param initialIds the initial ids
+     * @param globalEnabled whether global enabled is enabled
+     */
     public SyncRuleSet(final Set<String> initialIds, final boolean globalEnabled) {
         if (initialIds != null) {
             for (final String id : initialIds) {
@@ -33,17 +40,29 @@ public final class SyncRuleSet {
         this.globalEnabled = globalEnabled;
     }
 
-    /** Returns whether synchronization is globally enabled for this model. */
+    /**
+     * Returns whether synchronization is globally enabled for this model.
+     *
+     * @return {@code true} if is global enabled
+     */
     public synchronized boolean isGlobalEnabled() {
         return globalEnabled;
     }
 
-    /** Sets the model-wide synchronization enabled state. */
+    /**
+     * Sets the model-wide synchronization enabled state.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public synchronized void setGlobalEnabled(final boolean enabled) {
         this.globalEnabled = enabled;
     }
 
-    /** Returns whether the operator changed this model's settings since it was created. */
+    /**
+     * Returns whether the operator changed this model's settings since it was created.
+     *
+     * @return {@code true} if is locally modified
+     */
     public boolean isLocallyModified() {
         return locallyModified;
     }
@@ -80,17 +99,30 @@ public final class SyncRuleSet {
         locallyModified = true;
     }
 
-    /** Returns an immutable snapshot of selected parameter IDs. */
+    /**
+     * Returns an immutable snapshot of selected parameter IDs.
+     *
+     * @return the synchronized ids
+     */
     public synchronized Set<String> synchronizedIds() {
         return Set.copyOf(synchronizedIds);
     }
 
-    /** Returns the number of selected parameters. */
+    /**
+     * Returns the number of selected parameters.
+     *
+     * @return the synchronized count
+     */
     public synchronized int synchronizedCount() {
         return synchronizedIds.size();
     }
 
-    /** Returns whether the parameter is selected and global synchronization is enabled. */
+    /**
+     * Returns whether the parameter is selected and global synchronization is enabled.
+     *
+     * @param parameterId the parameter id
+     * @return {@code true} if is synchronized
+     */
     public synchronized boolean isSynchronized(final String parameterId) {
         if (parameterId == null || !globalEnabled) {
             return false;
@@ -98,7 +130,12 @@ public final class SyncRuleSet {
         return synchronizedIds.contains(parameterId.strip());
     }
 
-    /** Adds or removes the parameter from the selected set. */
+    /**
+     * Adds or removes the parameter from the selected set.
+     *
+     * @param parameterId the parameter id
+     * @param sync whether sync is enabled
+     */
     public synchronized void setSynchronized(final String parameterId, final boolean sync) {
         Objects.requireNonNull(parameterId, "parameterId");
         locallyModified = true;
@@ -110,7 +147,11 @@ public final class SyncRuleSet {
         }
     }
 
-    /** Replaces selected IDs, discarding null and blank entries. */
+    /**
+     * Replaces selected IDs, discarding null and blank entries.
+     *
+     * @param ids the ids
+     */
     public synchronized void setAllSynchronized(final Set<String> ids) {
         locallyModified = true;
         synchronizedIds.clear();
@@ -129,14 +170,22 @@ public final class SyncRuleSet {
         synchronizedIds.clear();
     }
 
-    /** Returns whether this set contains no selected parameters. */
+    /**
+     * Returns whether this set contains no selected parameters.
+     *
+     * @return {@code true} if is empty
+     */
     public synchronized boolean isEmpty() {
         return synchronizedIds.isEmpty();
     }
 
     // ── Backward Compatibility Accessors ──
 
-    /** Projects all selected parameters as one legacy rule when at least two exist. */
+    /**
+     * Projects all selected parameters as one legacy rule when at least two exist.
+     *
+     * @return the all rules
+     */
     public synchronized List<SyncRule> allRules() {
         if (synchronizedIds.size() < 2) {
             return List.of();
@@ -144,7 +193,11 @@ public final class SyncRuleSet {
         return List.of(SyncRule.of(new ArrayList<>(synchronizedIds)).withEnabled(globalEnabled));
     }
 
-    /** Merges legacy rule members into the selected set and preserves enabled rules. */
+    /**
+     * Merges legacy rule members into the selected set and preserves enabled rules.
+     *
+     * @param rule the rule
+     */
     public synchronized void addOrUpdate(final SyncRule rule) {
         if (rule != null) {
             synchronizedIds.addAll(rule.memberIds());
@@ -154,18 +207,32 @@ public final class SyncRuleSet {
         }
     }
 
-    /** Clears all selected parameters; the legacy rule ID is ignored. */
+    /**
+     * Clears all selected parameters; the legacy rule ID is ignored.
+     *
+     * @param ruleId the rule id
+     * @return {@code true} if remove rule succeeds
+     */
     public synchronized boolean removeRule(final String ruleId) {
         clear();
         return true;
     }
 
-    /** Returns the selected parameter count for legacy callers. */
+    /**
+     * Returns the selected parameter count for legacy callers.
+     *
+     * @return the size
+     */
     public synchronized int size() {
         return synchronizedIds.size();
     }
 
-    /** Returns the shared compatibility rule when this parameter is actively synchronized. */
+    /**
+     * Returns the shared compatibility rule when this parameter is actively synchronized.
+     *
+     * @param parameterId the parameter id
+     * @return the active rules for parameter
+     */
     public List<SyncRule> findActiveRulesForParameter(final String parameterId) {
         if (isSynchronized(parameterId) && synchronizedIds.size() >= 2) {
             return allRules();
@@ -173,7 +240,12 @@ public final class SyncRuleSet {
         return List.of();
     }
 
-    /** Returns active compatibility rules for the supplied member parameter. */
+    /**
+     * Returns active compatibility rules for the supplied member parameter.
+     *
+     * @param parameterId the parameter id
+     * @return the active rules for source
+     */
     public List<SyncRule> findActiveRulesForSource(final String parameterId) {
         return findActiveRulesForParameter(parameterId);
     }

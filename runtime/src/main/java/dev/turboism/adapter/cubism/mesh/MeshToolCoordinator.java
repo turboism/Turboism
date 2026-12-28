@@ -257,7 +257,11 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         nativeToolActivated();
     }
 
-    /** Returns the currently active registered tool, if any. */
+    /**
+     * Returns the currently active registered tool, if any.
+     *
+     * @return the active tool
+     */
     public Optional<ActiveTool> activeTool() {
         synchronized (monitor) {
             return active == null
@@ -273,7 +277,11 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
                         active.pluginId(), active.generation(), active.tool().id()));
     }
 
-    /** Returns the exact current activation lease, if any. */
+    /**
+     * Returns the exact current activation lease, if any.
+     *
+     * @return the active lease
+     */
     public Optional<ActivationLease> activeLease() {
         synchronized (monitor) {
             return active == null ? Optional.empty() : Optional.of(active.lease);
@@ -578,9 +586,21 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         void select(VertexSelection selection, SelectionMode mode);
     }
 
-    /** Immutable registered-tool view. */
+    /**
+     * Immutable registered-tool view.
+     *
+     * @param pluginId the plugin id
+     * @param generation the generation
+     * @param tool the tool
+     */
     public record RegisteredTool(String pluginId, long generation, MeshTool tool) {}
-    /** Immutable active-tool view. */
+    /**
+     * Immutable active-tool view.
+     *
+     * @param pluginId the plugin id
+     * @param generation the generation
+     * @param tool the tool
+     */
     public record ActiveTool(String pluginId, long generation, MeshTool tool) {}
 
     /** Exact activation identity; every operation revalidates all captured owners. */

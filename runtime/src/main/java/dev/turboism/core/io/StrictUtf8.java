@@ -19,20 +19,37 @@ public final class StrictUtf8 {
 
     private StrictUtf8() {}
 
-    /** Returns {@code true} if {@code bytes} starts with the UTF-8 BOM ({@code EF BB BF}). */
+    /**
+     * Returns {@code true} if {@code bytes} starts with the UTF-8 BOM ({@code EF BB BF}).
+     *
+     * @param bytes the bytes
+     * @return {@code true} if has bom
+     */
     public static boolean hasBom(final byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
         return bytes.length >= 3 && bytes[0] == BOM_0 && bytes[1] == BOM_1 && bytes[2] == BOM_2;
     }
 
-    /** Throws {@link CharacterCodingException} if {@code bytes} starts with a UTF-8 BOM. */
+    /**
+     * Throws {@link CharacterCodingException} if {@code bytes} starts with a UTF-8 BOM.
+     *
+     * @param bytes the bytes
+     * @throws java.nio.charset.CharacterCodingException if an error occurs
+     */
     public static void rejectBom(final byte[] bytes) throws CharacterCodingException {
         if (hasBom(bytes)) {
             throw new CharacterCodingException();
         }
     }
 
-    /** Throws the caller-supplied exception if {@code bytes} starts with a UTF-8 BOM. */
+    /**
+     * Throws the caller-supplied exception if {@code bytes} starts with a UTF-8 BOM.
+     *
+     * @param <E> the element type
+     * @param bytes the bytes
+     * @param exceptionSupplier the exception supplier
+     * @throws E if an error occurs
+     */
     public static <E extends Exception> void rejectBom(final byte[] bytes, final Supplier<E> exceptionSupplier)
             throws E {
         Objects.requireNonNull(exceptionSupplier, "exceptionSupplier");
@@ -41,13 +58,27 @@ public final class StrictUtf8 {
         }
     }
 
-    /** Decodes {@code bytes} as strict UTF-8, reporting malformed and unmappable sequences. */
+    /**
+     * Decodes {@code bytes} as strict UTF-8, reporting malformed and unmappable sequences.
+     *
+     * @param bytes the bytes
+     * @return the decode strict
+     * @throws java.nio.charset.CharacterCodingException if an error occurs
+     */
     public static String decodeStrict(final byte[] bytes) throws CharacterCodingException {
         Objects.requireNonNull(bytes, "bytes");
         return decodeStrict(bytes, 0, bytes.length);
     }
 
-    /** Decodes a slice of {@code bytes} as strict UTF-8, reporting malformed and unmappable sequences. */
+    /**
+     * Decodes a slice of {@code bytes} as strict UTF-8, reporting malformed and unmappable sequences.
+     *
+     * @param bytes the bytes
+     * @param offset the offset
+     * @param length the length
+     * @return the decode strict
+     * @throws java.nio.charset.CharacterCodingException if an error occurs
+     */
     public static String decodeStrict(final byte[] bytes, final int offset, final int length)
             throws CharacterCodingException {
         Objects.requireNonNull(bytes, "bytes");
@@ -59,7 +90,13 @@ public final class StrictUtf8 {
                 .toString();
     }
 
-    /** Rejects a leading UTF-8 BOM and decodes {@code bytes} as strict UTF-8. */
+    /**
+     * Rejects a leading UTF-8 BOM and decodes {@code bytes} as strict UTF-8.
+     *
+     * @param bytes the bytes
+     * @return the decode strict without bom
+     * @throws java.nio.charset.CharacterCodingException if an error occurs
+     */
     public static String decodeStrictWithoutBom(final byte[] bytes) throws CharacterCodingException {
         rejectBom(bytes);
         return decodeStrict(bytes);

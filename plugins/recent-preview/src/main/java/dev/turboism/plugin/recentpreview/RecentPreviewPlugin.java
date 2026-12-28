@@ -246,6 +246,8 @@ public final class RecentPreviewPlugin implements CubismPlugin {
      * <p>The event carries a document identity rather than a file name, so the capture resolves the
      * recent-file entry from the identity the controller observes. A switched or saved document
      * therefore refreshes its thumbnail even when no model-file hook fired.</p>
+     *
+     * @param event the event
      */
     @SubscribeEvent
     public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {

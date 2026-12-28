@@ -30,6 +30,13 @@ public final class RecentPreviewRendererImpl implements RecentPreviewRenderer {
     private final Set<RecentFileId> loading = ConcurrentHashMap.newKeySet();
     private final Set<RecentFileId> hideOnce = ConcurrentHashMap.newKeySet();
 
+    /**
+     * Creates a new {@code RecentPreviewRendererImpl} instance.
+     *
+     * @param controller the controller
+     * @param captureRequester the capture requester
+     * @param logger the logger
+     */
     public RecentPreviewRendererImpl(
             final RecentPreviewController controller,
             final Consumer<RecentFileId> captureRequester,
@@ -37,6 +44,14 @@ public final class RecentPreviewRendererImpl implements RecentPreviewRenderer {
         this(controller, captureRequester, logger, "Loading preview…");
     }
 
+    /**
+     * Creates a new {@code RecentPreviewRendererImpl} instance.
+     *
+     * @param controller the controller
+     * @param captureRequester the capture requester
+     * @param logger the logger
+     * @param loadingText the loading text
+     */
     public RecentPreviewRendererImpl(
             final RecentPreviewController controller,
             final Consumer<RecentFileId> captureRequester,

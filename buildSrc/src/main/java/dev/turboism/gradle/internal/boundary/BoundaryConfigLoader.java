@@ -72,7 +72,8 @@ public final class BoundaryConfigLoader {
                             "maxFiles",
                             "maxFileLines",
                             "fileCountGuidance",
-                            "lineCountGuidance"),
+                            "lineCountGuidance",
+                            "legacyFileLimits"),
                     entrySource);
             String id = requireNonBlankString(entry, "id", entrySource);
             if (!seenIds.add(id)) {
@@ -91,8 +92,37 @@ public final class BoundaryConfigLoader {
                     maxFiles != null ? requireNonBlankString(entry, "fileCountGuidance", entrySource) : "";
             String lineCountGuidance =
                     maxFileLines != null ? requireNonBlankString(entry, "lineCountGuidance", entrySource) : "";
+            Map<String, Integer> legacyFileLimits = Map.of();
+            if (entry.containsKey("legacyFileLimits")) {
+                if (maxFileLines == null) {
+                    throw new GradleException(
+                            entrySource + ": 'legacyFileLimits' requires 'maxFileLines' to be specified");
+                }
+                legacyFileLimits = parsePositiveIntMap(
+                        requireMap(entry, "legacyFileLimits", entrySource), entrySource + ".legacyFileLimits");
+                for (Map.Entry<String, Integer> legacy : legacyFileLimits.entrySet()) {
+                    if (legacy.getValue() <= maxFileLines) {
+                        throw new GradleException(entrySource
+                                + ".legacyFileLimits."
+                                + legacy.getKey()
+                                + ": legacy limit "
+                                + legacy.getValue()
+                                + " must exceed maxFileLines ("
+                                + maxFileLines
+                                + ")");
+                    }
+                }
+            }
             directoryRatchets.add(new SourceRatchetEvaluator.DirectoryRatchet(
-                    id, label, directory, scope, maxFiles, maxFileLines, fileCountGuidance, lineCountGuidance));
+                    id,
+                    label,
+                    directory,
+                    scope,
+                    maxFiles,
+                    maxFileLines,
+                    fileCountGuidance,
+                    lineCountGuidance,
+                    legacyFileLimits));
         }
 
         Map<String, Integer> runtimeTopPackages =

@@ -67,14 +67,22 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
         }
     });
 
+    /** Values. */
     private final LinkedHashMap<Key, Object> values = new LinkedHashMap<>();
+    /** Hash. */
     private final ToIntFunction<Object> hash;
 
     TextureAtlasTriangleSet(final ToIntFunction<Object> hash) {
         this.hash = hash;
     }
 
-    /** Uses the reviewed collection only for triangle lists created while opening the atlas. */
+    /**
+     * Uses the reviewed collection only for triangle lists created while opening the atlas.
+     *
+     * @param original the original
+     * @param owner the owner
+     * @return the for atlas
+     */
     public static LinkedHashSet<Object> forAtlas(final LinkedHashSet<Object> original, final Class<?> owner) {
         if (!TextureAtlasLoadingState.isInitializing()) return original;
         return HASHES.get(owner)
@@ -82,7 +90,16 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
                 .orElse(original);
     }
 
-    /** Preserves edge lookup for accepted triangles in the atlas set. */
+    /**
+     * Preserves edge lookup for accepted triangles in the atlas set.
+     *
+     * @param triangles the triangles
+     * @param triangle the triangle
+     * @param a the a value
+     * @param b the b value
+     * @param c the c value
+     * @return {@code true} if add succeeds
+     */
     public static boolean add(
             final LinkedHashSet<Object> triangles, final Object triangle, final int a, final int b, final int c) {
         return isIndexed(triangles)
@@ -90,19 +107,35 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
                 : triangles.add(triangle);
     }
 
-    /** Removes the triangle and its indexed edges from the atlas set. */
+    /**
+     * Removes the triangle and its indexed edges from the atlas set.
+     *
+     * @param triangles the triangles
+     * @param triangle the triangle
+     * @return {@code true} if remove succeeds
+     */
     public static boolean remove(final LinkedHashSet<Object> triangles, final Object triangle) {
         return isIndexed(triangles) ? TriangulationEdgeIndex.remove(triangles, triangle) : triangles.remove(triangle);
     }
 
-    /** Uses native triangle equality for membership in either collection. */
+    /**
+     * Uses native triangle equality for membership in either collection.
+     *
+     * @param triangles the triangles
+     * @param triangle the triangle
+     * @return {@code true} if contains
+     */
     public static boolean contains(final LinkedHashSet<Object> triangles, final Object triangle) {
         return isIndexed(triangles)
                 ? TriangulationEdgeIndex.contains(triangles, triangle)
                 : triangles.contains(triangle);
     }
 
-    /** Releases edge lookup state when the host clears an atlas set. */
+    /**
+     * Releases edge lookup state when the host clears an atlas set.
+     *
+     * @param triangles the triangles
+     */
     public static void clear(final LinkedHashSet<Object> triangles) {
         if (isIndexed(triangles)) {
             TriangulationEdgeIndex.clear(triangles);
@@ -111,7 +144,14 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
         }
     }
 
-    /** Returns null when the caller must use the native edge scan. */
+    /**
+     * Returns null when the caller must use the native edge scan.
+     *
+     * @param triangles the triangles
+     * @param a the a value
+     * @param b the b value
+     * @return the try query
+     */
     public static List<?> tryQuery(final LinkedHashSet<Object> triangles, final int a, final int b) {
         return isIndexed(triangles) ? TriangulationEdgeIndex.tryQuery(triangles, a, b) : null;
     }

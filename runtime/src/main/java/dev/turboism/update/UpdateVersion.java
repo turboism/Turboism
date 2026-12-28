@@ -4,17 +4,35 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Canonical numeric MAJOR.MINOR.PATCH version used by update comparison. */
+/**
+ * Canonical numeric MAJOR.MINOR.PATCH version used by update comparison.
+ *
+ * @param major the major
+ * @param minor the minor
+ * @param patch the patch
+ */
 public record UpdateVersion(int major, int minor, int patch) implements Comparable<UpdateVersion> {
     private static final Pattern CANONICAL = Pattern.compile("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)");
 
+    /**
+     * Creates a new {@code UpdateVersion} instance.
+     *
+     * @param major the major
+     * @param minor the minor
+     * @param patch the patch
+     */
     public UpdateVersion {
         if (major < 0 || minor < 0 || patch < 0) {
             throw new IllegalArgumentException("version components must not be negative");
         }
     }
 
-    /** Parses a canonical numeric MAJOR.MINOR.PATCH version. */
+    /**
+     * Parses a canonical numeric MAJOR.MINOR.PATCH version.
+     *
+     * @param value the value
+     * @return the resulting update version
+     */
     public static UpdateVersion parse(final String value) {
         Objects.requireNonNull(value, "value");
         final Matcher matcher = CANONICAL.matcher(value);
@@ -24,7 +42,12 @@ public record UpdateVersion(int major, int minor, int patch) implements Comparab
         return new UpdateVersion(component(matcher.group(1)), component(matcher.group(2)), component(matcher.group(3)));
     }
 
-    /** Returns whether {@code value} is canonical and fits the numeric bounds. */
+    /**
+     * Returns whether {@code value} is canonical and fits the numeric bounds.
+     *
+     * @param value the value
+     * @return {@code true} if is canonical
+     */
     public static boolean isCanonical(final String value) {
         return value != null && CANONICAL.matcher(value).matches() && componentsFitInt(value);
     }
@@ -33,6 +56,9 @@ public record UpdateVersion(int major, int minor, int patch) implements Comparab
      * Parses the leading canonical numeric core of an installed product version,
      * ignoring a release suffix such as {@code -0.nightly.3} or {@code -SNAPSHOT}.
      * Nightly installations must still be able to compare against stable releases.
+     *
+     * @param value the value
+     * @return the parse installed
      */
     public static UpdateVersion parseInstalled(final String value) {
         Objects.requireNonNull(value, "value");

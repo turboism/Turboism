@@ -25,6 +25,12 @@ public final class CubismClipMaskServiceImpl implements CubismClipMaskService {
 
     private final CubismModelAccess modelAccess;
 
+    /**
+     * Creates a new {@code CubismClipMaskServiceImpl} instance.
+     *
+     * @param readService the read service
+     * @param modelAccess the model access
+     */
     public CubismClipMaskServiceImpl(
             final CubismReadCapabilityService readService, final CubismModelAccess modelAccess) {
         this.readService = Objects.requireNonNull(readService, "readService");

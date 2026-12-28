@@ -239,13 +239,21 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         OptimizationRuntimeSignals.registerCanvasDraggingSupplier(EditDragResponsivenessBridge::isAnyCanvasDragging);
     }
 
-    /** Returns whether any active bridge currently tracks an open canvas drag session. */
+    /**
+     * Returns whether any active bridge currently tracks an open canvas drag session.
+     *
+     * @return {@code true} if is any canvas dragging
+     */
     public static boolean isAnyCanvasDragging() {
         final EditDragResponsivenessBridge current = ACTIVE_BRIDGE.get();
         return current != null && current.isCanvasDragging();
     }
 
-    /** Updates the persisted launcher preference default supplied by bootstrap admission. */
+    /**
+     * Updates the persisted launcher preference default supplied by bootstrap admission.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
         refreshPreference();
@@ -267,7 +275,11 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         refreshPreference();
     }
 
-    /** Returns whether persisted preference and JVM overrides enable drag responsiveness hooks. */
+    /**
+     * Returns whether persisted preference and JVM overrides enable drag responsiveness hooks.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return preferenceEnabled;
     }
@@ -439,7 +451,11 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         }
     }
 
-    /** Returns whether a canvas drag session is currently active and within the safety timeout. */
+    /**
+     * Returns whether a canvas drag session is currently active and within the safety timeout.
+     *
+     * @return {@code true} if is canvas dragging
+     */
     public boolean isCanvasDragging() {
         if (!canvasDragging) {
             return false;
@@ -1254,7 +1270,11 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         }
     }
 
-    /** Returns an immutable snapshot of bridge activity counters for diagnostics and tests. */
+    /**
+     * Returns an immutable snapshot of bridge activity counters for diagnostics and tests.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> result = new LinkedHashMap<>();
         result.put("dragCalls", dragCalls);

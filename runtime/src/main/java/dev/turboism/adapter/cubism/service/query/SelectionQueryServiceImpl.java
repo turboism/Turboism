@@ -36,8 +36,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class SelectionQueryServiceImpl implements SelectionQueryService {
 
+    /** Selection read capability. */
     public static final String SELECTION_READ_CAPABILITY = "cubism.selection.read";
+    /** Current selection operation. */
     public static final String CURRENT_SELECTION_OPERATION = "selectionQuery.currentSelection";
+    /** Selected ids operation. */
     public static final String SELECTED_IDS_OPERATION = "selectionQuery.selectedIds";
 
     private final CubismFacadeImpl facade;
@@ -46,6 +49,15 @@ public final class SelectionQueryServiceImpl implements SelectionQueryService {
     private final AtomicReference<SelectionObservation> observedSelection;
     private final HostSnapshotSource observationSource;
 
+    /**
+     * Creates a new {@code SelectionQueryServiceImpl} instance.
+     *
+     * @param facade the facade
+     * @param permissionGate the permission gate
+     * @param eventBroker the event broker
+     * @param observedSelection the observed selection
+     * @param observationSource the observation source
+     */
     public SelectionQueryServiceImpl(
             final CubismFacadeImpl facade,
             final CubismPermissionGate permissionGate,

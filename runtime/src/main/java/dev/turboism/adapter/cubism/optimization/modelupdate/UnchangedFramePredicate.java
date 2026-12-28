@@ -18,27 +18,49 @@ public final class UnchangedFramePredicate {
 
     /** First conservative reason a frame cannot skip the native full update. */
     public enum Decision {
+        /** Skip. */
         SKIP,
+        /** No baseline. */
         NO_BASELINE,
+        /** Missing required state. */
         MISSING_REQUIRED_STATE,
+        /** Model or document changed. */
         MODEL_OR_DOCUMENT_CHANGED,
+        /** Temporal mode active. */
         TEMPORAL_MODE_ACTIVE,
+        /** Selection mode active. */
         SELECTION_MODE_ACTIVE,
+        /** Context param present. */
         CONTEXT_PARAM_PRESENT,
+        /** Mutable stacks. */
         MUTABLE_STACKS,
+        /** Parameters changed. */
         PARAMETERS_CHANGED,
+        /** Parameter version changed. */
         PARAMETER_VERSION_CHANGED,
+        /** Document modified. */
         DOCUMENT_MODIFIED,
+        /** External mutation. */
         EXTERNAL_MUTATION,
+        /** View or edit mode changed. */
         VIEW_OR_EDIT_MODE_CHANGED,
+        /** Appearance changed. */
         APPEARANCE_CHANGED,
+        /** Draw settings changed. */
         DRAW_SETTINGS_CHANGED,
+        /** View settings changed. */
         VIEW_SETTINGS_CHANGED,
+        /** Update context changed. */
         UPDATE_CONTEXT_CHANGED,
+        /** Selection changed. */
         SELECTION_CHANGED,
+        /** Render hash changed. */
         RENDER_HASH_CHANGED,
+        /** Conflict changed. */
         CONFLICT_CHANGED,
+        /** Updater flags changed. */
         UPDATER_FLAGS_CHANGED,
+        /** Argument flags changed. */
         ARGUMENT_FLAGS_CHANGED
     }
 
@@ -46,11 +68,25 @@ public final class UnchangedFramePredicate {
 
     /** Minimal indexed view over a host parameter set's parameter list. */
     public interface ParamSet {
-        /** Number of parameters, or {@code -1} when the set is absent. */
+        /**
+         * Number of parameters, or {@code -1} when the set is absent.
+         *
+         * @return the size
+         */
         int size();
-        /** Identity of the parameter at {@code index}. */
+        /**
+         * Identity of the parameter at {@code index}.
+         *
+         * @param index the index
+         * @return the id at
+         */
         Object idAt(int index);
-        /** Current value of the parameter at {@code index}. */
+        /**
+         * Current value of the parameter at {@code index}.
+         *
+         * @param index the index
+         * @return the value at
+         */
         float valueAt(int index);
     }
 
@@ -60,6 +96,49 @@ public final class UnchangedFramePredicate {
      * Fields that have no counterpart on the host version are neutral
      * ({@code axRenderHash == null}, {@code axStacksEmpty == true},
      * {@code conflictPolygon == false}).
+     *
+     * @param model the model
+     * @param modelingView the modeling view
+     * @param document the document
+     * @param documentLastModified the document last modified
+     * @param parameterSetUpdateVersion the parameter set update version
+     * @param viewMode the view mode
+     * @param editMode the edit mode
+     * @param appearanceSettingD the appearance setting d
+     * @param optimizeArtMesh whether optimize art mesh is enabled
+     * @param optimizeDeformer whether optimize deformer is enabled
+     * @param optimizeDrawOrder whether optimize draw order is enabled
+     * @param optimizeHierarchy whether optimize hierarchy is enabled
+     * @param maskWarningHint whether mask warning hint is enabled
+     * @param blendModeWarningHint whether blend mode warning hint is enabled
+     * @param hideSelectedState whether hide selected state is enabled
+     * @param highLightDeformerChild whether high light deformer child is enabled
+     * @param randomPoseAnimation whether random pose animation is enabled
+     * @param externalAppAnimation whether external app animation is enabled
+     * @param recording whether recording is enabled
+     * @param developSettingH whether develop setting h is enabled
+     * @param developSettingK whether develop setting k is enabled
+     * @param formAnimationGate whether form animation gate is enabled
+     * @param modelEditing whether model editing is enabled
+     * @param updaterFlagA whether updater flag a is enabled
+     * @param updaterFlagB whether updater flag b is enabled
+     * @param updateContextPresent whether update context present is enabled
+     * @param updateContextA whether update context a is enabled
+     * @param updateContextB whether update context b is enabled
+     * @param updateContextC the update context c
+     * @param updateContextD whether update context d is enabled
+     * @param updateContextE whether update context e is enabled
+     * @param updateContextF whether update context f is enabled
+     * @param updateContextView the update context view
+     * @param updateContextEditMode the update context edit mode
+     * @param updateContextSelection the update context selection
+     * @param axRenderHash the ax render hash
+     * @param axStacksEmpty whether ax stacks empty is enabled
+     * @param conflictPolygon whether conflict polygon is enabled
+     * @param contextParam the context param
+     * @param argAllowAnimation whether arg allow animation is enabled
+     * @param argFormAnimation whether arg form animation is enabled
+     * @param externalMutationVersion the external mutation version
      */
     public record Frame(
             Object model,
@@ -104,6 +183,51 @@ public final class UnchangedFramePredicate {
             boolean argAllowAnimation,
             boolean argFormAnimation,
             long externalMutationVersion) {
+        /**
+         * Creates a new {@code Frame} instance.
+         *
+         * @param model the model
+         * @param modelingView the modeling view
+         * @param document the document
+         * @param documentLastModified the document last modified
+         * @param parameterSetUpdateVersion the parameter set update version
+         * @param viewMode the view mode
+         * @param editMode the edit mode
+         * @param appearanceSettingD the appearance setting d
+         * @param optimizeArtMesh whether optimize art mesh is enabled
+         * @param optimizeDeformer whether optimize deformer is enabled
+         * @param optimizeDrawOrder whether optimize draw order is enabled
+         * @param optimizeHierarchy whether optimize hierarchy is enabled
+         * @param maskWarningHint whether mask warning hint is enabled
+         * @param blendModeWarningHint whether blend mode warning hint is enabled
+         * @param hideSelectedState whether hide selected state is enabled
+         * @param highLightDeformerChild whether high light deformer child is enabled
+         * @param randomPoseAnimation whether random pose animation is enabled
+         * @param externalAppAnimation whether external app animation is enabled
+         * @param recording whether recording is enabled
+         * @param developSettingH whether develop setting h is enabled
+         * @param developSettingK whether develop setting k is enabled
+         * @param formAnimationGate whether form animation gate is enabled
+         * @param modelEditing whether model editing is enabled
+         * @param updaterFlagA whether updater flag a is enabled
+         * @param updaterFlagB whether updater flag b is enabled
+         * @param updateContextPresent whether update context present is enabled
+         * @param updateContextA whether update context a is enabled
+         * @param updateContextB whether update context b is enabled
+         * @param updateContextC the update context c
+         * @param updateContextD whether update context d is enabled
+         * @param updateContextE whether update context e is enabled
+         * @param updateContextF whether update context f is enabled
+         * @param updateContextView the update context view
+         * @param updateContextEditMode the update context edit mode
+         * @param updateContextSelection the update context selection
+         * @param axRenderHash the ax render hash
+         * @param axStacksEmpty whether ax stacks empty is enabled
+         * @param conflictPolygon whether conflict polygon is enabled
+         * @param contextParam the context param
+         * @param argAllowAnimation whether arg allow animation is enabled
+         * @param argFormAnimation whether arg form animation is enabled
+         */
         public Frame(
                 final Object model,
                 final Object modelingView,
@@ -212,6 +336,12 @@ public final class UnchangedFramePredicate {
      * Returns the first conservative blocker in evaluation order. This is the same
      * decision source used by {@link #test(Frame, Frame, ParamSet, ParamSet)} so
      * diagnostics cannot drift from production behavior.
+     *
+     * @param current the current
+     * @param previous the previous
+     * @param parameters the parameters
+     * @param lastUpdated the last updated
+     * @return the check
      */
     public static Decision check(
             final Frame current, final Frame previous, final ParamSet parameters, final ParamSet lastUpdated) {

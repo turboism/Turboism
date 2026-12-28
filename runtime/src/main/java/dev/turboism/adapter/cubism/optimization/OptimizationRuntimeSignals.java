@@ -25,22 +25,38 @@ public final class OptimizationRuntimeSignals {
 
     private OptimizationRuntimeSignals() {}
 
-    /** Registers the supplier answering whether any active canvas drag session is open. */
+    /**
+     * Registers the supplier answering whether any active canvas drag session is open.
+     *
+     * @param supplier the supplier
+     */
     public static void registerCanvasDraggingSupplier(final BooleanSupplier supplier) {
         canvasDraggingSupplier = supplier == null ? ALWAYS_FALSE : supplier;
     }
 
-    /** Returns whether any active canvas drag session is currently open. */
+    /**
+     * Returns whether any active canvas drag session is currently open.
+     *
+     * @return {@code true} if is any canvas dragging
+     */
     public static boolean isAnyCanvasDragging() {
         return canvasDraggingSupplier.getAsBoolean();
     }
 
-    /** Updates whether the async GL readback pipeline is currently active. */
+    /**
+     * Updates whether the async GL readback pipeline is currently active.
+     *
+     * @param active whether active is enabled
+     */
     public static void setAsyncReadbackActive(final boolean active) {
         asyncReadbackActive.set(active);
     }
 
-    /** Returns whether the async GL readback pipeline is currently active. */
+    /**
+     * Returns whether the async GL readback pipeline is currently active.
+     *
+     * @return {@code true} if is async readback active
+     */
     public static boolean isAsyncReadbackActive() {
         return asyncReadbackActive.get();
     }

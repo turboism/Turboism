@@ -20,12 +20,21 @@ public final class SwingDialogSupport {
 
     private SwingDialogSupport() {}
 
-    /** Returns the most suitable showing owner window for a modal Swing dialog. */
+    /**
+     * Returns the most suitable showing owner window for a modal Swing dialog.
+     *
+     * @return the active owner
+     */
     public static Window activeOwner() {
         return TurboismWindowFactory.editorOwner();
     }
 
-    /** Parses a #RRGGBB hex string into a Color, or returns null when invalid. */
+    /**
+     * Parses a #RRGGBB hex string into a Color, or returns null when invalid.
+     *
+     * @param hex the hex
+     * @return the parse hex color
+     */
     public static Color parseHexColor(final String hex) {
         if (hex == null || !HEX_COLOR_PATTERN.matcher(hex).matches()) {
             return null;
@@ -39,13 +48,23 @@ public final class SwingDialogSupport {
         }
     }
 
-    /** Formats a Color as an uppercase #RRGGBB hex string using Locale.ROOT. */
+    /**
+     * Formats a Color as an uppercase #RRGGBB hex string using Locale.ROOT.
+     *
+     * @param color the color
+     * @return the format hex color
+     */
     public static String formatHexColor(final Color color) {
         Objects.requireNonNull(color, "color");
         return String.format(Locale.ROOT, HEX_COLOR_FORMAT, color.getRed(), color.getGreen(), color.getBlue());
     }
 
-    /** Normalizes a #RRGGBB hex string to uppercase, falling back to #000000 when invalid. */
+    /**
+     * Normalizes a #RRGGBB hex string to uppercase, falling back to #000000 when invalid.
+     *
+     * @param value the value
+     * @return the normalize hex color
+     */
     public static String normalizeHexColor(final String value) {
         final Color color = parseHexColor(value);
         return color == null ? DEFAULT_HEX_COLOR : formatHexColor(color);

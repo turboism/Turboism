@@ -15,6 +15,7 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 class EditorFileCommandRequestTest {
@@ -244,10 +245,28 @@ class EditorFileCommandRequestTest {
 
         assertEquals(EditorPsdReimportOptions.Mode.REPLACE_RAW_IMAGES, replaceOpts.mode());
         assertEquals(List.of(img1, img2), replaceOpts.targetRawImageIds());
+        assertEquals(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, replaceOpts.blendModePolicy());
         assertTrue(replaceOpts.supports(EditorFileCommand.REIMPORT_PSD));
         assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addOpts.mode());
         assertTrue(addOpts.targetRawImageIds().isEmpty());
+        assertEquals(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, addOpts.blendModePolicy());
         assertTrue(addOpts.supports(EditorFileCommand.REIMPORT_PSD));
+
+        EditorPsdReimportOptions addForce52 =
+                EditorPsdReimportOptions.addAsNewLayeredImage(PsdBlendModePolicy.FORCE_5_2_EARLIER);
+        assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addForce52.mode());
+        assertTrue(addForce52.targetRawImageIds().isEmpty());
+        assertEquals(PsdBlendModePolicy.FORCE_5_2_EARLIER, addForce52.blendModePolicy());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorPsdReimportOptions(
+                        EditorPsdReimportOptions.Mode.REPLACE_RAW_IMAGES,
+                        List.of(img1),
+                        PsdBlendModePolicy.FORCE_5_2_EARLIER));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorPsdReimportOptions(
+                        EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, List.of(), null));
 
         EditorFileCommandRequest replaceReq = new EditorFileCommandRequest(
                 EditorFileCommand.REIMPORT_PSD, read, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(replaceOpts));
@@ -293,6 +312,55 @@ class EditorFileCommandRequestTest {
                         read,
                         EditorOverwritePolicy.REJECT_EXISTING,
                         Optional.of(new EditorModelTrackSelectionOptions(EditorModelTrackTarget.first()))));
+    }
+
+    @Test
+    void psdImportOptionsValidateBlendModePolicyPreviewRatioAndCommandCompatibility() {
+        UserFileHandle read = handle(UserFileMode.READ, UserFileHandleState.ACTIVE, false);
+        UserFileHandle write = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+
+        EditorPsdImportOptions defaults = EditorPsdImportOptions.defaults();
+        assertEquals(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, defaults.blendModePolicy());
+        assertTrue(defaults.previewReductionRatio().isEmpty());
+        assertTrue(defaults.supports(EditorFileCommand.OPEN));
+
+        for (int ratio : List.of(1, 2, 4, 8)) {
+            EditorPsdImportOptions withRatio = EditorPsdImportOptions.withPreviewReductionRatio(ratio);
+            assertEquals(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, withRatio.blendModePolicy());
+            assertEquals(OptionalInt.of(ratio), withRatio.previewReductionRatio());
+            assertTrue(EditorPsdImportOptions.isValidPreviewReductionRatio(ratio));
+        }
+
+        EditorPsdImportOptions explicit =
+                new EditorPsdImportOptions(PsdBlendModePolicy.FORCE_5_2_EARLIER, OptionalInt.of(4));
+        assertEquals(PsdBlendModePolicy.FORCE_5_2_EARLIER, explicit.blendModePolicy());
+        assertEquals(OptionalInt.of(4), explicit.previewReductionRatio());
+        EditorFileCommandRequest openReq = new EditorFileCommandRequest(
+                EditorFileCommand.OPEN, read, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(explicit));
+        assertEquals(Optional.of(explicit), openReq.options());
+
+        for (int invalid : List.of(-1, 0, 3, 5, 6, 16)) {
+            assertThrows(
+                    IllegalArgumentException.class, () -> EditorPsdImportOptions.withPreviewReductionRatio(invalid));
+        }
+        assertThrows(NullPointerException.class, () -> new EditorPsdImportOptions(null, OptionalInt.empty()));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorPsdImportOptions(PsdBlendModePolicy.FOLLOW_TARGET_VERSION, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.REIMPORT_PSD,
+                        read,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(defaults)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.SAVE_AS,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(defaults)));
     }
 
     @Test

@@ -35,6 +35,13 @@ public final class TextureAtlasAutoLayoutDispatcher {
     private final TextureAtlasLayoutService layouts;
     private final TextureAtlasLifecycleEvents lifecycleEvents;
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutDispatcher} instance.
+     *
+     * @param algorithms the algorithms
+     * @param selection the selection
+     * @param layouts the layouts
+     */
     public TextureAtlasAutoLayoutDispatcher(
             final RuntimeTextureAtlasLayoutAlgorithmRegistry algorithms,
             final TextureAtlasAutoLayoutSelection selection,
@@ -42,6 +49,14 @@ public final class TextureAtlasAutoLayoutDispatcher {
         this(algorithms, selection, layouts, new TextureAtlasLifecycleEvents());
     }
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutDispatcher} instance.
+     *
+     * @param algorithms the algorithms
+     * @param selection the selection
+     * @param layouts the layouts
+     * @param lifecycleEvents the lifecycle events
+     */
     public TextureAtlasAutoLayoutDispatcher(
             final RuntimeTextureAtlasLayoutAlgorithmRegistry algorithms,
             final TextureAtlasAutoLayoutSelection selection,
@@ -53,7 +68,11 @@ public final class TextureAtlasAutoLayoutDispatcher {
         this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
     }
 
-    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    /**
+     * Attaches the session broker used for runtime-owned texture-atlas observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
     }

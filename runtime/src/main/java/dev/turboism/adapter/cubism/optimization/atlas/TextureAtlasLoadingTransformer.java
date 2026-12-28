@@ -69,6 +69,11 @@ public final class TextureAtlasLoadingTransformer implements TargetedClassFileTr
 
     private final boolean parallel;
 
+    /**
+     * Creates a new {@code TextureAtlasLoadingTransformer} instance.
+     *
+     * @param parallel whether parallel is enabled
+     */
     public TextureAtlasLoadingTransformer(final boolean parallel) {
         this.parallel = parallel;
     }

@@ -149,11 +149,19 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
         composedShape = List.copyOf(shape);
     }
 
-    /** Returns the most recent transform rejection, or null. */
+    /**
+     * Returns the most recent transform rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns the number of successfully rewritten class observations. */
+    /**
+     * Returns the number of successfully rewritten class observations.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

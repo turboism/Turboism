@@ -17,10 +17,18 @@ import javax.swing.JPanel;
 
 /** Small interactive preview sharing the import scene and the viewer's bounded render worker. */
 public final class ModelPreviewPanel extends JPanel implements AutoCloseable {
+    /** Canvas. */
     private final PreviewCanvas canvas = new PreviewCanvas();
+    /** Controller. */
     private final ModelViewerController controller;
 
-    /** Creates an import preview with localized controls; closing it releases its worker. */
+    /**
+     * Creates an import preview with localized controls; closing it releases its worker.
+     *
+     * @param scene the scene
+     * @param text the text
+     * @param log the log
+     */
     public ModelPreviewPanel(ViewerScene scene, Function<String, String> text, Consumer<Throwable> log) {
         super(new BorderLayout(0, 6));
         setName("model-import-preview");

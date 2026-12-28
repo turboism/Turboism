@@ -16032,6 +16032,90 @@
         "versions": "5.0.00-5.3.05",
         "template": 14
       }
+    ],
+    "cubism.editor-model.parameter-bookmark-label-set.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label-set.owner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label-set.labels": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-carrier-track-set.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.title": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.param-ids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.owner-track-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.track-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.canvas-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.view-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-bookmark-label.window-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
     ]
   },
   "envelopes": [

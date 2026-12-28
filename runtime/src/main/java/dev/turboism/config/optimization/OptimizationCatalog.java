@@ -65,6 +65,7 @@ public final class OptimizationCatalog {
 
     // ---------------------------------------------------------------- launcher-hosted preferences
 
+    /** Model update skip. */
     public static final Optimization MODEL_UPDATE_SKIP = new Optimization(
             "modelUpdateSkip",
             "model-update-skip",
@@ -77,6 +78,7 @@ public final class OptimizationCatalog {
             "settings.optimization.model-update-skip.tooltip",
             List.of());
 
+    /** Incremental update. */
     public static final Optimization INCREMENTAL_UPDATE = new Optimization(
             "incrementalUpdate",
             "incremental-update",
@@ -106,6 +108,7 @@ public final class OptimizationCatalog {
             List.of(new Optimization.Relation(
                     Optimization.Relation.Kind.REQUIRES, INCREMENTAL_UPDATE, "incrementalUpdate-disabled")));
 
+    /** Uniform location cache. */
     public static final Optimization UNIFORM_LOCATION_CACHE = new Optimization(
             "uniformLocationCache",
             "uniform-location-cache",
@@ -161,6 +164,7 @@ public final class OptimizationCatalog {
             List.of(new Optimization.Relation(
                     Optimization.Relation.Kind.REQUIRES, MODEL_UPDATE_SKIP, "modelUpdateSkip-disabled")));
 
+    /** Input path elision. */
     public static final Optimization INPUT_PATH_ELISION = new Optimization(
             "inputPathElision",
             "input-path-elision",
@@ -173,6 +177,7 @@ public final class OptimizationCatalog {
             "settings.optimization.input-path-elision.tooltip",
             List.of());
 
+    /** Mesa gl thread. */
     public static final Optimization MESA_GL_THREAD = new Optimization(
             "mesaGlThread",
             "mesa-gl-thread",
@@ -185,6 +190,7 @@ public final class OptimizationCatalog {
             "settings.optimization.mesa-gl-thread.tooltip",
             List.of());
 
+    /** Async readback. */
     public static final Optimization ASYNC_READBACK = new Optimization(
             "asyncReadback",
             "async-readback",
@@ -226,6 +232,7 @@ public final class OptimizationCatalog {
             "settings.optimization.shader-uniform.tooltip",
             List.of());
 
+    /** Matrix scratch. */
     public static final Optimization MATRIX_SCRATCH = new Optimization(
             "matrixScratch",
             "matrix-scratch",
@@ -238,6 +245,7 @@ public final class OptimizationCatalog {
             "settings.optimization.matrix-scratch.tooltip",
             List.of());
 
+    /** Warp position projection. */
     public static final Optimization WARP_POSITION_PROJECTION = new Optimization(
             "warpPositionProjection",
             "warp-position-projection",
@@ -250,6 +258,7 @@ public final class OptimizationCatalog {
             "settings.optimization.warp-position-projection.tooltip",
             List.of());
 
+    /** Reinit pair elision. */
     public static final Optimization REINIT_PAIR_ELISION = new Optimization(
             "reinitPairElision",
             "reinit-pair-elision",
@@ -262,6 +271,7 @@ public final class OptimizationCatalog {
             "settings.optimization.reinit-pair-elision.tooltip",
             List.of());
 
+    /** Clip mask deduplication. */
     public static final Optimization CLIP_MASK_DEDUPLICATION = new Optimization(
             "clipMaskDeduplication",
             "clip-mask-deduplication",
@@ -291,6 +301,7 @@ public final class OptimizationCatalog {
             List.of(new Optimization.Relation(
                     Optimization.Relation.Kind.REQUIRES, CLIP_MASK_DEDUPLICATION, "clipMaskDeduplication-disabled")));
 
+    /** Extended interpolation incremental setup. */
     public static final Optimization EXTENDED_INTERPOLATION_INCREMENTAL_SETUP = new Optimization(
             "extendedInterpolationIncrementalSetup",
             "extended-interpolation-incremental-setup",
@@ -303,6 +314,7 @@ public final class OptimizationCatalog {
             "settings.optimization.extended-interpolation-incremental-setup.tooltip",
             List.of());
 
+    /** Model instance coalesce. */
     public static final Optimization MODEL_INSTANCE_COALESCE = new Optimization(
             "modelInstanceCoalesce",
             "model-instance-coalesce",
@@ -315,6 +327,7 @@ public final class OptimizationCatalog {
             "settings.optimization.model-instance-coalesce.tooltip",
             List.of());
 
+    /** Inspector property bypass. */
     public static final Optimization INSPECTOR_PROPERTY_BYPASS = new Optimization(
             "inspectorPropertyBypass",
             "inspector-property-bypass",
@@ -505,6 +518,7 @@ public final class OptimizationCatalog {
 
     // ------------------------------------------------------------ root-level asset-load preferences
 
+    /** Mesh triangulation hash. */
     public static final Optimization MESH_TRIANGULATION_HASH = new Optimization(
             "meshTriangulationHashFix",
             "mesh-triangulation-hash",
@@ -534,6 +548,7 @@ public final class OptimizationCatalog {
             "settings.mesh-triangulation.edge-index.tooltip",
             List.of());
 
+    /** Atlas tile bbox. */
     public static final Optimization ATLAS_TILE_BBOX = new Optimization(
             "atlasTileBbox",
             "atlas-tile-bbox",
@@ -546,6 +561,7 @@ public final class OptimizationCatalog {
             "settings.atlas.tile-bbox.tooltip",
             List.of());
 
+    /** Atlas cache reuse. */
     public static final Optimization ATLAS_CACHE_REUSE = new Optimization(
             "atlasCacheReuse",
             "atlas-cache-reuse",
@@ -881,6 +897,14 @@ public final class OptimizationCatalog {
     /**
      * One toggle row rendered on the Performance settings page, controlling one or more persisted
      * optimizations together.
+     *
+     * @param contributionId the contribution id
+     * @param section the section
+     * @param index the index
+     * @param members the members
+     * @param labelKey the label key
+     * @param tooltipKey the tooltip key
+     * @param referenceLink the reference link
      */
     public record UiRow(
             /** Settings row id used as component name and tooltip lookup key. */
@@ -898,6 +922,17 @@ public final class OptimizationCatalog {
             /** Optional external HTTPS reference link rendered beside the row. */
             Optional<Optimization.ReferenceLink> referenceLink) {
 
+        /**
+         * Creates a new {@code UiRow} instance.
+         *
+         * @param contributionId the contribution id
+         * @param section the section
+         * @param index the index
+         * @param members the members
+         * @param labelKey the label key
+         * @param tooltipKey the tooltip key
+         * @param referenceLink the reference link
+         */
         public UiRow {
             contributionId = requireNonBlank(contributionId, "contributionId");
             section = requireNonBlank(section, "section");
@@ -1065,33 +1100,59 @@ public final class OptimizationCatalog {
 
     private OptimizationCatalog() {}
 
-    /** All entries in declaration order; the launcher/installer/docs views derive from this. */
+    /**
+     * All entries in declaration order; the launcher/installer/docs views derive from this.
+     *
+     * @return the all
+     */
     public static List<Optimization> all() {
         return ALL;
     }
 
-    /** Returns Performance-tab UI toggle rows in render order. */
+    /**
+     * Returns Performance-tab UI toggle rows in render order.
+     *
+     * @return the ui rows
+     */
     public static List<UiRow> uiRows() {
         return UI_ROWS;
     }
 
-    /** Returns the Performance-tab UI row matching {@code contributionId}, or empty. */
+    /**
+     * Returns the Performance-tab UI row matching {@code contributionId}, or empty.
+     *
+     * @param contributionId the contribution id
+     * @return the ui row by contribution id
+     */
     public static Optional<UiRow> uiRowByContributionId(final String contributionId) {
         return Optional.ofNullable(contributionId == null ? null : BY_UI_CONTRIBUTION_ID.get(contributionId));
     }
 
-    /** The entries that persist a preference, i.e. the ones with a config key and a settings row. */
+    /**
+     * The entries that persist a preference, i.e. the ones with a config key and a settings row.
+     *
+     * @return the persisted
+     */
     public static List<Optimization> persisted() {
         return PERSISTED;
     }
 
-    /** Returns {@code true} when {@code entry} defaults to enabled in clean configs and Balanced. */
+    /**
+     * Returns {@code true} when {@code entry} defaults to enabled in clean configs and Balanced.
+     *
+     * @param entry the entry
+     * @return {@code true} if is default enabled
+     */
     public static boolean isDefaultEnabled(final Optimization entry) {
         Objects.requireNonNull(entry, "entry");
         return entry.persisted() && !DEFAULT_OFF_OPTIMIZATIONS.contains(entry);
     }
 
-    /** Returns persisted optimizations enabled by default in clean configs and Balanced. */
+    /**
+     * Returns persisted optimizations enabled by default in clean configs and Balanced.
+     *
+     * @return the default enabled
+     */
     public static List<Optimization> defaultEnabled() {
         return DEFAULT_ENABLED;
     }
@@ -1099,6 +1160,10 @@ public final class OptimizationCatalog {
     /**
      * Returns {@code true} when either {@code first} or {@code second} declares a {@code CONFLICTS}
      * relation targeting the other.
+     *
+     * @param first the first
+     * @param second the second
+     * @return {@code true} if conflicts succeeds
      */
     public static boolean conflicts(final Optimization first, final Optimization second) {
         Objects.requireNonNull(first, "first");
@@ -1119,12 +1184,21 @@ public final class OptimizationCatalog {
         return false;
     }
 
-    /** Returns persisted optimizations promoted from v0.70.2 default-off to current default-on. */
+    /**
+     * Returns persisted optimizations promoted from v0.70.2 default-off to current default-on.
+     *
+     * @return the legacy promoted defaults
+     */
     public static List<Optimization> legacyPromotedDefaults() {
         return LEGACY_PROMOTED_DEFAULTS;
     }
 
-    /** Returns {@code true} when {@code key} belongs to the v0.70.2 promoted-defaults set. */
+    /**
+     * Returns {@code true} when {@code key} belongs to the v0.70.2 promoted-defaults set.
+     *
+     * @param key the key
+     * @return {@code true} if is legacy promoted default key
+     */
     public static boolean isLegacyPromotedDefaultKey(final String key) {
         return key != null && LEGACY_PROMOTED_DEFAULT_KEY_SET.contains(key);
     }
@@ -1132,39 +1206,66 @@ public final class OptimizationCatalog {
     /**
      * The persisted entries in {@code settings-layout.txt} order, i.e. by
      * {@link #SECTIONS section} and then by render index.
+     *
+     * @return the placed
      */
     public static List<Optimization> placed() {
         return PLACED;
     }
 
-    /** @throws IllegalArgumentException when no entry declares {@code key} (write paths fail closed) */
+    /**
+     * @throws IllegalArgumentException when no entry declares {@code key} (write paths fail closed)
+     *
+     * @param key the key
+     * @return the require by key
+     */
     public static Optimization requireByKey(final String key) {
         final Optimization entry = BY_KEY.get(key);
         if (entry == null) throw new IllegalArgumentException("Unknown native optimization: " + key);
         return entry;
     }
 
-    /** @return the entry for {@code key}, or empty for a non-optimization config key */
+    /**
+     * @return the entry for {@code key}, or empty for a non-optimization config key
+     *
+     * @param key the key
+     */
     public static Optional<Optimization> byKey(final String key) {
         return Optional.ofNullable(key == null ? null : BY_KEY.get(key));
     }
 
-    /** @return the entry that reports {@code protocolId}, or empty for an unknown protocol */
+    /**
+     * @return the entry that reports {@code protocolId}, or empty for an unknown protocol
+     *
+     * @param protocolId the protocol id
+     */
     public static Optional<Optimization> byProtocol(final String protocolId) {
         return Optional.ofNullable(protocolId == null ? null : BY_PROTOCOL.get(protocolId));
     }
 
-    /** @return the entry that renders the settings row {@code contributionId} */
+    /**
+     * @return the entry that renders the settings row {@code contributionId}
+     *
+     * @param contributionId the contribution id
+     */
     public static Optional<Optimization> byContributionId(final String contributionId) {
         return Optional.ofNullable(contributionId == null ? null : BY_CONTRIBUTION_ID.get(contributionId));
     }
 
-    /** Every declared protocol id and the entry whose install outcome it proves. */
+    /**
+     * Every declared protocol id and the entry whose install outcome it proves.
+     *
+     * @return the protocols
+     */
     public static Map<String, Optimization> protocols() {
         return BY_PROTOCOL;
     }
 
-    /** {@code PERSISTED_LAUNCHER} keys in declaration order. */
+    /**
+     * {@code PERSISTED_LAUNCHER} keys in declaration order.
+     *
+     * @return the launcher field names
+     */
     public static List<String> launcherFieldNames() {
         return ALL.stream()
                 .filter(entry -> entry.access() == Optimization.Access.PERSISTED_LAUNCHER)
@@ -1177,12 +1278,18 @@ public final class OptimizationCatalog {
      * validator type-checks. The launcher's non-optimization companions ({@code cubismJvm},
      * {@code graalVmPath}, {@code zgc}, {@code memoryProfile}) are deliberately absent: each has
      * its own diagnostic code and value shape.
+     *
+     * @return the boolean launcher field names
      */
     public static List<String> booleanLauncherFieldNames() {
         return launcherFieldNames();
     }
 
-    /** {@code PERSISTED_ROOT} keys in declaration order. */
+    /**
+     * {@code PERSISTED_ROOT} keys in declaration order.
+     *
+     * @return the root field names
+     */
     public static List<String> rootFieldNames() {
         return ALL.stream()
                 .filter(entry -> entry.access() == Optimization.Access.PERSISTED_ROOT)

@@ -125,7 +125,11 @@ public final class CapabilityAdmission {
         return admitted.stream().findFirst();
     }
 
-    /** Returns the complete immutable rule table. */
+    /**
+     * Returns the complete immutable rule table.
+     *
+     * @return the rules
+     */
     public static Set<CapabilityRule> rules() {
         return RULES;
     }

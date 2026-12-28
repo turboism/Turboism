@@ -9,7 +9,18 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** One plugin-owned item under an arbitrary top-level and nested menu path. */
+/**
+ * One plugin-owned item under an arbitrary top-level and nested menu path.
+ *
+ * @param pluginId the plugin id
+ * @param contributionId the contribution id
+ * @param nativeItemId the native item id
+ * @param rootLabel the root label
+ * @param submenuPath the submenu path
+ * @param label the label
+ * @param actionId the action id
+ * @param order the order
+ */
 public record TopMenuItemDescriptor(
         String pluginId,
         String contributionId,
@@ -19,6 +30,18 @@ public record TopMenuItemDescriptor(
         String label,
         String actionId,
         int order) {
+    /**
+     * Creates a new {@code TopMenuItemDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param nativeItemId the native item id
+     * @param rootLabel the root label
+     * @param submenuPath the submenu path
+     * @param label the label
+     * @param actionId the action id
+     * @param order the order
+     */
     public TopMenuItemDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         contributionId = Requirements.text(contributionId, "contributionId");

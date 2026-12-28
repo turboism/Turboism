@@ -42,9 +42,13 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     /** Bounded rejection identities reported to the native gate. */
     public static final String ATTACH_FAILED_KEY = "export-settings.attach-failed";
 
+    /** Option ambiguous key. */
     public static final String OPTION_AMBIGUOUS_KEY = "export-settings.option-ambiguous";
+    /** Stale plugin key. */
     public static final String STALE_PLUGIN_KEY = "export-settings.stale-plugin";
+    /** Stale host key. */
     public static final String STALE_HOST_KEY = "export-settings.stale-host";
+    /** Cleanup failed key. */
     public static final String CLEANUP_FAILED_KEY = "export-settings.cleanup-failed";
     /** The contributed selection could not be read back from the attached panel. */
     public static final String SELECTION_UNREADABLE_KEY = "export-settings.selection-unreadable";
@@ -103,6 +107,11 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     /** Effective UI locale for inline runtime-owned controls inside the native export dialog. */
     private volatile Locale locale = Locale.ENGLISH;
 
+    /**
+     * Creates a new {@code RuntimeExportSettingsAuthority} instance.
+     *
+     * @param identitySource the identity source
+     */
     public RuntimeExportSettingsAuthority(final Supplier<Optional<ExportSettingsIdentity>> identitySource) {
         this(identitySource, ExportSettingsAttachBackend::new);
     }
@@ -114,7 +123,15 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         this.backendFactory = Objects.requireNonNull(backendFactory, "backendFactory");
     }
 
-    /** Registers one plugin-scoped registry and its label resolver. */
+    /**
+     * Registers one plugin-scoped registry and its label resolver.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param registry the registry
+     * @param labelResolver the label resolver
+     * @return the register
+     */
     public Registration register(
             final String pluginId,
             final long pluginGeneration,
@@ -164,7 +181,11 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         protectedExportRedirectSeamInstalled = true;
     }
 
-    /** Whether the exporter-side staging redirect is live for this host generation. */
+    /**
+     * Whether the exporter-side staging redirect is live for this host generation.
+     *
+     * @return {@code true} if protected export redirect seam installed succeeds
+     */
     public boolean protectedExportRedirectSeamInstalled() {
         return protectedExportRedirectSeamInstalled;
     }
@@ -174,12 +195,18 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
      *
      * <p>{@code null} unwires orchestration: checked options fall back to the inert
      * checked-always-reject behaviour and every chooser pick passes through.</p>
+     *
+     * @param orchestrator the orchestrator
      */
     public void protectedExportOrchestrator(final ProtectedExportOrchestrator orchestrator) {
         protectedExportOrchestrator = orchestrator;
     }
 
-    /** The wired orchestrator, or empty when protected export is unavailable. */
+    /**
+     * The wired orchestrator, or empty when protected export is unavailable.
+     *
+     * @return the protected export orchestrator
+     */
     public Optional<ProtectedExportOrchestrator> protectedExportOrchestrator() {
         return Optional.ofNullable(protectedExportOrchestrator);
     }
@@ -199,12 +226,18 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
      * handoff stays silent because the session reports its own terminal outcome; every
      * other veto — structural, stale, plugin rejection, unwired orchestration — names
      * its bounded reason here so a confirmed dialog can never die silently.
+     *
+     * @param reporter the reporter
      */
     public void vetoReporter(final Consumer<ExportSettingsVetoDiagnostic> reporter) {
         vetoReporter = Objects.requireNonNull(reporter, "reporter");
     }
 
-    /** Sets the UI locale used for runtime-owned controls attached to the native export dialog. */
+    /**
+     * Sets the UI locale used for runtime-owned controls attached to the native export dialog.
+     *
+     * @param locale the locale
+     */
     public void locale(final Locale locale) {
         this.locale = locale == null ? Locale.ENGLISH : locale;
     }
@@ -212,6 +245,9 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     /**
      * Installs the optional bridge allowing contributed export options to open their owning
      * plugin's settings modal directly from the native Export Settings dialog.
+     *
+     * @param available the available
+     * @param opener the opener
      */
     public void pluginSettingsBridge(final Predicate<String> available, final BiConsumer<Window, String> opener) {
         pluginSettingsAvailable = Objects.requireNonNull(available, "available");
@@ -291,12 +327,20 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         pending.coordinator.complete(pending.invocation, ok, failureSummary, pending.targetName);
     }
 
-    /** Current verified host epoch; the orchestrator keys armed sessions to it. */
+    /**
+     * Current verified host epoch; the orchestrator keys armed sessions to it.
+     *
+     * @return the host generation
+     */
     public long hostGeneration() {
         return hostGeneration;
     }
 
-    /** Advances the verified host epoch; open dialogs from another epoch are invalidated. */
+    /**
+     * Advances the verified host epoch; open dialogs from another epoch are invalidated.
+     *
+     * @param generation the generation
+     */
     public void hostGeneration(final long generation) {
         if (generation < 0L) {
             throw new IllegalArgumentException("hostGeneration must not be negative");
@@ -910,7 +954,12 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         }
     }
 
-    /** Whether a plugin binding is currently registered (armed-session liveness gate). */
+    /**
+     * Whether a plugin binding is currently registered (armed-session liveness gate).
+     *
+     * @param pluginId the plugin id
+     * @return {@code true} if plugin binding live succeeds
+     */
     public boolean pluginBindingLive(final String pluginId) {
         synchronized (bindingsLock) {
             return !closed && bindings.containsKey(pluginId);

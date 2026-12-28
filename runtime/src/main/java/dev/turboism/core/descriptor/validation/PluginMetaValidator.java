@@ -22,22 +22,39 @@ public final class PluginMetaValidator implements JsonSchemaValidator {
         this(2);
     }
 
-    /** Schema v3 contract: v2 fields plus required {@code category} and optional {@code tags}. */
+    /**
+     * Schema v3 contract: v2 fields plus required {@code category} and optional {@code tags}.
+     *
+     * @return the v3
+     */
     public static PluginMetaValidator v3() {
         return new PluginMetaValidator(3);
     }
 
-    /** Schema v4 contract: v3 classification plus public event exports and imports. */
+    /**
+     * Schema v4 contract: v3 classification plus public event exports and imports.
+     *
+     * @return the v4
+     */
     public static PluginMetaValidator v4() {
         return new PluginMetaValidator(4);
     }
 
-    /** Schema v5 contract: v4 events plus embedded public event contract artifacts. */
+    /**
+     * Schema v5 contract: v4 events plus embedded public event contract artifacts.
+     *
+     * @return the v5
+     */
     public static PluginMetaValidator v5() {
         return new PluginMetaValidator(5);
     }
 
-    /** Validator for the declared schema version; versions other than 2-5 fail closed as v2. */
+    /**
+     * Validator for the declared schema version; versions other than 2-5 fail closed as v2.
+     *
+     * @param schemaVersion the schema version
+     * @return the for schema version
+     */
     public static PluginMetaValidator forSchemaVersion(final int schemaVersion) {
         return switch (schemaVersion) {
             case 3 -> v3();

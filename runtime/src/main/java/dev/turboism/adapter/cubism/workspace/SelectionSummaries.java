@@ -36,6 +36,9 @@ public final class SelectionSummaries {
      * {@code activeProjectId} only when the snapshot carries it — the project portion is
      * permission-gated upstream in the query path and intentionally absent from runtime
      * observation.
+     *
+     * @param snapshot the snapshot
+     * @return the from runtime snapshot
      */
     public static SelectionSummary fromRuntimeSnapshot(final CubismRuntimeSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
@@ -76,6 +79,9 @@ public final class SelectionSummaries {
      * in the query path, so it cannot participate in a runtime-global observation baseline —
      * including it would make query-driven and observer-driven summaries flap against each
      * other and leak the project id to subscribers without the project-read permission.
+     *
+     * @param summary the summary
+     * @return the observed identity
      */
     public static SelectionSummary observedIdentity(final SelectionSummary summary) {
         Objects.requireNonNull(summary, "summary");

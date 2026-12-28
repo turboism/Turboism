@@ -17,6 +17,10 @@ import java.util.Objects;
  * helpers. The shared shape gate in {@link AtlasTileBboxPatcher} admits both; the reviewed
  * class per generation comes from the {@code atlas-tile-bbox} target-class table. A class name
  * the table does not list fails closed.</p>
+ *
+ * @param internalName the internal name
+ * @param className the class name
+ * @param hostLabel the host label
  */
 public record AtlasTileBboxTarget(String internalName, String className, String hostLabel) {
 
@@ -29,6 +33,13 @@ public record AtlasTileBboxTarget(String internalName, String className, String 
         this(internalName, internalName.replace('/', '.'), hostLabel);
     }
 
+    /**
+     * Creates a new {@code AtlasTileBboxTarget} instance.
+     *
+     * @param internalName the internal name
+     * @param className the class name
+     * @param hostLabel the host label
+     */
     public AtlasTileBboxTarget {
         Objects.requireNonNull(internalName, "internalName");
         Objects.requireNonNull(className, "className");

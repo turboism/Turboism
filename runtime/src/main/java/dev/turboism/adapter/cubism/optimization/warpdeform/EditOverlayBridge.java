@@ -139,12 +139,20 @@ public final class EditOverlayBridge implements AutoCloseable {
     private final LongAdder overlayUploadsElided = new LongAdder();
     private final LongAdder failures = new LongAdder();
 
-    /** Updates the default enable state used when explicit system properties are unset. */
+    /**
+     * Updates the default enable state used when explicit system properties are unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         PREFERENCE.setConfiguredDefault(enabled);
     }
 
-    /** Returns whether overlay elision is enabled by explicit property or configured default. */
+    /**
+     * Returns whether overlay elision is enabled by explicit property or configured default.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return PREFERENCE.isEnabled();
     }
@@ -214,7 +222,11 @@ public final class EditOverlayBridge implements AutoCloseable {
         lifecycle.close(this::clearCaches);
     }
 
-    /** Returns immutable telemetry counters for overlay elision and draw upload caching. */
+    /**
+     * Returns immutable telemetry counters for overlay elision and draw upload caching.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> counters = new LinkedHashMap<>();
         counters.put(STAT_ACTIVE, isOperational() ? 1L : 0L);

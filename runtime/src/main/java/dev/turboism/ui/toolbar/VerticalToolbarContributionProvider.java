@@ -18,6 +18,13 @@ public final class VerticalToolbarContributionProvider implements EditorUiContri
     private final VerticalToolbarHostOperations host;
     private final EditorUiActionRouter actionRouter;
 
+    /**
+     * Creates a new {@code VerticalToolbarContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     */
     public VerticalToolbarContributionProvider(
             final EditorUiProviderAdmission admission,
             final VerticalToolbarHostOperations host,

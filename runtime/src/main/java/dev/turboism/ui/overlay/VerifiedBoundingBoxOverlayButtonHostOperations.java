@@ -84,11 +84,24 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
     private volatile List<BoundingBoxOverlayButtonDescriptor> descriptors = List.of();
     private volatile long lastPositionLogNanos;
 
+    /**
+     * Creates a new {@code VerifiedBoundingBoxOverlayButtonHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     */
     public VerifiedBoundingBoxOverlayButtonHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiPluginResourceRegistry resources) {
         this(resolver, resources, (VerifiedMemberResolver) null);
     }
 
+    /**
+     * Creates a new {@code VerifiedBoundingBoxOverlayButtonHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     * @param editorModelResolver the editor model resolver
+     */
     public VerifiedBoundingBoxOverlayButtonHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,
@@ -161,6 +174,10 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
      * JDK-callback entry point called from transformed host bytecode on the visible update
      * path. Returns the cached {@code Object[]} of current native custom button entities in
      * stable contribution order; never allocates a new array per update.
+     *
+     * @param overlay the overlay
+     * @param sceneGraph the scene graph
+     * @return the custom button entities
      */
     public Object[] customButtonEntities(final Object overlay, final Object sceneGraph) {
         final List<BoundingBoxOverlayButtonDescriptor> current = descriptors;

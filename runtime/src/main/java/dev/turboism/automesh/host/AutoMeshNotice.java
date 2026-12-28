@@ -16,11 +16,23 @@ import java.util.Objects;
  */
 public record AutoMeshNotice(Severity severity, String message, boolean popup) {
 
-    /** Creates a status-bar-only notice. */
+    /**
+     * Creates a status-bar-only notice.
+     *
+     * @param severity the severity
+     * @param message the message
+     */
     public AutoMeshNotice(final Severity severity, final String message) {
         this(severity, message, false);
     }
 
+    /**
+     * Creates a new {@code AutoMeshNotice} instance.
+     *
+     * @param severity the severity
+     * @param message the message
+     * @param popup whether popup is enabled
+     */
     public AutoMeshNotice {
         severity = Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(message, "message");

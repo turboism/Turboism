@@ -40,6 +40,13 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
     private final String idValueMethod;
     private final String idValueDescriptor;
 
+    /**
+     * Creates a new {@code ParameterNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     */
     public ParameterNativeMethodTransformer(
             final String ownerInternalName, final String methodName, final String descriptor) {
         this(
@@ -55,6 +62,14 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 ID_VALUE_DESCRIPTOR);
     }
 
+    /**
+     * Creates a new {@code ParameterNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     */
     public ParameterNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,
@@ -73,6 +88,20 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 ID_VALUE_DESCRIPTOR);
     }
 
+    /**
+     * Creates a new {@code ParameterNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param sourceOwner the source owner
+     * @param sourceIdMethod the source id method
+     * @param sourceIdDescriptor the source id descriptor
+     * @param idOwner the id owner
+     * @param idValueMethod the id value method
+     * @param idValueDescriptor the id value descriptor
+     */
     public ParameterNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,

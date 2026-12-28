@@ -19,6 +19,13 @@ public final class PaletteToolbarContributionProvider implements EditorUiContrib
     private final PaletteToolbarHostOperations host;
     private final EditorUiActionRouter actionRouter;
 
+    /**
+     * Creates a new {@code PaletteToolbarContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     */
     public PaletteToolbarContributionProvider(
             final EditorUiProviderAdmission admission,
             final PaletteToolbarHostOperations host,

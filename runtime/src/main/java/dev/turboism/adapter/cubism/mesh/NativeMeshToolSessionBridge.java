@@ -21,7 +21,14 @@ public final class NativeMeshToolSessionBridge {
 
     private NativeMeshToolSessionBridge() {}
 
-    /** Installs the single bootstrap-owned binding for an exact host generation. */
+    /**
+     * Installs the single bootstrap-owned binding for an exact host generation.
+     *
+     * @param owner the owner
+     * @param hostGeneration the host generation
+     * @param resolver the resolver
+     * @param listener the listener
+     */
     public static void install(
             final Object owner,
             final long hostGeneration,
@@ -42,7 +49,11 @@ public final class NativeMeshToolSessionBridge {
         }
     }
 
-    /** Removes a binding only when the supplied owner still owns it. */
+    /**
+     * Removes a binding only when the supplied owner still owns it.
+     *
+     * @param owner the owner
+     */
     public static void uninstall(final Object owner) {
         if (owner == null) return;
         final NativeMeshToolSession stale;
@@ -58,7 +69,12 @@ public final class NativeMeshToolSessionBridge {
         closeAndNotify(stale, listener);
     }
 
-    /** Opens and publishes a verified session after native {@code startMode(List)} returns. */
+    /**
+     * Opens and publishes a verified session after native {@code startMode(List)} returns.
+     *
+     * @param mode the mode
+     * @param startEntries the start entries
+     */
     @SuppressWarnings("ReferenceEquality") // Binding identity is the generation lease, not record value equality.
     public static void afterStart(final Object mode, final List<?> startEntries) {
         final long started = System.nanoTime();
@@ -127,7 +143,11 @@ public final class NativeMeshToolSessionBridge {
         report("afterStart", outcome, started, failure);
     }
 
-    /** Revokes the matching session before native {@code endMode()} executes. */
+    /**
+     * Revokes the matching session before native {@code endMode()} executes.
+     *
+     * @param mode the mode
+     */
     public static void beforeEnd(final Object mode) {
         revoke("beforeEnd", session -> mode != null && session.identity().mode() == mode);
     }
@@ -201,6 +221,9 @@ public final class NativeMeshToolSessionBridge {
     /**
      * Revokes after a successful document mode switch, including native confirmation/cancel paths
      * that bypass {@code endMode()}. Re-entering the same mode or switching another document is a no-op.
+     *
+     * @param document the document
+     * @param nextMode the next mode
      */
     public static void afterEditModeChanged(final Object document, final Object nextMode) {
         eventBroker.publishRuntimeSync(new EditModeChangedEvent(document, nextMode));
@@ -339,10 +362,18 @@ public final class NativeMeshToolSessionBridge {
 
     /** Receives validated session publication and exact-session revocation. */
     public interface SessionListener {
-        /** Publishes a new native mesh-session lease to its coordinator. */
+        /**
+         * Publishes a new native mesh-session lease to its coordinator.
+         *
+         * @param session the session
+         */
         void opened(NativeMeshToolSession session);
 
-        /** Revokes the matching session and its active custom tool. */
+        /**
+         * Revokes the matching session and its active custom tool.
+         *
+         * @param session the session
+         */
         void closed(NativeMeshToolSession session);
     }
 

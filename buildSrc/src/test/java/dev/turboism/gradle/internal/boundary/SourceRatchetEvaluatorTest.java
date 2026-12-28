@@ -71,6 +71,41 @@ class SourceRatchetEvaluatorTest {
     }
 
     @Test
+    void enforcesDirectoryLegacyFileLimitsAndRejectsStaleOrMissingEntries(@TempDir Path tempDir) throws IOException {
+        Path cubismDir = tempDir.resolve("runtime/src/main/java/dev/turboism/adapter/cubism");
+        Files.createDirectories(cubismDir.resolve("legacy"));
+        writeLines(cubismDir.resolve("legacy/WithinLimit.java"), 60);
+        writeLines(cubismDir.resolve("legacy/Exceeded.java"), 66);
+        writeLines(cubismDir.resolve("legacy/Shrunk.java"), 45);
+
+        SourceRatchetEvaluator.DirectoryRatchet spec = new SourceRatchetEvaluator.DirectoryRatchet(
+                "cubismSubPackages",
+                "Cubism sub-package",
+                "runtime/src/main/java/dev/turboism/adapter/cubism",
+                SourceRatchetEvaluator.Scope.SUBPACKAGES_ONLY,
+                null,
+                50,
+                "",
+                "decompose domain monoliths",
+                Map.of(
+                        "legacy/WithinLimit.java", 60,
+                        "legacy/Exceeded.java", 65,
+                        "legacy/Shrunk.java", 70,
+                        "legacy/Deleted.java", 80));
+
+        List<String> violations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, spec, true);
+        assertEquals(3, violations.size());
+        assertTrue(violations.get(0).contains("legacy/Exceeded.java has 66 lines (limit: 65)"));
+        assertTrue(violations.get(1).contains("allowlist entry is stale")
+                && violations.get(1).contains("legacy/Shrunk.java now has 45 lines (<= default ceiling 50)"));
+        assertTrue(violations.get(2).contains("allowlist entry is stale")
+                && violations.get(2).contains("legacy/Deleted.java no longer exists"));
+
+        List<String> fixtureViolations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, spec, false);
+        assertEquals(2, fixtureViolations.size());
+    }
+
+    @Test
     void enforcesRuntimeTopPackageRatchetsAndExactCoverage(@TempDir Path tempDir) throws IOException {
         Path devRoot = tempDir.resolve("runtime/src/main/java/dev/turboism");
         Files.createDirectories(devRoot.resolve("shell"));

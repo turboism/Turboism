@@ -21,7 +21,14 @@ public final class CurrentPageTextureAtlasPlanner {
             descending(TextureAtlasLayoutItem::width),
             descending(i -> Math.max(i.width(), i.height())));
 
-    /** Plans this page only; inputs not present in placements are overflow. */
+    /**
+     * Plans this page only; inputs not present in placements are overflow.
+     *
+     * @param items the items
+     * @param constraints the constraints
+     * @param parallel whether parallel is enabled
+     * @return the plan
+     */
     public TextureAtlasLayoutPlan plan(
             List<TextureAtlasLayoutItem> items, TextureAtlasLayoutConstraints constraints, boolean parallel) {
         Objects.requireNonNull(constraints, "constraints");

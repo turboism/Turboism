@@ -43,6 +43,15 @@ public final class CommandMatcher {
      * is the action id), or {@link #recentFileId()} and optional {@link #path()} for a
      * {@link Kind#PROJECT} row — and an optional declared keyboard {@link #shortcut()} or badge.
      * Unused payload slots are {@code null}.
+     *
+     * @param kind the kind
+     * @param id the id
+     * @param name the name
+     * @param command the command
+     * @param pluginId the plugin id
+     * @param shortcut the shortcut
+     * @param recentFileId the recent file id
+     * @param path the path
      */
     public record Entry(
             Kind kind,
@@ -53,6 +62,18 @@ public final class CommandMatcher {
             String shortcut,
             RecentFileId recentFileId,
             String path) {
+        /**
+         * Creates a new {@code Entry} instance.
+         *
+         * @param kind the kind
+         * @param id the id
+         * @param name the name
+         * @param command the command
+         * @param pluginId the plugin id
+         * @param shortcut the shortcut
+         * @param recentFileId the recent file id
+         * @param path the path
+         */
         public Entry {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(id, "id");
@@ -95,23 +116,53 @@ public final class CommandMatcher {
             return kind == Kind.PROJECT && path != null ? path : id;
         }
 
-        /** A host-command row without a declared shortcut. */
+        /**
+         * A host-command row without a declared shortcut.
+         *
+         * @param command the command
+         * @param id the id
+         * @param name the name
+         * @return the command
+         */
         public static Entry command(final EditorCommand command, final String id, final String name) {
             return command(command, id, name, null);
         }
 
-        /** A host-command row with an optional keyboard shortcut. */
+        /**
+         * A host-command row with an optional keyboard shortcut.
+         *
+         * @param command the command
+         * @param id the id
+         * @param name the name
+         * @param shortcut the shortcut
+         * @return the command
+         */
         public static Entry command(
                 final EditorCommand command, final String id, final String name, final String shortcut) {
             return new Entry(Kind.COMMAND, id, name, command, null, shortcut, null, null);
         }
 
-        /** A plugin-action row owned by {@code pluginId}; {@code id} is the action id. */
+        /**
+         * A plugin-action row owned by {@code pluginId}; {@code id} is the action id.
+         *
+         * @param pluginId the plugin id
+         * @param actionId the action id
+         * @param name the name
+         * @return the action
+         */
         public static Entry action(final String pluginId, final String actionId, final String name) {
             return action(pluginId, actionId, name, null);
         }
 
-        /** A plugin-action row owned by {@code pluginId} with an optional keyboard shortcut. */
+        /**
+         * A plugin-action row owned by {@code pluginId} with an optional keyboard shortcut.
+         *
+         * @param pluginId the plugin id
+         * @param actionId the action id
+         * @param name the name
+         * @param shortcut the shortcut
+         * @return the action
+         */
         public static Entry action(
                 final String pluginId, final String actionId, final String name, final String shortcut) {
             return new Entry(Kind.ACTION, actionId, name, null, pluginId, shortcut, null, null);
@@ -145,10 +196,19 @@ public final class CommandMatcher {
      * A matched row. {@code nameHits} / {@code idHits} hold ascending indices into
      * {@code entry.name()} / {@code entry.id()} for the characters the query matched;
      * the array is empty when that field did not match.
+     *
+     * @param entry the entry
+     * @param score the score
+     * @param nameHits the name hits
+     * @param idHits the id hits
      */
     public record Match(Entry entry, int score, int[] nameHits, int[] idHits) {
 
-        /** Returns the matched indices for the field the row is best described by. */
+        /**
+         * Returns the matched indices for the field the row is best described by.
+         *
+         * @return the hits
+         */
         public int[] hits() {
             return nameHits.length > 0 ? nameHits : idHits;
         }
@@ -157,6 +217,10 @@ public final class CommandMatcher {
     /**
      * Returns the entries matching {@code query}, best first. A blank query matches
      * nothing — the dropdown only opens on real input.
+     *
+     * @param query the query
+     * @param entries the entries
+     * @return the match
      */
     public static List<Match> match(final String query, final List<Entry> entries) {
         Objects.requireNonNull(entries, "entries");
@@ -185,6 +249,10 @@ public final class CommandMatcher {
      * Returns the best completion text for the current input: the field (name preferred,
      * then id) of {@code match} whose raw text starts with {@code query} ignoring case,
      * or {@code null} when neither field prefix-matches.
+     *
+     * @param query the query
+     * @param match the match
+     * @return the completion
      */
     public static String completion(final String query, final Match match) {
         if (match == null || query == null || query.isEmpty()) {

@@ -29,7 +29,16 @@ import java.util.Map;
  */
 public final class TurboMeshPlanner {
 
-    /** Diagnostics for logging/UI; counts refer to output arrays. */
+    /**
+     * Diagnostics for logging/UI; counts refer to output arrays.
+     *
+     * @param regionCount the region count
+     * @param boundaryPoints the boundary points
+     * @param interiorPoints the interior points
+     * @param separatorEdges the separator edges
+     * @param triangleCount the triangle count
+     * @param presetName the preset name
+     */
     public record Stats(
             int regionCount,
             int boundaryPoints,
@@ -38,7 +47,15 @@ public final class TurboMeshPlanner {
             int triangleCount,
             String presetName) {
 
-        /** Legacy-shaped constructor; the preset name defaults to {@code LEGACY}. */
+        /**
+         * Legacy-shaped constructor; the preset name defaults to {@code LEGACY}.
+         *
+         * @param regionCount the region count
+         * @param boundaryPoints the boundary points
+         * @param interiorPoints the interior points
+         * @param separatorEdges the separator edges
+         * @param triangleCount the triangle count
+         */
         public Stats(
                 final int regionCount,
                 final int boundaryPoints,
@@ -49,11 +66,21 @@ public final class TurboMeshPlanner {
         }
     }
 
-    /** Complete replacement geometry plus run statistics. */
+    /**
+     * Complete replacement geometry plus run statistics.
+     *
+     * @param geometry the geometry
+     * @param stats the stats
+     */
     public record PlacementPlan(ArtMeshGeometry geometry, Stats stats) {}
 
     /** Planning failures are fatal for the run — never write a half-planned mesh. */
     public static final class PlacementException extends Exception {
+        /**
+         * Creates a new {@code PlacementException} instance.
+         *
+         * @param message the message
+         */
         public PlacementException(final String message) {
             super(message);
         }
@@ -67,13 +94,26 @@ public final class TurboMeshPlanner {
     /**
      * Geometry-only variant: the shape domain is the mesh's own UV footprint, so this works
      * without any texture pixel data. Boundary preservation comes from ring-edge constraints.
+     *
+     * @param source the source
+     * @param settings the settings
+     * @return the plan
+     * @throws dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementException if an error occurs
      */
     public static PlacementPlan plan(final ArtMeshGeometry source, final PlacementSettings settings)
             throws PlacementException {
         return plan(source, settings, FeatureOptions.disabled());
     }
 
-    /** Geometry-only variant with the 0.2.0 feature path. */
+    /**
+     * Geometry-only variant with the 0.2.0 feature path.
+     *
+     * @param source the source
+     * @param settings the settings
+     * @param options the options
+     * @return the plan
+     * @throws dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementException if an error occurs
+     */
     public static PlacementPlan plan(
             final ArtMeshGeometry source, final PlacementSettings settings, final FeatureOptions options)
             throws PlacementException {
@@ -92,6 +132,12 @@ public final class TurboMeshPlanner {
     /**
      * Full variant: the caller supplies the shape mask (e.g. built from texture alpha via
      * {@link DomainMask#fromPixels}). Same pipeline either way.
+     *
+     * @param source the source
+     * @param mask the mask
+     * @param settings the settings
+     * @return the plan
+     * @throws dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementException if an error occurs
      */
     public static PlacementPlan plan(
             final ArtMeshGeometry source, final DomainMask mask, final PlacementSettings settings)
@@ -103,6 +149,13 @@ public final class TurboMeshPlanner {
      * Feature-aware variant: {@code options.enabled()} selects the 0.2.0 feature path (analyzed
      * corners, density-driven adaptive interior); when disabled the output is identical to the
      * 0.1.0 pipeline.
+     *
+     * @param source the source
+     * @param mask the mask
+     * @param settings the settings
+     * @param options the options
+     * @return the plan
+     * @throws dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementException if an error occurs
      */
     public static PlacementPlan plan(
             final ArtMeshGeometry source,
@@ -131,6 +184,14 @@ public final class TurboMeshPlanner {
     /**
      * Plans a feature-aware mesh over explicit boundary rings while keeping {@code source} as the
      * UV-to-position mapping frame.
+     *
+     * @param source the source
+     * @param mask the mask
+     * @param overrideRings the override rings
+     * @param settings the settings
+     * @param options the options
+     * @return the plan with rings
+     * @throws dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementException if an error occurs
      */
     public static PlacementPlan planWithRings(
             final ArtMeshGeometry source,

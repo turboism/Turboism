@@ -19,13 +19,24 @@ public final class GlFrameLifecycleOwners {
 
     private GlFrameLifecycleOwners() {}
 
-    /** Returns whether {@code editorVersion} is an admitted reviewed Cubism Editor generation. */
+    /**
+     * Returns whether {@code editorVersion} is an admitted reviewed Cubism Editor generation.
+     *
+     * @param editorVersion the editor version
+     * @return {@code true} if supported editor version succeeds
+     */
     public static boolean supportedEditorVersion(final String editorVersion) {
         return editorVersion != null
                 && ReviewedHostArtifacts.reviewedCubismVersions().contains(editorVersion);
     }
 
-    /** Resolves a reviewed Editor owner id from {@link #TARGET_TABLE_NAME}. */
+    /**
+     * Resolves a reviewed Editor owner id from {@link #TARGET_TABLE_NAME}.
+     *
+     * @param editorVersion the editor version
+     * @param ownerId the owner id
+     * @return the owner for version
+     */
     public static String ownerForVersion(final String editorVersion, final String ownerId) {
         if (!supportedEditorVersion(editorVersion)) {
             throw new IllegalArgumentException("unreviewed uniform lifecycle Editor");
@@ -33,12 +44,22 @@ public final class GlFrameLifecycleOwners {
         return TargetClassTable.value(TARGET_TABLE_NAME, editorVersion, ownerId);
     }
 
-    /** Resolves the render-scope frame owner for {@code editorVersion}. */
+    /**
+     * Resolves the render-scope frame owner for {@code editorVersion}.
+     *
+     * @param editorVersion the editor version
+     * @return the frame owner for version
+     */
     public static String frameOwnerForVersion(final String editorVersion) {
         return ownerForVersion(editorVersion, FRAME_OWNER_ID);
     }
 
-    /** Resolves the shader error-check owner for {@code editorVersion}. */
+    /**
+     * Resolves the shader error-check owner for {@code editorVersion}.
+     *
+     * @param editorVersion the editor version
+     * @return the error owner for version
+     */
     public static String errorOwnerForVersion(final String editorVersion) {
         return ownerForVersion(editorVersion, ERROR_OWNER_ID);
     }

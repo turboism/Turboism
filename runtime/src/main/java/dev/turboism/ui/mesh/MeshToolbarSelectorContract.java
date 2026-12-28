@@ -5,12 +5,16 @@ import java.util.Set;
 
 /** Exact-version selector admission contract for ui.mesh-toolbar.contribute. */
 public final class MeshToolbarSelectorContract {
+    /** Adapter slice id. */
     public static final String ADAPTER_SLICE_ID = "adapter.editor-ui.main-toolbar";
+    /** Capability id. */
     public static final String CAPABILITY_ID = "ui.mesh-toolbar.contribute";
+
     static final String LABEL_CREATE = "cubism.ui-main-toolbar.label.create";
     /** Reviewed generations carrying the complete mesh-toolbar contract. */
     public static final Set<String> SUPPORTED_VERSIONS = ReviewedResourceTable.supportedVersions("host-symbols");
 
+    /** Required aliases. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-main-toolbar.mesh-tool-mode.instance",
             "cubism.ui-main-toolbar.mesh-tool-mode.tool-panel",
@@ -56,7 +60,14 @@ public final class MeshToolbarSelectorContract {
 
     private MeshToolbarSelectorContract() {}
 
-    /** Returns true only for a supported exact version and a complete admitted record. */
+    /**
+     * Returns true only for a supported exact version and a complete admitted record.
+     *
+     * @param version the version
+     * @param capabilities the capabilities
+     * @param availableAliases the available aliases
+     * @return {@code true} if is admitted
+     */
     public static boolean isAdmitted(
             final String version, final Set<String> capabilities, final Set<String> availableAliases) {
         return version != null

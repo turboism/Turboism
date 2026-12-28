@@ -18,6 +18,7 @@ import java.util.Objects;
 /** Applies one reviewed built-in package through the semantic appearance SDK. */
 public final class BuiltinThemeAppearanceService {
 
+    /** Default theme id. */
     public static final String DEFAULT_THEME_ID = "turboism.nord";
 
     private final ClassLoader classLoader;
@@ -25,6 +26,14 @@ public final class BuiltinThemeAppearanceService {
     private final UiHostCapabilityService uiHost;
     private final PluginLocalization localization;
 
+    /**
+     * Creates a new {@code BuiltinThemeAppearanceService} instance.
+     *
+     * @param classLoader the class loader
+     * @param appearance the appearance
+     * @param uiHost the ui host
+     * @param localization the localization
+     */
     public BuiltinThemeAppearanceService(
             final ClassLoader classLoader,
             final AppearanceService appearance,

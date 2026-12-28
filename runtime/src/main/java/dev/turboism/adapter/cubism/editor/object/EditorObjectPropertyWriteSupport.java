@@ -118,6 +118,13 @@ abstract class EditorObjectPropertyWriteSupport {
 
     public record DrawOrderShiftTarget(Object objectSource, Object form, int originalDrawOrder, int targetDrawOrder) {}
 
+    /**
+     * Level.
+     *
+     * @param level the level
+     * @param source the source
+     * @return the bezier grid
+     */
     public Optional<dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid> bezierGrid(Object source, int level) {
         return NativeWarpBezierBridge.read(resolver, source, level);
     }
@@ -141,6 +148,16 @@ abstract class EditorObjectPropertyWriteSupport {
         throw failure;
     }
 
+    /**
+     * Write.
+     *
+     * @param verifyApplied the verify applied
+     * @param objectSource the object source
+     * @param mutation the mutation
+     * @param action the action
+     * @param kind the kind
+     * @param modelSource the model source
+     */
     public void write(
             final Kind kind,
             final Object modelSource,
@@ -160,7 +177,15 @@ abstract class EditorObjectPropertyWriteSupport {
                 UndoKind.ALL_EDIT, kind, modelSource, List.of(objectSource), action, mutation, verifyApplied, false);
     }
 
-    /** Clip-mask batch envelope after the caller's dedicated capability admission. */
+    /**
+     * Clip-mask batch envelope after the caller's dedicated capability admission.
+     *
+     * @param action the action
+     * @param mutation the mutation
+     * @param verifyApplied the verify applied
+     * @param undoSources the undo sources
+     * @param modelSource the model source
+     */
     public void writeClipMaskBatch(
             final Object modelSource,
             final List<Object> undoSources,
@@ -191,6 +216,17 @@ abstract class EditorObjectPropertyWriteSupport {
                 undoKind, Kind.ART_MESH, modelSource, List.of(objectSource), action, mutation, verifyApplied, true);
     }
 
+    /**
+     * Write warp keyforms.
+     *
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param modelSource the model source
+     * @param compensation the compensation
+     * @param label the label
+     * @param restored the restored
+     * @param objectSource the object source
+     */
     public void writeWarpKeyforms(
             final Object modelSource,
             final Object objectSource,
@@ -270,6 +306,17 @@ abstract class EditorObjectPropertyWriteSupport {
         }
     }
 
+    /**
+     * Write rotation keyforms.
+     *
+     * @param label the label
+     * @param objectSource the object source
+     * @param mutation the mutation
+     * @param restored the restored
+     * @param applied the applied
+     * @param modelSource the model source
+     * @param compensation the compensation
+     */
     public void writeRotationKeyforms(
             final Object modelSource,
             final Object objectSource,
@@ -352,6 +399,13 @@ abstract class EditorObjectPropertyWriteSupport {
         refresh(app, kind, false);
     }
 
+    /**
+     * Inspector.
+     *
+     * @param app the app
+     * @param kind the kind
+     * @param inspector the inspector
+     */
     public void refresh(final Object app, final Kind kind, final boolean inspector) {
         final Object completePack = handles().appControllerCompletePack().invoke(app);
         (kind == Kind.ART_MESH
@@ -364,6 +418,17 @@ abstract class EditorObjectPropertyWriteSupport {
         handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
+    /**
+     * Set source flag.
+     *
+     * @param value the value
+     * @param objectSource the object source
+     * @param writeAlias the write alias
+     * @param readAlias the read alias
+     * @param action the action
+     * @param kind the kind
+     * @param modelSource the model source
+     */
     public void setSourceFlag(
             final Kind kind,
             final Object modelSource,
@@ -391,6 +456,18 @@ abstract class EditorObjectPropertyWriteSupport {
                 () -> core.sourceFlag(readAlias, objectSource, action) == value);
     }
 
+    /**
+     * Set opacity.
+     *
+     * @param form the form
+     * @param action the action
+     * @param kind the kind
+     * @param modelSource the model source
+     * @param value the value
+     * @param objectSource the object source
+     * @param writeAlias the write alias
+     * @param readAlias the read alias
+     */
     public void setOpacity(
             final Kind kind,
             final Object modelSource,
@@ -441,6 +518,13 @@ abstract class EditorObjectPropertyWriteSupport {
         return integer(handles().targetVersionNumber().invoke(version), "Editor model target version");
     }
 
+    /**
+     * Id.
+     *
+     * @param modelSource the model source
+     * @param id the id
+     * @param objectSource the object source
+     */
     public void setId(final Object modelSource, final Object objectSource, final String id) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
@@ -578,6 +662,15 @@ abstract class EditorObjectPropertyWriteSupport {
                         detail));
     }
 
+    /**
+     * Set clipping mask ids.
+     *
+     * @param current the current
+     * @param maskIds the mask ids
+     * @param identity the identity
+     * @param model the model
+     * @param modelSource the model source
+     */
     public void setClippingMaskIds(
             final String identity,
             final Object modelSource,
@@ -634,6 +727,13 @@ abstract class EditorObjectPropertyWriteSupport {
                 });
     }
 
+    /**
+     * Value.
+     *
+     * @param modelSource the model source
+     * @param value the value
+     * @param objectSource the object source
+     */
     public void setInvertedMask(final Object modelSource, final Object objectSource, final boolean value) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
@@ -667,6 +767,14 @@ abstract class EditorObjectPropertyWriteSupport {
                         == value);
     }
 
+    /**
+     * Value.
+     *
+     * @param value the value
+     * @param objectSource the object source
+     * @param form the form
+     * @param modelSource the model source
+     */
     public void setDrawOrder(final Object modelSource, final Object objectSource, final Object form, final int value) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
@@ -692,6 +800,12 @@ abstract class EditorObjectPropertyWriteSupport {
                 () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order") == original);
     }
 
+    /**
+     * Targets.
+     *
+     * @param targets the targets
+     * @param modelSource the model source
+     */
     public void shiftDrawOrders(final Object modelSource, final List<DrawOrderShiftTarget> targets) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism shift draw orders", () -> {
@@ -763,6 +877,16 @@ abstract class EditorObjectPropertyWriteSupport {
                 true);
     }
 
+    /**
+     * Set color.
+     *
+     * @param objectSource the object source
+     * @param colorAlias the color alias
+     * @param form the form
+     * @param action the action
+     * @param modelSource the model source
+     * @param color the color
+     */
     public void setColor(
             final Object modelSource,
             final Object objectSource,
@@ -821,6 +945,13 @@ abstract class EditorObjectPropertyWriteSupport {
                 && Float.compare(alpha, color.alpha()) == 0;
     }
 
+    /**
+     * Set color composition.
+     *
+     * @param objectSource the object source
+     * @param modelSource the model source
+     * @param composition the composition
+     */
     public void setColorComposition(
             final Object modelSource, final Object objectSource, final ColorComposition composition) {
         if (!EditorHostThread.isCurrent()) {
@@ -842,6 +973,13 @@ abstract class EditorObjectPropertyWriteSupport {
                 () -> handles().artMeshSourceColorComposition().invoke(objectSource) == hostValue);
     }
 
+    /**
+     * Set alpha composition.
+     *
+     * @param modelSource the model source
+     * @param composition the composition
+     * @param objectSource the object source
+     */
     public void setAlphaComposition(
             final Object modelSource, final Object objectSource, final AlphaComposition composition) {
         if (!EditorHostThread.isCurrent()) {
@@ -881,6 +1019,14 @@ abstract class EditorObjectPropertyWriteSupport {
         throw new UnsupportedOperationException(label + " " + name + " is not supported by this Cubism host.");
     }
 
+    /**
+     * Set culling.
+     *
+     * @param objectSource the object source
+     * @param modelSource the model source
+     * @param artMesh the art mesh
+     * @param value the value
+     */
     public void setCulling(
             final Object modelSource, final Object objectSource, final Object artMesh, final boolean value) {
         if (!EditorHostThread.isCurrent()) {
@@ -924,6 +1070,13 @@ abstract class EditorObjectPropertyWriteSupport {
                                 == original);
     }
 
+    /**
+     * User data.
+     *
+     * @param objectSource the object source
+     * @param modelSource the model source
+     * @param userData the user data
+     */
     public void setUserData(final Object modelSource, final Object objectSource, final String userData) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
@@ -943,6 +1096,20 @@ abstract class EditorObjectPropertyWriteSupport {
                 () -> userData.equals(handles().artMeshSourceUserData().invoke(objectSource)));
     }
 
+    /**
+     * Write art mesh property.
+     *
+     * @param modelSource the model source
+     * @param compensation the compensation
+     * @param label the label
+     * @param undoKind the undo kind
+     * @param restored the restored
+     * @param objectSource the object source
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param property the property
+     * @param form the form
+     */
     public abstract void writeArtMeshProperty(
             final UndoKind undoKind,
             final Object modelSource,
@@ -955,6 +1122,11 @@ abstract class EditorObjectPropertyWriteSupport {
             final Runnable compensation,
             final BooleanSupplier restored);
 
+    /**
+     * Kind.
+     *
+     * @param kind the kind
+     */
     public abstract void requireWriteAuthorized(final Kind kind);
 
     abstract boolean supportsAlphaComposition();

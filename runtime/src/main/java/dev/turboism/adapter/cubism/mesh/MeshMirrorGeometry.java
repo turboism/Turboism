@@ -11,6 +11,13 @@ public final class MeshMirrorGeometry {
      * axisValue) for a horizontal axis, is rotated about the pivot by
      * angleDegrees; the direction is rotated by the same angle. Equivalent to
      * lineFromEndpoints(rotateAround(start, pivot, angle), rotateAround(end, pivot, angle)).
+     *
+     * @param axisValue the axis value
+     * @param pivotX the pivot x
+     * @param pivotY the pivot y
+     * @param vertical whether vertical is enabled
+     * @param angleDegrees the angle degrees
+     * @return the rotated axis
      */
     public static Line rotatedAxis(
             final float axisValue,

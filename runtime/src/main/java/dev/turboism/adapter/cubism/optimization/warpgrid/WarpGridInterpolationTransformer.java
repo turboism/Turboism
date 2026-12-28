@@ -228,12 +228,20 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
         }
     }
 
-    /** Returns the most recent refusal reason, or {@code null} when none occurred. */
+    /**
+     * Returns the most recent refusal reason, or {@code null} when none occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the count of successfully rewritten class definitions. */
+    /**
+     * Returns the count of successfully rewritten class definitions.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

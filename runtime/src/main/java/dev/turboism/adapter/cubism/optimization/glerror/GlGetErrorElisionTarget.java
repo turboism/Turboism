@@ -20,6 +20,12 @@ import java.util.Optional;
  * Exactly one shader helper class per generation carries the marker, so the reviewed
  * {@code target-classes/gl-error-elision} table selects the owner and this record only
  * carries the selection.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param owner the owner
+ * @param method the method
+ * @param descriptor the descriptor
  */
 public record GlGetErrorElisionTarget(
         HostArtifactDigest digest, String version, String owner, String method, String descriptor) {
@@ -36,6 +42,15 @@ public record GlGetErrorElisionTarget(
     /** {@code a(GL, String, boolean) int} — returns the checked error code. */
     public static final String DESCRIPTOR = "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I";
 
+    /**
+     * Creates a new {@code GlGetErrorElisionTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     */
     public GlGetErrorElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -44,7 +59,12 @@ public record GlGetErrorElisionTarget(
         Objects.requireNonNull(descriptor, "descriptor");
     }
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<GlGetErrorElisionTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)

@@ -85,6 +85,11 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
 
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code VerifiedAutoBackupHostOperations} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedAutoBackupHostOperations(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }

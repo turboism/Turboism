@@ -24,6 +24,12 @@ public final class PermissionCheckedPerformanceProbeService implements Performan
     private volatile boolean closed;
     private boolean delegateClosed;
 
+    /**
+     * Creates a new {@code PermissionCheckedPerformanceProbeService} instance.
+     *
+     * @param delegate the delegate
+     * @param permissionChecker the permission checker
+     */
     public PermissionCheckedPerformanceProbeService(
             final PerformanceProbeService delegate, final PermissionChecker permissionChecker) {
         this(delegate, permissionChecker, null);

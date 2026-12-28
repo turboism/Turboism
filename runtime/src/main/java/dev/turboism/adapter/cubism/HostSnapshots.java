@@ -10,7 +10,12 @@ public final class HostSnapshots {
 
     private HostSnapshots() {}
 
-    /** Projects one raw host project into its immutable SDK snapshot. */
+    /**
+     * Projects one raw host project into its immutable SDK snapshot.
+     *
+     * @param project the project
+     * @return the project
+     */
     public static ProjectSnapshot project(final HostSnapshotSource.HostProject project) {
         return FACTORY.project(Objects.requireNonNull(project, "project"));
     }

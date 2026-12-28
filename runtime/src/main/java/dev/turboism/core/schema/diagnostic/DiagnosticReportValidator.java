@@ -17,6 +17,7 @@ public final class DiagnosticReportValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_FIELDS = Set.of("createdAt", "worktreeId", "problems");
     private static final Set<String> ALLOWED_SEVERITIES = Set.of("ERROR", "WARNING", "INFO");
 
+    /** Creates a new {@code DiagnosticReportValidator} instance. */
     public DiagnosticReportValidator() {
         super("turboism.diagnostic.report", "DIAGNOSTIC_REPORT", 1, ALLOWED_FIELDS);
     }

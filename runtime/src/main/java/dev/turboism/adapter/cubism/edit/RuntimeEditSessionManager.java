@@ -95,6 +95,9 @@ public final class RuntimeEditSessionManager {
      * capability-driven recovery policy: the official {@code CUndoManager.revert()} path when
      * the capability row binds — as it does on every supported host — compensating recovery
      * otherwise.
+     *
+     * @param host the host
+     * @param editScopeGate the edit scope gate
      */
     public RuntimeEditSessionManager(final EditorEditSessionHost host, final AtomicBoolean editScopeGate) {
         this(
@@ -144,6 +147,8 @@ public final class RuntimeEditSessionManager {
     /**
      * Reports whether an admitted session is currently open — the signal the authoring
      * coordinator consults to reject new roots. Safe to call from any thread.
+     *
+     * @return {@code true} if session active succeeds
      */
     public boolean sessionActive() {
         final RuntimeEditSession session = active;
@@ -153,6 +158,10 @@ public final class RuntimeEditSessionManager {
     /**
      * Admits a session on the host UI thread.
      *
+     * @param binding the binding
+     * @param document the document
+     * @param options the options
+     * @return the open
      * @throws EditUnavailableException when a session is already active, an ambient authoring
      *     transaction is live, the binding is stale or not admitted, or the UI lock cannot engage
      */
@@ -368,6 +377,10 @@ public final class RuntimeEditSessionManager {
      * Forcibly cancels the active session when it belongs to {@code pluginId} — the plugin
      * disable / project close cleanup path. No-op when no session is active or the active
      * session is owned by another plugin.
+     *
+     * @param pluginId the plugin id
+     * @param source the source
+     * @throws dev.turboism.sdk.cubism.edit.EditSessionException if an error occurs
      */
     public void forceCancelFor(final String pluginId, final CancelSource source) throws EditSessionException {
         final String owner = Objects.requireNonNull(pluginId, "pluginId");

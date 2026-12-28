@@ -1213,6 +1213,30 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.project-tree-model-image-group-wrapper.class",
             "cubism.editor-model.project-tree-model-image-group-wrapper.name",
             "cubism.editor-model.guid.value");
+    /** Required all-version selectors for animation parameter bookmark SimpleUndo snapshot decoding. */
+    public static final Set<String> ANIMATION_PARAMETER_BOOKMARK_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.parameter-bookmark-label-set.class",
+            "cubism.editor-model.parameter-bookmark-label-set.owner",
+            "cubism.editor-model.parameter-bookmark-label-set.labels",
+            "cubism.editor-model.parameter-bookmark-carrier-track-set.class",
+            "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track",
+            "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects",
+            "cubism.editor-model.parameter-bookmark-label.class",
+            "cubism.editor-model.parameter-bookmark-label.title",
+            "cubism.editor-model.parameter-bookmark-label.param-ids",
+            "cubism.editor-model.parameter-bookmark-label.owner-track-guid",
+            "cubism.editor-model.parameter-bookmark-label.track-position",
+            "cubism.editor-model.parameter-bookmark-label.canvas-position",
+            "cubism.editor-model.parameter-bookmark-label.view-position",
+            "cubism.editor-model.parameter-bookmark-label.window-position",
+            "cubism.editor-model.track-source.guid",
+            "cubism.editor-model.guid.value",
+            "cubism.editor-model.id.value",
+            "cubism.editor-model.vector.x",
+            "cubism.editor-model.vector.y",
+            "cubism.editor-model.point.x",
+            "cubism.editor-model.point.y");
+
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(
             GROUP_REQUIRED_ALIASES,
@@ -1227,6 +1251,7 @@ public final class EditorHistorySemanticSelectorContract {
             PART_FORM_REQUIRED_ALIASES,
             PARAMETER_SNAPSHOT_REQUIRED_ALIASES,
             PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES,
+            ANIMATION_PARAMETER_BOOKMARK_REQUIRED_ALIASES,
             ADD_REMOVE_REQUIRED_ALIASES,
             ADD_REMOVE_PARAMETER_REQUIRED_ALIASES,
             ADD_REMOVE_PART_REQUIRED_ALIASES,

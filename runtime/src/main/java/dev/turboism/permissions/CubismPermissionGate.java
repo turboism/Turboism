@@ -28,6 +28,14 @@ public final class CubismPermissionGate {
     private final Consumer<CubismFacadeAuditEvent> auditSink;
     private final Clock clock;
 
+    /**
+     * Creates a new {@code CubismPermissionGate} instance.
+     *
+     * @param pluginId the plugin id
+     * @param grantedPermissions the granted permissions
+     * @param auditSink the audit sink
+     * @param clock the clock
+     */
     public CubismPermissionGate(
             final String pluginId,
             final List<PluginPermission> grantedPermissions,

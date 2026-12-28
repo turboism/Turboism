@@ -116,12 +116,18 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
      *
      * <p>Registered dynamically only while the pane is open so a closed pane neither activates
      * {@code Before}/{@code After} observation demand nor triggers idle refresh checks.</p>
+     *
+     * @param event the event
      */
     public void onHistoryLifecycle(final HistoryLifecycleEvent.After event) {
         refreshPanel();
     }
 
-    /** Refreshes the open pane after the active document or selection changed. */
+    /**
+     * Refreshes the open pane after the active document or selection changed.
+     *
+     * @param event the event
+     */
     public void onSelectionChanged(final SelectionChangedEvent event) {
         refreshPanel();
     }

@@ -92,6 +92,14 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
     private final Set<String> writeScopes = ConcurrentHashMap.newKeySet();
     private final PluginConfigChangePublisher changePublisher;
 
+    /**
+     * Creates a new {@code RuntimePluginConfigRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginDataDir the plugin data dir
+     * @param pluginId the plugin id
+     */
     public RuntimePluginConfigRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -100,6 +108,15 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
         this(permissionChecker, scheduler, pluginDataDir, pluginId, ignored -> {}, RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimePluginConfigRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginDataDir the plugin data dir
+     * @param pluginId the plugin id
+     * @param diagnosticSink the diagnostic sink
+     */
     public RuntimePluginConfigRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -109,6 +126,16 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
         this(permissionChecker, scheduler, pluginDataDir, pluginId, diagnosticSink, RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimePluginConfigRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginDataDir the plugin data dir
+     * @param pluginId the plugin id
+     * @param diagnosticSink the diagnostic sink
+     * @param failureSink the failure sink
+     */
     public RuntimePluginConfigRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -151,6 +178,17 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
                 null);
     }
 
+    /**
+     * Creates a new {@code RuntimePluginConfigRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginDataDir the plugin data dir
+     * @param pluginId the plugin id
+     * @param diagnosticSink the diagnostic sink
+     * @param failureSink the failure sink
+     * @param eventBroker the event broker
+     */
     public RuntimePluginConfigRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,

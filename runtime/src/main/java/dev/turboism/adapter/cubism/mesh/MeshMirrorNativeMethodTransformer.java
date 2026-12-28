@@ -41,12 +41,26 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
     private final Map<String, byte[]> admittedDefinitions = new ConcurrentHashMap<>();
     private final AtomicBoolean active = new AtomicBoolean(true);
 
+    /**
+     * Creates a new {@code MeshMirrorNativeMethodTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     */
     public MeshMirrorNativeMethodTransformer(
             final MeshMirrorHostProfile profile, final ClassLoader expectedClassLoader) {
         this(profile, expectedClassLoader, null, null, null, ignored -> {});
     }
 
-    /** PREMAIN transformer: admission is fixed to the exact artifact; loader is captured from first definition. */
+    /**
+     * PREMAIN transformer: admission is fixed to the exact artifact; loader is captured from first definition.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param hostClassName the host class name
+     * @param helperInstrumentation the helper instrumentation
+     */
     public MeshMirrorNativeMethodTransformer(
             final MeshMirrorHostProfile profile,
             final ClassLoader expectedClassLoader,
@@ -56,6 +70,16 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
         this(profile, expectedClassLoader, expectedArtifact, hostClassName, helperInstrumentation, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code MeshMirrorNativeMethodTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param hostClassName the host class name
+     * @param helperInstrumentation the helper instrumentation
+     * @param diagnostic the diagnostic
+     */
     public MeshMirrorNativeMethodTransformer(
             final MeshMirrorHostProfile profile,
             final ClassLoader expectedClassLoader,

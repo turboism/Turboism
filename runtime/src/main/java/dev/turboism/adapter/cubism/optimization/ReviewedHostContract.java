@@ -107,6 +107,15 @@ public final class ReviewedHostContract {
      */
     public record MethodShapeSpec(
             String owner, String method, String descriptor, List<String> expectedShape, String expectedShapeSha256) {
+        /**
+         * Creates a new {@code MethodShapeSpec} instance.
+         *
+         * @param owner internal class name
+         * @param method method name
+         * @param descriptor JVM method descriptor
+         * @param expectedShape reviewed semantic instruction tokens (may be empty when digest-only)
+         * @param expectedShapeSha256 canonical 64-character lowercase SHA-256 hex digest of the expected shape
+         */
         public MethodShapeSpec {
             owner = Requirements.text(owner, "owner");
             method = Requirements.text(method, "method");
@@ -195,6 +204,13 @@ public final class ReviewedHostContract {
      * @param descriptor JVM method descriptor
      */
     public record MethodSignatureSpec(String owner, String method, String descriptor) {
+        /**
+         * Creates a new {@code MethodSignatureSpec} instance.
+         *
+         * @param owner the owner
+         * @param method the method
+         * @param descriptor the descriptor
+         */
         public MethodSignatureSpec {
             owner = Requirements.text(owner, "owner");
             method = Requirements.text(method, "method");
@@ -211,6 +227,7 @@ public final class ReviewedHostContract {
      * @param methodShapes reviewed target-method shapes that gate the weave on an unreviewed
      *     build; empty keeps the declared-release rule
      * @param requiredMethods exact method declarations disambiguating obfuscated class collisions
+     * @param <T> the element or value type
      */
     public record Candidate<T>(
             String version,
@@ -218,6 +235,15 @@ public final class ReviewedHostContract {
             List<String> targetClasses,
             List<MethodShapeSpec> methodShapes,
             List<MethodSignatureSpec> requiredMethods) {
+        /**
+         * Creates a new {@code Candidate} instance.
+         *
+         * @param version the version
+         * @param contract the contract
+         * @param targetClasses the target classes
+         * @param methodShapes the method shapes
+         * @param requiredMethods the required methods
+         */
         public Candidate {
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(contract, "contract");
@@ -241,12 +267,25 @@ public final class ReviewedHostContract {
             }
         }
 
-        /** A candidate that binds on its declared generation alone. */
+        /**
+         * A candidate that binds on its declared generation alone.
+         *
+         * @param version the version
+         * @param contract the contract
+         * @param targetClasses the target classes
+         */
         public Candidate(final String version, final T contract, final List<String> targetClasses) {
             this(version, contract, targetClasses, List.of(), List.of());
         }
 
-        /** A candidate that pairs declared targets with reviewed method shapes. */
+        /**
+         * A candidate that pairs declared targets with reviewed method shapes.
+         *
+         * @param version the version
+         * @param contract the contract
+         * @param targetClasses the target classes
+         * @param methodShapes the method shapes
+         */
         public Candidate(
                 final String version,
                 final T contract,
@@ -256,7 +295,11 @@ public final class ReviewedHostContract {
         }
     }
 
-    /** The outcome of {@link #resolve}: either one bound contract or a refusal. */
+    /**
+     * The outcome of {@link #resolve}: either one bound contract or a refusal.
+     *
+     * @param <T> the element or value type
+     */
     public sealed interface Resolution<T> permits Bound, Refused {}
 
     /**
@@ -268,6 +311,7 @@ public final class ReviewedHostContract {
      * @param probe the host identity probe, including the artifact's own digest
      * @param matchedVersions every candidate version whose target classes were present
      * @param declaredRelease whether the host declared a reviewed version+build
+     * @param <T> the element or value type
      */
     public record Bound<T>(
             String sourceVersion,
@@ -276,6 +320,15 @@ public final class ReviewedHostContract {
             List<String> matchedVersions,
             boolean declaredRelease)
             implements Resolution<T> {
+        /**
+         * Creates a new {@code Bound} instance.
+         *
+         * @param sourceVersion the source version
+         * @param contract the contract
+         * @param probe the probe
+         * @param matchedVersions the matched versions
+         * @param declaredRelease whether declared release is enabled
+         */
         public Bound {
             Objects.requireNonNull(sourceVersion, "sourceVersion");
             Objects.requireNonNull(contract, "contract");
@@ -298,8 +351,18 @@ public final class ReviewedHostContract {
         }
     }
 
-    /** A fail-closed verdict carrying a bounded diagnostic reason. */
+    /**
+     * A fail-closed verdict carrying a bounded diagnostic reason.
+     *
+     * @param <T> the element or value type
+     * @param reason the reason
+     */
     public record Refused<T>(String reason) implements Resolution<T> {
+        /**
+         * Creates a new {@code Refused} instance.
+         *
+         * @param reason the reason
+         */
         public Refused {
             Objects.requireNonNull(reason, "reason");
         }
@@ -311,6 +374,7 @@ public final class ReviewedHostContract {
      * @param targets version to declared target internal names
      * @param contractFor contract factory for each version
      * @return candidates in the table's iteration order
+     * @param <T> the element or value type
      */
     public static <T> List<Candidate<T>> candidates(
             final Map<String, List<String>> targets, final Function<String, T> contractFor) {
@@ -324,6 +388,7 @@ public final class ReviewedHostContract {
      * @param contractFor contract factory for each version
      * @param methodShapesFor method-shape factory for each version; must not return null
      * @return candidates in the table's iteration order
+     * @param <T> the element or value type
      */
     public static <T> List<Candidate<T>> candidates(
             final Map<String, List<String>> targets,
@@ -350,6 +415,7 @@ public final class ReviewedHostContract {
      * @param contractFor contract factory for each version
      * @param requiredMethodsFor required method factory for each version; must not return null
      * @return candidates in the table's iteration order
+     * @param <T> the element or value type
      */
     public static <T> List<Candidate<T>> candidatesWithMethods(
             final Map<String, List<String>> targets,
@@ -370,7 +436,14 @@ public final class ReviewedHostContract {
         return List.copyOf(candidates);
     }
 
-    /** Whether {@link #resolve} bound exactly one contract for the artifact. */
+    /**
+     * Whether {@link #resolve} bound exactly one contract for the artifact.
+     *
+     * @param <T> the element or value type
+     * @param artifact the artifact
+     * @param candidates the candidates
+     * @return {@code true} if resolved succeeds
+     */
     public static <T> boolean resolved(final Path artifact, final List<Candidate<T>> candidates) {
         return resolve(artifact, candidates) instanceof Bound<T>;
     }
@@ -378,6 +451,9 @@ public final class ReviewedHostContract {
     /**
      * Unwraps a bound contract or throws with the bounded refusal reason.
      * @param feature hook feature name for the exception message
+     * @param <T> the element or value type
+     * @param resolution the resolution
+     * @return the require bound
      */
     public static <T> Bound<T> requireBound(final Resolution<T> resolution, final String feature) {
         if (resolution instanceof Bound<T> bound) {
@@ -396,6 +472,7 @@ public final class ReviewedHostContract {
      * @param artifact the located host artifact (never re-digested into a reviewed one)
      * @param candidates the hook's reviewed contract generations
      * @return the resolution verdict
+     * @param <T> the element or value type
      */
     public static <T> Resolution<T> resolve(final Path artifact, final List<Candidate<T>> candidates) {
         Objects.requireNonNull(artifact, "artifact");

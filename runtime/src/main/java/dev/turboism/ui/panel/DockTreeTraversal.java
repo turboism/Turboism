@@ -23,21 +23,41 @@ public final class DockTreeTraversal {
 
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code DockTreeTraversal} instance.
+     *
+     * @param resolver the resolver
+     */
     public DockTreeTraversal(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }
 
-    /** Exact CPMPaletteBox attestation. */
+    /**
+     * Exact CPMPaletteBox attestation.
+     *
+     * @param component the component
+     * @return {@code true} if is palette box
+     */
     public boolean isPaletteBox(final Object component) {
         return resolver.isInstance(UiEmbeddedPanelAliases.PALETTE_BOX_CLASS, component);
     }
 
-    /** Exact CPMSplitContainer attestation; other components are never expanded. */
+    /**
+     * Exact CPMSplitContainer attestation; other components are never expanded.
+     *
+     * @param component the component
+     * @return {@code true} if is split container
+     */
     public boolean isSplitContainer(final Object component) {
         return resolver.isInstance(UiEmbeddedPanelAliases.SPLIT_CLASS, component);
     }
 
-    /** Ordered child components of a split container. */
+    /**
+     * Ordered child components of a split container.
+     *
+     * @param splitContainer the split container
+     * @return the split contents
+     */
     public List<?> splitContents(final Object splitContainer) {
         final Object rawContents = resolver.invoke(UiEmbeddedPanelAliases.SPLIT_CONTENTS, splitContainer);
         if (rawContents instanceof List<?> contents) {
@@ -49,6 +69,9 @@ public final class DockTreeTraversal {
     /**
      * The number of tabs currently docked in a palette box
      * ({@code CPMPaletteBox.getPalettes().size()}).
+     *
+     * @param paletteBox the palette box
+     * @return the palette tab count
      */
     public int paletteTabCount(final Object paletteBox) {
         final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
@@ -58,7 +81,13 @@ public final class DockTreeTraversal {
         throw new IllegalStateException("Cubism palette box palettes are not a list");
     }
 
-    /** Returns whether the exact target identity is attached below the given dock component. */
+    /**
+     * Returns whether the exact target identity is attached below the given dock component.
+     *
+     * @param component the component
+     * @param target the target
+     * @return {@code true} if contains component
+     */
     public boolean containsComponent(final Object component, final Object target) {
         if (component == target) {
             return true;
@@ -78,6 +107,9 @@ public final class DockTreeTraversal {
      * Pre-order walk over the dock tree: the visitor receives every palette-box leaf in
      * traversal order; split containers are descended into and unknown components (for
      * example CPMContentsBox) are skipped entirely.
+     *
+     * @param component the component
+     * @param visitor the visitor
      */
     public void walkComponents(final Object component, final Consumer<Object> visitor) {
         Objects.requireNonNull(visitor, "visitor");
@@ -100,6 +132,8 @@ public final class DockTreeTraversal {
      * Recursively removes empty palette boxes and split branches.
      * The root component itself is never removed; singleton branches stay intact because
      * no verified reparent operation exists.
+     *
+     * @param component the component
      */
     public void pruneEmptyBoxes(final Object component) {
         if (component == null || isPaletteBox(component) || !isSplitContainer(component)) {

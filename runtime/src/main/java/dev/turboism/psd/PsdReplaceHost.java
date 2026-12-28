@@ -22,6 +22,7 @@ public interface PsdReplaceHost {
      * @param stage runtime-owned staged PSD that must be used as the incoming content
      * @param sourceFileName basename of the runtime-issued edit file, used as the incoming raw name
      * @param admission revalidates permission and scope immediately before native entry
+     * @return the replace with staged psd
      */
     Replacement replaceWithStagedPsd(RawImageId target, Path stage, String sourceFileName, Runnable admission);
 
@@ -48,6 +49,19 @@ public interface PsdReplaceHost {
             Optional<RawImageId> afterRawImageId,
             String detail,
             Optional<Failure> failure) {
+        /**
+         * Creates a new {@code Replacement} instance.
+         *
+         * @param nativeStatus the native status
+         * @param sessionCurrent whether session current is enabled
+         * @param nativeReturned whether native returned is enabled
+         * @param mutationUnknown whether mutation unknown is enabled
+         * @param editingRejected whether editing rejected is enabled
+         * @param relationsAvailable whether relations available is enabled
+         * @param afterRawImageId the after raw image id
+         * @param detail the detail
+         * @param failure the failure
+         */
         public Replacement {
             Objects.requireNonNull(nativeStatus, "nativeStatus");
             Objects.requireNonNull(afterRawImageId, "afterRawImageId");
@@ -58,6 +72,18 @@ public interface PsdReplaceHost {
             }
         }
 
+        /**
+         * Creates a new {@code Replacement} instance.
+         *
+         * @param nativeStatus the native status
+         * @param sessionCurrent whether session current is enabled
+         * @param nativeReturned whether native returned is enabled
+         * @param mutationUnknown whether mutation unknown is enabled
+         * @param editingRejected whether editing rejected is enabled
+         * @param relationsAvailable whether relations available is enabled
+         * @param afterRawImageId the after raw image id
+         * @param detail the detail
+         */
         public Replacement(
                 final String nativeStatus,
                 final boolean sessionCurrent,
@@ -79,7 +105,11 @@ public interface PsdReplaceHost {
                     Optional.empty());
         }
 
-        /** Unsupported projections must not invoke native operations. */
+        /**
+         * Unsupported projections must not invoke native operations.
+         *
+         * @return the unavailable
+         */
         public static Replacement unavailable() {
             return new Replacement(
                     "UNAVAILABLE",
@@ -93,8 +123,19 @@ public interface PsdReplaceHost {
         }
     }
 
-    /** Fixed adapter tokens only; runtime sanitizes them again before SDK publication. */
+    /**
+     * Fixed adapter tokens only; runtime sanitizes them again before SDK publication.
+     *
+     * @param phase the phase
+     * @param category the category
+     */
     record Failure(String phase, String category) {
+        /**
+         * Creates a new {@code Failure} instance.
+         *
+         * @param phase the phase
+         * @param category the category
+         */
         public Failure {
             Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(category, "category");

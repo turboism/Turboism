@@ -14,14 +14,24 @@ import java.util.Objects;
  */
 public final class EditApiFailure extends Exception {
 
+    /** Code. */
     private final EditApiErrorCode code;
 
+    /**
+     * Creates a new {@code EditApiFailure} instance.
+     *
+     * @param code the code
+     */
     public EditApiFailure(final EditApiErrorCode code) {
         super(code.wireName());
         this.code = Objects.requireNonNull(code, "code");
     }
 
-    /** The wire error code carried in {@code Data.ErrorType}. */
+    /**
+     * The wire error code carried in {@code Data.ErrorType}.
+     *
+     * @return the code
+     */
     public EditApiErrorCode code() {
         return code;
     }

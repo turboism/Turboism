@@ -23,7 +23,11 @@ public final class TextureAtlasLifecycleEvents {
     private final AtomicLong semanticSequence = new AtomicLong();
     private volatile RuntimeEventBroker eventBroker;
 
-    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    /**
+     * Attaches the session broker used for runtime-owned texture-atlas observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
@@ -34,13 +38,22 @@ public final class TextureAtlasLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that one texture-atlas operation is starting. */
+    /**
+     * Announces synchronously that one texture-atlas operation is starting.
+     *
+     * @param operation the operation
+     * @param algorithmId the algorithm id
+     */
     public void before(final TextureAtlasLifecycleEvent.Operation operation, final Optional<String> algorithmId) {
         publishSync(new TextureAtlasLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(algorithmId, "algorithmId")));
     }
 
-    /** Announces that one texture-atlas operation took effect. */
+    /**
+     * Announces that one texture-atlas operation took effect.
+     *
+     * @param operation the operation
+     */
     public void on(final TextureAtlasLifecycleEvent.Operation operation) {
         publish(new TextureAtlasLifecycleEvent.On(Objects.requireNonNull(operation, "operation")));
     }
@@ -88,7 +101,13 @@ public final class TextureAtlasLifecycleEvents {
         }
     }
 
-    /** Announces that one texture-atlas operation settled. */
+    /**
+     * Announces that one texture-atlas operation settled.
+     *
+     * @param operation the operation
+     * @param succeeded whether succeeded is enabled
+     * @param algorithmId the algorithm id
+     */
     public void after(
             final TextureAtlasLifecycleEvent.Operation operation,
             final boolean succeeded,

@@ -78,6 +78,7 @@ public final class AutoMeshPresetStore {
      * so a malformed typed entry is refused instead of silently becoming text.</p>
      */
     public enum ValueType {
+        /** Integer. */
         INTEGER(INTEGER_TAG) {
             @Override
             String decode(final String text) {
@@ -86,6 +87,7 @@ public final class AutoMeshPresetStore {
                 return trimmed;
             }
         },
+        /** Decimal. */
         DECIMAL(DECIMAL_TAG) {
             @Override
             String decode(final String text) {
@@ -94,6 +96,7 @@ public final class AutoMeshPresetStore {
                 return trimmed;
             }
         },
+        /** Boolean. */
         BOOLEAN(BOOLEAN_TAG) {
             @Override
             String decode(final String text) {
@@ -104,6 +107,7 @@ public final class AutoMeshPresetStore {
                 return trimmed;
             }
         },
+        /** Text. */
         TEXT(TEXT_TAG) {
             @Override
             String decode(final String text) {
@@ -197,30 +201,66 @@ public final class AutoMeshPresetStore {
                     ValueSchema.MapValue,
                     ValueSchema.InferredValue {
 
-        /** Scalar schema backed by one native scalar tag. */
+        /**
+         * Scalar schema backed by one native scalar tag.
+         *
+         * @param type the type
+         */
         record ScalarValue(ValueType type) implements ValueSchema {
+            /**
+             * Creates a new {@code ScalarValue} instance.
+             *
+             * @param type the type
+             */
             public ScalarValue {
                 Objects.requireNonNull(type, "type");
             }
         }
 
-        /** Object schema keyed by field id in declaration order. */
+        /**
+         * Object schema keyed by field id in declaration order.
+         *
+         * @param fields the fields
+         */
         record ObjectValue(Map<String, ValueSchema> fields) implements ValueSchema {
+            /**
+             * Creates a new {@code ObjectValue} instance.
+             *
+             * @param fields the fields
+             */
             public ObjectValue {
                 Objects.requireNonNull(fields, "fields");
                 fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
             }
         }
 
-        /** Homogeneous array schema with one element schema. */
+        /**
+         * Homogeneous array schema with one element schema.
+         *
+         * @param element the element
+         */
         record ArrayValue(ValueSchema element) implements ValueSchema {
+            /**
+             * Creates a new {@code ArrayValue} instance.
+             *
+             * @param element the element
+             */
             public ArrayValue {
                 Objects.requireNonNull(element, "element");
             }
         }
 
-        /** Homogeneous string-keyed map schema with one value schema. */
+        /**
+         * Homogeneous string-keyed map schema with one value schema.
+         *
+         * @param value the value
+         */
         record MapValue(ValueSchema value) implements ValueSchema {
+            /**
+             * Creates a new {@code MapValue} instance.
+             *
+             * @param value the value
+             */
             public MapValue {
                 Objects.requireNonNull(value, "value");
             }
@@ -228,6 +268,7 @@ public final class AutoMeshPresetStore {
 
         /** Fallback schema used when no descriptor hint is available. */
         enum InferredValue implements ValueSchema {
+            /** Instance. */
             INSTANCE
         }
     }
@@ -430,6 +471,11 @@ public final class AutoMeshPresetStore {
      */
     public record Snapshot(Map<String, AlgorithmState> algorithms) {
 
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param algorithms the algorithms
+         */
         public Snapshot {
             algorithms = Map.copyOf(Objects.requireNonNull(algorithms, "algorithms"));
         }
@@ -458,6 +504,14 @@ public final class AutoMeshPresetStore {
             Optional<String> selectedPreset,
             Map<String, String> values) {
 
+        /**
+         * Creates a new {@code AlgorithmState} instance.
+         *
+         * @param customized whether customized is enabled
+         * @param presets the presets
+         * @param selectedPreset the selected preset
+         * @param values the values
+         */
         public AlgorithmState {
             presets = List.copyOf(Objects.requireNonNull(presets, "presets"));
             selectedPreset = Objects.requireNonNull(selectedPreset, "selectedPreset");

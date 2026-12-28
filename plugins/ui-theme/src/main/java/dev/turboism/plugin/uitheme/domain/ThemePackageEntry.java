@@ -14,6 +14,12 @@ public final class ThemePackageEntry {
     private final String name;
     private final byte[] bytes;
 
+    /**
+     * Creates a new {@code ThemePackageEntry} instance.
+     *
+     * @param name the name
+     * @param bytes the bytes
+     */
     public ThemePackageEntry(final String name, final byte[] bytes) {
         this.name = Objects.requireNonNull(name, "name");
         if (name.isBlank()) {

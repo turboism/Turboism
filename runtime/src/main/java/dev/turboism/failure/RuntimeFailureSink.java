@@ -6,6 +6,7 @@ import java.util.Objects;
 @FunctionalInterface
 public interface RuntimeFailureSink {
 
+    /** Noop. */
     RuntimeFailureSink NOOP = (domain, failure) -> {};
 
     /**

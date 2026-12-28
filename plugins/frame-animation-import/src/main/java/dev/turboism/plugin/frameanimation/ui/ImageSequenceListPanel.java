@@ -30,17 +30,32 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  */
 public final class ImageSequenceListPanel extends JPanel {
 
+    /** Loc. */
     private final PluginLocalization loc;
+    /** List model. */
     private final DefaultListModel<File> listModel = new DefaultListModel<>();
+    /** File list. */
     private final JList<File> fileList = new JList<>(listModel);
+    /** Scroll. */
     private final JScrollPane scroll;
+    /** Empty state label. */
     private final JLabel emptyStateLabel;
+    /** Btn add. */
     private final JButton btnAdd;
+    /** Btn remove. */
     private final JButton btnRemove;
+    /** Btn up. */
     private final JButton btnUp;
+    /** Btn down. */
     private final JButton btnDown;
+    /** Btn sort. */
     private final JButton btnSort;
 
+    /**
+     * Creates a new {@code ImageSequenceListPanel} instance.
+     *
+     * @param localization the localization
+     */
     public ImageSequenceListPanel(final PluginLocalization localization) {
         this.loc = localization;
         setLayout(new BorderLayout(0, 6));
@@ -129,7 +144,11 @@ public final class ImageSequenceListPanel extends JPanel {
         btnSort.setEnabled(size > 1);
     }
 
-    /** Returns an immutable list of currently selected image files in display order. */
+    /**
+     * Returns an immutable list of currently selected image files in display order.
+     *
+     * @return the files
+     */
     public List<File> getFiles() {
         final List<File> list = new ArrayList<>(listModel.size());
         for (int i = 0; i < listModel.size(); i++) {
@@ -138,7 +157,11 @@ public final class ImageSequenceListPanel extends JPanel {
         return List.copyOf(list);
     }
 
-    /** Appends image files to the list sorted by natural file name order. */
+    /**
+     * Appends image files to the list sorted by natural file name order.
+     *
+     * @param files the files
+     */
     public void addFiles(final List<File> files) {
         final List<File> sorted = new ArrayList<>(files);
         sorted.sort(NaturalOrderComparator.FILE_COMPARATOR);

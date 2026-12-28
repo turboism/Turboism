@@ -97,11 +97,21 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
     private final Set<URI> verifiedCollections = ConcurrentHashMap.newKeySet();
     private final Object collectionLock = new Object();
 
+    /**
+     * Creates a new {@code WebDavSyncTarget} instance.
+     *
+     * @param config the config
+     */
     public WebDavSyncTarget(final WebDavConfig config) {
         this(config, reason -> {});
     }
 
-    /** Test seam: a diagnostics sink receives sanitized failure reasons (never credentials). */
+    /**
+     * Test seam: a diagnostics sink receives sanitized failure reasons (never credentials).
+     *
+     * @param config the config
+     * @param diagnostics the diagnostics
+     */
     public WebDavSyncTarget(final WebDavConfig config, final java.util.function.Consumer<String> diagnostics) {
         this(config, diagnostics, null);
     }
@@ -112,6 +122,8 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
      *        {@code null} builds an owned self-timing-out pool released by
      *        {@link #close()}. An injected executor is never shut down here —
      *        its owner (the plugin) closes it with the rest of its lifecycle.
+     * @param config the config
+     * @param diagnostics the diagnostics
      */
     public WebDavSyncTarget(
             final WebDavConfig config,
@@ -207,7 +219,11 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         }
     }
 
-    /** Uploads one artifact (cached MKCOL + PROPFIND + PUT with retry); fails closed on error. */
+    /**
+     * Uploads one artifact (cached MKCOL + PROPFIND + PUT with retry); fails closed on error.
+     *
+     * @param artifact the artifact
+     */
     public void upload(final BackupArtifactHandle artifact) {
         Objects.requireNonNull(artifact, "artifact");
         if (artifact.sizeBytes() <= 0) {
@@ -375,7 +391,11 @@ public final class WebDavSyncTarget implements BackupSyncTarget, AutoCloseable {
         }
     }
 
-    /** Deletes one remote resource (used for cleanup and tests). */
+    /**
+     * Deletes one remote resource (used for cleanup and tests).
+     *
+     * @param remotePath the remote path
+     */
     public void delete(final String remotePath) {
         final HttpResponse<Void> response =
                 send(request("DELETE", targetUri(config.remotePath(), remotePath), HttpRequest.BodyPublishers.noBody())

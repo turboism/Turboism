@@ -17,7 +17,11 @@ public final class HistoryLifecycleEvents {
 
     private volatile RuntimeEventBroker eventBroker;
 
-    /** Attaches the session broker used for runtime-owned history observations. */
+    /**
+     * Attaches the session broker used for runtime-owned history observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
@@ -28,7 +32,12 @@ public final class HistoryLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that one history operation is starting. */
+    /**
+     * Announces synchronously that one history operation is starting.
+     *
+     * @param kind the kind
+     * @param targetPosition the target position
+     */
     public void before(final HistoryLifecycleEvent.Kind kind, final Optional<Integer> targetPosition) {
         publishSync(new HistoryLifecycleEvent.Before(
                 Objects.requireNonNull(kind, "kind"), Objects.requireNonNull(targetPosition, "targetPosition")));
@@ -77,12 +86,25 @@ public final class HistoryLifecycleEvents {
         }
     }
 
-    /** Announces that one history operation moved the history state. */
+    /**
+     * Announces that one history operation moved the history state.
+     *
+     * @param kind the kind
+     * @param entryCount the entry count
+     * @param position the position
+     */
     public void on(final HistoryLifecycleEvent.Kind kind, final int entryCount, final int position) {
         publish(new HistoryLifecycleEvent.On(Objects.requireNonNull(kind, "kind"), entryCount, position));
     }
 
-    /** Announces that one history operation settled. */
+    /**
+     * Announces that one history operation settled.
+     *
+     * @param kind the kind
+     * @param succeeded whether succeeded is enabled
+     * @param entryCount the entry count
+     * @param position the position
+     */
     public void after(
             final HistoryLifecycleEvent.Kind kind, final boolean succeeded, final int entryCount, final int position) {
         publish(new HistoryLifecycleEvent.After(Objects.requireNonNull(kind, "kind"), succeeded, entryCount, position));

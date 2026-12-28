@@ -86,7 +86,12 @@ public final class AtlasTilePageCompositor {
         return MULTI_PAGE_WORKER_DEPTH.get() > 0;
     }
 
-    /** Stores a pre-baked {@code CWritableImage} for {@code atlas} until owner commit consumes it. */
+    /**
+     * Stores a pre-baked {@code CWritableImage} for {@code atlas} until owner commit consumes it.
+     *
+     * @param atlas the atlas
+     * @param writableImage the writable image
+     */
     public static void putPrebakedImage(final Object atlas, final Object writableImage) {
         if (atlas == null || writableImage == null) {
             return;
@@ -99,7 +104,12 @@ public final class AtlasTilePageCompositor {
         map.put(atlas, writableImage);
     }
 
-    /** Consumes and returns a previously pre-baked {@code CWritableImage} for {@code atlas}, or {@code null}. */
+    /**
+     * Consumes and returns a previously pre-baked {@code CWritableImage} for {@code atlas}, or {@code null}.
+     *
+     * @param atlas the atlas
+     * @return the consume prebaked image
+     */
     public static Object consumePrebakedImage(final Object atlas) {
         final IdentityHashMap<Object, Object> map = PREBAKED_IMAGES.get();
         if (map == null || atlas == null) {
@@ -112,7 +122,11 @@ public final class AtlasTilePageCompositor {
         return img;
     }
 
-    /** Flushes and clears any unconsumed pre-baked images when aborting or canceling a batch. */
+    /**
+     * Flushes and clears any unconsumed pre-baked images when aborting or canceling a batch.
+     *
+     * @param hostClass the host class
+     */
     public static void clearPrebakedImages(final Class<?> hostClass) {
         final IdentityHashMap<Object, Object> map = PREBAKED_IMAGES.get();
         if (map == null) {
@@ -129,7 +143,12 @@ public final class AtlasTilePageCompositor {
         }
     }
 
-    /** Flushes one {@code CWritableImage} safely on cancellation or fallback. */
+    /**
+     * Flushes one {@code CWritableImage} safely on cancellation or fallback.
+     *
+     * @param hostClass the host class
+     * @param writableImage the writable image
+     */
     public static void flushWritableImage(final Class<?> hostClass, final Object writableImage) {
         if (hostClass == null || writableImage == null) {
             return;
@@ -143,6 +162,14 @@ public final class AtlasTilePageCompositor {
     /**
      * Intercepts {@code CTextureAtlas.setupCacheImage$cubism(boolean, progress)}, consuming any
      * worker-prebaked page buffer or compositing tiles directly before committing on the caller.
+     *
+     * @param atlasClass the atlas class
+     * @param atlas the atlas
+     * @param edgeFill whether edge fill is enabled
+     * @param progress the progress
+     * @param commitHandle the commit handle
+     * @param origHandle the orig handle
+     * @throws java.lang.Throwable if an error occurs
      */
     public static void setupCacheImage(
             final Class<?> atlasClass,
@@ -185,6 +212,18 @@ public final class AtlasTilePageCompositor {
      * Fast path for {@code com.live2d.util.{d,e,f}/g.a(BufferedImage, Graphics, BufferedImage,
      * int, int, double, boolean)} when an exact grid blit bypasses Java2D {@code UtCache} scratch
      * buffers cleanly.
+     *
+     * @param helperClass the helper class
+     * @param helperInstance the helper instance
+     * @param dst the dst
+     * @param pageGraphics the page graphics
+     * @param src the src
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     * @param threshold the threshold
+     * @param edgeFill whether edge fill is enabled
+     * @param origDraw the orig draw
+     * @throws java.lang.Throwable if an error occurs
      */
     public static void drawTileWithEdgeFillOrFallback(
             final Class<?> helperClass,
@@ -230,6 +269,13 @@ public final class AtlasTilePageCompositor {
      * Bakes a complete {@code CWritableImage} for {@code atlas} purely in CPU memory without
      * mutating {@code CTextureAtlas.cachedAtlasImage}, {@code CImageResource.cacheList}, or
      * {@code CCachedImageManager}. Returns {@code null} only if handles cannot resolve.
+     *
+     * @param atlasClass the atlas class
+     * @param atlas the atlas
+     * @param edgeFill whether edge fill is enabled
+     * @param unwrappedProgress the unwrapped progress
+     * @param allowParallelTiles whether allow parallel tiles
+     * @return the bake atlas writable image
      */
     public static Object bakeAtlasWritableImage(
             final Class<?> atlasClass,
@@ -262,6 +308,11 @@ public final class AtlasTilePageCompositor {
     /**
      * Bakes a previously owner-thread-prewarmed page purely in CPU memory so worker threads never
      * call {@code CModelImage.getFilteredImage()} or {@code ModelImageEntry.calcModelImageLocalToAtlasTransform()}.
+     *
+     * @param atlasClass the atlas class
+     * @param prewarmedPage the prewarmed page
+     * @param allowParallelTiles whether allow parallel tiles
+     * @return the bake prewarmed writable image
      */
     public static Object bakePrewarmedWritableImage(
             final Class<?> atlasClass, final Object prewarmedPage, final boolean allowParallelTiles) {
@@ -293,7 +344,14 @@ public final class AtlasTilePageCompositor {
         return new PrewarmCache();
     }
 
-    /** Pre-warms every model image, filtered buffer, and affine transform referenced by {@code atlas}. */
+    /**
+     * Pre-warms every model image, filtered buffer, and affine transform referenced by {@code atlas}.
+     *
+     * @param atlasClass the atlas class
+     * @param atlas the atlas
+     * @param edgeFill whether edge fill is enabled
+     * @return the prewarm atlas inputs
+     */
     public static Object prewarmAtlasInputs(final Class<?> atlasClass, final Object atlas, final boolean edgeFill) {
         return prewarmAtlasInputs(atlasClass, atlas, edgeFill, null);
     }

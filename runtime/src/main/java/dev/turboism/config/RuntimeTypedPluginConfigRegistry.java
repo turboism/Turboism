@@ -59,6 +59,16 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
     private final Map<String, String> paths = new HashMap<>();
     private boolean active = true;
 
+    /**
+     * Creates a new {@code RuntimeTypedPluginConfigRegistry} instance.
+     *
+     * @param legacy the legacy
+     * @param pluginId the plugin id
+     * @param configRoot the config root
+     * @param permissions the permissions
+     * @param tasks the tasks
+     * @param scope the scope
+     */
     public RuntimeTypedPluginConfigRegistry(
             final PluginConfigRegistry legacy,
             final String pluginId,
@@ -77,6 +87,17 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
                 RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimeTypedPluginConfigRegistry} instance.
+     *
+     * @param legacy the legacy
+     * @param pluginId the plugin id
+     * @param configRoot the config root
+     * @param permissions the permissions
+     * @param tasks the tasks
+     * @param scope the scope
+     * @param cleanupEvidence the cleanup evidence
+     */
     public RuntimeTypedPluginConfigRegistry(
             final PluginConfigRegistry legacy,
             final String pluginId,
@@ -88,6 +109,18 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
         this(legacy, pluginId, configRoot, permissions, tasks, scope, cleanupEvidence, RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimeTypedPluginConfigRegistry} instance.
+     *
+     * @param legacy the legacy
+     * @param pluginId the plugin id
+     * @param configRoot the config root
+     * @param permissions the permissions
+     * @param tasks the tasks
+     * @param scope the scope
+     * @param cleanupEvidence the cleanup evidence
+     * @param failureSink the failure sink
+     */
     public RuntimeTypedPluginConfigRegistry(
             final PluginConfigRegistry legacy,
             final String pluginId,
@@ -100,6 +133,20 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
         this(legacy, pluginId, configRoot, permissions, tasks, scope, cleanupEvidence, failureSink, null, null);
     }
 
+    /**
+     * Creates a new {@code RuntimeTypedPluginConfigRegistry} instance.
+     *
+     * @param legacy the legacy
+     * @param pluginId the plugin id
+     * @param configRoot the config root
+     * @param permissions the permissions
+     * @param tasks the tasks
+     * @param scope the scope
+     * @param cleanupEvidence the cleanup evidence
+     * @param failureSink the failure sink
+     * @param pluginName the plugin name
+     * @param settingsContributions the settings contributions
+     */
     public RuntimeTypedPluginConfigRegistry(
             final PluginConfigRegistry legacy,
             final String pluginId,
@@ -125,6 +172,21 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
                 null);
     }
 
+    /**
+     * Creates a new {@code RuntimeTypedPluginConfigRegistry} instance.
+     *
+     * @param legacy the legacy
+     * @param pluginId the plugin id
+     * @param configRoot the config root
+     * @param permissions the permissions
+     * @param tasks the tasks
+     * @param scope the scope
+     * @param cleanupEvidence the cleanup evidence
+     * @param failureSink the failure sink
+     * @param pluginName the plugin name
+     * @param settingsContributions the settings contributions
+     * @param eventBroker the event broker
+     */
     public RuntimeTypedPluginConfigRegistry(
             final PluginConfigRegistry legacy,
             final String pluginId,

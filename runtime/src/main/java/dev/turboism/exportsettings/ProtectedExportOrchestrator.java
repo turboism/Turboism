@@ -71,30 +71,54 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     /** Bounded failure identities reported per run. */
     public static final String NOT_ADMITTED_KEY = ProtectedExportFailureKeys.NOT_ADMITTED_KEY;
 
+    /** Preflight failed key. */
     public static final String PREFLIGHT_FAILED_KEY = ProtectedExportFailureKeys.PREFLIGHT_FAILED_KEY;
+    /** Bind failed key. */
     public static final String BIND_FAILED_KEY = ProtectedExportFailureKeys.BIND_FAILED_KEY;
+    /** Flatten failed key. */
     public static final String FLATTEN_FAILED_KEY = ProtectedExportFailureKeys.FLATTEN_FAILED_KEY;
+    /** Obfuscate failed key. */
     public static final String OBFUSCATE_FAILED_KEY = ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY;
+    /** Behavior capture failed key. */
     public static final String BEHAVIOR_CAPTURE_FAILED_KEY = ProtectedExportFailureKeys.BEHAVIOR_CAPTURE_FAILED_KEY;
+    /** Behavior mismatch key. */
     public static final String BEHAVIOR_MISMATCH_KEY = ProtectedExportFailureKeys.BEHAVIOR_MISMATCH_KEY;
+    /** Export cancelled key. */
     public static final String EXPORT_CANCELLED_KEY = ProtectedExportFailureKeys.EXPORT_CANCELLED_KEY;
+    /** Export failed key. */
     public static final String EXPORT_FAILED_KEY = ProtectedExportFailureKeys.EXPORT_FAILED_KEY;
+    /** Revoked key. */
     public static final String REVOKED_KEY = ProtectedExportFailureKeys.REVOKED_KEY;
+    /** Export timeout key. */
     public static final String EXPORT_TIMEOUT_KEY = ProtectedExportFailureKeys.EXPORT_TIMEOUT_KEY;
     /** Post-export artifact hardening or watermarking failed before validation. */
     public static final String HARDEN_FAILED_KEY = ProtectedExportFailureKeys.HARDEN_FAILED_KEY;
 
+    /** Validation failed key. */
     public static final String VALIDATION_FAILED_KEY = ProtectedExportFailureKeys.VALIDATION_FAILED_KEY;
+    /** Restore failed key. */
     public static final String RESTORE_FAILED_KEY = ProtectedExportFailureKeys.RESTORE_FAILED_KEY;
+    /** Publish failed key. */
     public static final String PUBLISH_FAILED_KEY = ProtectedExportFailureKeys.PUBLISH_FAILED_KEY;
 
     /** EDT marshalling seam; production wraps SwingUtilities, tests run inline. */
     public interface EdtDispatcher extends OrchestrationEdtDispatcher {
-        /** Runs {@code action} on the EDT and returns its result, blocking the caller. */
+        /**
+         * Runs {@code action} on the EDT and returns its result, blocking the caller.
+         *
+         * @param <T> the element or value type
+         * @param action the action
+         * @return the call
+         * @throws java.lang.Exception if an error occurs
+         */
         @Override
         <T> T call(Callable<T> action) throws Exception;
 
-        /** Posts {@code task} to the EDT without blocking the caller. */
+        /**
+         * Posts {@code task} to the EDT without blocking the caller.
+         *
+         * @param task the task
+         */
         @Override
         void submit(Runnable task);
     }
@@ -102,7 +126,12 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     /** Optional per-export prompt seam collecting session-scoped watermark metadata. */
     @FunctionalInterface
     public interface WatermarkPrompt {
-        /** Prompts the creator and returns confirmed metadata, or empty when cancelled. */
+        /**
+         * Prompts the creator and returns confirmed metadata, or empty when cancelled.
+         *
+         * @param request the request
+         * @return the prompt
+         */
         Optional<ProtectedExportWatermarkPromptDialog.WatermarkInput> prompt(
                 ProtectedExportWatermarkPromptDialog.PromptRequest request);
     }
@@ -110,7 +139,11 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     /** Private local sink recording non-secret forensic watermark metadata after publication. */
     @FunctionalInterface
     public interface WatermarkLedgerSink {
-        /** Persists one published watermark entry to the local plugin ledger. */
+        /**
+         * Persists one published watermark entry to the local plugin ledger.
+         *
+         * @param entry the entry
+         */
         void record(ProtectedExportWatermarkLedger.Entry entry);
     }
 
@@ -132,21 +165,37 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     /** Session-phase trace for diagnostics and the fault-injection matrix. */
     public enum Phase {
+        /** Armed. */
         ARMED,
+        /** Preflighted. */
         PREFLIGHTED,
+        /** Copy bound. */
         COPY_BOUND,
+        /** Source behavior captured. */
         SOURCE_BEHAVIOR_CAPTURED,
+        /** Flattened. */
         FLATTENED,
+        /** Obfuscated. */
         OBFUSCATED,
+        /** Behavior captured. */
         BEHAVIOR_CAPTURED,
+        /** Behavior compared. */
         BEHAVIOR_COMPARED,
+        /** Export driven. */
         EXPORT_DRIVEN,
+        /** Staged. */
         STAGED,
+        /** Hardened. */
         HARDENED,
+        /** Validated. */
         VALIDATED,
+        /** Restored. */
         RESTORED,
+        /** Published. */
         PUBLISHED,
+        /** Cancelled. */
         CANCELLED,
+        /** Failed. */
         FAILED
     }
 
@@ -158,6 +207,15 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * intact; {@code cleanupErrors} lists every cleanup step that failed (empty means
      * task-owned state is verifiably gone). A terminal {@code PUBLISHED},
      * {@code FAILED} or {@code CANCELLED} phase never implies either by itself.</p>
+     *
+     * @param sessionId the session id
+     * @param reached the reached
+     * @param published whether published is enabled
+     * @param failureKey the failure key
+     * @param publishedFiles the published files
+     * @param failureDetail the failure detail
+     * @param originalRestored whether original restored is enabled
+     * @param cleanupErrors the cleanup errors
      */
     public record Report(
             long sessionId,
@@ -168,7 +226,11 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             String failureDetail,
             boolean originalRestored,
             List<String> cleanupErrors) {
-        /** Whether task-owned state was verifiably removed without error. */
+        /**
+         * Whether task-owned state was verifiably removed without error.
+         *
+         * @return {@code true} if cleaned up succeeds
+         */
         public boolean cleanedUp() {
             return cleanupErrors.isEmpty();
         }
@@ -234,7 +296,22 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     private volatile ProtectedExportStaging.BehaviorSnapshot lastCapturedBehavior;
     private volatile boolean retainLastCapturedBehaviorForTest;
 
-    /** Constructs an orchestrator using the baseline (pre-hardening) policy. */
+    /**
+     * Constructs an orchestrator using the baseline (pre-hardening) policy.
+     *
+     * @param host the host
+     * @param staging the staging
+     * @param stagingRoot the staging root
+     * @param orchestrationOwner the orchestration owner
+     * @param orchestratedOptionId the orchestrated option id
+     * @param redirectSeamInstalled the redirect seam installed
+     * @param optionBindingLive the option binding live
+     * @param hostGeneration the host generation
+     * @param edt the edt
+     * @param reporter the reporter
+     * @param bindTimeoutMillis the bind timeout millis
+     * @param exportCallbackTimeoutMillis the export callback timeout millis
+     */
     public ProtectedExportOrchestrator(
             final ProtectedExportHostOperations host,
             final ProtectedExportStaging staging,
@@ -264,7 +341,23 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 () -> ProtectedExportHardeningPolicy.BASELINE);
     }
 
-    /** Constructs an orchestrator that reads live hardening and watermarking policy per export session. */
+    /**
+     * Constructs an orchestrator that reads live hardening and watermarking policy per export session.
+     *
+     * @param host the host
+     * @param staging the staging
+     * @param stagingRoot the staging root
+     * @param orchestrationOwner the orchestration owner
+     * @param orchestratedOptionId the orchestrated option id
+     * @param redirectSeamInstalled the redirect seam installed
+     * @param optionBindingLive the option binding live
+     * @param hostGeneration the host generation
+     * @param edt the edt
+     * @param reporter the reporter
+     * @param bindTimeoutMillis the bind timeout millis
+     * @param exportCallbackTimeoutMillis the export callback timeout millis
+     * @param hardeningPolicySupplier the hardening policy supplier
+     */
     public ProtectedExportOrchestrator(
             final ProtectedExportHostOperations host,
             final ProtectedExportStaging staging,
@@ -306,6 +399,23 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     /**
      * Constructs an orchestrator with full hardening policy, opt-in per-export watermark prompt,
      * and local watermark ledger persistence.
+     *
+     * @param host the host
+     * @param staging the staging
+     * @param stagingRoot the staging root
+     * @param orchestrationOwner the orchestration owner
+     * @param orchestratedOptionId the orchestrated option id
+     * @param redirectSeamInstalled the redirect seam installed
+     * @param optionBindingLive the option binding live
+     * @param hostGeneration the host generation
+     * @param edt the edt
+     * @param reporter the reporter
+     * @param bindTimeoutMillis the bind timeout millis
+     * @param exportCallbackTimeoutMillis the export callback timeout millis
+     * @param hardeningPolicySupplier the hardening policy supplier
+     * @param watermarkPrompt the watermark prompt
+     * @param watermarkLedgerSink the watermark ledger sink
+     * @param locale the locale
      */
     public ProtectedExportOrchestrator(
             final ProtectedExportHostOperations host,
@@ -664,6 +774,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * <p>The owner is resolved from the capability table on every call rather than pinned to a
      * plugin id, and it is resolved late on purpose: plugins load after this orchestrator exists,
      * so a session can only arm for a plugin that is entitled at export time.</p>
+     *
+     * @param pluginId the plugin id
+     * @param optionId the option id
+     * @return {@code true} if is orchestration option
      */
     public boolean isOrchestrationOption(final String pluginId, final String optionId) {
         if (!orchestratedOptionId.equals(optionId)) {
@@ -677,6 +791,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * Installs the user-visible sink for refused requests. Every refused
      * {@link #requestExport} reports {@link #NOT_ADMITTED_KEY} with the gate it stopped
      * at, so a vetoed confirmation never dies silently.
+     *
+     * @param reporter the reporter
      */
     public void refusalReporter(final Consumer<ExportSettingsVetoDiagnostic> reporter) {
         refusalReporter = Objects.requireNonNull(reporter, "reporter");
@@ -843,6 +959,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * Whether a dialog attach must present no contributed options. True for the whole
      * armed session: the inner re-drive dialog stays byte-identical to a native
      * unchecked run, and an interleaved native export cannot acquire the option.
+     *
+     * @param dialogOwner the dialog owner
+     * @return {@code true} if suppress dialog options succeeds
      */
     public boolean suppressDialogOptions(final Object dialogOwner) {
         final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
@@ -855,7 +974,11 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         return true;
     }
 
-    /** A dialog cancelled mid-window aborts the session's export phase. */
+    /**
+     * A dialog cancelled mid-window aborts the session's export phase.
+     *
+     * @param dialogOwner the dialog owner
+     */
     public void dialogCancelled(final Object dialogOwner) {
         final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
         if (session == null || dialogOwner == null) {
@@ -871,6 +994,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     /**
      * Chooser-result redirect. Outside the re-drive window every pick passes through —
      * including a concurrent native export — so only our own inner export can stage.
+     *
+     * @param picked the picked
+     * @return the redirect picked file
      */
     public Object redirectPickedFile(final Object picked) {
         final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();

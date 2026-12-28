@@ -37,15 +37,25 @@ import java.util.Optional;
  */
 public final class ModelHierarchyQueryServiceImpl implements ModelHierarchyQueryService {
 
+    /** Model tree read capability. */
     public static final String MODEL_TREE_READ_CAPABILITY = "cubism.model-tree.read";
+    /** Current hierarchy operation. */
     public static final String CURRENT_HIERARCHY_OPERATION = "modelHierarchyQuery.currentHierarchy";
+    /** Children of operation. */
     public static final String CHILDREN_OF_OPERATION = "modelHierarchyQuery.childrenOf";
+    /** Find node operation. */
     public static final String FIND_NODE_OPERATION = "modelHierarchyQuery.findNode";
 
     private final CubismFacadeImpl facade;
     private final CubismPermissionGate permissionGate;
     private volatile HierarchyCache cachedHierarchy = new HierarchyCache(Long.MIN_VALUE, Optional.empty());
 
+    /**
+     * Creates a new {@code ModelHierarchyQueryServiceImpl} instance.
+     *
+     * @param facade the facade
+     * @param permissionGate the permission gate
+     */
     public ModelHierarchyQueryServiceImpl(final CubismFacadeImpl facade, final CubismPermissionGate permissionGate) {
         this.facade = Objects.requireNonNull(facade, "facade");
         this.permissionGate = Objects.requireNonNull(permissionGate, "permissionGate");

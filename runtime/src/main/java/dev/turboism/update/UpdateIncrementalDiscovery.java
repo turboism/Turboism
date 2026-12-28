@@ -10,6 +10,14 @@ import java.util.Set;
 /**
  * Unauthenticated discovery metadata for the offline v1 incremental contract.
  * No URL is derived here: transport and exact-byte signature verification remain separate requirements.
+ *
+ * @param version the version
+ * @param channel the channel
+ * @param buildNumber the build number
+ * @param sourceRevision the source revision
+ * @param manifest the manifest
+ * @param envelope the envelope
+ * @param objectsSha256 the objects sha256
  */
 public record UpdateIncrementalDiscovery(
         String version,
@@ -19,10 +27,24 @@ public record UpdateIncrementalDiscovery(
         Reference manifest,
         Reference envelope,
         String objectsSha256) {
+    /** Format. */
     public static final String FORMAT = "turboism.incremental-candidate";
+    /** Origin. */
     public static final String ORIGIN = TurboismEndpoints.API_ORIGIN;
+    /** Repository. */
     public static final String REPOSITORY = TurboismEndpoints.GITHUB_REPOSITORY;
 
+    /**
+     * Creates a new {@code UpdateIncrementalDiscovery} instance.
+     *
+     * @param version the version
+     * @param channel the channel
+     * @param buildNumber the build number
+     * @param sourceRevision the source revision
+     * @param manifest the manifest
+     * @param envelope the envelope
+     * @param objectsSha256 the objects sha256
+     */
     public UpdateIncrementalDiscovery {
         if (version == null
                 || version.length() > 96
@@ -42,8 +64,19 @@ public record UpdateIncrementalDiscovery(
         requireHash(objectsSha256, 64);
     }
 
-    /** A digest/length identity only; never a feed-supplied download URL or signing key. */
+    /**
+     * A digest/length identity only; never a feed-supplied download URL or signing key.
+     *
+     * @param bytes the bytes
+     * @param sha256 the sha256
+     */
     public record Reference(long bytes, String sha256) {
+        /**
+         * Creates a new {@code Reference} instance.
+         *
+         * @param bytes the bytes
+         * @param sha256 the sha256
+         */
         public Reference {
             if (bytes <= 0 || bytes > UpdateManifest.MAX_MANIFEST_BYTES) {
                 throw new IllegalArgumentException("incremental document size out of bounds");

@@ -25,7 +25,9 @@ import java.util.function.Consumer;
 /** Runtime-owned before/on/after coordinator for model and animation file content. */
 public final class ProjectFileLifecycleCoordinator implements ProjectFileCompletionSource, AutoCloseable {
 
+    /** Operation prefix. */
     public static final String OPERATION_PREFIX = "cubism.project-content.";
+
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.project-file-lifecycle";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
@@ -40,10 +42,16 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
             new CopyOnWriteArrayList<>();
     private volatile PluginEventOwnerKey internalOwner;
 
+    /** Creates a new {@code ProjectFileLifecycleCoordinator} instance. */
     public ProjectFileLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
+    /**
+     * Creates a new {@code ProjectFileLifecycleCoordinator} instance.
+     *
+     * @param executors the executors
+     */
     public ProjectFileLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
         this.registrations = new LifecycleRegistrationSupport<>(
                 "Project-file",
@@ -55,7 +63,11 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                 LifecycleRegistrationSupport.REQUIRE_NON_NULL_PLUGIN_ID);
     }
 
-    /** Attaches the session event broker used by the preview plugin runtime. */
+    /**
+     * Attaches the session event broker used by the preview plugin runtime.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker previous = registrations.eventBroker();
         registrations.attachEventBroker(broker);
@@ -105,7 +117,11 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         registrations.register(token, plugin);
     }
 
-    /** Registers a runtime-owned synchronous before-phase listener. */
+    /**
+     * Registers a runtime-owned synchronous before-phase listener.
+     *
+     * @param listener the listener
+     */
     public void registerBeforeListener(final Consumer<ProjectFileOperation> listener) {
         final Consumer<ProjectFileOperation> target = Objects.requireNonNull(listener, "listener");
         synchronized (listenerLock) {
@@ -119,7 +135,11 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         }
     }
 
-    /** Detaches a runtime before-phase listener when its owner closes. */
+    /**
+     * Detaches a runtime before-phase listener when its owner closes.
+     *
+     * @param listener the listener
+     */
     public void unregisterBeforeListener(final Consumer<ProjectFileOperation> listener) {
         final Consumer<ProjectFileOperation> target = Objects.requireNonNull(listener, "listener");
         synchronized (listenerLock) {
@@ -180,7 +200,12 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         registrations.unregister(pluginId, token);
     }
 
-    /** Executes the synchronous before phase and returns a correlation object for completion. */
+    /**
+     * Executes the synchronous before phase and returns a correlation object for completion.
+     *
+     * @param operation the operation
+     * @return the begin
+     */
     @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public Invocation begin(final ProjectFileOperation operation) {
         final ProjectFileOperation request = Objects.requireNonNull(operation, "operation");
@@ -240,6 +265,11 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
      * settled the operation, so no {@code On}, {@code After}, or derived
      * {@code ProjectDocumentLifecycleEvent} / {@code CubismOperationLifecycleEvent} phase is
      * published and no legacy plugin hook runs.</p>
+     *
+     * @param invocation the invocation
+     * @param content the content
+     * @param succeeded whether succeeded is enabled
+     * @param failure the failure
      */
     @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public void complete(
@@ -497,6 +527,12 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
             this(operation, Optional.empty());
         }
 
+        /**
+         * Creates a new {@code Invocation} instance.
+         *
+         * @param operation the operation
+         * @param cancellationReason the cancellation reason
+         */
         public Invocation {
             operation = Objects.requireNonNull(operation, "operation");
             cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
@@ -531,6 +567,15 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
             List<? extends AnimationFileHooks> animationHooks,
             PluginLogger logger,
             boolean observeAllowed) {
+        /**
+         * Creates a new {@code PluginHooks} instance.
+         *
+         * @param descriptor the descriptor
+         * @param modelHooks the model hooks
+         * @param animationHooks the animation hooks
+         * @param logger the logger
+         * @param observeAllowed whether observe allowed is enabled
+         */
         public PluginHooks {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             modelHooks = List.copyOf(Objects.requireNonNull(modelHooks, "modelHooks"));
