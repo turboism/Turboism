@@ -4202,6 +4202,9 @@ def render_python_sdk_package(
     emitted_bases = compute_emitted_bases(admitted_classes, admitted_by_name, kinds)
     validate_c3_mro(admitted_classes, emitted_bases, kinds, closable_names=closable_names)
     sdk_type_index = build_sdk_type_index(admitted_classes)
+    promoted_properties = collect_record_promoted_properties(
+        admitted_classes, admitted_by_name, kinds, members_by_owner
+    )
     for cls in admitted_classes:
         if "$" in cls.name:
             outer = cls.name.rsplit("$", 1)[0]
@@ -4252,6 +4255,7 @@ def render_python_sdk_package(
             emitted_bases,
             sdk_type_index=sdk_type_index,
             javadoc_catalog=javadoc_catalog,
+            promoted_properties=promoted_properties,
             closable_names=closable_names,
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
@@ -4385,28 +4389,130 @@ def _resolve_base_expr(
     return qual
 
 
-def _collect_record_inherited_method_names(
+def _collect_admitted_ancestors(
+    cls: ClassInfo,
+    admitted_by_name: dict[str, ClassInfo],
+) -> set[str]:
+    """Collect all admitted direct and transitive ancestor interfaces and superclasses of ``cls``."""
+    ancestors: set[str] = set()
+    queue: list[str] = [i for i in cls.interfaces if i in admitted_by_name]
+    if cls.super_name and cls.super_name in admitted_by_name:
+        queue.append(cls.super_name)
+    while queue:
+        anc_name = queue.pop(0)
+        if anc_name in ancestors:
+            continue
+        ancestors.add(anc_name)
+        anc_cls = admitted_by_name[anc_name]
+        for parent_iface in anc_cls.interfaces:
+            if parent_iface in admitted_by_name and parent_iface not in ancestors:
+                queue.append(parent_iface)
+        if (
+            anc_cls.super_name
+            and anc_cls.super_name in admitted_by_name
+            and anc_cls.super_name not in ancestors
+        ):
+            queue.append(anc_cls.super_name)
+    return ancestors
+
+
+def _is_zero_arg_instance_accessor_group(overloads: list[AdmittedMember]) -> bool:
+    """Return True if ``overloads`` is a single non-static, zero-arg, non-void instance method."""
+    if len(overloads) != 1:
+        return False
+    m = overloads[0]
+    if m.is_static or m.is_constructor or m.is_field_getter:
+        return False
+    if len(m.params) != 0:
+        return False
+    return m.return_type.descriptor != "V"
+
+
+def collect_record_promoted_properties(
+    admitted_classes: list[ClassInfo],
+    admitted_by_name: dict[str, ClassInfo],
+    kinds: dict[str, str],
+    members_by_owner: dict[str, list[AdmittedMember]],
+) -> dict[str, set[str]]:
+    """Collect ``owner_internal -> {snake_name}`` methods to emit as read-only ``@property``.
+
+    Whenever an admitted ``SdkRecord`` declares a record component whose Python ``snake_name``
+    matches a zero-arg instance accessor method declared on any direct or transitive admitted
+    ancestor interface, that accessor is promoted to a read-only ``@property`` on:
+      - the declaring ancestor interface(s),
+      - every admitted non-record subtype (e.g. ``BeforeVeto`` proxies, sub-interfaces) declaring
+        a matching zero-arg instance accessor, and
+      - any admitted record declaring a non-component zero-arg override of that accessor.
+
+    Parameterized methods, static factory methods, void methods, and methods without a colliding
+    admitted record component are never promoted.
+    """
+    grouped_by_owner: dict[str, dict[str, list[AdmittedMember]]] = {}
+    for cls in admitted_classes:
+        grouped: dict[str, list[AdmittedMember]] = defaultdict(list)
+        for m in members_by_owner.get(cls.name, []):
+            if m.is_constructor or m.is_field_getter:
+                continue
+            grouped[m.snake_name].append(m)
+        grouped_by_owner[cls.name] = grouped
+
+    ancestors_by_class: dict[str, set[str]] = {
+        cls.name: _collect_admitted_ancestors(cls, admitted_by_name) for cls in admitted_classes
+    }
+
+    promoted_by_ancestor: dict[str, set[str]] = defaultdict(set)
+    for cls in admitted_classes:
+        if kinds.get(cls.name) != "rec":
+            continue
+        rec_fields = {to_snake_case(comp.name) for comp in cls.attributes.record_components}
+        if not rec_fields:
+            continue
+        for anc_name in ancestors_by_class[cls.name]:
+            anc_grouped = grouped_by_owner.get(anc_name, {})
+            for snake_name in rec_fields:
+                ovs = anc_grouped.get(snake_name)
+                if ovs and _is_zero_arg_instance_accessor_group(ovs):
+                    promoted_by_ancestor[anc_name].add(snake_name)
+
+    if not promoted_by_ancestor:
+        return {}
+
+    promoted_by_owner: dict[str, set[str]] = defaultdict(set)
+    for cls in admitted_classes:
+        candidate_names: set[str] = set(promoted_by_ancestor.get(cls.name, ()))
+        for anc_name in ancestors_by_class[cls.name]:
+            if anc_name in promoted_by_ancestor:
+                candidate_names.update(promoted_by_ancestor[anc_name])
+        if not candidate_names:
+            continue
+        rec_fields = (
+            {to_snake_case(comp.name) for comp in cls.attributes.record_components}
+            if kinds.get(cls.name) == "rec"
+            else set()
+        )
+        cls_grouped = grouped_by_owner.get(cls.name, {})
+        for snake_name in candidate_names:
+            if snake_name in rec_fields:
+                continue
+            ovs = cls_grouped.get(snake_name)
+            if ovs and _is_zero_arg_instance_accessor_group(ovs):
+                promoted_by_owner[cls.name].add(snake_name)
+
+    return dict(promoted_by_owner)
+
+
+def _collect_record_inherited_static_method_names(
     cls: ClassInfo,
     admitted_by_name: dict[str, ClassInfo],
     members_by_owner: dict[str, list[AdmittedMember]],
 ) -> set[str]:
-    """Collect Python snake_case names of non-static methods declared on admitted ancestor interfaces."""
+    """Collect Python snake_case names of static factory methods declared on admitted ancestor interfaces."""
     names: set[str] = set()
-    visited_ifaces: set[str] = set()
-    queue = [i for i in cls.interfaces if i in admitted_by_name]
-    while queue:
-        iface_name = queue.pop(0)
-        if iface_name in visited_ifaces:
-            continue
-        visited_ifaces.add(iface_name)
+    for iface_name in _collect_admitted_ancestors(cls, admitted_by_name):
         for m in members_by_owner.get(iface_name, []):
-            if m.is_constructor or m.is_field_getter:
+            if m.is_constructor or m.is_field_getter or not m.is_static:
                 continue
             names.add(m.snake_name)
-        iface_cls = admitted_by_name[iface_name]
-        for parent_iface in iface_cls.interfaces:
-            if parent_iface in admitted_by_name and parent_iface not in visited_ifaces:
-                queue.append(parent_iface)
     return names
 
 
@@ -4428,6 +4534,7 @@ def render_class_def(
     pyi_type_vars: dict[str, str] | None = None,
     deferred_class_name: str | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
+    promoted_properties: dict[str, set[str]] | None = None,
     closable_names: set[str] | None = None,
 ) -> tuple[list[str], list[str], list[ClassInfo]]:
     if sdk_type_index is None:
@@ -4618,13 +4725,13 @@ def render_class_def(
                     ),
                 ]
             )
-            inherited_iface_method_names = _collect_record_inherited_method_names(
+            inherited_static_method_names = _collect_record_inherited_static_method_names(
                 cls, admitted_by_name, members_by_owner
             )
         else:
             py_base_list = "SdkRecord"
             pyi_base_list = "SdkRecord"
-            inherited_iface_method_names = set()
+            inherited_static_method_names = set()
         comps = cls.attributes.record_components
         rec_type_params = parse_class_type_params(cls.attributes.signature) or None
         py_lines.append(f"{indent}@dataclass(frozen=True)")
@@ -4651,10 +4758,8 @@ def render_class_def(
                 type_var_bounds=rec_type_params,
             )
             py_lines.append(f"{indent}    {sc}: Any = None")
-            if sc in inherited_iface_method_names:
-                pyi_lines.append(
-                    f"{indent}    {sc}: {hint} = ...  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleMethodOverride]"
-                )
+            if sc in inherited_static_method_names:
+                pyi_lines.append(f"{indent}    {sc}: {hint} = ...  # type: ignore[assignment]")
             else:
                 pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
         if cls_deprecated:
@@ -4814,6 +4919,7 @@ def render_class_def(
                 pyi_imports=pyi_imports,
                 pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
+                promoted_properties=promoted_properties,
                 closable_names=closable_names,
             )
             pyi_lines.extend(c_pyi)
@@ -4835,6 +4941,7 @@ def render_class_def(
                 pyi_imports=pyi_imports,
                 pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
+                promoted_properties=promoted_properties,
                 closable_names=closable_names,
             )
             py_lines.extend(c_py)
@@ -5127,6 +5234,12 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    @staticmethod")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
+                is_promoted_property = (
+                    promoted_properties is not None
+                    and emitted_name in promoted_properties.get(cls.name, ())
+                    and len(m.params) == 0
+                    and not legacy_pyi_overloads
+                )
                 custom_payload_param = _CUSTOM_EVENT_PAYLOAD_PARAM_METHODS.get(
                     (cls.name, emitted_name)
                 )
@@ -5146,6 +5259,8 @@ def render_class_def(
                     for pn in m.param_names
                 ]
                 arg_tuple = ", ".join(encoded_args) + ("," if len(encoded_args) == 1 else "")
+                if is_promoted_property:
+                    py_lines.append(f"{indent}    @property")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 if warn_call:
@@ -5177,6 +5292,8 @@ def render_class_def(
                 if legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                 pyi_dep = _member_pyi_deprecated(m, f"{cls_py_qual}.{emitted_name}", raw_mdoc)
+                if is_promoted_property:
+                    pyi_lines.append(f"{indent}    @property")
                 if pyi_dep:
                     pyi_lines.append(f"{indent}    {pyi_dep}")
                 _append_pyi_def(
@@ -5315,10 +5432,15 @@ def render_module_files(
     emitted_bases: dict[str, list[str]],
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
+    promoted_properties: dict[str, set[str]] | None = None,
     closable_names: set[str] | None = None,
 ) -> tuple[str, str]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    if promoted_properties is None:
+        promoted_properties = collect_record_promoted_properties(
+            list(admitted_by_name.values()), admitted_by_name, kinds, members_by_owner
+        )
     if closable_names is None:
         closable_names = {
             c.name
@@ -5472,6 +5594,7 @@ def render_module_files(
                 pyi_type_vars=pyi_type_vars,
                 deferred_class_name=tmp_name,
                 javadoc_catalog=javadoc_catalog,
+                promoted_properties=promoted_properties,
                 closable_names=closable_names,
             )
             body_py_lines.extend(d_py)
@@ -5501,6 +5624,7 @@ def render_module_files(
             pyi_imports=pyi_imports,
             pyi_type_vars=pyi_type_vars,
             javadoc_catalog=javadoc_catalog,
+            promoted_properties=promoted_properties,
             closable_names=closable_names,
         )
         body_py_lines.extend(c_py)

@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -243,5 +244,49 @@ public interface AnimationFormAnimation {
         }
         Objects.requireNonNull(scope, "scope");
         return interpolatedForm(objectGuid, scope, frame).map(AnimationFormState::ofPoints);
+    }
+
+    /**
+     * Reads immutable snapshots of matching Form Animation object tracks, their optional
+     * time-remapping attributes, and optional interpolated form states at {@code sampleFrame}.
+     *
+     * <p>Implementations backed by the Cubism Editor execute the entire snapshot read inside a
+     * single host-thread dispatch without repeated per-object table scans or duplicate
+     * interpolations. The default fallback delegates to {@link #tracks()},
+     * {@link #tracks(AnimationFormScope)},
+     * {@link #timeRemappingAttribute(String, AnimationFormScope)}, and
+     * {@link #interpolatedFormState(String, AnimationFormScope, int)}.</p>
+     *
+     * @param scope optional coordinate scope filter ({@link Optional#empty()} reads both scopes)
+     * @param objectGuid optional non-blank target object GUID filter
+     * @param sampleFrame optional timeline frame at which to evaluate
+     *     {@link AnimationFormObjectSnapshot#interpolatedFormState()}
+     * @return immutable list of matching object track snapshots
+     */
+    default List<AnimationFormObjectSnapshot> readObjectSnapshots(
+            final Optional<AnimationFormScope> scope,
+            final Optional<String> objectGuid,
+            final Optional<Integer> sampleFrame) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(objectGuid, "objectGuid");
+        if (objectGuid.isPresent() && objectGuid.get().isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank when present");
+        }
+        Objects.requireNonNull(sampleFrame, "sampleFrame");
+        final List<AnimationFormObjectTrack> sourceTracks = scope.isPresent() ? tracks(scope.get()) : tracks();
+        final String targetGuid = objectGuid.orElse(null);
+        final List<AnimationFormObjectSnapshot> snapshots = new ArrayList<>(sourceTracks.size());
+        for (AnimationFormObjectTrack track : sourceTracks) {
+            if (targetGuid != null && !targetGuid.equals(track.objectGuid())) {
+                continue;
+            }
+            final Optional<AnimationAttribute> timeRemapping =
+                    timeRemappingAttribute(track.objectGuid(), track.scope());
+            final Optional<AnimationFormState> interpolated = sampleFrame.isPresent()
+                    ? interpolatedFormState(track.objectGuid(), track.scope(), sampleFrame.get())
+                    : Optional.empty();
+            snapshots.add(new AnimationFormObjectSnapshot(track, timeRemapping, interpolated));
+        }
+        return List.copyOf(snapshots);
     }
 }

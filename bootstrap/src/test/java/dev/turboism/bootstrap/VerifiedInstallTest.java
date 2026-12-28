@@ -431,6 +431,190 @@ class VerifiedInstallTest {
         assertTrue(hook.restored());
     }
 
+    @Test
+    void prepareReadOnlyBuildsTargetsWithoutPublishingBridgeOrRegisteringTransformers() throws Exception {
+        final Fake fake = new Fake();
+        final Woven woven = fake.transformer("only", HostA.class);
+        final int[] factoryCalls = {0};
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "test hook",
+                artifact -> Optional.of(new Contract("bound")),
+                WeavePlan.parallelPrepare(
+                        (contract, source) -> {
+                            factoryCalls[0]++;
+                            return List.of(target(woven, HostA.class));
+                        },
+                        WeavePlan.PostCheck.NONE),
+                (contract, ctx) -> new RecordingBridge(fake.events),
+                WeaveEffects.none());
+        final InstallContext ctx = context(fake, openPolicy());
+        final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                .hook();
+
+        assertTrue(bound.supportsParallelPrepare());
+        bound.prepareReadOnly();
+        assertTrue(bound.hasPrePreparedTargets());
+        assertEquals(1, factoryCalls[0], "prepareReadOnly must invoke target factory once");
+        assertTrue(fake.events.isEmpty(), "prepareReadOnly must not install bridge or register transformers");
+        assertTrue(fake.active.isEmpty());
+
+        final List<Class<?>> retransformTargets = bound.prepareAndRegister();
+        assertFalse(bound.hasPrePreparedTargets());
+        assertEquals(1, factoryCalls[0], "prepareAndRegister must reuse targets built by prepareReadOnly");
+        assertEquals(List.of(HostA.class), retransformTargets);
+        assertEquals(List.of("bridge-install", "add:only"), fake.events);
+
+        bound.resetAfterBatchRollback();
+        assertTrue(fake.active.isEmpty());
+        bound.weave();
+        assertEquals(2, factoryCalls[0], "replay after rollback must re-run target preparation cleanly");
+        bound.close();
+        assertTrue(bound.restored());
+    }
+
+    @Test
+    void defaultWeavePlanStaysSerialAndCloseClearsRetainedPrePreparedTargets() throws Exception {
+        final Fake fake = new Fake();
+        final Woven woven = fake.transformer("serial", HostA.class);
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "serial hook",
+                artifact -> Optional.of(new Contract("bound")),
+                new WeavePlan<>((contract, source) -> List.of(target(woven, HostA.class)), WeavePlan.PostCheck.NONE),
+                BridgeFactory.none(),
+                WeaveEffects.none());
+        final var bound = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec, context(fake, openPolicy())))
+                .hook();
+        assertFalse(bound.supportsParallelPrepare(), "default WeavePlan must stay on the serial prepare path");
+
+        bound.prepareReadOnly();
+        assertTrue(bound.hasPrePreparedTargets());
+        bound.close();
+        assertFalse(bound.hasPrePreparedTargets(), "close()/release() must clear retained prePreparedTargets");
+    }
+
+    @Test
+    void prepareLoadingNonTargetDependencyClassRefreshesLoadedClassSnapshot() throws Exception {
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final java.util.concurrent.atomic.AtomicInteger enumerations = new java.util.concurrent.atomic.AtomicInteger();
+        final Instrumentation base = fake.instrumentation();
+        final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                VerifiedInstallTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> {
+                    if ("getAllLoadedClasses".equals(method.getName())) {
+                        enumerations.incrementAndGet();
+                        return jvmLoaded.toArray(Class<?>[]::new);
+                    }
+                    return method.invoke(base, args);
+                });
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        // Prime snapshot before prepare: only HostA is loaded, HostB (dependency) is not.
+        final LoadedClassIndex before = snapshot.current();
+        assertTrue(before.containsName(HostA.class.getName(), HostA.class.getClassLoader()));
+        assertFalse(before.containsName(HostB.class.getName(), HostB.class.getClassLoader()));
+        assertEquals(1, enumerations.get());
+
+        // HostB's real code source location so WeaveSource.load attests it cleanly.
+        final Path codeSourceArtifact = Path.of(
+                HostB.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        final Path jarArtifact = directory.resolve("dep-host.jar");
+        try (OutputStream out = Files.newOutputStream(jarArtifact);
+                JarOutputStream ignored = new JarOutputStream(out)) {}
+        final Woven woven = fake.transformer("dep-hook", HostA.class);
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "dependency-loading hook",
+                artifact -> Optional.of(new Contract("bound")),
+                WeavePlan.parallelPrepare(
+                        (contract, source) -> {
+                            // Load a non-target dependency class (HostB) while only HostA is a WeaveTarget.
+                            final Class<?> dep =
+                                    source.load(HostB.class.getName().replace('.', '/'));
+                            jvmLoaded.add(dep);
+                            return List.of(target(woven, HostA.class));
+                        },
+                        WeavePlan.PostCheck.NONE),
+                BridgeFactory.none(),
+                WeaveEffects.none());
+        // If codeSourceArtifact is a JAR, we can open it directly; if it's a classes directory (typical under Gradle),
+        // test via WeaveSource by using a jar-backed artifact for openJar or testing LoadedClassSnapshot invalidation.
+        if (Files.isRegularFile(codeSourceArtifact)) {
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    codeSourceArtifact,
+                    HostB.class.getClassLoader(),
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+            bound.prepareReadOnly();
+            bound.prepareAndRegister();
+            final LoadedClassIndex after = snapshot.current();
+            assertEquals(2, enumerations.get());
+            assertTrue(after.containsName(HostB.class.getName(), HostB.class.getClassLoader()));
+            assertEquals(List.of(HostB.class), after.named(HostB.class.getName()));
+            assertEquals(
+                    List.of(HostB.class), after.select(Set.of(HostB.class.getName()), HostB.class.getClassLoader()));
+            assertTrue(java.util.Arrays.asList(after.all()).contains(HostB.class));
+            bound.close();
+        } else {
+            // Classes directory in Gradle test runtime: load a real JAR-backed synthetic class via URLClassLoader.
+            final byte[] hostBBytes = Files.readAllBytes(
+                    codeSourceArtifact.resolve(HostB.class.getName().replace('.', '/') + ".class"));
+            final Path syntheticJar = directory.resolve("synthetic-dep.jar");
+            try (OutputStream out = Files.newOutputStream(syntheticJar);
+                    JarOutputStream jarOut = new JarOutputStream(out)) {
+                jarOut.putNextEntry(
+                        new java.util.jar.JarEntry(HostB.class.getName().replace('.', '/') + ".class"));
+                jarOut.write(hostBBytes);
+                jarOut.closeEntry();
+            }
+            try (java.net.URLClassLoader childLoader =
+                    new java.net.URLClassLoader(
+                            new java.net.URL[] {syntheticJar.toUri().toURL()}, null) {
+                        @Override
+                        protected Class<?> loadClass(final String name, final boolean resolve)
+                                throws ClassNotFoundException {
+                            if (name.equals(HostB.class.getName())) {
+                                final Class<?> found = findLoadedClass(name);
+                                return found != null ? found : findClass(name);
+                            }
+                            return super.loadClass(name, resolve);
+                        }
+                    }) {
+                final InstallContext ctx = new InstallContext(
+                        instrumentation,
+                        syntheticJar,
+                        childLoader,
+                        openPolicy(),
+                        Runtime.version().feature(),
+                        snapshot);
+                final var bound = assertInstanceOf(
+                                VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                        .hook();
+                bound.prepareReadOnly();
+                bound.prepareAndRegister();
+
+                final LoadedClassIndex after = snapshot.current();
+                assertEquals(2, enumerations.get(), "loading a non-target dependency class must refresh snapshot");
+                assertTrue(after.containsName(HostB.class.getName(), childLoader));
+                assertEquals(1, after.named(HostB.class.getName()).size());
+                assertEquals(
+                        1,
+                        after.select(Set.of(HostB.class.getName()), childLoader).size());
+                assertTrue(java.util.Arrays.stream(after.all()).anyMatch(c -> c.getClassLoader() == childLoader));
+                bound.close();
+            }
+        }
+    }
+
     private WeaveSpec<Contract> spec(final Fake fake) {
         return spec(fake, List.of(target(fake.transformer("only", HostA.class), HostA.class)));
     }
