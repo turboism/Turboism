@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.mesh.MeshBrush;
 import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
 import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
@@ -24,6 +25,7 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.modeling.ModelingBrush;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
@@ -38,7 +40,9 @@ import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
+import dev.turboism.sdk.hostread.AsyncHostReadHandle;
 import dev.turboism.sdk.io.BoundedInput;
+import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -47,7 +51,11 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginServiceUnavailableException;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
@@ -160,6 +168,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final SecureRandom PATH_TOKEN_RANDOM = new SecureRandom();
     private static final String CLOSE_MEMBER_NAME = "close";
     private static final String UNREGISTER_MEMBER_NAME = "unregister";
+    private static final String DISMISS_MEMBER_NAME = "dismiss";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
@@ -752,37 +761,59 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
+    static boolean isExplicitlyExcludedCloseableType(final Class<?> type) {
+        if (type == null || !AutoCloseable.class.isAssignableFrom(type)) {
+            return false;
+        }
+        // Explicitly exclude shared host/plugin containers, registries, and runtime-owned tool
+        // activation brushes so plugin disable or session teardown can never close shared or
+        // runtime-owned infrastructure.
+        return DisposableScope.class.isAssignableFrom(type)
+                || MeshToolRegistry.class.isAssignableFrom(type)
+                || ModelingToolRegistry.class.isAssignableFrom(type)
+                || AutoMeshAlgorithmRegistry.class.isAssignableFrom(type)
+                || TemporaryDeformToolRegistry.class.isAssignableFrom(type)
+                || MeshBrush.class.isAssignableFrom(type)
+                || ModelingBrush.class.isAssignableFrom(type);
+    }
+
+    static boolean isSessionOwnedCloseableType(final Class<?> type) {
+        if (type == null || !AutoCloseable.class.isAssignableFrom(type)) {
+            return false;
+        }
+        if (isExplicitlyExcludedCloseableType(type)) {
+            return false;
+        }
+        return Registration.class.isAssignableFrom(type)
+                || OwPreviewService.CameraScaleSubscription.class.isAssignableFrom(type)
+                || FileChooserHistoryService.Registration.class.isAssignableFrom(type)
+                || OwnedModel.class.isAssignableFrom(type)
+                || OwnedMoc.class.isAssignableFrom(type)
+                || PreviewFrameSource.class.isAssignableFrom(type)
+                || MeshCanvasSession.class.isAssignableFrom(type)
+                || HostViewPanelHandle.class.isAssignableFrom(type)
+                || CubismModel.ReadScope.class.isAssignableFrom(type)
+                || UserFileHandle.class.isAssignableFrom(type)
+                || TurboismProgressDialog.class.isAssignableFrom(type)
+                || TaskHandle.class.isAssignableFrom(type)
+                || AsyncHostReadHandle.class.isAssignableFrom(type)
+                || ScriptRunHandle.class.isAssignableFrom(type)
+                || BoundedLineReader.class.isAssignableFrom(type);
+    }
+
     private static boolean isSessionOwnedCloseable(final Object value) {
-        if (!(value instanceof AutoCloseable)) {
-            return false;
-        }
-        // Explicitly exclude shared host/plugin containers and registries so plugin disable or
-        // session teardown can never close shared infrastructure.
-        if (value instanceof DisposableScope
-                || value instanceof MeshToolRegistry
-                || value instanceof ModelingToolRegistry
-                || value instanceof AutoMeshAlgorithmRegistry
-                || value instanceof TemporaryDeformToolRegistry) {
-            return false;
-        }
-        return value instanceof Registration
-                || value instanceof OwPreviewService.CameraScaleSubscription
-                || value instanceof FileChooserHistoryService.Registration
-                || value instanceof OwnedModel
-                || value instanceof OwnedMoc
-                || value instanceof PreviewFrameSource
-                || value instanceof MeshCanvasSession
-                || value instanceof HostViewPanelHandle
-                || value instanceof CubismModel.ReadScope
-                || value instanceof UserFileHandle
-                || value instanceof TurboismProgressDialog;
+        return value instanceof AutoCloseable && isSessionOwnedCloseableType(value.getClass());
     }
 
     private static boolean isExplicitCloseMember(final Object receiver, final String member) {
         if (CLOSE_MEMBER_NAME.equals(member)) {
             return true;
         }
-        return UNREGISTER_MEMBER_NAME.equals(member) && receiver instanceof FileChooserHistoryService.Registration;
+        if (UNREGISTER_MEMBER_NAME.equals(member)) {
+            return receiver instanceof FileChooserHistoryService.Registration;
+        }
+        return DISMISS_MEMBER_NAME.equals(member)
+                && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle);
     }
 
     private void untrackIfExplicitClose(final Object receiver, final String member) {
@@ -1739,6 +1770,28 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             untrackAndReleaseCallbacks(registration);
             return new InvokeResponse(result, List.of());
         }
+        if (DISMISS_MEMBER_NAME.equals(memberName)
+                && args.length == 0
+                && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle)) {
+            final AutoCloseable dismissable = (AutoCloseable) receiver;
+            final Callable<Object> dismissCall = () -> {
+                if (receiver instanceof ProgressDialogHandle progressDialog) {
+                    progressDialog.dismiss();
+                } else {
+                    ((CanvasHintHandle) receiver).dismiss();
+                }
+                return null;
+            };
+            final Object result;
+            if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                rejectIfEdtCallbackActive(memberName);
+                result = runOnUiThread(receiver, dismissCall);
+            } else {
+                result = dismissCall.call();
+            }
+            untrackAndReleaseCallbacks(dismissable);
+            return new InvokeResponse(result, List.of());
+        }
         throw new IllegalArgumentException(
                 "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
     }
@@ -1754,13 +1807,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 || receiver instanceof CubismModel.ReadScope
                 || receiver instanceof PreviewFrameSource
                 || receiver instanceof FileChooserHistoryService.Registration
-                || receiver instanceof UserFileHandle) {
+                || receiver instanceof UserFileHandle
+                || receiver instanceof TaskHandle
+                || receiver instanceof AsyncHostReadHandle
+                || receiver instanceof ScriptRunHandle
+                || receiver instanceof BoundedLineReader) {
             return false;
         }
         if (receiver instanceof HostViewPanelHandle
                 || receiver instanceof MeshCanvasSession
                 || receiver instanceof OwPreviewService.CameraScaleSubscription
                 || receiver instanceof TurboismProgressDialog
+                || receiver instanceof ProgressDialogHandle
+                || receiver instanceof CanvasHintHandle
                 || receiver instanceof dev.turboism.sdk.cubism.CubismFacade
                 || receiver instanceof dev.turboism.sdk.menu.MenuRegistry) {
             return true;
@@ -1879,6 +1938,22 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                             return null;
                         }));
                         untrackAndReleaseCallbacks(registration);
+                        resultScopes.add(callScope);
+                        continue;
+                    }
+                    if (DISMISS_MEMBER_NAME.equals(member)
+                            && arr.length == 0
+                            && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle)) {
+                        final AutoCloseable dismissable = (AutoCloseable) receiver;
+                        results.add(withCapabilityScope(callScope, () -> {
+                            if (receiver instanceof ProgressDialogHandle progressDialog) {
+                                progressDialog.dismiss();
+                            } else {
+                                ((CanvasHintHandle) receiver).dismiss();
+                            }
+                            return null;
+                        }));
+                        untrackAndReleaseCallbacks(dismissable);
                         resultScopes.add(callScope);
                         continue;
                     }
