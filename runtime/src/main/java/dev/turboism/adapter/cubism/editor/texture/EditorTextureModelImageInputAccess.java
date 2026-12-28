@@ -93,7 +93,6 @@ final class EditorTextureModelImageInputAccess {
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String UNDO_REVERT = "cubism.editor-model.texture-undo.undo";
     private static final String UNDO_FORCE_REDO = "cubism.editor-model.texture-undo.force-redo";
     private static final String LAYER_INPUT_UNDO_CREATE = "cubism.editor-model.texture-undo.layer-input.create";
     private static final String UU_UNDO_INSTANCE = "cubism.editor-model.uu-undo.instance";
@@ -299,17 +298,8 @@ final class EditorTextureModelImageInputAccess {
                             resolver.invoke(MODEL_IMAGE_RESET, modelImage);
                             attachFullRefreshListener(edit, source, app, modelImage);
                         } catch (RuntimeException | Error failure) {
-                            // @containment-exempt: nested compensation rollback before rethrow with fatal priority
-                            Throwable toThrow = failure;
-                            for (int i = applied.size() - 1; i >= 0; i--) {
-                                try {
-                                    resolver.invoke(UNDO_REVERT, applied.get(i));
-                                } catch (RuntimeException | Error compensation) {
-                                    // @containment-exempt: compensation failure merged, prioritizing fatal error
-                                    toThrow = FatalErrors.mergeForCleanup(toThrow, compensation);
-                                }
-                            }
-                            throw FatalErrors.propagate(toThrow);
+                            // CoordinatorAuthoringWriter group undo rollback reverts admitted undoables.
+                            throw FatalErrors.propagate(failure);
                         }
                     })
                     .mutate(() -> {})
