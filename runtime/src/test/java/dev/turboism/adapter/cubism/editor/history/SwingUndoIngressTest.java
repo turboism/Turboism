@@ -1479,20 +1479,26 @@ final class SwingUndoIngressTest {
 
         final byte[] originalBytes = SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal);
         final SwingUndoTransformer transformer = new SwingUndoTransformer(
-                managerInternal,
-                List.of(
-                        new SwingUndoTransformer.MethodTarget(
-                                "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT),
-                        new SwingUndoTransformer.MethodTarget("undo", "()V", SwingUndoBridge.OP_UNDO),
-                        new SwingUndoTransformer.MethodTarget("redo", "()V", SwingUndoBridge.OP_REDO),
-                        new SwingUndoTransformer.MethodTarget("undoOrRedo", "()V", SwingUndoBridge.OP_UNDO_OR_REDO),
-                        new SwingUndoTransformer.MethodTarget(
-                                "discardAllEdits", "()V", SwingUndoBridge.OP_DISCARD_ALL_EDITS),
-                        new SwingUndoTransformer.MethodTarget(endGroupName, "()V", SwingUndoBridge.OP_END_GROUP)),
+                List.of(new SwingUndoTransformer.ClassTarget(
+                        managerInternal,
+                        List.of(
+                                new SwingUndoTransformer.MethodTarget(
+                                        "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT),
+                                new SwingUndoTransformer.MethodTarget("undo", "()V", SwingUndoBridge.OP_UNDO),
+                                new SwingUndoTransformer.MethodTarget("redo", "()V", SwingUndoBridge.OP_REDO),
+                                new SwingUndoTransformer.MethodTarget(
+                                        "undoOrRedo", "()V", SwingUndoBridge.OP_UNDO_OR_REDO),
+                                new SwingUndoTransformer.MethodTarget(
+                                        "discardAllEdits", "()V", SwingUndoBridge.OP_DISCARD_ALL_EDITS),
+                                new SwingUndoTransformer.MethodTarget(
+                                        endGroupName, "()V", SwingUndoBridge.OP_END_GROUP)),
+                        List.of(),
+                        new SwingUndoTransformer.RecordingFieldGuard(
+                                recordingSelector.ownerInternalName(),
+                                recordingSelector.memberName(),
+                                recordingSelector.descriptor()))),
                 loader,
-                VerifiedSwingUndoHookInstaller.CALLBACK_KEY,
-                recordingSelector.memberName(),
-                recordingSelector.descriptor());
+                VerifiedSwingUndoHookInstaller.CALLBACK_KEY);
         final byte[] patchedBytes = transformer.transform(null, loader, managerInternal, null, null, originalBytes);
         final Class<?> managerClass = loader.define(managerInternal.replace('/', '.'), patchedBytes);
         final UndoManager manager =
