@@ -15,6 +15,7 @@ public sealed interface AnimationKeyframeBatchOperation
                 AnimationKeyframeBatchOperation.RemoveKeyframe,
                 AnimationKeyframeBatchOperation.SetCurveType,
                 AnimationKeyframeBatchOperation.SetBezierHandles,
+                AnimationKeyframeBatchOperation.SetForceFixSmoothHandle,
                 AnimationKeyframeBatchOperation.ApplyEasingPreset,
                 AnimationKeyframeBatchOperation.TidyHandles,
                 AnimationKeyframeBatchOperation.ApplyFrameStep,
@@ -162,6 +163,30 @@ public sealed interface AnimationKeyframeBatchOperation
             if (inHandle.isEmpty() && outHandle.isEmpty()) {
                 throw new IllegalArgumentException("at least one of inHandle or outHandle must be present");
             }
+        }
+    }
+
+    /**
+     * Sets whether the Bezier smooth-handle lock ({@code CBezierPt.setForceFixSmoothHandle}) is
+     * enabled on an existing keyframe of a {@link AnimationAttributeKind#FLOAT} attribute.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index of the existing keyframe
+     * @param forceFixSmoothHandle {@code true} to lock smooth handles collinear
+     */
+    @CubismEditor
+    record SetForceFixSmoothHandle(String attributeGuid, int frame, boolean forceFixSmoothHandle)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates Bezier smooth-handle lock update parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param forceFixSmoothHandle smooth-handle lock flag
+         */
+        public SetForceFixSmoothHandle {
+            requireNonBlank(attributeGuid, "attributeGuid");
         }
     }
 

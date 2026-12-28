@@ -1,18 +1,18 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.renderSystem", "com/live2d/graphics3d/component/AGRenderer", "com/live2d/graphics3d/component/GClipping", "com/live2d/graphics3d/entity/GEntity", "com/live2d/graphics3d/material/GMaterial", "com/live2d/graphics3d/texture/GTexture", "com/live2d/graphics3d/texture/GRenderTexture", "com/live2d/graphics3d/type/GVector2" ],
+  "default": [ "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.renderSystem", "@graphics3d.component.AGRenderer", "@graphics3d.component.GClipping", "@graphics3d.entity.GEntity", "@graphics3d.material.GMaterial", "@graphics3d.texture.GTexture", "@graphics3d.texture.GRenderTexture", "@graphics3d.type.GVector2" ],
   "values": {
     "default": {
-      "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
-      "renderMethodDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
-      "maskLeasePoolOwner": "com/live2d/graphics3d/rendering/a"
+      "renderSystemOwner": "@graphics3d.rendering.d",
+      "renderMethodDescriptor": "(L@{graphics3d.a};Lcom/live2d/type/CRect;Z)V",
+      "maskLeasePoolOwner": "@graphics3d.rendering.a"
     },
     "overrides": {
       "5.3.00..5.3.05": {
-        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
-        "renderMethodDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
-        "maskLeasePoolOwner": "com/live2d/graphics3d/rendering/b"
+        "renderSystemOwner": "@graphics3d.rendering.e",
+        "renderMethodDescriptor": "(L@{graphics3d.a};Lcom/live2d/type/CRect;ZZ)V",
+        "maskLeasePoolOwner": "@graphics3d.rendering.b"
       }
     }
   }

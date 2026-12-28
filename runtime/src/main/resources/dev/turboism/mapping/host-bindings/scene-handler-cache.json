@@ -4,16 +4,16 @@
   "supportedSince": "5.0.00",
   "classes": {
     "mouseHandler": {
-      "default": "com/live2d/cubism/view/context/guiEntity/GMouseHandlerComponent"
+      "default": "@cubism.view.context.guiEntity.GMouseHandlerComponent"
     },
     "entity": {
-      "default": "com/live2d/graphics3d/entity/GEntity"
+      "default": "@graphics3d.entity.GEntity"
     },
     "entities": {
-      "default": "com/live2d/graphics3d/entity/Entities"
+      "default": "@graphics3d.entity.Entities"
     },
     "components": {
-      "default": "com/live2d/graphics3d/entity/Components"
+      "default": "@graphics3d.entity.Components"
     }
   },
   "bindings": {

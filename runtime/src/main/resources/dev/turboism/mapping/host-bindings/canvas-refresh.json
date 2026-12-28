@@ -4,10 +4,10 @@
   "supportedSince": "5.0.00",
   "classes": {
     "controller": {
-      "default": "com/live2d/cubism/CEAppCtrl"
+      "default": "@cubism.CEAppCtrl"
     },
     "completePack": {
-      "default": "com/live2d/cubism/pack/CECompletePack"
+      "default": "@cubism.pack.CECompletePack"
     }
   },
   "bindings": {

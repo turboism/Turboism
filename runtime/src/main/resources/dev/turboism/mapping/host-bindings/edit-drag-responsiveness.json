@@ -4,31 +4,31 @@
   "supportedSince": "5.0.00",
   "classes": {
     "canvas": {
-      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper"
+      "default": "@graphics3d.view.glWrapper.GLJPanelWrapper"
     },
     "mouseListener": {
-      "default": "com/live2d/ui/m$b"
+      "default": "@ui.m.b"
     },
     "mouseDelegate": {
-      "default": "com/live2d/ui/m"
+      "default": "@ui.m"
     },
     "widget": {
-      "default": "com/live2d/ui/CWidget"
+      "default": "@ui.CWidget"
     },
     "cursor": {
-      "default": "com/live2d/type/CCursor"
+      "default": "@type.CCursor"
     },
     "inspectorViewCtrl": {
-      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector"
+      "default": "@cubism.view.palette.inspector.CEPaletteCtrl_Inspector.ViewCtrlInspector"
     },
     "inspectorInternal": {
-      "default": "com/live2d/cubism/view/palette/inspector/d"
+      "default": "@cubism.view.palette.inspector.d"
     },
     "deformerSelector": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory"
+      "default": "@cubism.view.palette.inspector.editPalette.ParameterControllable_wrapperForInspector.DeformerSelectorUiFactory"
     },
     "deformerViewCtrl": {
-      "default": "com/live2d/cubism/view/palette/deformer/CEPaletteCtrl_Deformer$ViewCtrlDeformer"
+      "default": "@cubism.view.palette.deformer.CEPaletteCtrl_Deformer.ViewCtrlDeformer"
     }
   },
   "bindings": {

@@ -2815,6 +2815,12 @@
         "template": 18
       }
     ],
+    "cubism.editor-model.bezier-point.force-fix-smooth-handle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-model.bezier-point.next": [
       {
         "versions": "5.0.00-5.3.05",
@@ -2822,6 +2828,12 @@
       }
     ],
     "cubism.editor-model.bezier-point.prev": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.bezier-point.set-force-fix-smooth-handle": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 19
@@ -8086,6 +8098,12 @@
       }
     ],
     "cubism.editor-model.track-source.set-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.set-guide": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 19

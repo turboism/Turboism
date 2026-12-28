@@ -4,22 +4,22 @@
   "supportedSince": "5.0.00",
   "classes": {
     "graphicsCtx": {
-      "default": "com/live2d/graphics3d/a"
+      "default": "@graphics3d.a"
     },
     "modelingDoc": {
-      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      "default": "@cubism.doc.modeling.CModelingDocument"
     },
     "meshEditMode": {
-      "default": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor"
+      "default": "@cubism.doc.modeling.CModelingEditMode_MeshEditor"
     },
     "meshEditorView": {
-      "default": "com/live2d/cubism/view/context/CEViewContext_MeshEditor"
+      "default": "@cubism.view.context.CEViewContext_MeshEditor"
     },
     "drawableForm": {
-      "default": "com/live2d/cubism/doc/model/drawable/ACDrawableForm"
+      "default": "@cubism.doc.model.drawable.ACDrawableForm"
     },
     "partForm": {
-      "default": "com/live2d/cubism/doc/model/parts/CPartForm"
+      "default": "@cubism.doc.model.parts.CPartForm"
     }
   },
   "bindings": {

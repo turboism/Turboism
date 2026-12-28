@@ -22,6 +22,7 @@ import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
@@ -32,8 +33,19 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformers;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileReadResult;
+import dev.turboism.sdk.ui.UserFileRequest;
+import dev.turboism.sdk.ui.UserFileRequestResult;
+import dev.turboism.sdk.ui.UserFileRequestStatus;
+import dev.turboism.sdk.ui.UserFileWriteResult;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,6 +55,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -100,6 +114,142 @@ final class McpValidationDomainTest {
                 .registration(McpValidationDomain.CHECK)
                 .publicDefinition()
                 .get("outputSchema")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void vtsAuditEvaluatesInlineAndGrantConfigsAndRespectsCancellation() {
+        final String cleanJson = """
+                {
+                  "Name": "DemoModel",
+                  "ModelID": "demo-vts-1",
+                  "ParameterSettings": [
+                    { "Name": "Pitch", "Input": "FaceAngleY", "InputRangeLower": -15, "InputRangeUpper": 15, "OutputRangeLower": -30, "OutputRangeUpper": 30, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamAngleY" },
+                    { "Name": "Yaw", "Input": "FaceAngleX", "InputRangeLower": -30, "InputRangeUpper": 30, "OutputRangeLower": -30, "OutputRangeUpper": 30, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamAngleX" },
+                    { "Name": "Roll", "Input": "FaceAngleZ", "InputRangeLower": -30, "InputRangeUpper": 30, "OutputRangeLower": -30, "OutputRangeUpper": 30, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamAngleZ" },
+                    { "Name": "MouthOpen", "Input": "MouthOpen", "InputRangeLower": 0, "InputRangeUpper": 1, "OutputRangeLower": 0, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 0, "OutputLive2D": "ParamMouthOpenY" },
+                    { "Name": "EyeL", "Input": "EyeOpenLeft", "InputRangeLower": 0, "InputRangeUpper": 1, "OutputRangeLower": 0, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 0, "OutputLive2D": "ParamEyeLOpen" },
+                    { "Name": "EyeR", "Input": "EyeOpenRight", "InputRangeLower": 0, "InputRangeUpper": 1, "OutputRangeLower": 0, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 0, "OutputLive2D": "ParamEyeROpen" },
+                    { "Name": "GazeX", "Input": "EyeRightX", "InputRangeLower": -1, "InputRangeUpper": 1, "OutputRangeLower": -1, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamEyeBallX" },
+                    { "Name": "GazeY", "Input": "EyeRightY", "InputRangeLower": -1, "InputRangeUpper": 1, "OutputRangeLower": -1, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamEyeBallY" },
+                    { "Name": "BrowL", "Input": "BrowLeftY", "InputRangeLower": -1, "InputRangeUpper": 1, "OutputRangeLower": -1, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamBrowLY" },
+                    { "Name": "BrowR", "Input": "BrowRightY", "InputRangeLower": -1, "InputRangeUpper": 1, "OutputRangeLower": -1, "OutputRangeUpper": 1, "ClampInput": true, "ClampOutput": true, "Smoothing": 5, "OutputLive2D": "ParamBrowRY" }
+                  ]
+                }
+                """;
+        final Fixture f = new Fixture();
+        final Map<String, Object> inlinePass = (Map<String, Object>) f.tools
+                .call(McpValidationDomain.VTS_AUDIT, Map.of("vtubeJsonContent", cleanJson))
+                .get("structuredContent");
+        assertEquals(true, inlinePass.get("ok"), inlinePass.toString());
+        assertEquals(true, inlinePass.get("passed"));
+        assertEquals("PASS", inlinePass.get("verdict"));
+        assertEquals(60, inlinePass.get("effectiveFps"));
+        assertEquals(5, ((List<?>) inlinePass.get("gates")).size());
+
+        // File grant path with UserFileAccessService
+        final byte[] grantBytes = cleanJson.getBytes(StandardCharsets.UTF_8);
+        final UserFileAccessService userFiles = new UserFileAccessService() {
+            @Override
+            public CompletionStage<UserFileRequestResult> request(final UserFileRequest request) {
+                final UserFileHandle handle = new UserFileHandle() {
+                    private UserFileHandleState st = UserFileHandleState.ACTIVE;
+
+                    @Override
+                    public String id() {
+                        return "handle-vts";
+                    }
+
+                    @Override
+                    public String displayName() {
+                        return "model.vtube.json";
+                    }
+
+                    @Override
+                    public UserFileMode mode() {
+                        return UserFileMode.READ;
+                    }
+
+                    @Override
+                    public UserFileLifetime lifetime() {
+                        return request.lifetime();
+                    }
+
+                    @Override
+                    public UserFileHandleState state() {
+                        return st;
+                    }
+
+                    @Override
+                    public void revoke() {
+                        st = UserFileHandleState.REVOKED;
+                    }
+
+                    @Override
+                    public void close() {
+                        st = UserFileHandleState.CLOSED;
+                    }
+                };
+                return CompletableFuture.completedFuture(new UserFileRequestResult(
+                        UserFileRequestStatus.GRANTED, Optional.of(handle), Optional.empty()));
+            }
+
+            @Override
+            public CompletionStage<UserFileReadResult<String>> readUtf8(final UserFileHandle h, final int max) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public CompletionStage<UserFileReadResult<byte[]>> readBytes(final UserFileHandle h, final int max) {
+                return CompletableFuture.completedFuture(
+                        new UserFileReadResult<>(Optional.of(grantBytes), Optional.empty(), false));
+            }
+
+            @Override
+            public CompletionStage<UserFileWriteResult> writeUtf8Atomic(final UserFileHandle h, final String t) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public CompletionStage<UserFileWriteResult> writeBytesAtomic(final UserFileHandle h, final byte[] b) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final McpExecutionBridge bridge = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
+        final McpFileGrantDomain grants = new McpFileGrantDomain(userFiles, bridge);
+        final McpToolCatalog grantValidationTools = new McpValidationDomain(
+                        userFiles, grants, bridge, () -> new McpStoredAuthoringDomain.Context(f.model, f.binding))
+                .tools();
+        final McpRequestRegistry registry = new McpRequestRegistry();
+        try (McpRequestRegistry.Scope scope = registry.enter("vts-session", "req-grant")) {
+            final Map<String, Object> granted = (Map<String, Object>) grants.tools()
+                    .call(
+                            McpFileGrantDomain.REQUEST,
+                            Map.of(
+                                    "operationId", "vts-audit-grant",
+                                    "mode", "READ",
+                                    "purpose", "VTS audit",
+                                    "allowedExtensions", List.of("json")))
+                    .get("structuredContent");
+            final String grantId = (String) granted.get("grantId");
+            final Map<String, Object> grantAudit = (Map<String, Object>) grantValidationTools
+                    .call(
+                            McpValidationDomain.VTS_AUDIT,
+                            Map.of("grantId", grantId, "gates", List.of("G-VTS1", "G-VTS3")))
+                    .get("structuredContent");
+            assertEquals(true, grantAudit.get("ok"), grantAudit.toString());
+            assertEquals(true, grantAudit.get("passed"));
+            assertEquals(2, ((List<?>) grantAudit.get("gates")).size());
+        }
+
+        // Cancellation aborts promptly
+        try (McpRequestRegistry.Scope scope = registry.enter("vts-session", "req-cancel")) {
+            registry.cancel("vts-session", "req-cancel");
+            assertThrows(
+                    CancellationException.class,
+                    () -> grantValidationTools.call(
+                            McpValidationDomain.VTS_AUDIT, Map.of("vtubeJsonContent", cleanJson)));
+        }
     }
 
     @Test
@@ -556,9 +706,12 @@ final class McpValidationDomainTest {
             default -> throw new AssertionError("Unexpected Drawables method: " + name);
         });
 
+        final Parameters parameters = proxy(Parameters.class, (name, args) -> List.of());
+
         final CubismModel model = proxy(CubismModel.class, (name, args) -> switch (name) {
             case "drawables" -> drawables;
             case "textures" -> textures;
+            case "parameters" -> parameters;
             default -> throw new AssertionError("Unexpected CubismModel method: " + name);
         });
 

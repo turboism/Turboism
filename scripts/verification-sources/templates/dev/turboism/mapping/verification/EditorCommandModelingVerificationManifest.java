@@ -293,6 +293,8 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.reflection.reflect-data.ctor",
             "cubism.editor-command.modeling.reflection.setting.ctor",
             "cubism.editor-command.modeling.reflection.setting.main-setting",
+            "cubism.editor-command.modeling.reflection.setting.option-setting",
+            "cubism.editor-command.modeling.reflection.option-setting.set-skip-setup-culling",
             "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h",
             "cubism.editor-command.modeling.reflection.main-setting.set-reflect-v",
             "cubism.editor-command.modeling.reflection.main-setting.params",
@@ -343,6 +345,9 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.controllable.get-target-deformer-guid",
             "cubism.editor-command.modeling.model-source.add-controllable",
             "cubism.editor-command.modeling.model-source.all-deformers");
+    /** Version-gated selector aliases for rotation deformer pivot reflection option (Cubism 5.3.00+). */
+    public static final Set<String> REFLECTION_ROT_DEFORMER_POSITION_ALIASES =
+            Set.of("cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -350,6 +355,9 @@ public final class EditorCommandModelingVerificationManifest {
         final java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>(REQUIRED_ALIASES);
         if (record.cubismVersion().compareTo("5.1.00") >= 0) {
             aliases.addAll(AUTO_CREATE_DEFORMERS_ALIASES);
+        }
+        if (record.cubismVersion().compareTo("5.3.00") >= 0) {
+            aliases.addAll(REFLECTION_ROT_DEFORMER_POSITION_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }

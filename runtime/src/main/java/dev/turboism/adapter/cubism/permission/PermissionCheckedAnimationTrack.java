@@ -98,6 +98,12 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     }
 
     @Override
+    public boolean guide() {
+        facade.requireModelRead("model.animationTrack.guide");
+        return delegate.guide();
+    }
+
+    @Override
     public List<AnimationTrack> children() {
         facade.requireModelRead("model.animationTrack.children");
         return delegate.children().stream()
@@ -194,6 +200,13 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setRepeat");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setRepeat(repeat));
+    }
+
+    @Override
+    public void setGuide(final boolean guide) {
+        facade.requireModelWrite("model.animationTrack.setGuide");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setGuide(guide));
     }
 
     @Override
