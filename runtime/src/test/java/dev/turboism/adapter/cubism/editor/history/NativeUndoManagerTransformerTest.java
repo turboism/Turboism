@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -424,6 +426,110 @@ final class NativeUndoManagerTransformerTest {
         assertNull(System.getProperties().get(VerifiedNativeUndoManagerHookInstaller.CALLBACK_KEY));
         assertSame(originalBytes, currentBytes.get(), "close must restore original bytecode");
         assertEquals(2, retransformCalls.get());
+
+        // Idempotent second close does not retransform again
+        installer.close();
+        assertEquals(2, retransformCalls.get());
+    }
+
+    @Test
+    void verifiedInstallerCloseDefersToActiveRestoreBatchAndSkipsNonModifiableClass() throws Exception {
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        loader.define(AC_UNDOABLE_INTERNAL.replace('/', '.'), generateEmptyClass(AC_UNDOABLE_INTERNAL));
+        final String ownerInternal = "com/live2d/undo/CUndoManager";
+        final byte[] originalBytes = generateCUndoManagerClass(ownerInternal);
+        final Class<?> hostClass = loader.define(ownerInternal.replace('/', '.'), originalBytes);
+
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                EditorHistoryIngressSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(EditorHistoryIngressSelectorContract.CAPABILITY_ID),
+                List.of(
+                        StaticSelector.method(
+                                EditorHistoryIngressSelectorContract.MANAGER_ADD_EDIT_ALIAS,
+                                ownerInternal,
+                                "addEdit",
+                                "(Lcom/live2d/undo/ACUndoable;)Z",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                EditorHistoryIngressSelectorContract.MANAGER_UNDO_ALIAS,
+                                ownerInternal,
+                                "undo",
+                                "()V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                EditorHistoryIngressSelectorContract.MANAGER_REDO_ALIAS,
+                                ownerInternal,
+                                "redo",
+                                "()V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                EditorHistoryIngressSelectorContract.MANAGER_CLEAR_ALIAS,
+                                ownerInternal,
+                                "clear",
+                                "()V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                EditorHistoryIngressSelectorContract.MANAGER_REVERT_ALIAS,
+                                ownerInternal,
+                                "revert",
+                                "()V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                EditorHistoryIngressSelectorContract.MANAGER_UNDO_REDO_TO_ALIAS,
+                                ownerInternal,
+                                "undoRedoTo",
+                                "(I)V",
+                                StaticSelector.ACCESS_PUBLIC)),
+                loader);
+
+        final AtomicReference<ClassFileTransformer> activeTransformer = new AtomicReference<>();
+        final AtomicBoolean modifiable = new AtomicBoolean(true);
+        final AtomicInteger retransformCalls = new AtomicInteger();
+
+        final Instrumentation fakeInstrumentation = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported" -> Boolean.TRUE;
+                    case "isModifiableClass" -> modifiable.get();
+                    case "addTransformer" -> {
+                        activeTransformer.set((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> activeTransformer.compareAndSet((ClassFileTransformer) args[0], null);
+                    case "retransformClasses" -> {
+                        retransformCalls.incrementAndGet();
+                        final ClassFileTransformer transformer = activeTransformer.get();
+                        if (transformer != null) {
+                            transformer.transform(null, loader, ownerInternal, hostClass, null, originalBytes);
+                        }
+                        yield null;
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final VerifiedNativeUndoManagerHookInstaller installer =
+                VerifiedNativeUndoManagerHookInstaller.fromVerifiedResolver(fakeInstrumentation, resolver, loader);
+        installer.install(NativeUndoManagerBridge.ingress());
+        assertEquals(1, retransformCalls.get());
+
+        // When target becomes non-modifiable, close skips restoreOrDefer and retransformClasses
+        modifiable.set(false);
+        try (BatchRetransform.RestoreBatch batch = BatchRetransform.beginRestoreBatch(inst -> inst)) {
+            batch.beginOwner("native-undo");
+            installer.close();
+            assertFalse(batch.endOwner(), "non-modifiable class must not enqueue restoration");
+        }
+        assertEquals(1, retransformCalls.get());
+        assertFalse(installer.isInstalled());
+        assertThrows(
+                IllegalStateException.class,
+                () -> {
+                    modifiable.set(true);
+                    System.getProperties().put(VerifiedNativeUndoManagerHookInstaller.CALLBACK_KEY, new Object());
+                    installer.install(NativeUndoManagerBridge.ingress());
+                },
+                "slot conflict must throw");
     }
 
     @Test
