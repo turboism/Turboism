@@ -156,36 +156,56 @@ public final class EditSubtreeCompiledAccessors {
     static void emitMultiplyFloatColor(
             final MethodVisitor mv, final int dstSlot, final int localSlot, final int parentSlot) {
         emitColorChannelCopy(mv, dstSlot, localSlot, "getA", "setA");
-        for (final String[] pair : new String[][] {{"getR", "setR"}, {"getG", "setG"}, {"getB", "setB"}}) {
-            mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
-            mv.visitVarInsn(Opcodes.ALOAD, localSlot);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, pair[0], "()F", false);
-            mv.visitVarInsn(Opcodes.ALOAD, parentSlot);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, pair[0], "()F", false);
-            mv.visitInsn(Opcodes.FMUL);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, pair[1], "(F)V", false);
-        }
+        emitColorChannelMultiply(mv, dstSlot, localSlot, parentSlot, "getR", "setR");
+        emitColorChannelMultiply(mv, dstSlot, localSlot, parentSlot, "getG", "setG");
+        emitColorChannelMultiply(mv, dstSlot, localSlot, parentSlot, "getB", "setB");
+    }
+
+    private static void emitColorChannelMultiply(
+            final MethodVisitor mv,
+            final int dstSlot,
+            final int localSlot,
+            final int parentSlot,
+            final String getter,
+            final String setter) {
+        mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
+        mv.visitVarInsn(Opcodes.ALOAD, localSlot);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
+        mv.visitVarInsn(Opcodes.ALOAD, parentSlot);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
+        mv.visitInsn(Opcodes.FMUL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, setter, "(F)V", false);
     }
 
     static void emitScreenFloatColor(
             final MethodVisitor mv, final int dstSlot, final int localSlot, final int parentSlot) {
         emitColorChannelCopy(mv, dstSlot, localSlot, "getA", "setA");
-        for (final String[] pair : new String[][] {{"getR", "setR"}, {"getG", "setG"}, {"getB", "setB"}}) {
-            // (l + p) - (l * p) preserving IEEE 754 float order
-            mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
-            mv.visitVarInsn(Opcodes.ALOAD, localSlot);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, pair[0], "()F", false);
-            mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ALOAD, parentSlot);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, pair[0], "()F", false);
-            mv.visitInsn(Opcodes.DUP_X1);
-            mv.visitInsn(Opcodes.FADD);
-            mv.visitInsn(Opcodes.DUP_X2);
-            mv.visitInsn(Opcodes.POP);
-            mv.visitInsn(Opcodes.FMUL);
-            mv.visitInsn(Opcodes.FSUB);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, pair[1], "(F)V", false);
-        }
+        emitColorChannelScreen(mv, dstSlot, localSlot, parentSlot, "getR", "setR");
+        emitColorChannelScreen(mv, dstSlot, localSlot, parentSlot, "getG", "setG");
+        emitColorChannelScreen(mv, dstSlot, localSlot, parentSlot, "getB", "setB");
+    }
+
+    private static void emitColorChannelScreen(
+            final MethodVisitor mv,
+            final int dstSlot,
+            final int localSlot,
+            final int parentSlot,
+            final String getter,
+            final String setter) {
+        // (l + p) - (l * p) preserving IEEE 754 float order
+        mv.visitVarInsn(Opcodes.ALOAD, dstSlot);
+        mv.visitVarInsn(Opcodes.ALOAD, localSlot);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitVarInsn(Opcodes.ALOAD, parentSlot);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, getter, "()F", false);
+        mv.visitInsn(Opcodes.DUP_X1);
+        mv.visitInsn(Opcodes.FADD);
+        mv.visitInsn(Opcodes.DUP_X2);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.FMUL);
+        mv.visitInsn(Opcodes.FSUB);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFLOAT_COLOR, setter, "(F)V", false);
     }
 
     static void emitUnaryVirtual(

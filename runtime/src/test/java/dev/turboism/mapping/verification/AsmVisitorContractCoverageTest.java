@@ -65,8 +65,10 @@ final class AsmVisitorContractCoverageTest {
             Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
 
     /** Contract-infrastructure helpers that scan or weave bytecode on behalf of contract-bound callers. */
-    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS =
-            Set.of("optimization/BufferedRandomAccessPatchScaffold.java", "optimization/DynamicLocalAllocator.java");
+    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS = Set.of(
+            "optimization/BufferedRandomAccessPatchScaffold.java",
+            "optimization/DynamicLocalAllocator.java",
+            "optimization/InstructionReplayBuffer.java");
 
     /**
      * Test-side contract bindings for companion {@code ClassWriter} bridges and static emitter
@@ -120,6 +122,22 @@ final class AsmVisitorContractCoverageTest {
                         + report.invalidContractReferences());
 
         final BaselineData baseline = readBaselineData(BASELINE_PATH);
+        assertTrue(
+                baseline.uncoveredAsmVisitors().isEmpty(),
+                "Expected zero uncoveredAsmVisitors baseline exemptions: " + baseline.uncoveredAsmVisitors());
+        assertTrue(
+                baseline.undeclaredEmittedCallees().isEmpty(),
+                "Expected zero undeclaredEmittedCallees baseline exemptions: " + baseline.undeclaredEmittedCallees());
+        assertTrue(
+                baseline.undeclaredEmittedFields().isEmpty(),
+                "Expected zero undeclaredEmittedFields baseline exemptions: " + baseline.undeclaredEmittedFields());
+        assertTrue(
+                baseline.unresolvableEmittedMembers().isEmpty(),
+                "Expected zero unresolvableEmittedMembers baseline exemptions: "
+                        + baseline.unresolvableEmittedMembers());
+        assertTrue(
+                report.unresolvableEmittedMembers().isEmpty(),
+                "Expected zero unresolvable emitted host members: " + report.unresolvableEmittedMembers());
         final RatchetResult visitorRatchet = evaluateRatchet(report.uncoveredUnits(), baseline.uncoveredAsmVisitors());
         final ScanResult compatScan = new ScanResult(
                 report.totalEmitterUnits(),

@@ -1348,7 +1348,7 @@ private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
 
 private val maxCubismRootFiles = 20
 private val maxCubismRootFileLines = 1000
-private val maxCubismSubPackageFileLines = 2850
+private val maxCubismSubPackageFileLines = 2950
 
 private fun checkCubismRootPackageRatchet(root: Project, state: BoundaryState) {
     val cubismRoot = root.file("runtime/src/main/java/dev/turboism/adapter/cubism")

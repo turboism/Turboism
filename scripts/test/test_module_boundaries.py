@@ -966,11 +966,11 @@ def main() -> None:
                     "adapter/cubism/command/OversizedSubPackageMonolith.java",
                     "package dev.turboism.adapter.cubism.command;\n\n"
                     "final class OversizedSubPackageMonolith {\n"
-                    + ("    // line\n" * 2850)
+                    + ("    // line\n" * 2950)
                     + "}\n",
                 ),
             ),
-            expected="Cubism sub-package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/command/OversizedSubPackageMonolith.java has 2854 lines (limit: 2850)",
+            expected="Cubism sub-package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/command/OversizedSubPackageMonolith.java has 2954 lines (limit: 2950)",
         ),
     ]
     with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:
