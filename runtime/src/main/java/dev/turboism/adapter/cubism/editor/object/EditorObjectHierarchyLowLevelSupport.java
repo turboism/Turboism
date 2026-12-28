@@ -119,7 +119,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
     }
 
     void initializeGlue(final Object source, final Object modelSource) {
-        final Object form = resolver.construct("cubism.editor-model.glue-form.create", source, null);
+        final Object form = handles().construct("cubism.editor-model.glue-form.create", source, null);
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.glue-source.keyforms");
     }
 
@@ -848,7 +848,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             }
             default -> throw new IllegalArgumentException("Unsupported Editor object ID family: " + family);
         }
-        handles().idSetterSite(setterAlias).invoke(source, resolver.construct(idAlias, id));
+        handles().idSetterSite(setterAlias).invoke(source, handles().construct(idAlias, id));
     }
 
     String objectId(final Object source) {

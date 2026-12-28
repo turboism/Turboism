@@ -677,6 +677,21 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 23. MirrorRelationLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("mirror-relation-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Operation.SYNC_NOW,
+                    "model-1",
+                    Optional.of("rel-1"),
+                    Optional.of("sync"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("mirror-relation-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1130,7 +1145,12 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("blend")),
                 new dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation.CREATE_LABEL,
-                        Optional.of("bm-1")));
+                        Optional.of("bm-1")),
+                new dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Operation.SYNC_NOW,
+                        "model-1",
+                        Optional.of("rel-1"),
+                        Optional.of("sync")));
     }
 
     @SuppressWarnings("unchecked")

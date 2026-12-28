@@ -2,7 +2,10 @@ package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.model.ModelSelectionWritePort;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -232,103 +235,146 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
     private ModelSelectionResult selectObjectOnHostThread(
             final VerifiedMemberResolver resolver, final ModelObjectReference target, final String classAlias) {
         EditorHostThread.requireHostThread("modelSelection.selectObject");
-        final Object app = resolver.invokeStatic(APP_CONTROLLER_INSTANCE);
-        if (app == null) {
-            return ModelSelectionResult.unavailable("Cubism Editor application controller is unavailable.");
-        }
-        final Object document = resolver.invoke(APP_CONTROLLER_CURRENT_DOCUMENT, app);
-        if (!resolver.isInstance(MODELING_DOCUMENT_CLASS, document)) {
-            return ModelSelectionResult.unavailable("No active modeling document.");
-        }
-        final Object modelSource = resolver.invoke(MODELING_DOCUMENT_MODEL_SOURCE, document);
-        if (modelSource == null) {
-            return ModelSelectionResult.unavailable("Active model source is unavailable.");
-        }
-        final Object updateManager = resolver.invoke(APP_CONTROLLER_UPDATE_MANAGER, app);
-        if (updateManager == null) {
-            return ModelSelectionResult.unavailable("Editor update manager is unavailable.");
-        }
-        final Object allObjects = resolver.invoke(MODEL_SOURCE_ALL_OBJECTS, modelSource);
-        if (!(allObjects instanceof Iterable<?> iterable)) {
-            return ModelSelectionResult.unavailable("Editor model object collection is unavailable.");
-        }
-        Object matched = null;
-        for (final Object source : iterable) {
-            if (source == null || !resolver.isInstance(classAlias, source)) {
-                continue;
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            final VerifiedMethodCallSite appControllerInstance = bundle.bindStatic(APP_CONTROLLER_INSTANCE);
+            final VerifiedMethodCallSite currentDocument = bundle.bind(APP_CONTROLLER_CURRENT_DOCUMENT);
+            final VerifiedClassCheck modelingDocumentClass = bundle.bindClass(MODELING_DOCUMENT_CLASS);
+            final VerifiedMethodCallSite modelingDocumentModelSource = bundle.bind(MODELING_DOCUMENT_MODEL_SOURCE);
+            final VerifiedMethodCallSite appControllerUpdateManager = bundle.bind(APP_CONTROLLER_UPDATE_MANAGER);
+            final VerifiedMethodCallSite modelSourceAllObjects = bundle.bind(MODEL_SOURCE_ALL_OBJECTS);
+            final VerifiedClassCheck targetClass = bundle.bindClass(classAlias);
+            final VerifiedMethodCallSite controllableSourceId = bundle.bind(CONTROLLABLE_SOURCE_ID);
+            final VerifiedMethodCallSite idValue = bundle.bind(ID_VALUE);
+            final VerifiedMethodCallSite controllableSourceGuid = bundle.bind(CONTROLLABLE_SOURCE_GUID);
+            final VerifiedMethodCallSite setSelection = bundle.bind(UPDATE_MANAGER_SET_SELECTION);
+
+            final Object app = appControllerInstance.invokeStatic();
+            if (app == null) {
+                return ModelSelectionResult.unavailable("Cubism Editor application controller is unavailable.");
             }
-            if (target.id().equals(controllableId(resolver, source))) {
-                matched = source;
-                break;
+            final Object document = currentDocument.invoke(app);
+            if (!modelingDocumentClass.isInstance(document)) {
+                return ModelSelectionResult.unavailable("No active modeling document.");
             }
+            final Object modelSource = modelingDocumentModelSource.invoke(document);
+            if (modelSource == null) {
+                return ModelSelectionResult.unavailable("Active model source is unavailable.");
+            }
+            final Object updateManager = appControllerUpdateManager.invoke(app);
+            if (updateManager == null) {
+                return ModelSelectionResult.unavailable("Editor update manager is unavailable.");
+            }
+            final Object allObjects = modelSourceAllObjects.invoke(modelSource);
+            if (!(allObjects instanceof Iterable<?> iterable)) {
+                return ModelSelectionResult.unavailable("Editor model object collection is unavailable.");
+            }
+            Object matched = null;
+            for (final Object source : iterable) {
+                if (source == null || !targetClass.isInstance(source)) {
+                    continue;
+                }
+                if (target.id().equals(idText(idValue, controllableSourceId.invoke(source)))) {
+                    matched = source;
+                    break;
+                }
+            }
+            if (matched == null) {
+                return ModelSelectionResult.notFound("Model object not found: " + target.kind() + ":" + target.id());
+            }
+            final Object guid = controllableSourceGuid.invoke(matched);
+            if (guid == null) {
+                return ModelSelectionResult.unavailable("Model object GUID is unavailable for: " + target.id());
+            }
+            setSelection.invoke(updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
+            return ModelSelectionResult.selected();
         }
-        if (matched == null) {
-            return ModelSelectionResult.notFound("Model object not found: " + target.kind() + ":" + target.id());
-        }
-        final Object guid = resolver.invoke(CONTROLLABLE_SOURCE_GUID, matched);
-        if (guid == null) {
-            return ModelSelectionResult.unavailable("Model object GUID is unavailable for: " + target.id());
-        }
-        resolver.invoke(
-                UPDATE_MANAGER_SET_SELECTION, updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
-        return ModelSelectionResult.selected();
     }
 
     private ModelSelectionResult selectParameterOnHostThread(
             final VerifiedMemberResolver resolver, final ParameterId parameterId) {
         EditorHostThread.requireHostThread("modelSelection.selectParameter");
-        final Object app = resolver.invokeStatic(APP_CONTROLLER_INSTANCE);
-        if (app == null) {
-            return ModelSelectionResult.unavailable("Cubism Editor application controller is unavailable.");
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            final VerifiedMethodCallSite appControllerInstance = bundle.bindStatic(APP_CONTROLLER_INSTANCE);
+            final VerifiedMethodCallSite currentDocument = bundle.bind(APP_CONTROLLER_CURRENT_DOCUMENT);
+            final VerifiedClassCheck modelingDocumentClass = bundle.bindClass(MODELING_DOCUMENT_CLASS);
+            final VerifiedMethodCallSite modelingDocumentModelSource = bundle.bind(MODELING_DOCUMENT_MODEL_SOURCE);
+            final VerifiedMethodCallSite modelSourceAllParameters = bundle.bind(MODEL_SOURCE_ALL_PARAMETERS);
+            final VerifiedMethodCallSite parameterSourceId = bundle.bind(PARAMETER_SOURCE_ID);
+            final VerifiedMethodCallSite idValue = bundle.bind(ID_VALUE);
+            final VerifiedMethodCallSite appControllerMainFrame = bundle.bind(APP_CONTROLLER_MAIN_FRAME);
+            final VerifiedMethodCallSite mainFrameParameterPalette = bundle.bind(MAIN_FRAME_PARAMETER_PALETTE);
+            final VerifiedMethodCallSite parameterPaletteView = bundle.bind(PARAMETER_PALETTE_VIEW);
+            final VerifiedMethodCallSite parameterPaletteViewOperation = bundle.bind(PARAMETER_PALETTE_VIEW_OPERATION);
+            final VerifiedMethodCallSite parameterOperationRows = bundle.bind(PARAMETER_OPERATION_ROWS);
+            final VerifiedMethodCallSite parameterRowParameters = bundle.bind(PARAMETER_ROW_PARAMETERS);
+            final VerifiedMethodCallSite clearSelection = bundle.bind(PARAMETER_OPERATION_CLEAR_SELECTION);
+            final VerifiedMethodCallSite selectRow = bundle.bind(PARAMETER_OPERATION_SELECT_ROW);
+            final VerifiedMethodCallSite parameterRowMainWidget = bundle.bind(PARAMETER_ROW_MAIN_WIDGET);
+            final VerifiedMethodCallSite widgetJComponent = bundle.bind(WIDGET_JCOMPONENT);
+
+            final Object app = appControllerInstance.invokeStatic();
+            if (app == null) {
+                return ModelSelectionResult.unavailable("Cubism Editor application controller is unavailable.");
+            }
+            final Object document = currentDocument.invoke(app);
+            if (!modelingDocumentClass.isInstance(document)) {
+                return ModelSelectionResult.unavailable("No active modeling document.");
+            }
+            final Object modelSource = modelingDocumentModelSource.invoke(document);
+            if (modelSource == null) {
+                return ModelSelectionResult.unavailable("Active model source is unavailable.");
+            }
+            if (!parameterExists(
+                    modelSourceAllParameters, parameterSourceId, idValue, modelSource, parameterId.value())) {
+                return ModelSelectionResult.notFound("Parameter not found: " + parameterId.value());
+            }
+            final Object frame = appControllerMainFrame.invoke(app);
+            final Object palette = frame == null ? null : mainFrameParameterPalette.invoke(frame);
+            final Object view = palette == null ? null : parameterPaletteView.invoke(palette);
+            final Object operation = view == null ? null : parameterPaletteViewOperation.invoke(view);
+            if (operation == null) {
+                return ModelSelectionResult.unavailable("Parameter Palette operation is unavailable.");
+            }
+            final List<Object> rows = collectParameterRows(resolver, bundle, parameterOperationRows, operation);
+            final Object matchedRow =
+                    findRowForParameter(parameterRowParameters, parameterSourceId, idValue, rows, parameterId.value());
+            if (matchedRow == null) {
+                return ModelSelectionResult.unavailable(
+                        "Parameter row is not visible in Parameter Palette: " + parameterId.value());
+            }
+            clearSelection.invoke(operation);
+            selectRow.invoke(operation, matchedRow, Boolean.TRUE, Boolean.TRUE);
+            scrollRowIntoView(parameterRowMainWidget, widgetJComponent, matchedRow);
+            return ModelSelectionResult.selected();
         }
-        final Object document = resolver.invoke(APP_CONTROLLER_CURRENT_DOCUMENT, app);
-        if (!resolver.isInstance(MODELING_DOCUMENT_CLASS, document)) {
-            return ModelSelectionResult.unavailable("No active modeling document.");
-        }
-        final Object modelSource = resolver.invoke(MODELING_DOCUMENT_MODEL_SOURCE, document);
-        if (modelSource == null) {
-            return ModelSelectionResult.unavailable("Active model source is unavailable.");
-        }
-        if (!parameterExists(resolver, modelSource, parameterId.value())) {
-            return ModelSelectionResult.notFound("Parameter not found: " + parameterId.value());
-        }
-        final Object frame = resolver.invoke(APP_CONTROLLER_MAIN_FRAME, app);
-        final Object palette = frame == null ? null : resolver.invoke(MAIN_FRAME_PARAMETER_PALETTE, frame);
-        final Object view = palette == null ? null : resolver.invoke(PARAMETER_PALETTE_VIEW, palette);
-        final Object operation = view == null ? null : resolver.invoke(PARAMETER_PALETTE_VIEW_OPERATION, view);
-        if (operation == null) {
-            return ModelSelectionResult.unavailable("Parameter Palette operation is unavailable.");
-        }
-        final List<Object> rows = collectParameterRows(resolver, operation);
-        final Object matchedRow = findRowForParameter(resolver, rows, parameterId.value());
-        if (matchedRow == null) {
-            return ModelSelectionResult.unavailable(
-                    "Parameter row is not visible in Parameter Palette: " + parameterId.value());
-        }
-        resolver.invoke(PARAMETER_OPERATION_CLEAR_SELECTION, operation);
-        resolver.invoke(PARAMETER_OPERATION_SELECT_ROW, operation, matchedRow, Boolean.TRUE, Boolean.TRUE);
-        scrollRowIntoView(resolver, matchedRow);
-        return ModelSelectionResult.selected();
     }
 
     private boolean parameterExists(
-            final VerifiedMemberResolver resolver, final Object modelSource, final String parameterId) {
-        final Object allParameters = resolver.invoke(MODEL_SOURCE_ALL_PARAMETERS, modelSource);
+            final VerifiedMethodCallSite modelSourceAllParameters,
+            final VerifiedMethodCallSite parameterSourceId,
+            final VerifiedMethodCallSite idValue,
+            final Object modelSource,
+            final String parameterId) {
+        final Object allParameters = modelSourceAllParameters.invoke(modelSource);
         if (!(allParameters instanceof Iterable<?> iterable)) {
             return false;
         }
         for (final Object source : iterable) {
-            if (source != null && parameterId.equals(parameterIdOf(resolver, source))) {
+            if (source != null && parameterId.equals(idText(idValue, parameterSourceId.invoke(source)))) {
                 return true;
             }
         }
         return false;
     }
 
-    private List<Object> collectParameterRows(final VerifiedMemberResolver resolver, final Object operation) {
+    private List<Object> collectParameterRows(
+            final VerifiedMemberResolver resolver,
+            final VerifiedCallSiteBundle bundle,
+            final VerifiedMethodCallSite parameterOperationRows,
+            final Object operation) {
         final List<Object> rows = new ArrayList<>();
         final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        final Object topLevel = resolver.invoke(PARAMETER_OPERATION_ROWS, operation);
+        final Object topLevel = parameterOperationRows.invoke(operation);
         if (topLevel instanceof Iterable<?> iterable) {
             for (final Object row : iterable) {
                 if (row != null && visited.add(row)) {
@@ -336,12 +382,13 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
                 }
             }
         }
-        if (resolver.hasAlias(PARAMETER_OPERATION_ROW_LAYOUT)
-                && resolver.hasAlias(PARAMETER_ROW_CONTAINER_CHILDREN)
-                && resolver.hasAlias(PARAMETER_GROUP_ROW_LAYOUT)) {
-            final Object layout = resolver.invoke(PARAMETER_OPERATION_ROW_LAYOUT, operation);
+        final VerifiedMethodCallSite rowLayout = bundle.bindOptional(PARAMETER_OPERATION_ROW_LAYOUT);
+        final VerifiedMethodCallSite containerChildren = bundle.bindOptional(PARAMETER_ROW_CONTAINER_CHILDREN);
+        final VerifiedMethodCallSite groupRowLayout = bundle.bindOptional(PARAMETER_GROUP_ROW_LAYOUT);
+        if (rowLayout != null && containerChildren != null && groupRowLayout != null) {
+            final Object layout = rowLayout.invoke(operation);
             if (layout != null) {
-                collectLayoutRows(resolver, layout, rows, visited);
+                collectLayoutRows(resolver, containerChildren, groupRowLayout, layout, rows, visited);
             }
         }
         return rows;
@@ -349,6 +396,8 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
 
     private void collectLayoutRows(
             final VerifiedMemberResolver resolver,
+            final VerifiedMethodCallSite containerChildren,
+            final VerifiedMethodCallSite groupRowLayout,
             final Object root,
             final List<Object> rows,
             final Set<Object> visited) {
@@ -363,7 +412,7 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
             if (!visitedLayouts.add(layout)) {
                 continue;
             }
-            final Object children = resolver.invoke(PARAMETER_ROW_CONTAINER_CHILDREN, layout);
+            final Object children = containerChildren.invoke(layout);
             if (!(children instanceof Iterable<?> iterable)) {
                 continue;
             }
@@ -375,7 +424,7 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
                     rows.add(child);
                 }
                 if (child.getClass().getName().equals(groupOwner)) {
-                    final Object nested = resolver.invoke(PARAMETER_GROUP_ROW_LAYOUT, child);
+                    final Object nested = groupRowLayout.invoke(child);
                     if (nested != null) {
                         layouts.add(nested);
                     }
@@ -385,15 +434,20 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
     }
 
     private Object findRowForParameter(
-            final VerifiedMemberResolver resolver, final List<Object> rows, final String parameterId) {
+            final VerifiedMethodCallSite parameterRowParameters,
+            final VerifiedMethodCallSite parameterSourceId,
+            final VerifiedMethodCallSite idValue,
+            final List<Object> rows,
+            final String parameterId) {
         for (final Object row : rows) {
             try {
-                final Object params = resolver.invoke(PARAMETER_ROW_PARAMETERS, row);
+                final Object params = parameterRowParameters.invoke(row);
                 if (!(params instanceof Iterable<?> iterable)) {
                     continue;
                 }
                 for (final Object paramSource : iterable) {
-                    if (paramSource != null && parameterId.equals(parameterIdOf(resolver, paramSource))) {
+                    if (paramSource != null
+                            && parameterId.equals(idText(idValue, parameterSourceId.invoke(paramSource)))) {
                         return row;
                     }
                 }
@@ -404,33 +458,26 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
         return null;
     }
 
-    private void scrollRowIntoView(final VerifiedMemberResolver resolver, final Object row) {
-        final Object mainWidget = resolver.invoke(PARAMETER_ROW_MAIN_WIDGET, row);
+    private void scrollRowIntoView(
+            final VerifiedMethodCallSite parameterRowMainWidget,
+            final VerifiedMethodCallSite widgetJComponent,
+            final Object row) {
+        final Object mainWidget = parameterRowMainWidget.invoke(row);
         if (mainWidget == null) {
             return;
         }
-        final Object jComponent = resolver.invoke(WIDGET_JCOMPONENT, mainWidget);
+        final Object jComponent = widgetJComponent.invoke(mainWidget);
         if (jComponent instanceof JComponent component) {
             component.scrollRectToVisible(
                     new Rectangle(0, 0, Math.max(1, component.getWidth()), Math.max(1, component.getHeight())));
         }
     }
 
-    private String controllableId(final VerifiedMemberResolver resolver, final Object source) {
-        final Object id = resolver.invoke(CONTROLLABLE_SOURCE_ID, source);
-        return idText(resolver, id);
-    }
-
-    private String parameterIdOf(final VerifiedMemberResolver resolver, final Object source) {
-        final Object id = resolver.invoke(PARAMETER_SOURCE_ID, source);
-        return idText(resolver, id);
-    }
-
-    private String idText(final VerifiedMemberResolver resolver, final Object idObject) {
+    private String idText(final VerifiedMethodCallSite idValue, final Object idObject) {
         if (idObject == null) {
             return null;
         }
-        final Object value = resolver.invoke(ID_VALUE, idObject);
+        final Object value = idValue.invoke(idObject);
         return value instanceof String text ? text : null;
     }
 

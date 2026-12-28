@@ -1,45 +1,81 @@
 id: no-string-alias-dispatch-in-migrated-adapters
 language: Java
 severity: error
-message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance).
+message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver or wrapper *CallSites methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance, construct, newInstance).
 files:
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadCore.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadProjectionSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadSnapshotSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectWriteAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectGeometryWriteSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectPropertyWriteSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyEditAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyLowLevelSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectCreationSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/NativeParameterControllerBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerHostSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerReadSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineAccessCore.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadCore.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadSnapshotSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineProjections.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedAttribute.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedAttributeKeyframeSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedFormAnimation.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedScene.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedSceneTemplateSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrack.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackEffectsSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackParameterControllers.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineProjectionValues.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineTrackBindingSupport.java
 rule:
   any:
     - pattern: resolver.invoke($$$)
     - pattern: $OBJ.resolver.invoke($$$)
+    - pattern: callSites.invoke($$$)
+    - pattern: $OBJ.callSites.invoke($$$)
+    - pattern: handles.invoke($$$)
+    - pattern: handles().invoke($$$)
+    - pattern: $OBJ.handles().invoke($$$)
     - pattern: resolver.invokeStatic($$$)
     - pattern: $OBJ.resolver.invokeStatic($$$)
+    - pattern: callSites.invokeStatic($$$)
+    - pattern: $OBJ.callSites.invokeStatic($$$)
+    - pattern: handles.invokeStatic($$$)
+    - pattern: handles().invokeStatic($$$)
+    - pattern: $OBJ.handles().invokeStatic($$$)
     - pattern: resolver.readField($$$)
     - pattern: $OBJ.resolver.readField($$$)
+    - pattern: callSites.readField($$$)
+    - pattern: $OBJ.callSites.readField($$$)
+    - pattern: handles.readField($$$)
+    - pattern: handles().readField($$$)
+    - pattern: $OBJ.handles().readField($$$)
     - pattern: resolver.writeField($$$)
     - pattern: $OBJ.resolver.writeField($$$)
+    - pattern: callSites.writeField($$$)
+    - pattern: $OBJ.callSites.writeField($$$)
+    - pattern: handles.writeField($$$)
+    - pattern: handles().writeField($$$)
+    - pattern: $OBJ.handles().writeField($$$)
     - pattern: resolver.readStaticField($$$)
     - pattern: $OBJ.resolver.readStaticField($$$)
+    - pattern: callSites.readStaticField($$$)
+    - pattern: $OBJ.callSites.readStaticField($$$)
+    - pattern: handles.readStaticField($$$)
+    - pattern: handles().readStaticField($$$)
+    - pattern: $OBJ.handles().readStaticField($$$)
     - pattern: resolver.isInstance($$$)
     - pattern: $OBJ.resolver.isInstance($$$)
+    - pattern: callSites.isInstance($$$)
+    - pattern: $OBJ.callSites.isInstance($$$)
+    - pattern: handles.isInstance($$$)
+    - pattern: handles().isInstance($$$)
+    - pattern: $OBJ.handles().isInstance($$$)
     - pattern: resolver.isExactInstance($$$)
     - pattern: $OBJ.resolver.isExactInstance($$$)
+    - pattern: callSites.isExactInstance($$$)
+    - pattern: $OBJ.callSites.isExactInstance($$$)
+    - pattern: handles.isExactInstance($$$)
+    - pattern: handles().isExactInstance($$$)
+    - pattern: $OBJ.handles().isExactInstance($$$)
+    - pattern: resolver.construct($$$)
+    - pattern: $OBJ.resolver.construct($$$)
+    - pattern: callSites.construct($$$)
+    - pattern: $OBJ.callSites.construct($$$)
+    - pattern: handles.construct($$$)
+    - pattern: handles().construct($$$)
+    - pattern: $OBJ.handles().construct($$$)
+    - pattern: resolver.newInstance($$$)
+    - pattern: $OBJ.resolver.newInstance($$$)
+    - pattern: callSites.newInstance($$$)
+    - pattern: $OBJ.callSites.newInstance($$$)
+    - pattern: handles.newInstance($$$)
+    - pattern: handles().newInstance($$$)
+    - pattern: $OBJ.handles().newInstance($$$)

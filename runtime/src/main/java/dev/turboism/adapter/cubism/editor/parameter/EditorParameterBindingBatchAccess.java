@@ -22,7 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Serial Editor transaction for atomic multi-target binding inversion and GUID transfer. */
-public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations {
+public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations, AutoCloseable {
 
     private static final float EPSILON = 0.000001F;
 
@@ -70,6 +70,8 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private final VerifiedMemberResolver resolver;
+    private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final String identity;
     private final Object modelSource;
     private final Object model;
@@ -138,7 +140,50 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                currentGuard,
+                targetLookup,
+                parameterSourceLookup,
+                authoringWriter,
+                authoringCoordinator,
+                interpolationBinding,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding batch access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param currentGuard current guard
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param authoringWriter authoring writer
+     * @param authoringCoordinator authoring coordinator
+     * @param interpolationBinding interpolation binding
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterBindingBatchAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CurrentGuard currentGuard,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.identity = Objects.requireNonNull(identity, "identity");
         this.modelSource = Objects.requireNonNull(modelSource, "modelSource");
         this.model = Objects.requireNonNull(model, "model");
@@ -148,6 +193,13 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = authoringCoordinator;
         this.interpolationBinding = interpolationBinding;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     private final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding;
@@ -165,11 +217,11 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             Object source = targetLookup.find(identity, modelSource, model, target);
             Map<Object, dev.turboism.sdk.cubism.model.ParameterInterpolation> axes = new LinkedHashMap<>();
             for (var entry : requested.entrySet()) {
-                Object guid = resolver.invoke(
+                Object guid = callSites.invoke(
                         "cubism.editor-model.parameter-source.guid", parameterSourceLookup.find(model, entry.getKey()));
                 axes.put(guid, entry.getValue());
             }
-            new EditorParameterInterpolationAccess(resolver, authoringWriter)
+            new EditorParameterInterpolationAccess(resolver, authoringWriter, callSites)
                     .writeMany(
                             source,
                             modelSource,
@@ -202,7 +254,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         final Map<ParameterBindingTarget, List<Object>> guids = new LinkedHashMap<>();
         for (ParameterBindingTarget target : selected) {
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+            final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
             guids.put(target, boundParameterGuids(grid));
         }
         if (guids.values().stream().allMatch(List::isEmpty)) return;
@@ -212,7 +264,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                 selected,
                 (grid, target) -> {
                     for (Object guid : guids.get(target)) {
-                        resolver.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, guid);
+                        callSites.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, guid);
                     }
                 },
                 (grid, target) -> boundParameterGuids(grid).equals(guids.get(target)));
@@ -249,7 +301,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         final Object targetGuid = parameterGuid(plan.targetParameterId());
         for (ParameterBindingTarget target : selected) {
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+            final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
             requireTransferAllowed(grid, sourceGuid, targetGuid);
         }
         final Map<ParameterBindingTarget, List<String>> beforeBindings = tracedTransferBindings(selected);
@@ -258,21 +310,21 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                 selected,
                 (grid, ignored) -> {
                     if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
-                        resolver.invoke(
+                        callSites.invoke(
                                 "cubism.editor-model.keyform-grid.change-parameter", grid, sourceGuid, targetGuid);
                     }
                     if (plan.invertAfterTransfer()) {
-                        resolver.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, targetGuid);
+                        callSites.invoke("cubism.editor-model.keyform-grid.reverse-parameter", grid, targetGuid);
                     }
                 },
                 (grid, ignored) -> {
                     final boolean hasTarget =
-                            resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid) != null;
+                            callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid) != null;
                     if (plan.sourceParameterId().equals(plan.targetParameterId())) {
                         return hasTarget;
                     }
                     return hasTarget
-                            && resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid)
+                            && callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid)
                                     == null;
                 });
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
@@ -345,19 +397,19 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         // Everything above this point is preflight. No edit is opened until every target passes.
         for (ParameterBindingTarget target : selected) {
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+            final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
             final Object sourceBinding =
-                    resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid);
+                    callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid);
             if (sourceBinding == null) {
                 throw new IllegalStateException("The target is not bound to the source parameter.");
             }
             final Object targetBinding =
-                    resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
+                    callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
             if (targetBinding != null && !plan.sourceParameterId().equals(plan.targetParameterId())) {
                 throw new IllegalStateException("The target is already bound to the destination parameter.");
             }
             final List<Float> before =
-                    keyValues(resolver.invoke("cubism.editor-model.keyform-binding.keys", sourceBinding));
+                    keyValues(callSites.invoke("cubism.editor-model.keyform-binding.keys", sourceBinding));
             if (before.isEmpty()) {
                 throw new IllegalStateException("The source binding has no keyform values.");
             }
@@ -399,10 +451,10 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                 (grid, target) -> {
                     final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
                     if (!plan.sourceParameterId().equals(plan.targetParameterId())) {
-                        resolver.invoke(
+                        callSites.invoke(
                                 "cubism.editor-model.keyform-grid.change-parameter", grid, sourceGuid, targetGuid);
                     }
-                    resolver.invoke(
+                    callSites.invoke(
                             "cubism.editor-model.keyform-grid.rearrange-keys",
                             grid,
                             targetGuid,
@@ -412,17 +464,17 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                 (grid, target) -> {
                     final ClampedTransfer transfer = Objects.requireNonNull(transfers.get(target), "transfer");
                     final Object targetBinding =
-                            resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
+                            callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
                     if (targetBinding == null) {
                         return false;
                     }
                     if (!plan.sourceParameterId().equals(plan.targetParameterId())
-                            && resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid)
+                            && callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid)
                                     != null) {
                         return false;
                     }
                     final List<Float> actual =
-                            keyValues(resolver.invoke("cubism.editor-model.keyform-binding.keys", targetBinding));
+                            keyValues(callSites.invoke("cubism.editor-model.keyform-binding.keys", targetBinding));
                     return sameSortedKeys(actual, transfer.mapped());
                 });
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
@@ -458,23 +510,23 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         for (ParameterBindingTarget target : selected) {
             final Object objectSource = targetLookup.find(identity, modelSource, model, target);
             final Object keyformGrid =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
-            if (resolver.invoke("cubism.editor-model.keyform-grid.find-binding", keyformGrid, targetGuid) != null) {
+                    callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
+            if (callSites.invoke("cubism.editor-model.keyform-grid.find-binding", keyformGrid, targetGuid) != null) {
                 throw new IllegalStateException("The target is already bound to the destination parameter.");
             }
             final Object morphSet =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", objectSource);
-            if (!resolver.isInstance("cubism.editor-model.morph-target-set.class", morphSet)) {
+                    callSites.invoke("cubism.editor-model.parameter-controllable.morph-target-set", objectSource);
+            if (!callSites.isInstance("cubism.editor-model.morph-target-set.class", morphSet)) {
                 throw new IllegalStateException("Editor Morph Target set is unavailable.");
             }
-            final Object rawTargets = resolver.invoke("cubism.editor-model.morph-target-set.morph-targets", morphSet);
+            final Object rawTargets = callSites.invoke("cubism.editor-model.morph-target-set.morph-targets", morphSet);
             if (!(rawTargets instanceof List<?> morphTargets)) {
                 throw new IllegalStateException("Editor Morph Target collection is unavailable.");
             }
             final ArrayList<MorphTransfer> mapped = new ArrayList<>();
             boolean targetBound = false;
             for (Object morphTarget : morphTargets) {
-                if (!resolver.isInstance("cubism.editor-model.morph-target.class", morphTarget)) {
+                if (!callSites.isInstance("cubism.editor-model.morph-target.class", morphTarget)) {
                     throw new IllegalStateException("Editor Morph Target collection contains an invalid value.");
                 }
                 final ParameterId boundParameter = morphParameterId(parameterSources, morphTarget);
@@ -518,7 +570,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final Object targetGuid) {
         EditorHostThread.requireHostThread("Cubism parameter binding batch write");
         currentGuard.requireCurrent(identity, model);
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         final boolean traceMorphTransfer = "Transfer Morph Target Bindings".equals(action)
                 && Boolean.getBoolean("turboism.validation.editorParameterBindingMorphTrace");
         final int[] admitted = {0};
@@ -535,22 +587,22 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                                 return null;
                             });
                     final Object listenerAccepted =
-                            resolver.invoke("cubism.editor-model.undo.add-listener", edit, listener);
+                            callSites.invoke("cubism.editor-model.undo.add-listener", edit, listener);
                     if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                         throw new IllegalStateException("Cubism rejected the Morph Target group Undo listener.");
                     }
-                    final Object utils = resolver.readStaticField("cubism.editor-model.morph-target-utils.instance");
+                    final Object utils = callSites.readStaticField("cubism.editor-model.morph-target-utils.instance");
                     for (ParameterBindingTarget target : targets) {
                         for (MorphTransfer transfer : Objects.requireNonNull(transfers.get(target), "transfer")) {
                             // Construct-and-redo: applies the binding change and returns the Undo.
-                            final Object undo = resolver.invoke(
+                            final Object undo = callSites.invoke(
                                     "cubism.editor-model.morph-target.change-parameter",
                                     utils,
                                     transfer.morphTarget(),
                                     transfer.targetGuid(),
                                     Float.valueOf(transfer.mapped()));
                             EditorAuthoringWrite.requireUndoAccepted(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
+                                    callSites.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
                                     "Morph Target");
                             admitted[0]++;
                         }
@@ -568,25 +620,25 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private Object parameterSourceSet() {
-        final Object set = resolver.invoke("cubism.editor-model.model-source.parameter-source-set", modelSource);
-        if (!resolver.isInstance("cubism.editor-model.parameter-source-set.class", set)) {
+        final Object set = callSites.invoke("cubism.editor-model.model-source.parameter-source-set", modelSource);
+        if (!callSites.isInstance("cubism.editor-model.parameter-source-set.class", set)) {
             throw new IllegalStateException("Editor parameter source collection is unavailable.");
         }
         return set;
     }
 
     private ParameterId morphParameterId(final Object parameterSources, final Object morphTarget) {
-        final Object parameterGuid = resolver.invoke("cubism.editor-model.morph-target.parameter-guid", morphTarget);
+        final Object parameterGuid = callSites.invoke("cubism.editor-model.morph-target.parameter-guid", morphTarget);
         if (parameterGuid == null) {
             throw new IllegalStateException("Editor Morph Target parameter is unavailable.");
         }
         final Object parameterSource =
-                resolver.invoke("cubism.editor-model.parameter-source-set.get", parameterSources, parameterGuid);
+                callSites.invoke("cubism.editor-model.parameter-source-set.get", parameterSources, parameterGuid);
         if (parameterSource == null) {
             throw new IllegalStateException("Editor Morph Target parameter is outside the active model.");
         }
-        final Object hostId = resolver.invoke("cubism.editor-model.parameter-source.id", parameterSource);
-        final Object value = resolver.invoke("cubism.editor-model.id.value", hostId);
+        final Object hostId = callSites.invoke("cubism.editor-model.parameter-source.id", parameterSource);
+        final Object value = callSites.invoke("cubism.editor-model.id.value", hostId);
         if (!(value instanceof String id) || id.isBlank()) {
             throw new IllegalStateException("Editor Morph Target parameter identity is unavailable.");
         }
@@ -594,7 +646,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private float morphKeyValue(final Object morphTarget) {
-        final Object value = resolver.invoke("cubism.editor-model.morph-target.key-value", morphTarget);
+        final Object value = callSites.invoke("cubism.editor-model.morph-target.key-value", morphTarget);
         if (!(value instanceof Number number)) {
             throw new IllegalStateException("Editor Morph Target key value is not numeric.");
         }
@@ -606,11 +658,13 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private void requireTransferAllowed(final Object grid, final Object sourceGuid, final Object targetGuid) {
-        final Object sourceBinding = resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid);
+        final Object sourceBinding =
+                callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, sourceGuid);
         if (sourceBinding == null) {
             throw new IllegalStateException("The target is not bound to the source parameter.");
         }
-        final Object targetBinding = resolver.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
+        final Object targetBinding =
+                callSites.invoke("cubism.editor-model.keyform-grid.find-binding", grid, targetGuid);
         if (targetBinding != null && !Objects.equals(sourceGuid, targetGuid)) {
             throw new IllegalStateException("The target is already bound to the destination parameter.");
         }
@@ -623,7 +677,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final TargetPostcondition postcondition) {
         EditorHostThread.requireHostThread("Cubism parameter binding batch write");
         currentGuard.requireCurrent(identity, model);
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         final boolean traceInvert = "Invert Parameter Bindings".equals(action)
                 && Boolean.getBoolean("turboism.editorObjectValidation.trace");
         final boolean traceTransfer = "Transfer Parameter Bindings".equals(action)
@@ -643,15 +697,15 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                         sources.put(target, source);
                         grids.put(
                                 target,
-                                resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source));
+                                callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source));
                         final Object handler =
-                                resolver.invoke("cubism.editor-model.parameter-controllable-source.handler", source);
-                        final Object undo = resolver.invoke(
+                                callSites.invoke("cubism.editor-model.parameter-controllable-source.handler", source);
+                        final Object undo = callSites.invoke(
                                 "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
                                 handler,
                                 "Turboism: " + action);
                         EditorAuthoringWrite.requireUndoAccepted(
-                                resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
+                                callSites.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
                                 "parameter-binding");
                         final Object listener =
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
@@ -667,7 +721,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                                     }
                                     return null;
                                 });
-                        resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                        callSites.invoke("cubism.editor-model.undo.add-listener", undo, listener);
                     }
                 })
                 .mutate(() -> targets.forEach(target -> {
@@ -687,7 +741,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         for (ParameterBindingTarget target : targets) {
             for (MorphTransfer transfer : Objects.requireNonNull(transfers.get(target), "transfer")) {
                 final Object currentGuid =
-                        resolver.invoke("cubism.editor-model.morph-target.parameter-guid", transfer.morphTarget());
+                        callSites.invoke("cubism.editor-model.morph-target.parameter-guid", transfer.morphTarget());
                 if (!Objects.equals(currentGuid, transfer.targetGuid())) {
                     return false;
                 }
@@ -721,12 +775,12 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private List<Object> boundParameterGuids(final Object grid) {
-        final Object value = resolver.invoke("cubism.editor-model.keyform-grid.bindings", grid);
+        final Object value = callSites.invoke("cubism.editor-model.keyform-grid.bindings", grid);
         if (!(value instanceof List<?> bindings)) {
             throw new IllegalStateException("Editor parameter bindings are not a list.");
         }
         return bindings.stream()
-                .map(binding -> resolver.invoke("cubism.editor-model.keyform-binding.parameter-guid", binding))
+                .map(binding -> callSites.invoke("cubism.editor-model.keyform-binding.parameter-guid", binding))
                 .toList();
     }
 
@@ -771,22 +825,22 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         for (ParameterBindingTarget target : targets) {
             final Object objectSource = targetLookup.find(identity, modelSource, model, target);
             final Object morphSet =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", objectSource);
-            if (!resolver.isInstance("cubism.editor-model.morph-target-set.class", morphSet)) {
+                    callSites.invoke("cubism.editor-model.parameter-controllable.morph-target-set", objectSource);
+            if (!callSites.isInstance("cubism.editor-model.morph-target-set.class", morphSet)) {
                 throw new IllegalStateException("Editor Morph Target set is unavailable.");
             }
-            final Object rawTargets = resolver.invoke("cubism.editor-model.morph-target-set.morph-targets", morphSet);
+            final Object rawTargets = callSites.invoke("cubism.editor-model.morph-target-set.morph-targets", morphSet);
             if (!(rawTargets instanceof List<?> morphTargets)) {
                 throw new IllegalStateException("Editor Morph Target collection is unavailable.");
             }
             final ArrayList<String> order = new ArrayList<>(morphTargets.size());
             for (Object morphTarget : morphTargets) {
-                if (!resolver.isInstance("cubism.editor-model.morph-target.class", morphTarget)) {
+                if (!callSites.isInstance("cubism.editor-model.morph-target.class", morphTarget)) {
                     throw new IllegalStateException("Editor Morph Target collection contains an invalid value.");
                 }
                 final Object keyformGuid =
-                        resolver.invoke("cubism.editor-model.morph-target.keyform-guid", morphTarget);
-                final Object keyformText = resolver.invoke("cubism.editor-model.form-guid.value", keyformGuid);
+                        callSites.invoke("cubism.editor-model.morph-target.keyform-guid", morphTarget);
+                final Object keyformText = callSites.invoke("cubism.editor-model.form-guid.value", keyformGuid);
                 if (!(keyformText instanceof String keyform) || keyform.isBlank()) {
                     throw new IllegalStateException("Editor Morph Target keyform GUID is unavailable.");
                 }
@@ -804,7 +858,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         final LinkedHashMap<ParameterBindingTarget, List<String>> bindings = new LinkedHashMap<>();
         for (ParameterBindingTarget target : targets) {
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+            final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
             final List<String> parameterIds =
                     boundParameterGuids(grid).stream().map(this::guidValue).toList();
             bindings.put(target, parameterIds);
@@ -813,7 +867,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private String guidValue(final Object guid) {
-        final Object text = resolver.invoke("cubism.editor-model.guid.value", guid);
+        final Object text = callSites.invoke("cubism.editor-model.guid.value", guid);
         if (!(text instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor parameter GUID is unavailable.");
         }
@@ -825,21 +879,21 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         final LinkedHashMap<ParameterBindingTarget, List<String>> orders = new LinkedHashMap<>();
         for (ParameterBindingTarget target : targets) {
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+            final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
             orders.put(target, keyformOrder(grid));
         }
         return Map.copyOf(orders);
     }
 
     private List<String> keyformOrder(final Object grid) {
-        final Object value = resolver.invoke("cubism.editor-model.keyform-grid.keyforms-on-grid", grid);
+        final Object value = callSites.invoke("cubism.editor-model.keyform-grid.keyforms-on-grid", grid);
         if (!(value instanceof List<?> keyforms)) {
             throw new IllegalStateException("Editor native keyform order is not a list.");
         }
         final ArrayList<String> order = new ArrayList<>(keyforms.size());
         for (Object keyform : keyforms) {
-            final Object guid = resolver.invoke("cubism.editor-model.keyform-on-grid.form-guid", keyform);
-            final Object text = resolver.invoke("cubism.editor-model.form-guid.value", guid);
+            final Object guid = callSites.invoke("cubism.editor-model.keyform-on-grid.form-guid", keyform);
+            final Object text = callSites.invoke("cubism.editor-model.form-guid.value", guid);
             if (!(text instanceof String valueAsString) || valueAsString.isBlank()) {
                 throw new IllegalStateException("Editor native keyform GUID is unavailable.");
             }
@@ -920,14 +974,14 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private Object parameterGuid(final ParameterId parameterId) {
-        return resolver.invoke(
+        return callSites.invoke(
                 "cubism.editor-model.parameter-source.guid", parameterSourceLookup.find(model, parameterId));
     }
 
     private void requireOrdinaryParameter(final ParameterId parameterId) {
         final Object source = parameterSourceLookup.find(model, parameterId);
         if (source == null) throw new IllegalStateException("The parameter source is unavailable.");
-        final Object morph = resolver.invoke("cubism.editor-model.parameter-source.morph-target", source);
+        final Object morph = callSites.invoke("cubism.editor-model.parameter-source.morph-target", source);
         if (!(morph instanceof Boolean isMorphTarget)) {
             throw new IllegalStateException("The parameter type is unavailable.");
         }
@@ -942,7 +996,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         if (source == null) {
             throw new IllegalStateException("The Morph Target " + role + " parameter is unavailable.");
         }
-        final Object morph = resolver.invoke("cubism.editor-model.parameter-source.morph-target", source);
+        final Object morph = callSites.invoke("cubism.editor-model.parameter-source.morph-target", source);
         if (!(morph instanceof Boolean isMorphTarget)) {
             throw new IllegalStateException("The Morph Target " + role + " type is unavailable.");
         }
@@ -955,8 +1009,8 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     private ParameterRange parameterRange(final ParameterId parameterId) {
         final Object source = parameterSourceLookup.find(model, parameterId);
         if (source == null) throw new IllegalStateException("The parameter source is unavailable.");
-        final float minimum = number(resolver.invoke("cubism.editor-model.parameter-source.minimum", source));
-        final float maximum = number(resolver.invoke("cubism.editor-model.parameter-source.maximum", source));
+        final float minimum = number(callSites.invoke("cubism.editor-model.parameter-source.minimum", source));
+        final float maximum = number(callSites.invoke("cubism.editor-model.parameter-source.maximum", source));
         if (!Float.isFinite(minimum) || !Float.isFinite(maximum) || minimum > maximum) {
             throw new IllegalStateException("The parameter range is invalid.");
         }
@@ -1039,16 +1093,16 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         for (final ParameterBindingTarget target : targets) {
             ExtendedInterpolationSync.rebuild(targetLookup.find(identity, modelSource, model, target));
         }
-        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
-        final Object pack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
+        callSites.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+        final Object pack = callSites.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        callSites.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
         if (targets.stream()
                 .anyMatch(target -> target.type() == ParameterBindingTargetType.ART_MESH
                         || target.type() == ParameterBindingTargetType.ART_PATH
                         || target.type() == ParameterBindingTargetType.GLUE
                         || target.type() == ParameterBindingTargetType.PART
                         || target.type() == ParameterBindingTargetType.ALIAS)) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
+            callSites.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         }
         if (targets.stream()
                 .anyMatch(target -> target.type() != ParameterBindingTargetType.ART_MESH
@@ -1056,9 +1110,9 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                         && target.type() != ParameterBindingTargetType.GLUE
                         && target.type() != ParameterBindingTargetType.PART
                         && target.type() != ParameterBindingTargetType.ALIAS)) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
+            callSites.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
         }
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);
+        callSites.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);
     }
 
     private void requireAuthorized(final String capabilityId) {

@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
 /** Native extended interpolation authoring across ArtMesh, WarpDeformer, RotationDeformer, and ArtPath. */
-final class EditorParameterInterpolationAccess {
+final class EditorParameterInterpolationAccess implements AutoCloseable {
     private static final long MAX_POSITION_SAMPLES = 32_000_000;
     private static final int MAX_GRID_FORMS = 4096;
     private static final ParameterInterpolation DEFAULT_LINEAR =
@@ -50,11 +50,27 @@ final class EditorParameterInterpolationAccess {
             "cubism.editor-model.extended-morph-setting.scale",
             "cubism.editor-model.extended-morph-setting.illegal");
     private final VerifiedMemberResolver resolver;
+    private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorAuthoringWriter writer;
 
     EditorParameterInterpolationAccess(VerifiedMemberResolver resolver, EditorAuthoringWriter writer) {
+        this(resolver, writer, null);
+    }
+
+    EditorParameterInterpolationAccess(
+            VerifiedMemberResolver resolver, EditorAuthoringWriter writer, EditorParameterCallSites sharedCallSites) {
         this.resolver = resolver;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.writer = writer;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     ParameterInterpolation read(ParameterBindingTarget target, Object source, Object parameterGuid) {
@@ -236,24 +252,25 @@ final class EditorParameterInterpolationAccess {
                 : "Turboism: Remove BlendShape Interpolation";
         Object[] undo = new Object[1];
         Object[] structuralUndo = new Object[1];
-        Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         writer.apply(EditorAuthoringWrite.of(operationId, undoLabel)
                 .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
                 .admit((edit, label) -> {
-                    undo[0] = resolver.construct("cubism.editor-model.group-undo.create", label);
+                    undo[0] = callSites.construct("cubism.editor-model.group-undo.create", label);
                     Object ext = extension(source);
                     if (ext == null) {
-                        ext = resolver.construct("cubism.editor-model.extended-interpolation.create", source);
-                        if (!resolver.isInstance("cubism.editor-model.extended-interpolation.class", ext)
+                        ext = callSites.construct("cubism.editor-model.extended-interpolation.create", source);
+                        if (!callSites.isInstance("cubism.editor-model.extended-interpolation.class", ext)
                                 || call("cubism.editor-model.extended-interpolation.owner", ext) != source) {
                             throw new IllegalStateException("Invalid native interpolation extension.");
                         }
-                        structuralUndo[0] = resolver.construct(
+                        structuralUndo[0] = callSites.construct(
                                 "cubism.editor-model.undo-add-remove-extension.create", source, ext, -1, true);
-                        resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], structuralUndo[0]);
+                        callSites.invoke("cubism.texture-atlas.group-undo.add", undo[0], structuralUndo[0]);
                     } else {
-                        Object extUndo = resolver.construct("cubism.editor-model.simple-undo.create", label, ext, null);
-                        resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], extUndo);
+                        Object extUndo =
+                                callSites.construct("cubism.editor-model.simple-undo.create", label, ext, null);
+                        callSites.invoke("cubism.texture-atlas.group-undo.add", undo[0], extUndo);
                     }
                     admitUndoAndListeners(
                             undo[0], edit, source, modelSource, target, app, coordinator, authoringBinding);
@@ -263,7 +280,7 @@ final class EditorParameterInterpolationAccess {
                         throw new IllegalStateException("Interpolation source changed before mutation.");
                     }
                     if (structuralUndo[0] != null) {
-                        resolver.invoke("cubism.texture-atlas.undo.force-redo", structuralUndo[0]);
+                        callSites.invoke("cubism.texture-atlas.undo.force-redo", structuralUndo[0]);
                     }
                     Object ext = extension(source);
                     Object morphSet = Objects.requireNonNull(
@@ -351,18 +368,18 @@ final class EditorParameterInterpolationAccess {
         String operationId = "cubism." + family + ".blend-shape-interpolation.bake";
         Object[] undo = new Object[1];
         int[] bakedFormCount = new int[1];
-        Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: Bake BlendShape Extended Interpolation")
                 .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
                 .admit((edit, label) -> {
-                    undo[0] = resolver.construct("cubism.editor-model.group-undo.create", label);
+                    undo[0] = callSites.construct("cubism.editor-model.group-undo.create", label);
                     Object allEdit = call(
                             "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
                             call("cubism.editor-model.parameter-controllable-source.handler", source),
                             label);
-                    resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], allEdit);
-                    Object extUndo = resolver.construct("cubism.editor-model.simple-undo.create", label, ext, null);
-                    resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], extUndo);
+                    callSites.invoke("cubism.texture-atlas.group-undo.add", undo[0], allEdit);
+                    Object extUndo = callSites.construct("cubism.editor-model.simple-undo.create", label, ext, null);
+                    callSites.invoke("cubism.texture-atlas.group-undo.add", undo[0], extUndo);
                     admitUndoAndListeners(
                             undo[0], edit, source, modelSource, target, app, coordinator, authoringBinding);
                 })
@@ -578,34 +595,34 @@ final class EditorParameterInterpolationAccess {
         Object[] undo = new Object[1];
         Object[] preparedExtension = new Object[1];
         Object[] structuralUndo = new Object[1];
-        Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: Set Parameter Interpolation")
                 .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
                 .admit((edit, label) -> {
-                    undo[0] = resolver.construct("cubism.editor-model.group-undo.create", label);
+                    undo[0] = callSites.construct("cubism.editor-model.group-undo.create", label);
                     preparedExtension[0] = extension(source);
                     if (preparedExtension[0] == null) {
                         preparedExtension[0] =
-                                resolver.construct("cubism.editor-model.extended-interpolation.create", source);
-                        if (!resolver.isInstance(
+                                callSites.construct("cubism.editor-model.extended-interpolation.create", source);
+                        if (!callSites.isInstance(
                                         "cubism.editor-model.extended-interpolation.class", preparedExtension[0])
                                 || call("cubism.editor-model.extended-interpolation.owner", preparedExtension[0])
                                         != source) {
                             throw new IllegalStateException("Invalid native interpolation extension.");
                         }
-                        structuralUndo[0] = resolver.construct(
+                        structuralUndo[0] = callSites.construct(
                                 "cubism.editor-model.undo-add-remove-extension.create",
                                 source,
                                 preparedExtension[0],
                                 -1,
                                 true);
-                        resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], structuralUndo[0]);
+                        callSites.invoke("cubism.texture-atlas.group-undo.add", undo[0], structuralUndo[0]);
                     }
                     Object allEdit = call(
                             "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
                             call("cubism.editor-model.parameter-controllable-source.handler", source),
                             label);
-                    resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], allEdit);
+                    callSites.invoke("cubism.texture-atlas.group-undo.add", undo[0], allEdit);
                     if (!Boolean.TRUE.equals(call("cubism.editor-model.undo.add", edit, undo[0], true))) {
                         throw new IllegalStateException("Cubism rejected interpolation Undo admission.");
                     }
@@ -656,7 +673,7 @@ final class EditorParameterInterpolationAccess {
                     // Admit the structural Undo before publishing the extension. forceRedo
                     // activates the native Undo flags, unlike calling addExtension directly.
                     if (structuralUndo[0] != null)
-                        resolver.invoke("cubism.texture-atlas.undo.force-redo", structuralUndo[0]);
+                        callSites.invoke("cubism.texture-atlas.undo.force-redo", structuralUndo[0]);
                     for (var entry : selected.entrySet()) {
                         Object currentBinding = list(call(
                                         "cubism.editor-model.keyform-grid.bindings",
@@ -849,7 +866,7 @@ final class EditorParameterInterpolationAccess {
         for (Object form : list(call("cubism.editor-model.warp-source.keyforms", source))) {
             String formGuid = text(call(
                     "cubism.editor-model.form-guid.value",
-                    resolver.invoke("cubism.editor-history.semantic.form.guid", form)));
+                    callSites.invoke("cubism.editor-history.semantic.form.guid", form)));
             sourceFormGuids.add(formGuid);
             float opacity = number(call("cubism.editor-model.deformer-form.opacity", form));
             opacities.add(opacity);
@@ -882,7 +899,7 @@ final class EditorParameterInterpolationAccess {
         for (Object form : list(call("cubism.editor-model.rotation-source.keyforms", source))) {
             String formGuid = text(call(
                     "cubism.editor-model.form-guid.value",
-                    resolver.invoke("cubism.editor-history.semantic.form.guid", form)));
+                    callSites.invoke("cubism.editor-history.semantic.form.guid", form)));
             sourceFormGuids.add(formGuid);
             float opacity = number(call("cubism.editor-model.deformer-form.opacity", form));
             opacities.add(opacity);
@@ -948,7 +965,7 @@ final class EditorParameterInterpolationAccess {
         for (int i = 0; i < forms.size(); i++) {
             String id = text(call(
                     "cubism.editor-model.form-guid.value",
-                    resolver.invoke("cubism.editor-history.semantic.form.guid", forms.get(i))));
+                    callSites.invoke("cubism.editor-history.semantic.form.guid", forms.get(i))));
             if (sourceIds.contains(id) || cacheIds.putIfAbsent(id, i) != null)
                 throw new IllegalStateException("Duplicate cached/source form identity.");
         }
@@ -972,14 +989,14 @@ final class EditorParameterInterpolationAccess {
                     fingerprint.text("SOURCE");
                     fingerprint.text(id);
                 }
-                Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
+                Object access = callSites.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 for (Object coordinate : list(
-                        resolver.invoke("cubism.editor-history.semantic.keyform-access-key.coordinates", access))) {
+                        callSites.invoke("cubism.editor-history.semantic.keyform-access-key.coordinates", access))) {
                     Object binding =
-                            resolver.invoke("cubism.editor-history.semantic.key-on-parameter.binding", coordinate);
+                            callSites.invoke("cubism.editor-history.semantic.key-on-parameter.binding", coordinate);
                     fingerprint.text(guid(call("cubism.editor-model.keyform-binding.parameter-guid", binding)));
                     fingerprint.integer(Float.floatToIntBits(number(
-                            resolver.invoke("cubism.editor-history.semantic.key-on-parameter.value", coordinate))));
+                            callSites.invoke("cubism.editor-history.semantic.key-on-parameter.value", coordinate))));
                 }
             }
         }
@@ -1007,7 +1024,7 @@ final class EditorParameterInterpolationAccess {
         for (Object morphForm : morphForms) {
             String id = text(call(
                     "cubism.editor-model.form-guid.value",
-                    resolver.invoke("cubism.editor-history.semantic.form.guid", morphForm)));
+                    callSites.invoke("cubism.editor-history.semantic.form.guid", morphForm)));
             if (sourceIds.contains(id) || cacheIds.containsKey(id) || !morphCacheIds.add(id))
                 throw new IllegalStateException("Duplicate morph interpolation cache form identity.");
             samples = Math.addExact(
@@ -1241,7 +1258,7 @@ final class EditorParameterInterpolationAccess {
     private Object extension(Object source) {
         Object found = null;
         for (Object candidate : list(call("cubism.editor-model.parameter-controllable-source.extensions", source))) {
-            if (resolver.isInstance("cubism.editor-model.extended-interpolation.class", candidate)) {
+            if (callSites.isInstance("cubism.editor-model.extended-interpolation.class", candidate)) {
                 if (found != null) throw new IllegalStateException("Duplicate interpolation extensions.");
                 found = candidate;
             }
@@ -1262,7 +1279,7 @@ final class EditorParameterInterpolationAccess {
     }
 
     private Object nativeType(ParameterInterpolation.Method method) {
-        return resolver.readStaticField(
+        return callSites.readStaticField(
                 switch (method) {
                     case LINEAR -> "cubism.editor-model.extended-type.linear";
                     case ELLIPSE -> "cubism.editor-model.extended-type.ellipse";
@@ -1333,7 +1350,7 @@ final class EditorParameterInterpolationAccess {
     }
 
     private Object call(String alias, Object target, Object... arguments) {
-        return resolver.invoke(alias, target, arguments);
+        return callSites.invoke(alias, target, arguments);
     }
 
     private String guid(Object guid) {
