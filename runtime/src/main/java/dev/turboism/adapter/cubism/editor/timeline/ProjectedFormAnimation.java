@@ -80,7 +80,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private void collectScopeTracks(final AnimationFormScope scope, final List<AnimationFormObjectTrack> output) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        final Object rawMap =
+                core.handles().trackCurve().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return;
         }
@@ -88,7 +89,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final Object rawObjectGuid = core.handles().formKeyFormsGuid().invoke(keyForms);
+            final Object rawObjectGuid =
+                    core.handles().trackCurve().formKeyFormsGuid().invoke(keyForms);
             final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
             output.add(projectObjectTrack(scope, isLocal, keyForms, rawObjectGuid, objectGuid));
         }
@@ -100,7 +102,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final Optional<Integer> sampleFrame,
             final List<AnimationFormObjectSnapshot> output) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        final Object rawMap =
+                core.handles().trackCurve().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return;
         }
@@ -108,22 +111,26 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final Object rawObjectGuid = core.handles().formKeyFormsGuid().invoke(keyForms);
+            final Object rawObjectGuid =
+                    core.handles().trackCurve().formKeyFormsGuid().invoke(keyForms);
             final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
             if (targetGuid != null && !targetGuid.equals(objectGuid)) {
                 continue;
             }
             final AnimationFormObjectTrack track =
                     projectObjectTrack(scope, isLocal, keyForms, rawObjectGuid, objectGuid);
-            final Object attr = core.handles().formKeyFormsTimeRemapping().invoke(keyForms);
+            final Object attr =
+                    core.handles().trackCurve().formKeyFormsTimeRemapping().invoke(keyForms);
             final Optional<AnimationAttribute> timeRemapping = attr == null
                     ? Optional.empty()
                     : Optional.of(EditorAnimationTimelineAccess.projectAttribute(
                             core, attr, "FormEdit", false, false, trackSource, sceneSource, fileContent, true));
             final Optional<AnimationFormState> interpolatedState;
             if (sampleFrame.isPresent()) {
-                final Object interpolated =
-                        core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, sampleFrame.get(), null);
+                final Object interpolated = core.handles()
+                        .trackCurve()
+                        .formKeyFormsInterpolatedForm()
+                        .invoke(keyForms, sampleFrame.get(), null);
                 interpolatedState = readFormState(interpolated);
             } else {
                 interpolatedState = Optional.empty();
@@ -141,20 +148,23 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final Object keyForms,
             final Object rawObjectGuid,
             final String objectGuid) {
-        final Object rawName = core.handles().formKeyFormsName().invoke(keyForms);
+        final Object rawName = core.handles().trackCurve().formKeyFormsName().invoke(keyForms);
         final String objectName = rawName instanceof String text ? text : "";
         final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
         final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
-        final List<?> frameEntries =
-                core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
+        final List<?> frameEntries = core.list(
+                core.handles().trackCurve().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
         final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
         for (Object entry : frameEntries) {
             if (entry == null) {
                 continue;
             }
-            final int frame = core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
-            final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
-            final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
+            final int frame = core.intValue(
+                    core.handles().trackCurve().formFramePos().invoke(entry), "Form animation keyframe pos");
+            final Object targetForm =
+                    core.handles().trackCurve().formFrameTargetForm().invoke(entry);
+            final Object originalForm =
+                    core.handles().trackCurve().formFrameOriginalForm().invoke(entry);
             keyframes.add(projectKeyframe(frame, targetForm, originalForm));
         }
         keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
@@ -164,7 +174,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private Optional<String> readParentDeformerGuid(final Object keyForms) {
         final Object rawParentGuid =
-                core.handles().formKeyFormsParentDeformerGuid().invoke(keyForms);
+                core.handles().trackCurve().formKeyFormsParentDeformerGuid().invoke(keyForms);
         if (rawParentGuid == null) {
             return Optional.empty();
         }
@@ -176,8 +186,10 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         if (paramGuid == null) {
             return Optional.empty();
         }
-        final Object rawResult =
-                core.handles().formAnimationSetIsSameTopology().invoke(formAnimationSet, paramGuid, isLocal);
+        final Object rawResult = core.handles()
+                .trackCurve()
+                .formAnimationSetIsSameTopology()
+                .invoke(formAnimationSet, paramGuid, isLocal);
         return rawResult instanceof Boolean matched ? Optional.of(matched) : Optional.empty();
     }
 
@@ -185,14 +197,16 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         if (targetForm == null) {
             return List.of();
         }
-        final List<?> pointRefs =
-                core.list(core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
+        final List<?> pointRefs = core.list(
+                core.handles().trackCurve().formAllPointRef().invoke(targetForm), "Form animation point references");
         final List<AnimationFormPoint> points = new ArrayList<>(pointRefs.size());
         for (Object pointRef : pointRefs) {
-            final Object pos = core.handles().pointRefPos().invoke(pointRef);
+            final Object pos = core.handles().trackCurve().pointRefPos().invoke(pointRef);
             core.requireInstance("cubism.editor-model.vector2.class", pos, "Form animation point position is invalid.");
-            final float x = core.floatValue(core.handles().vector2X().invoke(pos), "Form animation point X");
-            final float y = core.floatValue(core.handles().vector2Y().invoke(pos), "Form animation point Y");
+            final float x =
+                    core.floatValue(core.handles().sceneMovie().vector2X().invoke(pos), "Form animation point X");
+            final float y =
+                    core.floatValue(core.handles().sceneMovie().vector2Y().invoke(pos), "Form animation point Y");
             points.add(new AnimationFormPoint(x, y));
         }
         return List.copyOf(points);
@@ -214,9 +228,13 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Create Form Animation Keyframe",
-                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
+                    () -> core.handles()
+                            .trackCurve()
+                            .formAnimationSetPrepareUndo()
+                            .invoke(formAnimationSet),
                     () -> {
                         final Object form = core.handles()
+                                .trackCurve()
                                 .formAnimationSetCreateKeyframe()
                                 .invoke(
                                         formAnimationSet,
@@ -232,14 +250,17 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                         }
                         createdForm[0] = form;
                         core.handles()
+                                .trackCurve()
                                 .formAnimationSetUpdateTrackInstance()
                                 .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> hasFormKeyframe(objectGuid, scope, frame));
             final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-            final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
-            final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
+            final Object targetForm =
+                    core.handles().trackCurve().formFrameTargetForm().invoke(entry);
+            final Object originalForm =
+                    core.handles().trackCurve().formFrameOriginalForm().invoke(entry);
             return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
         });
     }
@@ -274,16 +295,21 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object targetForm = findTargetForm(objectGuid, scope, frame);
-            final boolean isDrawable = core.handles().drawableFormClass().isInstance(targetForm);
-            final boolean isDeformer = core.handles().deformerFormClass().isInstance(targetForm);
-            final boolean isRotation = core.handles().rotationFormClass().isInstance(targetForm);
-            final boolean isArtPath = core.handles().artPathFormClass().isInstance(targetForm);
+            final boolean isDrawable =
+                    core.handles().trackCurve().drawableFormClass().isInstance(targetForm);
+            final boolean isDeformer =
+                    core.handles().trackCurve().deformerFormClass().isInstance(targetForm);
+            final boolean isRotation =
+                    core.handles().trackCurve().rotationFormClass().isInstance(targetForm);
+            final boolean isArtPath =
+                    core.handles().trackCurve().artPathFormClass().isInstance(targetForm);
             validatePatchCompatibility(patch, isDrawable, isDeformer, isRotation, isArtPath);
 
             final List<?> pointRefs;
             if (patch.points().isPresent()) {
                 pointRefs = core.list(
-                        core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
+                        core.handles().trackCurve().formAllPointRef().invoke(targetForm),
+                        "Form animation point references");
                 final List<AnimationFormPoint> expectedPoints = patch.points().orElseThrow();
                 if (pointRefs.size() != expectedPoints.size()) {
                     throw new IllegalArgumentException("Expected " + pointRefs.size() + " points for keyframe at frame "
@@ -296,7 +322,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final List<?> nativeArtPathPoints;
             if (patch.artPathPoints().isPresent()) {
                 nativeArtPathPoints = core.list(
-                        core.handles().artPathFormPositions().invoke(targetForm),
+                        core.handles().trackCurve().artPathFormPositions().invoke(targetForm),
                         "Form animation ArtPath control points");
                 final List<ArtPathPoint> expectedArtPathPoints =
                         patch.artPathPoints().orElseThrow();
@@ -317,7 +343,10 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Update Form Animation Keyframe",
-                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
+                    () -> core.handles()
+                            .trackCurve()
+                            .formAnimationSetPrepareUndo()
+                            .invoke(formAnimationSet),
                     () -> {
                         if (patch.points().isPresent()) {
                             final List<AnimationFormPoint> targetPoints =
@@ -327,25 +356,33 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                                 final Object vector = core.handles()
                                         .construct(
                                                 "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
-                                core.handles().pointRefMoveToLocal().invoke(pointRefs.get(i), vector, 1.0f);
+                                core.handles()
+                                        .trackCurve()
+                                        .pointRefMoveToLocal()
+                                        .invoke(pointRefs.get(i), vector, 1.0f);
                             }
                         }
                         if (patch.drawOrder().isPresent()) {
                             core.handles()
+                                    .trackCurve()
                                     .drawableFormSetDrawOrder()
                                     .invoke(targetForm, patch.drawOrder().orElseThrow());
                         }
                         if (patch.opacity().isPresent()) {
                             (isDrawable
-                                            ? core.handles().drawableFormSetOpacity()
-                                            : core.handles().deformerFormSetOpacity())
+                                            ? core.handles().trackCurve().drawableFormSetOpacity()
+                                            : core.handles().trackCurve().deformerFormSetOpacity())
                                     .invoke(targetForm, patch.opacity().orElseThrow());
                         }
                         if (patch.multiplyColor().isPresent()) {
                             writeFloatColor(
                                     (isDrawable
-                                                    ? core.handles().drawableFormMultiplyColor()
-                                                    : core.handles().deformerFormMultiplyColor())
+                                                    ? core.handles()
+                                                            .trackCurve()
+                                                            .drawableFormMultiplyColor()
+                                                    : core.handles()
+                                                            .trackCurve()
+                                                            .deformerFormMultiplyColor())
                                             .invoke(targetForm),
                                     patch.multiplyColor().orElseThrow(),
                                     "multiplyColor");
@@ -353,8 +390,12 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                         if (patch.screenColor().isPresent()) {
                             writeFloatColor(
                                     (isDrawable
-                                                    ? core.handles().drawableFormScreenColor()
-                                                    : core.handles().deformerFormScreenColor())
+                                                    ? core.handles()
+                                                            .trackCurve()
+                                                            .drawableFormScreenColor()
+                                                    : core.handles()
+                                                            .trackCurve()
+                                                            .deformerFormScreenColor())
                                             .invoke(targetForm),
                                     patch.screenColor().orElseThrow(),
                                     "screenColor");
@@ -366,8 +407,9 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                             writeArtPathPoints(
                                     nativeArtPathPoints, patch.artPathPoints().orElseThrow());
                         }
-                        core.handles().formSetUpdated().invoke(targetForm);
+                        core.handles().trackCurve().formSetUpdated().invoke(targetForm);
                         core.handles()
+                                .trackCurve()
                                 .formAnimationSetUpdateTrackInstance()
                                 .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
@@ -391,12 +433,17 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Remove Form Animation Keyframe",
-                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
+                    () -> core.handles()
+                            .trackCurve()
+                            .formAnimationSetPrepareUndo()
+                            .invoke(formAnimationSet),
                     () -> {
                         core.handles()
+                                .trackCurve()
                                 .formAnimationSetRemoveKeyframe()
                                 .invoke(formAnimationSet, paramGuid, frame, isLocal);
                         core.handles()
+                                .trackCurve()
                                 .formAnimationSetUpdateTrackInstance()
                                 .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
@@ -415,7 +462,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-            final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
+            final Object originalForm =
+                    core.handles().trackCurve().formFrameOriginalForm().invoke(entry);
             final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
             final Object paramGuid =
                     core.handles().construct("cubism.editor-model.param-controllable-guid.create", uuid);
@@ -423,12 +471,17 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Reset Form Animation Keyframe",
-                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
+                    () -> core.handles()
+                            .trackCurve()
+                            .formAnimationSetPrepareUndo()
+                            .invoke(formAnimationSet),
                     () -> {
                         core.handles()
+                                .trackCurve()
                                 .formAnimationSetResetKeyframe()
                                 .invoke(formAnimationSet, paramGuid, frame, isLocal);
                         core.handles()
+                                .trackCurve()
                                 .formAnimationSetUpdateTrackInstance()
                                 .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
@@ -460,7 +513,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 return Optional.empty();
             }
-            final Object attr = core.handles().formKeyFormsTimeRemapping().invoke(keyForms);
+            final Object attr =
+                    core.handles().trackCurve().formKeyFormsTimeRemapping().invoke(keyForms);
             if (attr == null) {
                 return Optional.empty();
             }
@@ -496,7 +550,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                 return Optional.empty();
             }
             final Object interpolated =
-                    core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
+                    core.handles().trackCurve().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
             if (interpolated == null) {
                 return Optional.empty();
             }
@@ -518,7 +572,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                 return Optional.empty();
             }
             final Object interpolated =
-                    core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
+                    core.handles().trackCurve().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
             return readFormState(interpolated);
         });
     }
@@ -528,14 +582,17 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             return Optional.empty();
         }
         final List<AnimationFormPoint> points = readFormPoints(form);
-        final boolean isDrawable = core.handles().drawableFormClass().isInstance(form);
-        final boolean isDeformer = core.handles().deformerFormClass().isInstance(form);
-        final boolean isRotation = core.handles().rotationFormClass().isInstance(form);
-        final boolean isArtPath = core.handles().artPathFormClass().isInstance(form);
+        final boolean isDrawable =
+                core.handles().trackCurve().drawableFormClass().isInstance(form);
+        final boolean isDeformer =
+                core.handles().trackCurve().deformerFormClass().isInstance(form);
+        final boolean isRotation =
+                core.handles().trackCurve().rotationFormClass().isInstance(form);
+        final boolean isArtPath = core.handles().trackCurve().artPathFormClass().isInstance(form);
 
         final Optional<Integer> drawOrder = isDrawable
-                ? Optional.of(
-                        core.intValue(core.handles().drawableFormDrawOrder().invoke(form), "Form animation drawOrder"))
+                ? Optional.of(core.intValue(
+                        core.handles().trackCurve().drawableFormDrawOrder().invoke(form), "Form animation drawOrder"))
                 : Optional.empty();
 
         final Optional<Float> opacity;
@@ -543,18 +600,20 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         final Optional<Color> screenColor;
         if (isDrawable) {
             opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                    core.handles().drawableFormOpacity().invoke(form), "Form animation drawable opacity")));
+                    core.handles().trackCurve().drawableFormOpacity().invoke(form),
+                    "Form animation drawable opacity")));
             multiplyColor = readOptionalFloatColor(
-                    core.handles().drawableFormMultiplyColor().invoke(form));
+                    core.handles().trackCurve().drawableFormMultiplyColor().invoke(form));
             screenColor = readOptionalFloatColor(
-                    core.handles().drawableFormScreenColor().invoke(form));
+                    core.handles().trackCurve().drawableFormScreenColor().invoke(form));
         } else if (isDeformer) {
             opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                    core.handles().deformerFormOpacity().invoke(form), "Form animation deformer opacity")));
+                    core.handles().trackCurve().deformerFormOpacity().invoke(form),
+                    "Form animation deformer opacity")));
             multiplyColor = readOptionalFloatColor(
-                    core.handles().deformerFormMultiplyColor().invoke(form));
+                    core.handles().trackCurve().deformerFormMultiplyColor().invoke(form));
             screenColor = readOptionalFloatColor(
-                    core.handles().deformerFormScreenColor().invoke(form));
+                    core.handles().trackCurve().deformerFormScreenColor().invoke(form));
         } else {
             opacity = Optional.empty();
             multiplyColor = Optional.empty();
@@ -578,43 +637,45 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
     }
 
     private Color readFloatColor(final Object nativeColor) {
-        final float red = clampUnitIfNear(
-                core.floatValue(core.handles().floatColorRed().invoke(nativeColor), "Form animation color red"));
-        final float green = clampUnitIfNear(
-                core.floatValue(core.handles().floatColorGreen().invoke(nativeColor), "Form animation color green"));
-        final float blue = clampUnitIfNear(
-                core.floatValue(core.handles().floatColorBlue().invoke(nativeColor), "Form animation color blue"));
-        final float alpha = clampUnitIfNear(
-                core.floatValue(core.handles().floatColorAlpha().invoke(nativeColor), "Form animation color alpha"));
+        final float red = clampUnitIfNear(core.floatValue(
+                core.handles().sceneMovie().floatColorRed().invoke(nativeColor), "Form animation color red"));
+        final float green = clampUnitIfNear(core.floatValue(
+                core.handles().sceneMovie().floatColorGreen().invoke(nativeColor), "Form animation color green"));
+        final float blue = clampUnitIfNear(core.floatValue(
+                core.handles().sceneMovie().floatColorBlue().invoke(nativeColor), "Form animation color blue"));
+        final float alpha = clampUnitIfNear(core.floatValue(
+                core.handles().sceneMovie().floatColorAlpha().invoke(nativeColor), "Form animation color alpha"));
         return new Color(red, green, blue, alpha);
     }
 
     private RotationDeformerForm readRotationForm(final Object form) {
-        final float angle =
-                core.floatValue(core.handles().rotationFormAngle().invoke(form), "Form animation rotation angle");
-        final float originX =
-                core.floatValue(core.handles().rotationFormOriginX().invoke(form), "Form animation rotation originX");
-        final float originY =
-                core.floatValue(core.handles().rotationFormOriginY().invoke(form), "Form animation rotation originY");
-        final float scale =
-                core.floatValue(core.handles().rotationFormScale().invoke(form), "Form animation rotation scale");
-        final boolean reflectedX =
-                Boolean.TRUE.equals(core.handles().rotationFormReflectX().invoke(form));
-        final boolean reflectedY =
-                Boolean.TRUE.equals(core.handles().rotationFormReflectY().invoke(form));
+        final float angle = core.floatValue(
+                core.handles().trackCurve().rotationFormAngle().invoke(form), "Form animation rotation angle");
+        final float originX = core.floatValue(
+                core.handles().trackCurve().rotationFormOriginX().invoke(form), "Form animation rotation originX");
+        final float originY = core.floatValue(
+                core.handles().trackCurve().rotationFormOriginY().invoke(form), "Form animation rotation originY");
+        final float scale = core.floatValue(
+                core.handles().trackCurve().rotationFormScale().invoke(form), "Form animation rotation scale");
+        final boolean reflectedX = Boolean.TRUE.equals(
+                core.handles().trackCurve().rotationFormReflectX().invoke(form));
+        final boolean reflectedY = Boolean.TRUE.equals(
+                core.handles().trackCurve().rotationFormReflectY().invoke(form));
         return new RotationDeformerForm(angle, originX, originY, scale, reflectedX, reflectedY);
     }
 
     private List<ArtPathPoint> readArtPathPoints(final Object form) {
-        final List<?> nativePoints =
-                core.list(core.handles().artPathFormPositions().invoke(form), "Form animation ArtPath control points");
+        final List<?> nativePoints = core.list(
+                core.handles().trackCurve().artPathFormPositions().invoke(form),
+                "Form animation ArtPath control points");
         final List<ArtPathPoint> result = new ArrayList<>(nativePoints.size());
         for (Object nativePoint : nativePoints) {
             core.requireInstance(
                     "cubism.editor-model.art-path-point.class",
                     nativePoint,
                     "Form animation ArtPath control point type is invalid.");
-            final Object rawPointId = core.handles().artPathPointId().invoke(nativePoint);
+            final Object rawPointId =
+                    core.handles().trackCurve().artPathPointId().invoke(nativePoint);
             final Optional<String> pointId;
             if (rawPointId == null) {
                 pointId = Optional.empty();
@@ -626,21 +687,27 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                         .trim();
                 pointId = extracted.isEmpty() ? Optional.empty() : Optional.of(extracted);
             }
-            final Object curvePos = core.handles().artPathPointCurvePosition().invoke(nativePoint);
-            final Object vec = core.handles().splineCurvePointPoint().invoke(curvePos);
-            final float x = core.floatValue(core.handles().vectorX().invoke(vec), "Form animation ArtPath point x");
-            final float y = core.floatValue(core.handles().vectorY().invoke(vec), "Form animation ArtPath point y");
+            final Object curvePos =
+                    core.handles().trackCurve().artPathPointCurvePosition().invoke(nativePoint);
+            final Object vec =
+                    core.handles().trackCurve().splineCurvePointPoint().invoke(curvePos);
+            final float x = core.floatValue(
+                    core.handles().sceneMovie().vectorX().invoke(vec), "Form animation ArtPath point x");
+            final float y = core.floatValue(
+                    core.handles().sceneMovie().vectorY().invoke(vec), "Form animation ArtPath point y");
             final float width = Math.max(
                     0.0f,
                     core.floatValue(
-                            core.handles().artPathPointWidth().invoke(nativePoint),
+                            core.handles().trackCurve().artPathPointWidth().invoke(nativePoint),
                             "Form animation ArtPath point width"));
             final float opacity = clampUnitIfNear(core.floatValue(
-                    core.handles().artPathPointOpacity().invoke(nativePoint), "Form animation ArtPath point opacity"));
-            final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
+                    core.handles().trackCurve().artPathPointOpacity().invoke(nativePoint),
+                    "Form animation ArtPath point opacity"));
+            final Object nativeColor =
+                    core.handles().trackCurve().artPathPointColor().invoke(nativePoint);
             final Color color = readFloatColor(nativeColor);
-            final boolean corner =
-                    Boolean.TRUE.equals(core.handles().artPathPointCorner().invoke(nativePoint));
+            final boolean corner = Boolean.TRUE.equals(
+                    core.handles().trackCurve().artPathPointCorner().invoke(nativePoint));
             result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
         }
         return List.copyOf(result);
@@ -650,37 +717,39 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         if (nativeColor == null) {
             throw new IllegalStateException("Cubism form " + label + " instance is null.");
         }
-        core.handles().floatColorSetRed().invoke(nativeColor, color.red());
-        core.handles().floatColorSetGreen().invoke(nativeColor, color.green());
-        core.handles().floatColorSetBlue().invoke(nativeColor, color.blue());
-        core.handles().floatColorSetAlpha().invoke(nativeColor, color.alpha());
+        core.handles().sceneMovie().floatColorSetRed().invoke(nativeColor, color.red());
+        core.handles().sceneMovie().floatColorSetGreen().invoke(nativeColor, color.green());
+        core.handles().sceneMovie().floatColorSetBlue().invoke(nativeColor, color.blue());
+        core.handles().sceneMovie().floatColorSetAlpha().invoke(nativeColor, color.alpha());
     }
 
     private void writeRotationForm(final Object targetForm, final RotationDeformerForm rotation) {
-        core.handles().rotationFormSetAngle().invoke(targetForm, rotation.angle());
-        core.handles().rotationFormSetOriginX().invoke(targetForm, rotation.originX());
-        core.handles().rotationFormSetOriginY().invoke(targetForm, rotation.originY());
-        core.handles().rotationFormSetScale().invoke(targetForm, rotation.scale());
-        core.handles().rotationFormSetReflectX().invoke(targetForm, rotation.reflectedX());
-        core.handles().rotationFormSetReflectY().invoke(targetForm, rotation.reflectedY());
+        core.handles().trackCurve().rotationFormSetAngle().invoke(targetForm, rotation.angle());
+        core.handles().trackCurve().rotationFormSetOriginX().invoke(targetForm, rotation.originX());
+        core.handles().trackCurve().rotationFormSetOriginY().invoke(targetForm, rotation.originY());
+        core.handles().trackCurve().rotationFormSetScale().invoke(targetForm, rotation.scale());
+        core.handles().trackCurve().rotationFormSetReflectX().invoke(targetForm, rotation.reflectedX());
+        core.handles().trackCurve().rotationFormSetReflectY().invoke(targetForm, rotation.reflectedY());
     }
 
     private void writeArtPathPoints(final List<?> nativePoints, final List<ArtPathPoint> artPathPoints) {
         for (int i = 0; i < artPathPoints.size(); i++) {
             final Object nativePoint = nativePoints.get(i);
             final ArtPathPoint point = artPathPoints.get(i);
-            final Object curvePos = core.handles().artPathPointCurvePosition().invoke(nativePoint);
+            final Object curvePos =
+                    core.handles().trackCurve().artPathPointCurvePosition().invoke(nativePoint);
             final Object vec = core.handles()
                     .construct(
                             "cubism.editor-model.vector.create",
                             point.position().x(),
                             point.position().y());
-            core.handles().splineCurvePointSetPoint().invoke(curvePos, vec);
-            core.handles().artPathPointSetWidth().invoke(nativePoint, point.width());
-            core.handles().artPathPointSetOpacity().invoke(nativePoint, point.opacity());
-            final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
+            core.handles().trackCurve().splineCurvePointSetPoint().invoke(curvePos, vec);
+            core.handles().trackCurve().artPathPointSetWidth().invoke(nativePoint, point.width());
+            core.handles().trackCurve().artPathPointSetOpacity().invoke(nativePoint, point.opacity());
+            final Object nativeColor =
+                    core.handles().trackCurve().artPathPointColor().invoke(nativePoint);
             writeFloatColor(nativeColor, point.color(), "artPathPoint.color");
-            core.handles().artPathPointSetCorner().invoke(nativePoint, point.corner());
+            core.handles().trackCurve().artPathPointSetCorner().invoke(nativePoint, point.corner());
         }
     }
 
@@ -903,7 +972,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        final Object rawMap =
+                core.handles().trackCurve().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return null;
         }
@@ -911,8 +981,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final String candidateGuid =
-                    core.guidValue(core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
+            final String candidateGuid = core.guidValue(
+                    core.handles().trackCurve().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
             if (objectGuid.equals(candidateGuid)) {
                 return keyForms;
             }
@@ -923,13 +993,13 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
     private Object findKeyframeEntry(final String objectGuid, final AnimationFormScope scope, final int frame) {
         final Object keyForms = findKeyForms(objectGuid, scope);
         if (keyForms != null) {
-            for (Object entry :
-                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
+            for (Object entry : core.list(
+                    core.handles().trackCurve().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                 if (entry == null) {
                     continue;
                 }
-                final int entryFrame =
-                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+                final int entryFrame = core.intValue(
+                        core.handles().trackCurve().formFramePos().invoke(entry), "Form animation keyframe pos");
                 if (entryFrame == frame) {
                     return entry;
                 }
@@ -941,7 +1011,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private boolean hasFormKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        final Object rawMap =
+                core.handles().trackCurve().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return false;
         }
@@ -949,20 +1020,20 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final String candidateGuid =
-                    core.guidValue(core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
+            final String candidateGuid = core.guidValue(
+                    core.handles().trackCurve().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
             if (!objectGuid.equals(candidateGuid)) {
                 continue;
             }
-            for (Object entry :
-                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
+            for (Object entry : core.list(
+                    core.handles().trackCurve().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                 if (entry == null) {
                     continue;
                 }
-                final int entryFrame =
-                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+                final int entryFrame = core.intValue(
+                        core.handles().trackCurve().formFramePos().invoke(entry), "Form animation keyframe pos");
                 if (entryFrame == frame) {
-                    return core.handles().formFrameTargetForm().invoke(entry) != null;
+                    return core.handles().trackCurve().formFrameTargetForm().invoke(entry) != null;
                 }
             }
         }
@@ -971,7 +1042,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private Object findTargetForm(final String objectGuid, final AnimationFormScope scope, final int frame) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        final Object rawMap =
+                core.handles().trackCurve().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException(
                     "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
@@ -980,21 +1052,21 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final String candidateGuid =
-                    core.guidValue(core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
+            final String candidateGuid = core.guidValue(
+                    core.handles().trackCurve().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
             if (!objectGuid.equals(candidateGuid)) {
                 continue;
             }
-            for (Object entry :
-                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
+            for (Object entry : core.list(
+                    core.handles().trackCurve().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                 if (entry == null) {
                     continue;
                 }
-                final int entryFrame =
-                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+                final int entryFrame = core.intValue(
+                        core.handles().trackCurve().formFramePos().invoke(entry), "Form animation keyframe pos");
                 if (entryFrame == frame) {
                     final Object targetForm =
-                            core.handles().formFrameTargetForm().invoke(entry);
+                            core.handles().trackCurve().formFrameTargetForm().invoke(entry);
                     if (targetForm == null) {
                         throw core.unavailable("Form animation target form is unavailable.");
                     }

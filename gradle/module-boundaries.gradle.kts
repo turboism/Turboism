@@ -413,7 +413,8 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "editor/deformer" to setOf("editor/transaction"),
         "editor/history" to
             setOf("editor/history/decoder", "editor/transaction", "lifecycle", "optimization"),
-        "editor/history/decoder" to emptySet(),
+        "editor/history/decoder" to setOf("editor/history/decoder/basicdata"),
+        "editor/history/decoder/basicdata" to emptySet(),
         "editor/host" to emptySet(),
         "editor/model" to setOf("editor/transaction"),
         "editor/object" to
@@ -685,6 +686,7 @@ private fun checkModuleBoundaries(project: Project) {
     checkEditorRootPackageRatchet(project, state)
     checkCubismRootPackageRatchet(project, state)
     checkCubismSubPackageLineRatchet(project, state)
+    checkCubismHighDensitySubPackageFileRatchet(project, state)
     checkBootstrapRootPackageRatchet(project, state)
     checkScriptPackageRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
@@ -1349,7 +1351,36 @@ private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
 
 private val maxCubismRootFiles = 20
 private val maxCubismRootFileLines = 1000
-private val maxCubismSubPackageFileLines = 2950
+private val maxCubismSubPackageFileLines = 2000
+
+// Strictly non-increasing transitional line-count allowlist for legacy Cubism sub-package files
+// that currently exceed maxCubismSubPackageFileLines (2000). Entries must be lowered as files
+// shrink and removed once a file drops to <= 2000 lines or is deleted.
+private val cubismSubPackageLineRatchetLegacyLimits =
+    mapOf(
+        "editor/deformer/NativeDeformPathBridge.java" to 2018,
+        "editor/history/EditorHistorySnapshotProvider.java" to 2014,
+        "optimization/EdgeCleanFastOp.java" to 2063,
+        "optimization/geometry/MatrixScratchBridge.java" to 2013,
+        "optimization/memory/MemoryLeakMitigationTransformer.java" to 2048,
+        "optimization/meshedit/EditableMeshTopologyOptimizer.java" to 2160,
+        "optimization/modelopen/DirectTextureUploadBridge.java" to 2093,
+        "optimization/renderpass/RenderPassTraversalTransformer.java" to 2019,
+        "optimization/warpdeform/EditSubtreeCoordinator.java" to 2240,
+        "physics/PhysicsEditorCoordinator.java" to 2054,
+        "warpalt/NativeArtMeshSymmetryBridge.java" to 2220,
+    )
+
+// Direct .java file-count ceilings for high-density Cubism sub-packages.
+// New collaborators in these sub-packages should be placed in a cohesive child sub-package
+// (registered in the Cubism sub-package classification) rather than growing flat packages.
+private val cubismHighDensitySubPackageFileLimits =
+    mapOf(
+        "mesh" to 59,
+        "editor/object" to 58,
+        "editor/history/decoder" to 51,
+        "optimization" to 38,
+    )
 
 private fun checkCubismRootPackageRatchet(root: Project, state: BoundaryState) {
     val cubismRoot = root.file("runtime/src/main/java/dev/turboism/adapter/cubism")
@@ -1390,15 +1421,75 @@ private fun checkCubismSubPackageLineRatchet(root: Project, state: BoundaryState
             .filter { it.isFile && it.extension == "java" && it.parentFile != cubismRoot }
             .sortedBy { it.relativeTo(cubismRoot).invariantSeparatorsPath }
             .toList()
+    val seenLegacyPaths = mutableSetOf<String>()
     subPackageJavaFiles.forEach { file ->
+        val relPath = file.relativeTo(cubismRoot).invariantSeparatorsPath
         val lineCount = file.readLines().size
-        if (lineCount > maxCubismSubPackageFileLines) {
-            val relPath = file.relativeTo(cubismRoot).invariantSeparatorsPath
+        val legacyLimit = cubismSubPackageLineRatchetLegacyLimits[relPath]
+        val effectiveLimit = legacyLimit ?: maxCubismSubPackageFileLines
+        if (legacyLimit != null) {
+            seenLegacyPaths.add(relPath)
+            if (legacyLimit <= maxCubismSubPackageFileLines) {
+                state.reject(
+                    "Cubism sub-package line-count allowlist entry is invalid: " +
+                        "runtime/src/main/java/dev/turboism/adapter/cubism/$relPath has legacy limit " +
+                        "$legacyLimit (<= default ceiling $maxCubismSubPackageFileLines); remove it from " +
+                        "cubismSubPackageLineRatchetLegacyLimits"
+                )
+            } else if (lineCount <= maxCubismSubPackageFileLines) {
+                state.reject(
+                    "Cubism sub-package line-count allowlist entry is stale: " +
+                        "runtime/src/main/java/dev/turboism/adapter/cubism/$relPath now has " +
+                        "$lineCount lines (<= default ceiling $maxCubismSubPackageFileLines); remove it from " +
+                        "cubismSubPackageLineRatchetLegacyLimits"
+                )
+            }
+        }
+        if (lineCount > effectiveLimit) {
             state.reject(
                 "Cubism sub-package line-count ratchet exceeded: " +
                     "runtime/src/main/java/dev/turboism/adapter/cubism/$relPath has " +
-                    "$lineCount lines (limit: $maxCubismSubPackageFileLines); " +
+                    "$lineCount lines (limit: $effectiveLimit); " +
                     "decompose domain monoliths into package-private collaborators instead of exceeding the line ceiling"
+            )
+        }
+    }
+    cubismSubPackageLineRatchetLegacyLimits.keys
+        .filterNot { it in seenLegacyPaths }
+        .sorted()
+        .forEach { missingPath ->
+            state.reject(
+                "Cubism sub-package line-count allowlist entry is stale: " +
+                    "runtime/src/main/java/dev/turboism/adapter/cubism/$missingPath no longer exists; " +
+                    "remove it from cubismSubPackageLineRatchetLegacyLimits"
+            )
+        }
+}
+
+private fun checkCubismHighDensitySubPackageFileRatchet(root: Project, state: BoundaryState) {
+    val cubismRoot = root.file("runtime/src/main/java/dev/turboism/adapter/cubism")
+    if (!cubismRoot.isDirectory) return
+    cubismHighDensitySubPackageFileLimits.forEach { (subPackage, maxFiles) ->
+        val subDir = cubismRoot.resolve(subPackage)
+        if (!subDir.isDirectory) {
+            state.reject(
+                "Cubism high-density sub-package file-count ratchet target missing: " +
+                    "runtime/src/main/java/dev/turboism/adapter/cubism/$subPackage does not exist"
+            )
+            return@forEach
+        }
+        val directJavaFiles =
+            subDir
+                .listFiles()
+                ?.filter { it.isFile && it.extension == "java" }
+                ?.sortedBy { it.name }
+                .orEmpty()
+        if (directJavaFiles.size > maxFiles) {
+            state.reject(
+                "Cubism high-density sub-package file-count ratchet exceeded: " +
+                    "runtime/src/main/java/dev/turboism/adapter/cubism/$subPackage contains " +
+                    "${directJavaFiles.size} direct .java files (limit: $maxFiles); " +
+                    "introduce a cohesive child sub-package instead of growing a high-density flat package"
             )
         }
     }

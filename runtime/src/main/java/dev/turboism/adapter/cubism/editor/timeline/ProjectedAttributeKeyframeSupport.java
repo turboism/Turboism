@@ -55,9 +55,10 @@ final class ProjectedAttributeKeyframeSupport {
 
     Object firstSceneInstance() {
         final List<?> instances = core.list(
-                core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
+                core.handles().sceneMovie().sceneSourceSceneInstances().invoke(sceneSource),
+                "Editor animation scene instances");
         for (Object instance : instances) {
-            if (core.handles().sceneInstanceClass().isInstance(instance)) {
+            if (core.handles().sceneMovie().sceneInstanceClass().isInstance(instance)) {
                 return instance;
             }
         }
@@ -65,7 +66,8 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     Object currentTime(final Object instance) {
-        final Object time = core.handles().sceneInstanceCurrentTime().invoke(instance);
+        final Object time =
+                core.handles().sceneMovie().sceneInstanceCurrentTime().invoke(instance);
         if (time == null) {
             throw core.unavailable("Editor animation scene time is invalid.");
         }
@@ -82,17 +84,20 @@ final class ProjectedAttributeKeyframeSupport {
             throw new IllegalStateException("Editor animation attribute " + id + " carries no model parameter.");
         }
         for (Object trackInstance : core.list(
-                core.handles().sceneInstanceAllTracks().invoke(sceneInstance), "Editor animation track instances")) {
-            if (!core.handles().trackModelInstanceClass().isInstance(trackInstance)) {
+                core.handles().sceneMovie().sceneInstanceAllTracks().invoke(sceneInstance),
+                "Editor animation track instances")) {
+            if (!core.handles().trackCurve().trackModelInstanceClass().isInstance(trackInstance)) {
                 continue;
             }
-            if (core.handles().trackInstanceSource().invoke(trackInstance) == trackSource) {
-                final Object modelInstance =
-                        core.handles().trackModelInstanceModelInstance().invoke(trackInstance);
+            if (core.handles().trackCurve().trackInstanceSource().invoke(trackInstance) == trackSource) {
+                final Object modelInstance = core.handles()
+                        .trackCurve()
+                        .trackModelInstanceModelInstance()
+                        .invoke(trackInstance);
                 if (modelInstance == null) {
                     throw new IllegalStateException("Editor animation track has no live model instance.");
                 }
-                return core.handles().modelParameterSet().invoke(modelInstance);
+                return core.handles().editLifecycle().modelParameterSet().invoke(modelInstance);
             }
         }
         throw new IllegalStateException("Editor animation track has no live model instance.");
@@ -102,13 +107,15 @@ final class ProjectedAttributeKeyframeSupport {
     double evaluatedParameterValue(final Object parameterSet) {
         final String wanted = parameterId.orElseThrow().value();
         for (Object parameter : core.list(
-                core.handles().parameterSetParameters().invoke(parameterSet),
+                core.handles().editLifecycle().parameterSetParameters().invoke(parameterSet),
                 "Editor animation evaluated parameters")) {
-            final Object parameterIdValue = core.handles().parameterId().invoke(parameter);
-            if (wanted.equals(
-                    core.text(core.handles().idValue().invoke(parameterIdValue), "Editor animation parameter id"))) {
+            final Object parameterIdValue =
+                    core.handles().editLifecycle().parameterId().invoke(parameter);
+            if (wanted.equals(core.text(
+                    core.handles().sceneMovie().idValue().invoke(parameterIdValue), "Editor animation parameter id"))) {
                 return core.doubleValue(
-                        core.handles().parameterValue().invoke(parameter), "Editor animation parameter value");
+                        core.handles().editLifecycle().parameterValue().invoke(parameter),
+                        "Editor animation parameter value");
             }
         }
         throw new IllegalStateException("Editor animation parameter " + wanted + " is not evaluated.");
@@ -116,7 +123,7 @@ final class ProjectedAttributeKeyframeSupport {
 
     Object viewContext(final Object sceneDocument) {
         final List<?> contexts = core.list(
-                core.handles().sceneDocumentViewContexts().invoke(sceneDocument),
+                core.handles().editLifecycle().sceneDocumentViewContexts().invoke(sceneDocument),
                 "Editor animation scene view contexts");
         if (contexts.isEmpty()) {
             throw new IllegalStateException("Editor animation scene has no open view context.");
@@ -149,7 +156,7 @@ final class ProjectedAttributeKeyframeSupport {
                 label,
                 attributeMutation(() -> {
                     for (KeyData key : source) {
-                        core.handles().attrRemoveValueAuto().invoke(attribute, key.frame());
+                        core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, key.frame());
                     }
                     insertKeys(mapped);
                 }),
@@ -182,7 +189,7 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     boolean matchesCurveType(final Object sequence, final int frame, final Object expectedCurveConstant) {
-        return core.handles().mutableSequenceCurveType().invoke(sequence, frame) == expectedCurveConstant;
+        return core.handles().trackCurve().mutableSequenceCurveType().invoke(sequence, frame) == expectedCurveConstant;
     }
 
     boolean matchesKeyFrames(final List<KeyData> expectedKeys, final boolean exactReplace) {
@@ -209,20 +216,20 @@ final class ProjectedAttributeKeyframeSupport {
             final int frame,
             final AnimationBezierHandle inHandle,
             final AnimationBezierHandle outHandle) {
-        final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
+        final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
         if (point == null) {
             return false;
         }
         if (inHandle != null) {
-            final HandleData actualIn =
-                    handleData(core, core.handles().bezierPointPrev().invoke(point));
+            final HandleData actualIn = handleData(
+                    core, core.handles().trackCurve().bezierPointPrev().invoke(point));
             if (!matchesHandle(actualIn, inHandle)) {
                 return false;
             }
         }
         if (outHandle != null) {
-            final HandleData actualOut =
-                    handleData(core, core.handles().bezierPointNext().invoke(point));
+            final HandleData actualOut = handleData(
+                    core, core.handles().trackCurve().bezierPointNext().invoke(point));
             if (!matchesHandle(actualOut, outHandle)) {
                 return false;
             }
@@ -240,7 +247,7 @@ final class ProjectedAttributeKeyframeSupport {
     void replaceKeys(final List<KeyData> keys, final boolean replace) {
         if (replace) {
             for (int frame : core.keyframeFrames(attribute)) {
-                core.handles().attrRemoveValueAuto().invoke(attribute, frame);
+                core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, frame);
             }
         }
         insertKeys(keys);
@@ -254,7 +261,7 @@ final class ProjectedAttributeKeyframeSupport {
         }
         if (handles) {
             restoreHandles(keys);
-            core.handles().mutableSequenceForceUpdate().invoke(core.mutableSequence(attribute));
+            core.handles().trackCurve().mutableSequenceForceUpdate().invoke(core.mutableSequence(attribute));
         }
     }
 
@@ -265,12 +272,15 @@ final class ProjectedAttributeKeyframeSupport {
                     core.setFloatKeyframeWithCurveType(
                             attribute, key.frame(), key.value(), core.curveTypeConstant(key.curveType()));
                 } else {
-                    core.handles().attrSetValueAuto().invoke(attribute, key.frame(), key.value());
+                    core.handles().trackCurve().attrSetValueAuto().invoke(attribute, key.frame(), key.value());
                 }
             }
-            case INTEGER -> core.handles().attrISetValueAuto().invoke(attribute, key.frame(), key.value());
+            case INTEGER -> core.handles().trackCurve().attrISetValueAuto().invoke(attribute, key.frame(), key.value());
             case POINT ->
-                core.handles().attrPtSetValueAuto().invoke(attribute, key.frame(), key.pointX(), key.pointY());
+                core.handles()
+                        .trackCurve()
+                        .attrPtSetValueAuto()
+                        .invoke(attribute, key.frame(), key.pointX(), key.pointY());
             default ->
                 throw new IllegalStateException("Editor animation attribute kind " + kind + " does not carry keys.");
         }
@@ -286,14 +296,15 @@ final class ProjectedAttributeKeyframeSupport {
             if (!key.hasHandles()) {
                 continue;
             }
-            final Object point = core.handles().mutableSequencePoint().invoke(sequence, key.frame());
+            final Object point =
+                    core.handles().trackCurve().mutableSequencePoint().invoke(sequence, key.frame());
             if (point == null) {
                 continue;
             }
             core.requireInstance(
                     "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
-            restoreHandle(core.handles().bezierPointPrev().invoke(point), key.inHandle());
-            restoreHandle(core.handles().bezierPointNext().invoke(point), key.outHandle());
+            restoreHandle(core.handles().trackCurve().bezierPointPrev().invoke(point), key.inHandle());
+            restoreHandle(core.handles().trackCurve().bezierPointNext().invoke(point), key.outHandle());
         }
     }
 
@@ -305,9 +316,9 @@ final class ProjectedAttributeKeyframeSupport {
                 "cubism.editor-model.bezier-ctrl-point.class",
                 controlPoint,
                 "Editor animation bezier control point is invalid.");
-        core.handles().bezierCtrlPointSetPos().invoke(controlPoint, handle.frame());
-        core.handles().bezierCtrlPointSetValue().invoke(controlPoint, handle.value());
-        core.handles().bezierCtrlPointSetCorner().invoke(controlPoint, handle.corner());
+        core.handles().trackCurve().bezierCtrlPointSetPos().invoke(controlPoint, handle.frame());
+        core.handles().trackCurve().bezierCtrlPointSetValue().invoke(controlPoint, handle.value());
+        core.handles().trackCurve().bezierCtrlPointSetCorner().invoke(controlPoint, handle.corner());
     }
 
     /** Snapshots this attribute's live keys for move/copy transforms. */
@@ -328,9 +339,10 @@ final class ProjectedAttributeKeyframeSupport {
             final HandleData inHandle;
             final HandleData outHandle;
             if (sequence != null) {
-                curveType =
-                        core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, frame));
-                final Object bezier = core.handles().mutableSequencePoint().invoke(sequence, frame);
+                curveType = core.curveType(
+                        core.handles().trackCurve().mutableSequenceCurveType().invoke(sequence, frame));
+                final Object bezier =
+                        core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
                 if (bezier == null) {
                     inHandle = null;
                     outHandle = null;
@@ -339,9 +351,10 @@ final class ProjectedAttributeKeyframeSupport {
                             "cubism.editor-model.bezier-point.class",
                             bezier,
                             "Editor animation bezier point is invalid.");
-                    inHandle = handleData(core, core.handles().bezierPointPrev().invoke(bezier));
-                    outHandle =
-                            handleData(core, core.handles().bezierPointNext().invoke(bezier));
+                    inHandle = handleData(
+                            core, core.handles().trackCurve().bezierPointPrev().invoke(bezier));
+                    outHandle = handleData(
+                            core, core.handles().trackCurve().bezierPointNext().invoke(bezier));
                 }
             } else {
                 curveType = null;
@@ -436,7 +449,7 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     private OptionalInt readFadeOptionOnEdt(final String key) {
-        final Object raw = core.handles().attrGetOptionParam().invoke(attribute, key);
+        final Object raw = core.handles().trackCurve().attrGetOptionParam().invoke(attribute, key);
         if (raw == null) {
             return OptionalInt.empty();
         }
@@ -454,10 +467,10 @@ final class ProjectedAttributeKeyframeSupport {
 
     private void writeFadeOptionOnEdt(final String key, final OptionalInt millis) {
         if (millis.isPresent()) {
-            core.handles().attrSetOptionParam().invoke(attribute, key, millis.getAsInt());
+            core.handles().trackCurve().attrSetOptionParam().invoke(attribute, key, millis.getAsInt());
             return;
         }
-        final Object optionMap = core.handles().attrOptionParam().read(attribute);
+        final Object optionMap = core.handles().trackCurve().attrOptionParam().read(attribute);
         if (optionMap instanceof Map<?, ?> map) {
             map.remove(key);
         }
@@ -473,7 +486,7 @@ final class ProjectedAttributeKeyframeSupport {
         core.requireWriteAuthorization();
         core.requireCurrent();
         core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
-        final Object attrTrack = core.handles().attrTrack().invoke(attribute);
+        final Object attrTrack = core.handles().trackCurve().attrTrack().invoke(attribute);
         if (invalidateFormAnimationOnMutation) {
             if (attrTrack != null && attrTrack != trackSource) {
                 throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
@@ -481,12 +494,14 @@ final class ProjectedAttributeKeyframeSupport {
         } else if (attrTrack != trackSource) {
             throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
         }
-        if (!core.flag(core.handles().attrEditable().invoke(attribute), "Editor animation attribute editability")) {
+        if (!core.flag(
+                core.handles().trackCurve().attrEditable().invoke(attribute),
+                "Editor animation attribute editability")) {
             throw new IllegalStateException("Editor animation attribute is not editable.");
         }
         if (kind == AnimationAttributeKind.FLOAT
                 && core.flag(
-                        core.handles().attrFReadOnly().invoke(attribute),
+                        core.handles().trackCurve().attrFReadOnly().invoke(attribute),
                         "Editor animation attribute read-only flag")) {
             throw new IllegalStateException("Editor animation attribute is read-only.");
         }
