@@ -3150,7 +3150,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             final String label,
             final Supplier<T> invocation) {
         final Optional<String> subject = optionalSubjectId(subjectId);
-        final dev.turboism.adapter.cubism.editor.ow.OwViewerLifecycleEvents events =
+        final dev.turboism.adapter.cubism.lifecycle.OwViewerLifecycleEvents events =
                 editorObjectLifecycle.owViewerEvents();
         final Optional<String> vetoReason = events.veto(owOperation, subject);
         if (vetoReason.isPresent()) {

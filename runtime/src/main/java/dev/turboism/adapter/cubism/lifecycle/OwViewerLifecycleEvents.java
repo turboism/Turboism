@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.ow;
+package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
