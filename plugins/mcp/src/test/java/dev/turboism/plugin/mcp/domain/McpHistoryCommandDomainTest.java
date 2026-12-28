@@ -426,6 +426,87 @@ final class McpHistoryCommandDomainTest {
         assertEquals("EXECUTED", statsExecuted.structuredContent().get("status"));
         assertEquals("modeling.statistics", commands.lastParameterized.commandId());
 
+        // inversion_of_movement: backward-compatible single parameterId
+        final McpHistoryCommandDomain.ToolCallResult legacyInversion = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "inversion_of_movement",
+                        "parameterId",
+                        "ParamAngleX",
+                        "invertHorizontal",
+                        true,
+                        "invertVertical",
+                        false));
+        assertFalse(legacyInversion.isError());
+        final var legacyInversionReq =
+                (dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest) commands.lastParameterized;
+        assertEquals("ParamAngleX", legacyInversionReq.parameterId());
+        assertEquals(List.of("ParamAngleX"), legacyInversionReq.parameterIds());
+        assertFalse(legacyInversionReq.skipSetupCulling());
+        assertEquals(Optional.empty(), legacyInversionReq.reflectRotDeformerPosition());
+
+        // inversion_of_movement: multi-parameter + skipSetupCulling + reflectRotDeformerPosition
+        final McpHistoryCommandDomain.ToolCallResult multiInversion = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "inversion_of_movement",
+                        "parameterIds",
+                        List.of("ParamAngleX", "ParamBodyAngleX"),
+                        "invertHorizontal",
+                        true,
+                        "invertVertical",
+                        true,
+                        "skipSetupCulling",
+                        true,
+                        "reflectRotDeformerPosition",
+                        false));
+        assertFalse(multiInversion.isError());
+        final var multiInversionReq =
+                (dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest) commands.lastParameterized;
+        assertEquals("ParamAngleX", multiInversionReq.parameterId());
+        assertEquals(List.of("ParamAngleX", "ParamBodyAngleX"), multiInversionReq.parameterIds());
+        assertTrue(multiInversionReq.skipSetupCulling());
+        assertEquals(Optional.of(false), multiInversionReq.reflectRotDeformerPosition());
+
+        // inversion_of_movement: validation errors
+        final McpHistoryCommandDomain.ToolCallResult missingParam = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "inversion_of_movement", "invertHorizontal", true, "invertVertical", false));
+        assertTrue(missingParam.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(missingParam));
+
+        final McpHistoryCommandDomain.ToolCallResult bothParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "inversion_of_movement",
+                        "parameterId",
+                        "ParamAngleX",
+                        "parameterIds",
+                        List.of("ParamBodyAngleX"),
+                        "invertHorizontal",
+                        true,
+                        "invertVertical",
+                        false));
+        assertTrue(bothParams.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(bothParams));
+
+        final McpHistoryCommandDomain.ToolCallResult emptyParamIds = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "inversion_of_movement",
+                        "parameterIds",
+                        List.of(),
+                        "invertHorizontal",
+                        true,
+                        "invertVertical",
+                        false));
+        assertTrue(emptyParamIds.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(emptyParamIds));
+
         final Set<Class<?>> covered =
                 new java.util.HashSet<>(McpParameterizedCommandRegistry.EXCLUDED_FILE_GRANT_REQUESTS);
         covered.addAll(McpParameterizedCommandRegistry.EXCLUDED_UNAVAILABLE_REQUESTS);

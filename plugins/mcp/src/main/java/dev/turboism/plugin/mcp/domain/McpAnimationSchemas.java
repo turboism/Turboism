@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationResourceKind;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -16,15 +17,20 @@ final class McpAnimationSchemas {
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
     private static final List<String> EASING_PRESETS =
             Arrays.stream(AnimationEasingPreset.values()).map(Enum::name).toList();
+    private static final List<String> LOOP_ANCHORS = Arrays.stream(AnimationCurveTools.LoopAnchor.values())
+            .map(Enum::name)
+            .toList();
     private static final List<String> BATCH_ACTIONS = List.of(
             "setScalar",
             "setPoint",
             "remove",
             "setCurveType",
             "setBezierHandles",
+            "setForceFixSmoothHandle",
             "applyEasingPreset",
             "tidyHandles",
-            "applyFrameStep");
+            "applyFrameStep",
+            "closeLoop");
     private static final List<String> TRACK_KINDS =
             List.of("GROUP", "LIVE2D_MODEL", "SOUND", "SCENE", "IMAGE", "GUIDE_IMAGE", "TEXT", "MOC3");
     private static final List<String> FORM_SCOPES = List.of("GLOBAL", "LOCAL");
@@ -134,6 +140,7 @@ final class McpAnimationSchemas {
         input.put("editable", Map.of("type", "boolean"));
         input.put("muted", Map.of("type", "boolean"));
         input.put("repeat", Map.of("type", "boolean"));
+        input.put("guide", Map.of("type", "boolean"));
         input.put("soloSwitch", Map.of("type", "boolean"));
         input.put("workAreaReferenced", Map.of("type", "boolean"));
         input.put("timeRemapped", Map.of("type", "boolean"));
@@ -176,6 +183,7 @@ final class McpAnimationSchemas {
                                 "setBezierHandles",
                                 "setInHandle",
                                 "setOutHandle",
+                                "setForceFixSmoothHandle",
                                 "record",
                                 "setAttributeProperties",
                                 "setFade")));
@@ -197,6 +205,7 @@ final class McpAnimationSchemas {
         input.put("curveType", Map.of("enum", CURVE_TYPES));
         input.put("inHandle", handleSchema());
         input.put("outHandle", handleSchema());
+        input.put("forceFixSmoothHandle", Map.of("type", "boolean"));
         input.put("active", Map.of("type", "boolean"));
         input.put("editable", Map.of("type", "boolean"));
         input.put("fadeInMillis", nullable(integer(0, Integer.MAX_VALUE)));
@@ -229,8 +238,11 @@ final class McpAnimationSchemas {
         opProps.put("curveType", Map.of("enum", CURVE_TYPES));
         opProps.put("preset", Map.of("enum", EASING_PRESETS));
         opProps.put("stepFrames", integer(2, Integer.MAX_VALUE));
+        opProps.put("anchor", Map.of("enum", LOOP_ANCHORS));
+        opProps.put("alignTangents", Map.of("type", "boolean"));
         opProps.put("inHandle", handleSchema());
         opProps.put("outHandle", handleSchema());
+        opProps.put("forceFixSmoothHandle", Map.of("type", "boolean"));
         var input = new LinkedHashMap<String, Object>();
         input.put("operationId", text(128));
         input.put("sceneGuid", text(256));
@@ -251,13 +263,23 @@ final class McpAnimationSchemas {
         success.put("appliedOperations", integer(0, Integer.MAX_VALUE));
         success.put("affectedAttributes", integer(0, Integer.MAX_VALUE));
         success.put("materializedKeyframes", integer(0, Integer.MAX_VALUE));
+        success.put("closedAttributes", Map.of("type", "array", "items", text(256)));
+        success.put(
+                "skippedAttributes",
+                Map.of(
+                        "type",
+                        "array",
+                        "items",
+                        object(
+                                Map.of("attributeGuid", text(256), "reason", text(128)),
+                                List.of("attributeGuid", "reason"))));
         return Map.of(
                 "name",
                 McpAnimationDomain.KEYFRAME_BATCH_WRITE,
                 "title",
-                "Atomically write animation keyframes, easing presets, handle tidying, and frame steps across tracks",
+                "Atomically write animation keyframes, easing presets, handle tidying, frame steps, and loop closure across tracks",
                 "description",
-                "Applies up to 4096 keyframe, curve type, Bezier handle, named easing preset (25 standard presets across 8 families), handle tidying, and frame-stepped STEP materialization operations across multiple tracks and attributes in one scene inside a single atomic native Undo transaction.",
+                "Applies up to 4096 keyframe, curve type, Bezier handle, named easing preset (25 standard presets across 8 families), handle tidying, frame-stepped STEP materialization, and seamless loop closure (closeLoop, including wildcard '*' across editable scene curves) operations across multiple tracks and attributes in one scene inside a single atomic native Undo transaction.",
                 "inputSchema",
                 object(input, List.of("operationId", "operations")),
                 "outputSchema",
@@ -717,6 +739,7 @@ final class McpAnimationSchemas {
         kfProps.put("curveType", nullable(Map.of("enum", CURVE_TYPES)));
         kfProps.put("inHandle", nullable(handleSchema()));
         kfProps.put("outHandle", nullable(handleSchema()));
+        kfProps.put("forceFixSmoothHandle", nullable(Map.of("type", "boolean")));
         var props = new LinkedHashMap<String, Object>();
         props.put("attributeId", text(256));
         props.put("keyframes", Map.of("type", "array", "items", object(kfProps, List.of("frame"))));

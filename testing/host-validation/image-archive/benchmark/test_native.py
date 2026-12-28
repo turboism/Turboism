@@ -1,11 +1,12 @@
 """Offline safety checks; no host launch or installed files are touched."""
 
 import importlib.util
-from pathlib import Path
+import json
 import tempfile
 import unittest
-import json
 import zipfile
+from pathlib import Path
+
 from summarize_native import case
 
 spec = importlib.util.spec_from_file_location(

@@ -1546,6 +1546,52 @@ class McpAnimationDomainTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void closeLoopBatchActionSupportsExplicitAndWildcardTargets() {
+        final var fixture = new Fixture();
+
+        // Explicit attribute closeLoop using scene default bounds
+        final var explicitRes = fixture.call(
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-close-explicit",
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "closeLoop",
+                                "attributeGuid",
+                                "attr-1",
+                                "anchor",
+                                "AVERAGE",
+                                "alignTangents",
+                                true))));
+        assertEquals(true, explicitRes.get("ok"), explicitRes.toString());
+        assertEquals(List.of("attr-1"), explicitRes.get("closedAttributes"));
+        assertEquals(List.of(), explicitRes.get("skippedAttributes"));
+        assertEquals(1, fixture.lastBatchOperations.size());
+        final var op =
+                assertInstanceOf(AnimationKeyframeBatchOperation.CloseLoop.class, fixture.lastBatchOperations.get(0));
+        assertEquals("attr-1", op.attributeGuid());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE, op.anchor());
+        assertTrue(op.alignTangents());
+
+        // Wildcard '*' expands across scene tracks and reports closedAttributes / skippedAttributes
+        final var wildcardRes = fixture.call(
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-close-wildcard",
+                        "operations",
+                        List.of(Map.of("action", "closeLoop", "attributeGuid", "*"))));
+        assertEquals(true, wildcardRes.get("ok"), wildcardRes.toString());
+        final var closed = (List<String>) wildcardRes.get("closedAttributes");
+        assertFalse(closed.isEmpty());
+        assertTrue(closed.contains("attr-1"));
+        assertTrue(wildcardRes.containsKey("skippedAttributes"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void projectsAndWritesAnimationTextStyleViaMcp() {
         final var fixture = new Fixture();
 
@@ -1777,6 +1823,94 @@ class McpAnimationDomainTest {
                         List.of("ParamAngleX")));
         assertEquals(Boolean.FALSE, write.get("ok"));
         assertNotNull(write.get("error"));
+    }
+
+    @Test
+    void readsAndWritesTrackGuideAndBezierForceFixSmoothHandleAcrossAnimationTools() {
+        final var fixture = new Fixture();
+
+        final var read = fixture.call("turboism.animation.read", Map.of("includeKeyframes", true));
+        assertEquals(Boolean.TRUE, read.get("ok"));
+        @SuppressWarnings("unchecked")
+        final var scenes = (List<Map<String, Object>>) read.get("scenes");
+        @SuppressWarnings("unchecked")
+        final var tracks = (List<Map<String, Object>>) scenes.get(0).get("tracks");
+        assertEquals(Boolean.FALSE, tracks.get(0).get("guide"));
+
+        final var setGuide = fixture.call(
+                "turboism.animation.scene.write",
+                Map.of(
+                        "operationId", "op-guide-1",
+                        "action", "setTrackProperties",
+                        "trackGuid", "track-1",
+                        "guide", true));
+        assertEquals(Boolean.TRUE, setGuide.get("ok"));
+        assertTrue(fixture.calls.contains("track.setGuide:true"));
+
+        final var setSmoothLock = fixture.call(
+                "turboism.animation.keyframe.write",
+                Map.of(
+                        "operationId", "op-smooth-lock-1",
+                        "action", "setForceFixSmoothHandle",
+                        "attributeGuid", "attr-1",
+                        "frame", 0,
+                        "forceFixSmoothHandle", true));
+        assertEquals(Boolean.TRUE, setSmoothLock.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setForceFixSmoothHandle:0:true"));
+
+        final var batchWrite = fixture.call(
+                "turboism.animation.keyframe.batch_write",
+                Map.of(
+                        "operationId",
+                        "op-batch-smooth-1",
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "setForceFixSmoothHandle",
+                                "attributeGuid",
+                                "attr-1",
+                                "frame",
+                                10,
+                                "forceFixSmoothHandle",
+                                true))));
+        assertEquals(Boolean.TRUE, batchWrite.get("ok"));
+        assertTrue(fixture.calls.contains("scene.applyKeyframeBatch:1"));
+
+        final var applyTemplate = fixture.call(
+                "turboism.animation.template.apply",
+                Map.of(
+                        "operationId",
+                        "op-template-smooth-1",
+                        "sceneGuid",
+                        "scene-1",
+                        "targetTrackGuid",
+                        "track-1",
+                        "targetStartFrame",
+                        5,
+                        "replaceExisting",
+                        false,
+                        "template",
+                        Map.of(
+                                "startFrame",
+                                0,
+                                "endFrame",
+                                10,
+                                "rows",
+                                List.of(Map.of(
+                                        "attributeId",
+                                        "ParamAngleX",
+                                        "keyframes",
+                                        List.of(Map.of(
+                                                "frame",
+                                                0,
+                                                "value",
+                                                1.5,
+                                                "curveType",
+                                                "SMOOTH",
+                                                "forceFixSmoothHandle",
+                                                true)))))));
+        assertEquals(Boolean.TRUE, applyTemplate.get("ok"));
+        assertTrue(fixture.calls.contains("scene.applyTemplate:track-1:5:false"));
     }
 
     @Test
@@ -2090,6 +2224,11 @@ class McpAnimationDomainTest {
                     calls.add("attr.setFadeOutMillis:"
                             + (fadeOutMillis.isPresent() ? fadeOutMillis.getAsInt() : "clear"));
                 }
+
+                @Override
+                public void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
+                    calls.add("attr.setForceFixSmoothHandle:" + frame + ":" + forceFixSmoothHandle);
+                }
             };
             final AnimationTrack track = new AnimationTrack() {
                 @Override
@@ -2139,6 +2278,11 @@ class McpAnimationDomainTest {
 
                 @Override
                 public boolean repeat() {
+                    return false;
+                }
+
+                @Override
+                public boolean guide() {
                     return false;
                 }
 
@@ -2276,6 +2420,11 @@ class McpAnimationDomainTest {
                 @Override
                 public void setRepeat(final boolean repeat) {
                     calls.add("track.setRepeat:" + repeat);
+                }
+
+                @Override
+                public void setGuide(final boolean guide) {
+                    calls.add("track.setGuide:" + guide);
                 }
 
                 @Override

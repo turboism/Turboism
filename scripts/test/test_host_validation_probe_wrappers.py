@@ -8,12 +8,12 @@ here against a stub Runner that prints its argv, so no host, SDK jar or network 
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = ROOT / "scripts/preview"

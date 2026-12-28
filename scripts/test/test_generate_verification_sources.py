@@ -9,7 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/generate_verification_sources.py"
 SPEC = importlib.util.spec_from_file_location("generate_verification_sources", SCRIPT)
@@ -36,7 +35,7 @@ def record() -> dict:
         "artifact": {"name": "Live2D_Cubism.jar", "size": 1, "sha256": "ab" * 32},
         "selectors": [
             {
-                "mappingId": "m.%d" % index,
+                "mappingId": f"m.{index}",
                 "alias": alias,
                 "kind": "method",
                 "status": "VERIFIED_STATIC",
@@ -339,7 +338,7 @@ class GenerateVerificationSourcesTest(unittest.TestCase):
             )
             self.assertEqual(0, GEN.extract(root))
             template = (root / GEN.TEMPLATE_ROOT / MANIFEST_RELPATH).read_text()
-            self.assertIn("${record:%s:verificationId}" % RECORD_NAME, template)
+            self.assertIn(f"${{record:{RECORD_NAME}:verificationId}}", template)
             self.assert_clean(root, equivalent=1)
 
 
@@ -380,7 +379,7 @@ class AliasVocabularyGenerationTest(unittest.TestCase):
         for index, alias in enumerate(("cubism.fixture.al-pha", "cubism.fixture.al.pha")):
             self.document["selectors"].append(
                 {
-                    "mappingId": "m.collision.%d" % index,
+                    "mappingId": f"m.collision.{index}",
                     "alias": alias,
                     "kind": "method",
                     "status": "VERIFIED_STATIC",

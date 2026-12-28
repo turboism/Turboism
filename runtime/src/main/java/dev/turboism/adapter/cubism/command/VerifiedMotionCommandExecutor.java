@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
@@ -12,6 +13,7 @@ import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringReader;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,6 +53,13 @@ final class VerifiedMotionCommandExecutor {
                         : EditorMotionExportOptions.defaults();
         final Object modelTrack = ops.resolveMotionExportableTrack(motionOptions.targetTrack());
         if (modelTrack == null) return invalidState(command);
+        final String json = exportMotionJsonOnEdt(sceneDoc, modelTrack, motionOptions);
+        if (json == null || json.isBlank()) return failed(command);
+        return VerifiedSnapshotCommandExecutor.writeUtf8(command, json);
+    }
+
+    private String exportMotionJsonOnEdt(
+            final Object sceneDoc, final Object modelTrack, final EditorMotionExportOptions motionOptions) {
         final Object exporter = ops.resolver.construct(MOTION_EXPORTER_CREATE);
         final Object rawResult = ops.resolver.invoke(
                 MOTION_EXPORT_JSON,
@@ -66,19 +75,16 @@ final class VerifiedMotionCommandExecutor {
                 motionOptions.useBezier(),
                 motionOptions.loop(),
                 motionOptions.exportUserData());
-        final String json;
         if (rawResult instanceof String text) {
-            json = text;
-        } else if (rawResult != null
+            return text;
+        }
+        if (rawResult != null
                 && ops.hasAll(MOTION_RESULT_SUCCESS, MOTION_RESULT_JSON)
                 && ops.resolver.isInstance(MOTION_RESULT_SUCCESS, rawResult)) {
             final Object unwrapped = ops.resolver.invoke(MOTION_RESULT_JSON, rawResult);
-            json = unwrapped instanceof String text ? text : null;
-        } else {
-            json = null;
+            return unwrapped instanceof String text ? text : null;
         }
-        if (json == null || json.isBlank()) return failed(command);
-        return VerifiedSnapshotCommandExecutor.writeUtf8(command, json);
+        return null;
     }
 
     EditorCommandResult importMotion(final ResolvedEditorFileCommand command) {
@@ -89,6 +95,8 @@ final class VerifiedMotionCommandExecutor {
                 || !ops.hasAll(
                         ANIMATION_CURRENT_SCENE,
                         SCENE_ALL_TRACKS,
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_SET_BEZIER_RESTRICTED,
                         TRACK_MOTION_EXPORTABLE,
                         MOTION_IMPORTER_INSTANCE,
                         MOTION_IMPORT_JSON,
@@ -121,28 +129,55 @@ final class VerifiedMotionCommandExecutor {
                 command.options().orElse(null) instanceof EditorMotionImportOptions explicit
                         ? explicit
                         : EditorMotionImportOptions.defaults();
+        final boolean overlayMode = !importOptions.overwriteExistingKeyframes();
+        if (overlayMode && !ops.hasAll(MOTION_EXPORTER_CREATE, MOTION_EXPORT_JSON)) {
+            return unavailable(command);
+        }
         final EditorModelTrackTarget targetTrack = importOptions.targetTrack();
 
         // Phase 1 (short EDT): refuse before a worker thread spends up to MAX_MOTION_IMPORT_BYTES
-        // reading, normalizing, and preflighting a source that has nowhere to land.
-        if (!EdtDispatch.call(
-                MOTION_IMPORT_SCENE_CHECK_LABEL,
-                () -> ops.activeSceneDocument() != null && ops.resolveMotionExportableTrack(targetTrack) != null)) {
+        // reading, normalizing, and preflighting a source that has nowhere to land. In overlay mode,
+        // also snapshot the target track's existing curves via the verified motion exporter.
+        final Phase1Snapshot phase1 = EdtDispatch.call(MOTION_IMPORT_SCENE_CHECK_LABEL, () -> {
+            final Object sceneDoc = ops.activeSceneDocument();
+            if (sceneDoc == null) {
+                return Phase1Snapshot.invalid();
+            }
+            final Object movieInfo = ops.activeSceneMovieInfo(sceneDoc);
+            final Object modelTrack = ops.resolveMotionExportableTrack(targetTrack);
+            if (movieInfo == null || modelTrack == null) {
+                return Phase1Snapshot.invalid();
+            }
+            if (!overlayMode) {
+                return Phase1Snapshot.valid(null);
+            }
+            final String existingJson =
+                    exportMotionJsonOnEdt(sceneDoc, modelTrack, EditorMotionExportOptions.defaults());
+            return Phase1Snapshot.valid(existingJson);
+        });
+        if (!phase1.valid()) {
             return invalidState(command);
         }
 
         Path temporaryMotionFile = null;
         try {
             // Phase 2 (calling worker thread): one forward read of the source feeds either the
-            // .mtn normalization into a temporary .motion3.json or the single-pass .json preflight.
+            // .mtn normalization, overlay curve merge, or single-pass .json preflight.
             final File hostInputFile;
             if (isMtn) {
                 final String mtnText = readMotionSource(sourcePath, fileSize);
                 final MtnMotionNormalizer.NormalizedMotion normalized =
                         MtnMotionNormalizer.normalize(mtnText, importOptions.mtnSimplificationThreshold());
-                temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(normalized.motion3Json());
+                String preparedJson = normalized.motion3Json();
+                if (overlayMode && MotionJsonOverlayMerger.hasExistingContent(phase1.existingMotionJson())) {
+                    preparedJson = MotionJsonOverlayMerger.merge(phase1.existingMotionJson(), preparedJson);
+                    if (MotionJsonOverlayMerger.utf8LengthExceeds(preparedJson, MAX_MOTION_IMPORT_BYTES)) {
+                        return failed(command);
+                    }
+                }
+                temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(preparedJson);
                 hostInputFile = temporaryMotionFile.toFile();
-            } else {
+            } else if (!overlayMode) {
                 final MotionJsonPreflight preflight;
                 try (Reader source = ops.motionImportIo.openSource(sourcePath)) {
                     preflight = preflightMotionJson(source);
@@ -157,6 +192,31 @@ final class VerifiedMotionCommandExecutor {
                     return failed(command);
                 }
                 hostInputFile = sourcePath.toFile();
+            } else {
+                final String incomingJson = readMotionSource(sourcePath, fileSize);
+                final MotionJsonPreflight preflight;
+                try (Reader source = new StringReader(incomingJson)) {
+                    preflight = preflightMotionJson(source);
+                }
+                if (!preflight.validSyntax()) {
+                    return failed(command);
+                }
+                if (!hasCallbackImporter
+                        && importOptions.versionMismatchPolicy()
+                                == EditorMotionImportOptions.VersionMismatchPolicy.REJECT
+                        && (!preflight.hasIntegerVersion() || preflight.version() != SUPPORTED_MOTION3_VERSION)) {
+                    return failed(command);
+                }
+                if (MotionJsonOverlayMerger.hasExistingContent(phase1.existingMotionJson())) {
+                    final String mergedJson = MotionJsonOverlayMerger.merge(phase1.existingMotionJson(), incomingJson);
+                    if (MotionJsonOverlayMerger.utf8LengthExceeds(mergedJson, MAX_MOTION_IMPORT_BYTES)) {
+                        return failed(command);
+                    }
+                    temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(mergedJson);
+                    hostInputFile = temporaryMotionFile.toFile();
+                } else {
+                    hostInputFile = sourcePath.toFile();
+                }
             }
 
             // Phase 3 (short EDT): re-verify the scene and target track that the user may have
@@ -177,7 +237,8 @@ final class VerifiedMotionCommandExecutor {
     /**
      * Runs the native {@code MOTION_IMPORT_JSON} call for an already prepared source on the EDT,
      * re-validating the active scene document and target track that the worker-side preparation
-     * may have outlived.
+     * may have outlived. Always passes {@code true} for the host Undo/UI-refresh flag and
+     * synchronizes {@code AreBeziersRestricted} onto the scene's {@code CMvMovieInfo}.
      */
     private EditorCommandResult importPreparedMotionOnEdt(
             final ResolvedEditorFileCommand command,
@@ -185,8 +246,11 @@ final class VerifiedMotionCommandExecutor {
             final EditorMotionImportOptions importOptions,
             final boolean hasCallbackImporter,
             final EditorModelTrackTarget targetTrack) {
+        final Object sceneDoc = ops.activeSceneDocument();
+        if (sceneDoc == null) return invalidState(command);
+        final Object movieInfo = ops.activeSceneMovieInfo(sceneDoc);
         final Object modelTrack = ops.resolveMotionExportableTrack(targetTrack);
-        if (modelTrack == null) return invalidState(command);
+        if (movieInfo == null || modelTrack == null) return invalidState(command);
         final Object importer = ops.resolver.readStaticField(MOTION_IMPORTER_INSTANCE);
         if (importer == null) {
             return failed(command);
@@ -196,23 +260,13 @@ final class VerifiedMotionCommandExecutor {
             final MotionImportCallbackState callbackState = new MotionImportCallbackState(
                     importOptions.versionMismatchPolicy() == EditorMotionImportOptions.VersionMismatchPolicy.ALLOW);
             final Object callbackProxy = createMotionImportCallbackProxy(callbackState);
-            rawResult = ops.resolver.invoke(
-                    MOTION_IMPORT_JSON,
-                    importer,
-                    modelTrack,
-                    hostInputFile,
-                    importOptions.overwriteExistingKeyframes(),
-                    callbackProxy);
+            rawResult =
+                    ops.resolver.invoke(MOTION_IMPORT_JSON, importer, modelTrack, hostInputFile, true, callbackProxy);
             if (callbackState.parseFailed || callbackState.versionRejected) {
                 return failed(command);
             }
         } else {
-            rawResult = ops.resolver.invoke(
-                    MOTION_IMPORT_JSON,
-                    importer,
-                    modelTrack,
-                    hostInputFile,
-                    importOptions.overwriteExistingKeyframes());
+            rawResult = ops.resolver.invoke(MOTION_IMPORT_JSON, importer, modelTrack, hostInputFile, true);
         }
         if (rawResult == null) {
             return failed(command);
@@ -220,6 +274,14 @@ final class VerifiedMotionCommandExecutor {
         final Object rawDuration = ops.resolver.invoke(MOTION_IMPORT_RESULT_DURATION, rawResult);
         if (!(rawDuration instanceof Number duration) || !Double.isFinite(duration.doubleValue())) {
             return failed(command);
+        }
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(ops.resolver)) {
+            final Object rawBezierRestricted =
+                    bundle.bind(MOTION_IMPORT_RESULT_BEZIER_RESTRICTED).invoke(rawResult);
+            if (!(rawBezierRestricted instanceof Boolean bezierRestricted)) {
+                return failed(command);
+            }
+            bundle.bind(MOVIE_INFO_SET_BEZIER_RESTRICTED).invoke(movieInfo, bezierRestricted);
         }
         return executed(command);
     }
@@ -464,6 +526,16 @@ final class VerifiedMotionCommandExecutor {
     record MotionJsonPreflight(boolean validSyntax, boolean hasIntegerVersion, int version) {
         static MotionJsonPreflight invalid() {
             return new MotionJsonPreflight(false, false, 0);
+        }
+    }
+
+    private record Phase1Snapshot(boolean valid, String existingMotionJson) {
+        static Phase1Snapshot invalid() {
+            return new Phase1Snapshot(false, null);
+        }
+
+        static Phase1Snapshot valid(final String existingMotionJson) {
+            return new Phase1Snapshot(true, existingMotionJson);
         }
     }
 }

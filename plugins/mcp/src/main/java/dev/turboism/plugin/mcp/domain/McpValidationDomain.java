@@ -12,9 +12,12 @@ import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
+import dev.turboism.plugin.mcp.vts.VtsClosedLoopAuditor;
+import dev.turboism.plugin.mcp.vts.VtubeJsonConfig;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
@@ -26,6 +29,10 @@ import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileReadResult;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -42,6 +49,13 @@ public final class McpValidationDomain {
 
     /** Cross-package constant or field for check. */
     public static final String CHECK = "turboism.validation.check";
+
+    /** Cross-package constant for VTS closed-loop face-tracking audit. */
+    public static final String VTS_AUDIT = "turboism.validation.vts_audit";
+
+    private static final Set<String> VTUBE_JSON_EXTENSIONS = Set.of("json", "vtube.json");
+    private static final int MAX_VTS_OVERRIDES = 64;
+    private static final int MAX_VTS_TRACE_INTERVAL = 120;
 
     private static final String CHECK_GEOMETRY = "geometry";
     private static final String CHECK_WARP = "warp";
@@ -65,17 +79,37 @@ public final class McpValidationDomain {
     private static final double DEFAULT_MAX_ANGLE_SLOPE = 90.0;
     private static final double DEFAULT_MAX_SCALE_SLOPE = 2.0;
 
+    private final UserFileAccessService userFiles;
+    private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
 
     /**
-     * Creates a new {@code McpValidationDomain} instance.
+     * Creates a new {@code McpValidationDomain} instance without file-grant access.
      *
      * @param execution the execution
      * @param contextSupplier the context supplier
      */
     public McpValidationDomain(
             final McpExecutionBridge execution, final Supplier<McpStoredAuthoringDomain.Context> contextSupplier) {
+        this(null, null, execution, contextSupplier);
+    }
+
+    /**
+     * Creates a new {@code McpValidationDomain} instance with optional user file-grant access for VTS audits.
+     *
+     * @param userFiles optional user file access service for reading authorized {@code .vtube.json} grants
+     * @param grants optional file grant domain for consuming READ grants
+     * @param execution the execution bridge
+     * @param contextSupplier the active model context supplier
+     */
+    public McpValidationDomain(
+            final UserFileAccessService userFiles,
+            final McpFileGrantDomain grants,
+            final McpExecutionBridge execution,
+            final Supplier<McpStoredAuthoringDomain.Context> contextSupplier) {
+        this.userFiles = userFiles;
+        this.grants = grants;
         this.execution = Objects.requireNonNull(execution, "execution");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
     }
@@ -88,25 +122,44 @@ public final class McpValidationDomain {
     public McpToolCatalog tools() {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        return McpToolCatalog.of(List.of(McpRegisteredTool.typedUiSnapshot(
-                definition(),
-                McpOperationEffect.READ,
-                true,
-                McpVersionSupport.exact(
-                        "cubism.editor-model.objects.read",
-                        versions,
-                        List.of(
-                                McpVersionSupport.OperationSupport.available(
-                                        "model_validation",
-                                        McpOperationEffect.READ,
-                                        true,
-                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        versions,
-                                        "Direct geometry, warp Jacobian, and keyform continuity checks on active model objects."))),
-                execution,
-                this::prepareCheck,
-                this::snapshotCheck,
-                this::computeCheck)));
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typedUiSnapshot(
+                        definition(),
+                        McpOperationEffect.READ,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "model_validation",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Direct geometry, warp Jacobian, and keyform continuity checks on active model objects."))),
+                        execution,
+                        this::prepareCheck,
+                        this::snapshotCheck,
+                        this::computeCheck),
+                McpRegisteredTool.typed(
+                        vtsAuditDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "vts_closed_loop_audit",
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Deterministic 60Hz VTube Studio (.vtube.json) closed-loop face-tracking audit (G-VTS1..G-VTS5)."))),
+                        execution,
+                        this::vtsAudit)));
     }
 
     private McpRegisteredTool.PrepareResult<PreparedCheck> prepareCheck(final Map<String, Object> args) {
@@ -211,6 +264,216 @@ public final class McpValidationDomain {
         } catch (RuntimeException failure) {
             return failureEnvelope(failure);
         }
+    }
+
+    private Map<String, Object> vtsAudit(final Map<String, Object> args) {
+        try {
+            McpRequestRegistry.throwIfCancelled();
+            final byte[] vtubeBytes = readVtubeJsonPayload(args);
+            final VtubeJsonConfig config = VtubeJsonConfig.parse(vtubeBytes);
+            final VtsClosedLoopAuditor.AuditOptions options = parseVtsAuditOptions(args);
+            final record UiAuditOutcome(Map<String, Object> state, VtsClosedLoopAuditor.AuditReport report) {}
+            final UiAuditOutcome outcome = execution.ui(() -> {
+                final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+                final VtsClosedLoopAuditor.AuditReport report =
+                        VtsClosedLoopAuditor.audit(config, active.model(), options);
+                return new UiAuditOutcome(active.binding(), report);
+            });
+            McpRequestRegistry.throwIfCancelled();
+            final VtsClosedLoopAuditor.AuditReport report = outcome.report();
+            final int totalViolations = report.gates().stream()
+                    .mapToInt(gate -> gate.violations().size())
+                    .sum();
+            final Map<String, Object> response = linked(
+                    entry("ok", true),
+                    entry("state", outcome.state()),
+                    entry("configName", report.configName()),
+                    entry("configModelId", report.configModelId()),
+                    entry("effectiveFps", report.effectiveFps()),
+                    entry("totalSteps", report.totalSteps()),
+                    entry("passed", report.passed()),
+                    entry("verdict", report.passed() ? "PASS" : "FINDINGS"),
+                    entry("totalViolations", totalViolations),
+                    entry(
+                            "gates",
+                            report.gates().stream()
+                                    .map(VtsClosedLoopAuditor.GateResult::toMap)
+                                    .toList()));
+            if (McpDomainSupport.bytes(response) > MAX_RESPONSE_BYTES) {
+                return envelope(linked(
+                        entry("ok", false),
+                        entry("error", "BUDGET_EXCEEDED"),
+                        entry("message", "VTS audit response exceeded 240 KiB byte budget")));
+            }
+            return envelope(response);
+        } catch (CancellationException cancelled) {
+            throw cancelled;
+        } catch (RuntimeException failure) {
+            return failureEnvelope(failure);
+        }
+    }
+
+    private byte[] readVtubeJsonPayload(final Map<String, Object> args) {
+        final Object rawInline = args.get("vtubeJsonContent");
+        if (rawInline != null) {
+            if (!(rawInline instanceof String inline) || inline.isBlank()) {
+                throw new IllegalArgumentException("vtubeJsonContent must be a non-blank JSON string");
+            }
+            final byte[] bytes = inline.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > VtubeJsonConfig.MAX_VTUBE_JSON_BYTES) {
+                throw new IllegalArgumentException(
+                        "vtubeJsonContent exceeds " + VtubeJsonConfig.MAX_VTUBE_JSON_BYTES + " bytes");
+            }
+            return bytes;
+        }
+        final Object rawGrant = args.get("grantId");
+        if (rawGrant == null) {
+            throw new IllegalArgumentException("Specify vtubeJsonContent or a READ .vtube.json grantId");
+        }
+        if (userFiles == null || grants == null) {
+            throw new IllegalArgumentException("File grant access is not configured; supply inline vtubeJsonContent");
+        }
+        final String grantId = McpDomainSupport.text(rawGrant, 128);
+        final String session = McpRequestRegistry.currentSessionId();
+        try (McpFileGrantDomain.Lease lease =
+                grants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, VTUBE_JSON_EXTENSIONS)) {
+            final UserFileReadResult<byte[]> read = execution.stage(
+                    () -> userFiles.readBytesBounded(lease.handle(), VtubeJsonConfig.MAX_VTUBE_JSON_BYTES));
+            if (read == null || read.value().isEmpty() || read.truncated()) {
+                throw new IllegalArgumentException("Failed to read the authorized .vtube.json payload");
+            }
+            return read.value().get();
+        }
+    }
+
+    private static VtsClosedLoopAuditor.AuditOptions parseVtsAuditOptions(final Map<String, Object> args) {
+        final List<String> gates;
+        if (args.containsKey("gates") && args.get("gates") != null) {
+            if (!(args.get("gates") instanceof List<?> rawList) || rawList.isEmpty()) {
+                throw new IllegalArgumentException("gates must be a non-empty list of G-VTS1..G-VTS5");
+            }
+            final List<String> parsed = new ArrayList<>(rawList.size());
+            for (Object item : rawList) {
+                final String gate = McpDomainSupport.text(item, 16);
+                if (!VtsClosedLoopAuditor.ALL_GATES.contains(gate)) {
+                    throw new IllegalArgumentException("Unsupported VTS gate: " + gate);
+                }
+                if (!parsed.contains(gate)) {
+                    parsed.add(gate);
+                }
+            }
+            gates = List.copyOf(parsed);
+        } else {
+            gates = List.of();
+        }
+        final Map<String, String> parameterOverrides =
+                parseStringMap(args.get("parameterOverrides"), "parameterOverrides");
+        final Map<String, String> meshRoles = parseStringMap(args.get("meshRoles"), "meshRoles");
+        final boolean includeTrace = Boolean.TRUE.equals(args.get("includeTrace"));
+        final int traceSampleInterval = args.containsKey("traceSampleInterval")
+                        && args.get("traceSampleInterval") != null
+                ? Math.max(1, Math.min(MAX_VTS_TRACE_INTERVAL, ((Number) args.get("traceSampleInterval")).intValue()))
+                : 6;
+        final int maxTotalFrames = args.containsKey("maxTotalFrames") && args.get("maxTotalFrames") != null
+                ? ((Number) args.get("maxTotalFrames")).intValue()
+                : VtsClosedLoopAuditor.AuditOptions.DEFAULT_MAX_TOTAL_FRAMES;
+        return new VtsClosedLoopAuditor.AuditOptions(
+                gates, parameterOverrides, meshRoles, includeTrace, traceSampleInterval, maxTotalFrames);
+    }
+
+    private static Map<String, String> parseStringMap(final Object raw, final String fieldName) {
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map) || map.size() > MAX_VTS_OVERRIDES) {
+            throw new IllegalArgumentException(
+                    fieldName + " must be an object with at most " + MAX_VTS_OVERRIDES + " entries");
+        }
+        final Map<String, String> out = new LinkedHashMap<>(map.size());
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            final String key = McpDomainSupport.text(entry.getKey(), 128);
+            final String value = McpDomainSupport.text(entry.getValue(), 128);
+            out.put(key, value);
+        }
+        return Map.copyOf(out);
+    }
+
+    private static Map<String, Object> vtsAuditDefinition() {
+        return linked(
+                entry("name", VTS_AUDIT),
+                entry("title", "Audit VTube Studio closed-loop face tracking"),
+                entry(
+                        "description",
+                        "Runs deterministic 60Hz VTube Studio (.vtube.json) closed-loop face-tracking gates "
+                                + "(G-VTS1 nod-to-mouth isolation, G-VTS2 single-eye blink & 16 extreme closure "
+                                + "sclera check, G-VTS3 gaze polarity, G-VTS4 blink/speech responsiveness, "
+                                + "G-VTS5 pitch gain & brow isolation) using a 1-Euro filter against the active model."),
+                entry(
+                        "inputSchema",
+                        object(
+                                properties(
+                                        entry("grantId", id()),
+                                        entry("vtubeJsonContent", text(VtubeJsonConfig.MAX_VTUBE_JSON_BYTES)),
+                                        entry("gates", boundedArray(enumSchema(VtsClosedLoopAuditor.ALL_GATES), 5)),
+                                        entry(
+                                                "parameterOverrides",
+                                                Map.of("type", "object", "additionalProperties", text(128))),
+                                        entry("meshRoles", Map.of("type", "object", "additionalProperties", text(128))),
+                                        entry("includeTrace", booleanSchema()),
+                                        entry("traceSampleInterval", integer(1, MAX_VTS_TRACE_INTERVAL)),
+                                        entry(
+                                                "maxTotalFrames",
+                                                integer(1, VtsClosedLoopAuditor.AuditOptions.HARD_MAX_TOTAL_FRAMES))),
+                                List.of())),
+                entry(
+                        "outputSchema",
+                        oneOf(
+                                object(
+                                        properties(
+                                                entry("ok", constant(true)),
+                                                entry("state", McpDocumentFileSchemas.state()),
+                                                entry("configName", stringSchema()),
+                                                entry("configModelId", stringSchema()),
+                                                entry("effectiveFps", nonNegativeInteger()),
+                                                entry("totalSteps", nonNegativeInteger()),
+                                                entry("passed", booleanSchema()),
+                                                entry("verdict", enumSchema(List.of("PASS", "FINDINGS"))),
+                                                entry("totalViolations", nonNegativeInteger()),
+                                                entry("gates", array(vtsGateSchema()))),
+                                        List.of(
+                                                "ok",
+                                                "state",
+                                                "configName",
+                                                "configModelId",
+                                                "effectiveFps",
+                                                "totalSteps",
+                                                "passed",
+                                                "verdict",
+                                                "totalViolations",
+                                                "gates")),
+                                object(properties(
+                                        entry("ok", constant(false)),
+                                        entry("error", text(128)),
+                                        entry("message", stringSchema()))))),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", true,
+                                "destructiveHint", false,
+                                "idempotentHint", true,
+                                "openWorldHint", false)));
+    }
+
+    private static Map<String, Object> vtsGateSchema() {
+        return object(
+                properties(
+                        entry("gate", enumSchema(VtsClosedLoopAuditor.ALL_GATES)),
+                        entry("title", stringSchema()),
+                        entry("passed", booleanSchema()),
+                        entry("violationCount", nonNegativeInteger()),
+                        entry("metrics", Map.of("type", "object", "additionalProperties", true)),
+                        entry("violations", array(Map.of("type", "object", "additionalProperties", true)))),
+                List.of("gate", "title", "passed", "violationCount", "metrics", "violations"));
     }
 
     private static Map<String, Object> failureEnvelope(final RuntimeException failure) {

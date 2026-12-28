@@ -18,15 +18,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 if str(SCRIPTS_DIR / "test") not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR / "test"))
 
-from scripts import check_reviewed_releases as reviewed_releases
-from scripts.test import check_code_quality
-from scripts.test import check_suppress_warnings
-from scripts.test import check_throwable_containment
 from turboism_dev.plugin_sources import (
     iter_plugin_main_java_files,
     plugin_main_java_roots,
     plugin_main_roots,
 )
+
+from scripts import check_reviewed_releases as reviewed_releases
+from scripts.test import check_code_quality, check_suppress_warnings, check_throwable_containment
 
 
 def _write(root: Path, relative: str, content: str) -> Path:

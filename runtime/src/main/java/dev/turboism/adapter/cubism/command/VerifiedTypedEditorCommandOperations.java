@@ -227,6 +227,12 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_REFLECTION_SETTING_CTOR = "cubism.editor-command.modeling.reflection.setting.ctor";
         static final String MODELING_REFLECTION_SETTING_MAIN_SETTING =
                 "cubism.editor-command.modeling.reflection.setting.main-setting";
+        static final String MODELING_REFLECTION_SETTING_OPTION_SETTING =
+                "cubism.editor-command.modeling.reflection.setting.option-setting";
+        static final String MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING =
+                "cubism.editor-command.modeling.reflection.option-setting.set-skip-setup-culling";
+        static final String MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION =
+                "cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position";
         static final String MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H =
                 "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h";
         static final String MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V =
@@ -629,8 +635,113 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_FORM_INTERPOLATE = "cubism.editor-command.extended.form.interpolate";
         static final String EXTENDED_FORM_GET_ALL_POINT_REF = "cubism.editor-command.extended.form.get-all-point-ref";
         static final String EXTENDED_POINT_REF_GET_POS = "cubism.editor-command.extended.point-ref.get-pos";
+        static final String EXTENDED_POINT_REF_MOVE_TO_ON_LOCAL =
+                "cubism.editor-command.extended.point-ref.move-to-on-local";
         static final String EXTENDED_VECTOR2_GET_X = "cubism.editor-command.extended.vector2.get-x";
         static final String EXTENDED_VECTOR2_GET_Y = "cubism.editor-command.extended.vector2.get-y";
+        static final String EXTENDED_VECTOR2_CTOR = "cubism.editor-command.extended.vector2.ctor";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_CLASS =
+                "cubism.editor-command.extended.rotation-deformer-form.class";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_GET_ORIGIN_X =
+                "cubism.editor-command.extended.rotation-deformer-form.get-origin-x";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_SET_ORIGIN_X =
+                "cubism.editor-command.extended.rotation-deformer-form.set-origin-x";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_GET_ORIGIN_Y =
+                "cubism.editor-command.extended.rotation-deformer-form.get-origin-y";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_SET_ORIGIN_Y =
+                "cubism.editor-command.extended.rotation-deformer-form.set-origin-y";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_GET_ANGLE =
+                "cubism.editor-command.extended.rotation-deformer-form.get-angle";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_SET_ANGLE =
+                "cubism.editor-command.extended.rotation-deformer-form.set-angle";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_GET_SCALE =
+                "cubism.editor-command.extended.rotation-deformer-form.get-scale";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_SET_SCALE =
+                "cubism.editor-command.extended.rotation-deformer-form.set-scale";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_IS_REFLECT_X =
+                "cubism.editor-command.extended.rotation-deformer-form.is-reflect-x";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_SET_REFLECT_X =
+                "cubism.editor-command.extended.rotation-deformer-form.set-reflect-x";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_IS_REFLECT_Y =
+                "cubism.editor-command.extended.rotation-deformer-form.is-reflect-y";
+        static final String EXTENDED_ROTATION_DEFORMER_FORM_SET_REFLECT_Y =
+                "cubism.editor-command.extended.rotation-deformer-form.set-reflect-y";
+        static final String EXTENDED_DRAWABLE_FORM_CLASS = "cubism.editor-command.extended.drawable-form.class";
+        static final String EXTENDED_DRAWABLE_FORM_GET_DRAW_ORDER =
+                "cubism.editor-command.extended.drawable-form.get-draw-order";
+        static final String EXTENDED_DRAWABLE_FORM_SET_DRAW_ORDER =
+                "cubism.editor-command.extended.drawable-form.set-draw-order";
+        static final String EXTENDED_DRAWABLE_FORM_GET_OPACITY =
+                "cubism.editor-command.extended.drawable-form.get-opacity";
+        static final String EXTENDED_DRAWABLE_FORM_SET_OPACITY =
+                "cubism.editor-command.extended.drawable-form.set-opacity";
+        static final String EXTENDED_DRAWABLE_FORM_GET_MULTIPLY_COLOR =
+                "cubism.editor-command.extended.drawable-form.get-multiply-color";
+        static final String EXTENDED_DRAWABLE_FORM_SET_MULTIPLY_COLOR =
+                "cubism.editor-command.extended.drawable-form.set-multiply-color";
+        static final String EXTENDED_DRAWABLE_FORM_GET_SCREEN_COLOR =
+                "cubism.editor-command.extended.drawable-form.get-screen-color";
+        static final String EXTENDED_DRAWABLE_FORM_SET_SCREEN_COLOR =
+                "cubism.editor-command.extended.drawable-form.set-screen-color";
+        static final String EXTENDED_DEFORMER_FORM_CLASS = "cubism.editor-command.extended.deformer-form.class";
+        static final String EXTENDED_DEFORMER_FORM_GET_OPACITY =
+                "cubism.editor-command.extended.deformer-form.get-opacity";
+        static final String EXTENDED_DEFORMER_FORM_SET_OPACITY =
+                "cubism.editor-command.extended.deformer-form.set-opacity";
+        static final String EXTENDED_DEFORMER_FORM_GET_MULTIPLY_COLOR =
+                "cubism.editor-command.extended.deformer-form.get-multiply-color";
+        static final String EXTENDED_DEFORMER_FORM_SET_MULTIPLY_COLOR =
+                "cubism.editor-command.extended.deformer-form.set-multiply-color";
+        static final String EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR =
+                "cubism.editor-command.extended.deformer-form.get-screen-color";
+        static final String EXTENDED_DEFORMER_FORM_SET_SCREEN_COLOR =
+                "cubism.editor-command.extended.deformer-form.set-screen-color";
+        static final String EXTENDED_GLUE_FORM_CLASS = "cubism.editor-command.extended.glue-form.class";
+        static final String EXTENDED_GLUE_FORM_GET_INTENSITY = "cubism.editor-command.extended.glue-form.get-intensity";
+        static final String EXTENDED_GLUE_FORM_SET_INTENSITY = "cubism.editor-command.extended.glue-form.set-intensity";
+        static final String EXTENDED_FLOAT_COLOR_GET_R = "cubism.editor-command.extended.float-color.get-r";
+        static final String EXTENDED_FLOAT_COLOR_GET_G = "cubism.editor-command.extended.float-color.get-g";
+        static final String EXTENDED_FLOAT_COLOR_GET_B = "cubism.editor-command.extended.float-color.get-b";
+        static final String EXTENDED_FLOAT_COLOR_GET_A = "cubism.editor-command.extended.float-color.get-a";
+        static final String EXTENDED_FLOAT_COLOR_SET_RGBA = "cubism.editor-command.extended.float-color.set-rgba";
+        static final String EXTENDED_COMPLETE_PACK_GET_CLIPBOARD =
+                "cubism.editor-command.extended.complete-pack.get-clipboard";
+        static final String EXTENDED_CLIPBOARD_TRANSFERABLE_CLASS =
+                "cubism.editor-command.extended.clipboard-transferable.class";
+        static final String EXTENDED_CLIPBOARD_TRANSFERABLE_GET_FLAVOR =
+                "cubism.editor-command.extended.clipboard-transferable.get-flavor";
+        static final String EXTENDED_CLIPBOARD_TRANSFERABLE_GET_DATA =
+                "cubism.editor-command.extended.clipboard-transferable.get-data";
+        static final String EXTENDED_CLIPBOARD_BLEND_SHAPE_CLASS =
+                "cubism.editor-command.extended.clipboard-blend-shape.class";
+        static final String EXTENDED_CLIPBOARD_BLEND_SHAPE_GET_COPY_DATA_LIST =
+                "cubism.editor-command.extended.clipboard-blend-shape.get-copy-data-list";
+        static final String EXTENDED_SHAPE_COPY_DATA_CLASS = "cubism.editor-command.extended.shape-copy-data.class";
+        static final String EXTENDED_SHAPE_COPY_DATA_GET_GUID =
+                "cubism.editor-command.extended.shape-copy-data.get-guid";
+        static final String EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE =
+                "cubism.editor-command.extended.shape-copy-data.is-compatible";
+        static final String EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE =
+                "cubism.editor-command.extended.shape-copy-data.v50.set-dst-cache";
+        static final String EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP =
+                "cubism.editor-command.extended.shape-copy-data.v50.set-dst-backup";
+        static final String EXTENDED_COPY_PASTE_UTIL_INSTANCE =
+                "cubism.editor-command.extended.copy-paste.util-instance";
+        static final String EXTENDED_COPY_PASTE_V50_BLEND_SHAPE_ENTRY =
+                "cubism.editor-command.extended.copy-paste.v50.blend-shape-entry";
+        static final String EXTENDED_COPY_PASTE_V50_BLEND_PASTE =
+                "cubism.editor-command.extended.copy-paste.v50.blend-paste";
+        static final String EXTENDED_COPY_PASTE_V52_BLEND_SHAPE_ENTRY =
+                "cubism.editor-command.extended.copy-paste.v52.blend-shape-entry";
+        static final String EXTENDED_COPY_PASTE_V52_APPLY_MAP =
+                "cubism.editor-command.extended.copy-paste.v52.apply-map";
+        static final String EXTENDED_COPY_PASTE_V52_CACHE_ENTRY_CTOR =
+                "cubism.editor-command.extended.copy-paste.v52.cache-entry-ctor";
+        static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_INTERPOLATED_FORM =
+                "cubism.editor-command.extended.controllable-instance.get-interpolated-form";
+        static final String EXTENDED_COPYABLE_COPY_DEFAULT = "cubism.editor-command.extended.copyable.copy-default";
+        static final String EXTENDED_FORM_PROPERTY_ENUM = "cubism.editor-command.extended.form.property-enum";
+        static final String EXTENDED_FORM_APPLY_BLENDING = "cubism.editor-command.extended.form.apply-blending";
 
         private Aliases() {}
     }

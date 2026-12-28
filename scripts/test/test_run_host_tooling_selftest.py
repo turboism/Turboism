@@ -9,10 +9,10 @@ report a non-zero status: CPython 3.10 (the CI interpreter) exits 0 on
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]

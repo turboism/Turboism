@@ -5,18 +5,19 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-from pathlib import Path
 import sqlite3
 import stat
 import subprocess
 import time
-from typing import Any, Iterator
 import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
-from . import common
-from .hostos import HostOs
-from . import display
+from . import common, display
 from .common import (
+    _READ_LOCK_MESSAGES,
+    _READ_LOCK_RESULT_CODES,
     ACTIVE,
     ADMINISTRATIVE,
     CLAIM_SCAN_LIMIT,
@@ -26,14 +27,13 @@ from .common import (
     SCHEMA,
     TERMINAL,
     XVFB_DISPLAYS,
-    _READ_LOCK_MESSAGES,
-    _READ_LOCK_RESULT_CODES,
     QueueError,
     canonical_json,
     identity_alive,
     private_directory,
     storage_lock,
 )
+from .hostos import HostOs
 
 
 class Store:

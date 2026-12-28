@@ -530,6 +530,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.movie-info.set-bezier-restricted": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.object.get-id": [
       {
         "versions": "5.0.00-5.3.05",

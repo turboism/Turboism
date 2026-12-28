@@ -129,7 +129,7 @@ final class ProjectedSceneTemplateSupport {
                             key.inHandle() == null ? null : key.inHandle().shifted(-startFrame);
                     final HandleData outH =
                             key.outHandle() == null ? null : key.outHandle().shifted(-startFrame);
-                    handleList.add(new HandleData[] {inH, outH});
+                    handleList.add(new TemplateBezierState(inH, outH, key.forceFixSmoothHandle()));
                 }
                 final Object rowInfo = core.handles()
                         .construct(
@@ -225,7 +225,24 @@ final class ProjectedSceneTemplateSupport {
                     final AnimationCurveType ct = rawType == null ? null : core.curveType(rawType);
                     AnimationBezierHandle inHandle = null;
                     AnimationBezierHandle outHandle = null;
-                    if (i < handleList.size() && handleList.get(i) instanceof HandleData[] pair && pair.length == 2) {
+                    Boolean forceFixSmoothHandle = null;
+                    if (i < handleList.size() && handleList.get(i) instanceof TemplateBezierState state) {
+                        if (state.inHandle() != null) {
+                            inHandle = new AnimationBezierHandle(
+                                    state.inHandle().frame(),
+                                    state.inHandle().value(),
+                                    state.inHandle().corner());
+                        }
+                        if (state.outHandle() != null) {
+                            outHandle = new AnimationBezierHandle(
+                                    state.outHandle().frame(),
+                                    state.outHandle().value(),
+                                    state.outHandle().corner());
+                        }
+                        forceFixSmoothHandle = state.forceFixSmoothHandle();
+                    } else if (i < handleList.size()
+                            && handleList.get(i) instanceof HandleData[] pair
+                            && pair.length == 2) {
                         if (pair[0] != null) {
                             inHandle = new AnimationBezierHandle(pair[0].frame(), pair[0].value(), pair[0].corner());
                         }
@@ -237,7 +254,12 @@ final class ProjectedSceneTemplateSupport {
                         keyframes.add(AnimationKeyframe.scalar(relFrame, val));
                     } else {
                         keyframes.add(AnimationKeyframe.scalar(
-                                relFrame, val, ct, Optional.ofNullable(inHandle), Optional.ofNullable(outHandle)));
+                                relFrame,
+                                val,
+                                ct,
+                                Optional.ofNullable(inHandle),
+                                Optional.ofNullable(outHandle),
+                                Optional.ofNullable(forceFixSmoothHandle)));
                     }
                 }
             }
@@ -329,7 +351,8 @@ final class ProjectedSceneTemplateSupport {
                                         core.handles().attrSetValueAuto().invoke(nativeAttr, destFrame, val);
                                     }
                                     if (kf.inHandle().isPresent()
-                                            || kf.outHandle().isPresent()) {
+                                            || kf.outHandle().isPresent()
+                                            || kf.forceFixSmoothHandle().isPresent()) {
                                         final HandleData inH = kf.inHandle()
                                                 .map(h -> new HandleData(
                                                         h.frame() + targetStartFrame, h.value(), h.corner()))
@@ -345,7 +368,8 @@ final class ProjectedSceneTemplateSupport {
                                                 0.0F,
                                                 kf.curveType().orElse(null),
                                                 inH,
-                                                outH));
+                                                outH,
+                                                kf.forceFixSmoothHandle().orElse(null)));
                                     }
                                 }
                                 written[0]++;
@@ -382,13 +406,25 @@ final class ProjectedSceneTemplateSupport {
                                     if (!pa.matchesScalarKeyframe(destFrame, val)) {
                                         return false;
                                     }
-                                    if (pa.kind() == AnimationAttributeKind.FLOAT
-                                            && kf.curveType().isPresent()
-                                            && !pa.matchesCurveType(
-                                                    destFrame,
-                                                    core.curveTypeConstant(
-                                                            kf.curveType().get()))) {
-                                        return false;
+                                    if (pa.kind() == AnimationAttributeKind.FLOAT) {
+                                        if (kf.curveType().isPresent()
+                                                && !pa.matchesCurveType(
+                                                        destFrame,
+                                                        core.curveTypeConstant(
+                                                                kf.curveType().get()))) {
+                                            return false;
+                                        }
+                                        if (kf.forceFixSmoothHandle().isPresent()) {
+                                            final Object sequence = core.mutableSequence(pa.nativeAttribute());
+                                            if (sequence == null
+                                                    || !pa.matchesForceFixSmoothHandle(
+                                                            sequence,
+                                                            destFrame,
+                                                            kf.forceFixSmoothHandle()
+                                                                    .get())) {
+                                                return false;
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -483,6 +519,13 @@ final class ProjectedSceneTemplateSupport {
                             "No keyframe exists at frame " + setHandles.frame() + " on attribute " + pa.guid());
                 }
                 projectedBudget += 1;
+            } else if (op instanceof AnimationKeyframeBatchOperation.SetForceFixSmoothHandle setSmoothLock) {
+                requireMutableFloatSequence(pa, mutableSequences);
+                if (!frames.contains(setSmoothLock.frame())) {
+                    throw new IllegalArgumentException(
+                            "No keyframe exists at frame " + setSmoothLock.frame() + " on attribute " + pa.guid());
+                }
+                projectedBudget += 1;
             } else if (op instanceof AnimationKeyframeBatchOperation.ApplyEasingPreset applyEasing) {
                 requireMutableFloatSequence(pa, mutableSequences);
                 requireIntervalEndpoints(pa.guid(), frames, applyEasing.startFrame(), applyEasing.endFrame());
@@ -500,6 +543,20 @@ final class ProjectedSceneTemplateSupport {
                 for (long f = frameStep.startFrame(); f < frameStep.endFrame(); f += frameStep.stepFrames()) {
                     frames.add((int) f);
                 }
+            } else if (op instanceof AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+                if (pa.kind() == AnimationAttributeKind.OTHER) {
+                    throw new IllegalArgumentException("closeLoop does not support attribute kind OTHER: " + pa.guid());
+                }
+                if (frames.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "No keyframes exist on attribute " + pa.guid() + " to close loop");
+                }
+                if (pa.kind() == AnimationAttributeKind.FLOAT && closeLoop.alignTangents()) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                }
+                frames.add(closeLoop.startFrame());
+                frames.add(closeLoop.endFrame());
+                projectedBudget += 2;
             }
             if (projectedBudget > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
                 throw new IllegalArgumentException("batch materialized operation budget (" + projectedBudget
@@ -584,6 +641,26 @@ final class ProjectedSceneTemplateSupport {
                                     setHandles.inHandle().orElse(null),
                                     setHandles.outHandle().orElse(null));
                             materialized[0]++;
+                        } else if (op
+                                instanceof AnimationKeyframeBatchOperation.SetForceFixSmoothHandle setSmoothLock) {
+                            final Object sequence = mutableSequences.get(pa.guid());
+                            final Object point =
+                                    core.handles().mutableSequencePoint().invoke(sequence, setSmoothLock.frame());
+                            if (point == null) {
+                                throw new IllegalStateException(
+                                        "Keyframe disappeared before bezier smooth-handle lock write at frame "
+                                                + setSmoothLock.frame());
+                            }
+                            core.requireInstance(
+                                    "cubism.editor-model.bezier-point.class",
+                                    point,
+                                    "Editor animation bezier point is invalid.");
+                            core.handles()
+                                    .bezierPointSetForceFixSmoothHandle()
+                                    .invoke(point, setSmoothLock.forceFixSmoothHandle());
+                            sequencesToForceUpdate.add(sequence);
+                            exp.recordForceFixSmoothHandle(setSmoothLock.frame(), setSmoothLock.forceFixSmoothHandle());
+                            materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.ApplyEasingPreset applyEasing) {
                             final Object sequence = mutableSequences.get(pa.guid());
                             final double startVal = core.scalarValue(nativeAttr, applyEasing.startFrame());
@@ -648,6 +725,9 @@ final class ProjectedSceneTemplateSupport {
                                 materialized[0]++;
                             }
                             sequencesToForceUpdate.add(sequence);
+                        } else if (op instanceof AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+                            executeCloseLoop(pa, nativeAttr, mutableSequences, sequencesToForceUpdate, exp, closeLoop);
+                            materialized[0] += 2;
                         }
                     }
                     for (final Object sequence : sequencesToForceUpdate) {
@@ -689,6 +769,126 @@ final class ProjectedSceneTemplateSupport {
             throw new IllegalArgumentException(
                     "No keyframe exists at endFrame " + endFrame + " on attribute " + attrGuid);
         }
+    }
+
+    private void executeCloseLoop(
+            final ProjectedAttribute pa,
+            final Object nativeAttr,
+            final Map<String, Object> mutableSequences,
+            final Set<Object> sequencesToForceUpdate,
+            final BatchAttributeExpectation exp,
+            final AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+        final int startFrame = closeLoop.startFrame();
+        final int endFrame = closeLoop.endFrame();
+        final List<Integer> existingFrames = new ArrayList<>(core.keyframeFrames(nativeAttr));
+        existingFrames.sort(Integer::compareTo);
+        if (existingFrames.isEmpty()) {
+            throw new IllegalStateException("Keyframes disappeared before closeLoop on attribute " + pa.guid());
+        }
+        if (pa.kind() == AnimationAttributeKind.POINT) {
+            final Point2 startPt = readPointAtOrNearest(nativeAttr, existingFrames, startFrame);
+            final Point2 endPt = readPointAtOrNearest(nativeAttr, existingFrames, endFrame);
+            final Point2 closed = AnimationCurveTools.closePointLoop(startPt, endPt, closeLoop.anchor());
+            core.handles().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
+            core.handles().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
+            exp.recordPoint(startFrame, closed);
+            exp.recordPoint(endFrame, closed);
+            return;
+        }
+        if (pa.kind() == AnimationAttributeKind.INTEGER) {
+            final List<AnimationKeyframe> keys = new ArrayList<>(existingFrames.size());
+            for (final int f : existingFrames) {
+                keys.add(AnimationKeyframe.scalar(
+                        f,
+                        core.scalarValue(nativeAttr, f),
+                        AnimationCurveType.STEP,
+                        Optional.empty(),
+                        Optional.empty()));
+            }
+            final double startVal = AnimationCurveTools.evaluateScalarTrack(keys, startFrame);
+            final double endVal = AnimationCurveTools.evaluateScalarTrack(keys, endFrame);
+            final double closed =
+                    (double) Math.round(AnimationCurveTools.closeScalarValue(startVal, endVal, closeLoop.anchor()));
+            core.handles().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
+            core.handles().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
+            exp.recordScalar(startFrame, closed, null);
+            exp.recordScalar(endFrame, closed, null);
+            return;
+        }
+        final Object sequence = mutableSequences.get(pa.guid());
+        final List<AnimationKeyframe> keys = new ArrayList<>(existingFrames.size());
+        AnimationCurveType startExistingCurve = null;
+        AnimationCurveType endExistingCurve = null;
+        for (final int f : existingFrames) {
+            final double val = core.scalarValue(nativeAttr, f);
+            final AnimationCurveType curveType = sequence != null
+                    ? core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, f))
+                    : AnimationCurveType.LINEAR;
+            final AnimationBezierHandle inHandle = sequence != null ? readHandleOnSequence(sequence, f, true) : null;
+            final AnimationBezierHandle outHandle = sequence != null ? readHandleOnSequence(sequence, f, false) : null;
+            if (f == startFrame) {
+                startExistingCurve = curveType;
+            }
+            if (f == endFrame) {
+                endExistingCurve = curveType;
+            }
+            keys.add(AnimationKeyframe.scalar(
+                    f, val, curveType, Optional.ofNullable(inHandle), Optional.ofNullable(outHandle)));
+        }
+        final AnimationCurveTools.ScalarLoopClosure closure = AnimationCurveTools.closeScalarLoop(
+                keys, startFrame, endFrame, closeLoop.anchor(), closeLoop.alignTangents());
+        final double closedVal = closure.closedValue();
+        writeClosedFloatBoundary(nativeAttr, startFrame, closedVal, startExistingCurve, exp);
+        writeClosedFloatBoundary(nativeAttr, endFrame, closedVal, endExistingCurve, exp);
+        if (sequence != null) {
+            if (closure.tangentAligned()) {
+                if (closure.startOutHandle().isPresent()) {
+                    final AnimationBezierHandle outHandle =
+                            closure.startOutHandle().get();
+                    writeBezierHandlesOnSequence(pa, sequence, startFrame, null, outHandle);
+                    exp.recordHandles(startFrame, null, outHandle);
+                }
+                if (closure.endInHandle().isPresent()) {
+                    final AnimationBezierHandle inHandle = closure.endInHandle().get();
+                    writeBezierHandlesOnSequence(pa, sequence, endFrame, inHandle, null);
+                    exp.recordHandles(endFrame, inHandle, null);
+                }
+            }
+            sequencesToForceUpdate.add(sequence);
+        }
+    }
+
+    private void writeClosedFloatBoundary(
+            final Object nativeAttr,
+            final int frame,
+            final double value,
+            final AnimationCurveType existingCurveType,
+            final BatchAttributeExpectation exp) {
+        if (existingCurveType != null) {
+            core.setFloatKeyframeWithCurveType(nativeAttr, frame, value, core.curveTypeConstant(existingCurveType));
+            exp.recordScalar(frame, value, existingCurveType);
+        } else {
+            core.handles().attrSetValueAuto().invoke(nativeAttr, frame, value);
+            exp.recordScalar(frame, value, null);
+        }
+    }
+
+    private Point2 readPointAtOrNearest(
+            final Object nativeAttr, final List<Integer> sortedFrames, final int targetFrame) {
+        int chosen = sortedFrames.get(0);
+        for (final int f : sortedFrames) {
+            if (f == targetFrame) {
+                chosen = f;
+                break;
+            }
+            if (f < targetFrame) {
+                chosen = f;
+            } else {
+                break;
+            }
+        }
+        final float[] xy = core.pointValueOf(nativeAttr, chosen);
+        return new Point2(xy[0], xy[1]);
     }
 
     private void writeBezierHandlesOnSequence(
@@ -766,6 +966,11 @@ final class ProjectedSceneTemplateSupport {
                         return false;
                     }
                 }
+                for (final Map.Entry<Integer, Boolean> entry : exp.forceFixSmoothHandles.entrySet()) {
+                    if (!pa.matchesForceFixSmoothHandle(sequence, entry.getKey(), entry.getValue())) {
+                        return false;
+                    }
+                }
             }
         }
         return true;
@@ -791,6 +996,7 @@ final class ProjectedSceneTemplateSupport {
         final Map<Integer, AnimationCurveType> curveTypes = new HashMap<>();
         final Map<Integer, AnimationBezierHandle> inHandles = new HashMap<>();
         final Map<Integer, AnimationBezierHandle> outHandles = new HashMap<>();
+        final Map<Integer, Boolean> forceFixSmoothHandles = new HashMap<>();
 
         BatchAttributeExpectation(final ProjectedAttribute attribute) {
             this.attribute = attribute;
@@ -816,6 +1022,7 @@ final class ProjectedSceneTemplateSupport {
             curveTypes.remove(frame);
             inHandles.remove(frame);
             outHandles.remove(frame);
+            forceFixSmoothHandles.remove(frame);
         }
 
         void recordCurveType(final int frame, final AnimationCurveType curveType) {
@@ -832,6 +1039,11 @@ final class ProjectedSceneTemplateSupport {
             if (outHandle != null) {
                 outHandles.put(frame, outHandle);
             }
+        }
+
+        void recordForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
+            absentFrames.remove(frame);
+            forceFixSmoothHandles.put(frame, forceFixSmoothHandle);
         }
     }
 
