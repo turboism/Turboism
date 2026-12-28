@@ -664,6 +664,51 @@ abstract class EditorModelAccessSupport {
         }
     }
 
+    final void closeOwnedResources() {
+        RuntimeException first = null;
+        for (final AutoCloseable resource : new AutoCloseable[] {
+            objectReadAccess,
+            hierarchyEditAccess,
+            documentReadAccess,
+            textureAccess,
+            psdSnapshotAccess,
+            aliasAccess,
+            conflictPolygonAccess,
+            selectionReadAccess,
+            defaultKeyformLockAccess,
+            combinedAccess,
+            parameterStructureAccess,
+            parameterGroupsAccess,
+            morphTargetAccess,
+            textureCallSites,
+            objectCallSites,
+            parameterCallSites
+        }) {
+            if (resource == null) {
+                continue;
+            }
+            try {
+                resource.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            } catch (Exception failure) {
+                final RuntimeException wrapped = new IllegalStateException("Editor model access close failed", failure);
+                if (first == null) {
+                    first = wrapped;
+                } else {
+                    first.addSuppressed(wrapped);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
+    }
+
     abstract Parameters newEditorParameters(String identity, Object source, Object model);
 
     abstract void requireCurrent(String expectedIdentity, Object expectedModel);

@@ -92,48 +92,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     @Override
     public void close() {
-        RuntimeException first = null;
-        for (final AutoCloseable resource : new AutoCloseable[] {
-            objectReadAccess,
-            hierarchyEditAccess,
-            documentReadAccess,
-            textureAccess,
-            psdSnapshotAccess,
-            aliasAccess,
-            conflictPolygonAccess,
-            selectionReadAccess,
-            defaultKeyformLockAccess,
-            combinedAccess,
-            parameterStructureAccess,
-            parameterGroupsAccess,
-            morphTargetAccess,
-            textureCallSites,
-            objectCallSites,
-            parameterCallSites
-        }) {
-            if (resource == null) {
-                continue;
-            }
-            try {
-                resource.close();
-            } catch (RuntimeException failure) {
-                if (first == null) {
-                    first = failure;
-                } else {
-                    first.addSuppressed(failure);
-                }
-            } catch (Exception failure) {
-                final RuntimeException wrapped = new IllegalStateException("Editor model access close failed", failure);
-                if (first == null) {
-                    first = wrapped;
-                } else {
-                    first.addSuppressed(wrapped);
-                }
-            }
-        }
-        if (first != null) {
-            throw first;
-        }
+        closeOwnedResources();
     }
 
     public EditorBackedCubismModelAccess(
