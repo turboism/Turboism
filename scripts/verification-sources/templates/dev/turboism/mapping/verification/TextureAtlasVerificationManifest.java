@@ -1,9 +1,11 @@
 package dev.turboism.mapping.verification;
 
-/** Task-scoped runtime admission for exact-host 5.3.03 texture-atlas Hook validation. */
+/** Task-scoped runtime admission for reviewed 5.3.03+ texture-atlas Hook validation. */
 public final class TextureAtlasVerificationManifest {
 
     public static final String CUBISM_VERSION_5_3_03 = "5.3.03";
+    public static final String CUBISM_VERSION_5_3_04 = "5.3.04";
+    public static final String CUBISM_VERSION_5_3_05 = "5.3.05";
 
     private static final String VALIDATION_PROPERTY = "turboism.validation.textureAtlas";
     private static final String DATA_MODEL_VALIDATION_TOKEN = "EXACT_5303_TEXTURE_ATLAS_HOOK_CANDIDATE";
@@ -97,7 +99,11 @@ public final class TextureAtlasVerificationManifest {
     }
 
     private static boolean exactTask(final String hostVersion, final String runId) {
-        return VALIDATION_HOST_VERSION.equals(hostVersion) && runId != null && !runId.isBlank();
+        return (VALIDATION_HOST_VERSION.equals(hostVersion)
+                        || "5304".equals(hostVersion)
+                        || "5305".equals(hostVersion))
+                && runId != null
+                && !runId.isBlank();
     }
 
     private TextureAtlasVerificationManifest() {}

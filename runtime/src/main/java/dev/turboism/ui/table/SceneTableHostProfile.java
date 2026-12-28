@@ -1,13 +1,9 @@
 package dev.turboism.ui.table;
 
-import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.profile.CubismSceneTableProfile;
-import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.MaterializedVerificationRecords;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.StaticSelectorVerifier;
 import java.io.IOException;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -50,7 +46,7 @@ public final class SceneTableHostProfile {
     public static final String COMPLETE_PACK_VIEW_CONTEXT = "cubism.scene-palette.complete-pack.view-context";
     public static final String VIEW_CONTEXT_DOC = "cubism.scene-palette.view-context.doc";
 
-    private static final List<StaticSelector> REVIEWED_SELECTORS = CubismSceneTableProfile.REVIEWED_SELECTORS;
+    private static final String VERIFICATION_FAMILY = "scene-palette";
 
     private final String cubismVersion;
     private final HostArtifactDigest artifact;
@@ -72,33 +68,29 @@ public final class SceneTableHostProfile {
     }
 
     /**
-     * Admits every reviewed Cubism 5 artifact: all 23 contract members were verified
-     * structurally on each exact jar, and {@link #bindArtifact(Path, ClassLoader)} re-verifies
-     * them against the loaded host at bind time, so unknown artifacts stay closed.
+     * Resolves the reviewed scene palette profile for one exact host artifact from its
+     * materialized {@code scene-palette} static verification record. Unreviewed artifacts fail
+     * closed with {@link Optional#empty()}.
      */
     public static Optional<SceneTableHostProfile> forArtifact(final HostArtifactDigest artifact) {
         Objects.requireNonNull(artifact, "artifact");
-        return ReviewedHostArtifacts.cubismVersionOf(artifact)
-                .map(version -> new SceneTableHostProfile(version, artifact, REVIEWED_SELECTORS));
+        return MaterializedVerificationRecords.loadForArtifact(VERIFICATION_FAMILY, artifact)
+                .map(record -> new SceneTableHostProfile(record.cubismVersion(), artifact, record.selectors()));
     }
 
-    /** Binds the shared reviewed contract to the declared host and its actual runtime owners. */
+    /** Binds the statically verified contract to the exact reviewed host artifact and attested owners. */
     static Optional<Bound> bindArtifact(final Path artifact, final ClassLoader hostClassLoader) throws IOException {
-        final var identity = CubismEditorReleaseDetector.probe(artifact).identity();
-        if (identity.isEmpty()
-                || !ReviewedCubismReleases.isAdmittedMajor(
-                        identity.orElseThrow().majorVersion())) {
+        Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(hostClassLoader, "hostClassLoader");
+        final HostArtifactDigest digest = HostArtifactDigest.cached(artifact);
+        final Optional<SceneTableHostProfile> resolved = forArtifact(digest);
+        if (resolved.isEmpty()) {
             return Optional.empty();
         }
-        final var declared = identity.orElseThrow();
-        final var report =
-                new StaticSelectorVerifier().verifyRuntimeStructure(artifact, hostClassLoader, REVIEWED_SELECTORS);
-        if (!report.allVerified() || !declared.artifact().equals(report.artifact())) {
-            return Optional.empty();
-        }
-        final Bound bound = new SceneTableHostProfile(declared.version(), declared.artifact(), REVIEWED_SELECTORS)
-                .bind(hostClassLoader);
-        if (!declared.artifact().equals(HostArtifactDigest.cached(artifact))) {
+        final SceneTableHostProfile profile = resolved.orElseThrow();
+        MaterializedVerificationRecords.attestHostClassSources(artifact, hostClassLoader, profile.selectors());
+        final Bound bound = profile.bind(hostClassLoader);
+        if (!digest.equals(HostArtifactDigest.cached(artifact))) {
             throw new IllegalArgumentException("Scene palette artifact changed during binding");
         }
         return Optional.of(bound);

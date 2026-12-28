@@ -946,6 +946,7 @@ val legacyCubismEvidenceTest by
         classpath = sourceSets.test.get().runtimeClasspath
         useJUnitPlatform()
         // Evidence supplied to Gradle must also reach the opt-in evidence JVM.
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
         listOf(
                 "turboism.test.cubismEditorJar",
                 "turboism.test.cubismCoreJar",
@@ -953,11 +954,17 @@ val legacyCubismEvidenceTest by
                 "turboism.test.cubism5304Jar",
                 "turboism.test.cubism5305Jar",
                 "turboism.test.cubismRefDir",
-                "turboism.test.verificationDir",
             )
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
             }
+        systemProperty(
+            "turboism.test.verificationDir",
+            providers
+                .systemProperty("turboism.test.verificationDir")
+                .orElse(rootProject.file("build/generated/verification").absolutePath)
+                .get(),
+        )
         filter {
             legacyEvidenceTests.forEach { includeTestsMatching(it) }
             isFailOnNoMatchingTests = true
@@ -1003,6 +1010,7 @@ tasks.named<Test>("test") {
     // heap.
     maxHeapSize = "2g"
     // Optional real-host evidence paths for gated sample tests; absent means skip.
+    dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
     listOf(
             "turboism.test.cubismEditorJar",
             "turboism.test.cubismCoreJar",
@@ -1010,11 +1018,17 @@ tasks.named<Test>("test") {
             "turboism.test.cubism5304Jar",
             "turboism.test.cubism5305Jar",
             "turboism.test.cubismRefDir",
-            "turboism.test.verificationDir",
         )
         .forEach { name ->
             providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
         }
+    systemProperty(
+        "turboism.test.verificationDir",
+        providers
+            .systemProperty("turboism.test.verificationDir")
+            .orElse(rootProject.file("build/generated/verification").absolutePath)
+            .get(),
+    )
     filter {
         legacyEvidenceTests.forEach { excludeTestsMatching(it) }
         // Need TURBOISM_CUBISM_REF_ROOT; run only in warpAltMirrorArtifactTest /
@@ -1065,6 +1079,7 @@ val admissionUnitTests by
         // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's
         // 512 MiB default heap.
         maxHeapSize = "2g"
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
         systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
         listOf(
                 "turboism.test.cubismEditorJar",
@@ -1073,11 +1088,17 @@ val admissionUnitTests by
                 "turboism.test.cubism5304Jar",
                 "turboism.test.cubism5305Jar",
                 "turboism.test.cubismRefDir",
-                "turboism.test.verificationDir",
             )
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
             }
+        systemProperty(
+            "turboism.test.verificationDir",
+            providers
+                .systemProperty("turboism.test.verificationDir")
+                .orElse(rootProject.file("build/generated/verification").absolutePath)
+                .get(),
+        )
         filter {
             includeTestsMatching("dev.turboism.mapping.*")
             includeTestsMatching("dev.turboism.adapter.*")

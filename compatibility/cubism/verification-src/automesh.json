@@ -1,0 +1,947 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "automesh",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.cubism.automesh",
+    "capabilityIds": [
+      "cubism.automesh.funnel"
+    ],
+    "capabilityConditions": {
+      "cubism.automesh.funnel": [
+        "declaredGeneration"
+      ]
+    },
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-automesh-host-profile",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-automesh-static-verifier",
+    "safeMode": "Fail closed and leave native Auto Mesh Generate behavior untouched whenever the exact artifact or any pinned Auto Mesh funnel selector mismatches."
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.modeling-mode.owner",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.modeling_mode_owner"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.modeling_mode_owner"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.modeling-mode.method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
+        "memberName": "updateMeshFromInspector_inModelingMode",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/ui/event/z;Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.05",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.modeling_mode_funnel"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.mesh-editor-mode.owner",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.mesh_editor_mode_owner"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.mesh_editor_mode_owner"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.mesh-editor-mode.method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor",
+        "memberName": "updateMeshFromInspector_inMeshEditorMode",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/ui/event/z;Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.mesh_editor_mode_funnel"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.mesh_editor_mode_funnel"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.container.modeling-dialog-panel.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_DialogType$AutoGenerateMeshPanel",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.modeling_dialog_panel_constructor"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.modeling_dialog_panel_constructor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.container.modeling-popup-dialog.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType$AutoGenerateMeshDialog",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.modeling_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.modeling_popup_dialog_constructor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.container.mesh-editor-popup-dialog.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType_InMeshEditor$AutoGenerateMeshDialog",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00",
+          "id": "cubism.mapping.v5_0_00.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.01",
+          "id": "cubism.mapping.v5_0_01.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.02",
+          "id": "cubism.mapping.v5_0_02.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.03",
+          "id": "cubism.mapping.v5_0_03.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.04",
+          "id": "cubism.mapping.v5_0_04.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.05",
+          "id": "cubism.mapping.v5_0_05.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.mesh_editor_popup_dialog_constructor"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.mesh_editor_popup_dialog_constructor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.modeling-mode.method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
+        "memberName": "updateMeshFromInspector_inModelingMode",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/ui/event/z;Ljava/util/List;Lcom/live2d/undo/GroupUndo;Lkotlin/jvm/functions/Function0;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.06-",
+      "mappingId": [
+        {
+          "versions": "5.0.06",
+          "id": "cubism.mapping.v5_0_06.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.1.00",
+          "id": "cubism.mapping.v5_1_00.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.1.01",
+          "id": "cubism.mapping.v5_1_01.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.1.02",
+          "id": "cubism.mapping.v5_1_02.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.1.03",
+          "id": "cubism.mapping.v5_1_03.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.3.04",
+          "id": "cubism.mapping.v5_3_04.automesh.modeling_mode_funnel"
+        },
+        {
+          "versions": "5.3.05",
+          "id": "cubism.mapping.v5_3_05.automesh.modeling_mode_funnel"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.05",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "versions": "5.0.06-",
+      "value": [
+        0,
+        7,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "capabilityConditions",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    }
+  }
+}

@@ -9,9 +9,11 @@ class NativeControlAppearancePersistenceVerificationManifestTest {
 
     @Test
     void exactCompoundLaneAdmitsEveryPhase() {
-        for (String mode : NativeControlAppearancePersistenceVerificationManifest.MODES) {
-            assertTrue(
-                    admits(NativeControlAppearancePersistenceVerificationManifest.TOKEN, "5303", mode, "persist-r1"));
+        for (String version : java.util.List.of("5303", "5304", "5305")) {
+            for (String mode : NativeControlAppearancePersistenceVerificationManifest.MODES) {
+                assertTrue(admits(
+                        NativeControlAppearancePersistenceVerificationManifest.TOKEN, version, mode, "persist-r1"));
+            }
         }
     }
 
