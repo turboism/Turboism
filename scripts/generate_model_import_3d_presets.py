@@ -9,10 +9,9 @@ image for their own art that keeps the same tile layout.
 
 import json
 import math
-from pathlib import Path
 import struct
 import zlib
-
+from pathlib import Path
 
 DESTINATION = (
     Path(__file__).resolve().parents[1]
@@ -272,7 +271,7 @@ def generate():
         length = math.sqrt(sum(value * value for value in center))
         normal = [value / length for value in center]
         slots = []
-        for corner, (u, v) in zip(face, face_uvs):
+        for corner, (u, v) in zip(face, face_uvs, strict=False):
             slots.append(
                 tetrahedron.vertex(
                     corners[corner], normal, ((tile % 2 + u) / 2, (tile // 2 + v) / 2)

@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 from turboism_release.promotion import (
-    GitHub,
     REPOSITORY,
+    GitHub,
     ReleaseError,
     build_plugin_plan,
     prepare_candidate_tag,

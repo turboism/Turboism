@@ -128,6 +128,8 @@ final class HostTableReviewedArtifactsTest {
             final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
             final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
             final Path bytecodeContractsDir = resourcesRoot.resolve("mapping/bytecode-contracts");
+            final Path bytecodeContractShapesDir =
+                    projectRoot.resolve("runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes");
             final Path baselinePath =
                     projectRoot.resolve("scripts/verification-sources/bytecode-contract-coverage-baseline.json");
             final Path expectedShapeBaselinePath =
@@ -136,6 +138,9 @@ final class HostTableReviewedArtifactsTest {
             assertTrue(
                     Files.isRegularFile(expectedShapeBaselinePath),
                     "Missing expectedShape coverage baseline manifest: " + expectedShapeBaselinePath);
+            assertTrue(
+                    Files.isDirectory(bytecodeContractShapesDir),
+                    "Missing bytecode-contract-shapes test fixtures dir: " + bytecodeContractShapesDir);
 
             final List<Path> bytecodeContracts;
             try (Stream<Path> stream = Files.list(bytecodeContractsDir)) {
@@ -149,7 +154,8 @@ final class HostTableReviewedArtifactsTest {
                     "Expected bytecode-contracts JSON files under " + bytecodeContractsDir);
 
             final BytecodeContractJarVerifier.VerificationResult contractResult =
-                    BytecodeContractJarVerifier.verifyInventories(inventoriesByVersion, bytecodeContracts);
+                    BytecodeContractJarVerifier.verifyInventories(
+                            inventoriesByVersion, bytecodeContracts, bytecodeContractShapesDir);
             assertTrue(contractResult.isSuccess(), contractResult.formatFailureSummary());
             assertEquals(bytecodeContracts.size(), contractResult.contractsChecked());
             assertTrue(

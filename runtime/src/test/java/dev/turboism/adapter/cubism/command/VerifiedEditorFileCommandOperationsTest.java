@@ -261,6 +261,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertEquals(importJson.toFile(), FakeHost.FakeLegacyMotionImporter.INSTANCE.lastFile);
         assertTrue(FakeHost.FakeLegacyMotionImporter.INSTANCE.lastOverwrite);
+        assertTrue(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -275,7 +276,10 @@ class VerifiedEditorFileCommandOperationsTest {
                                         EditorMotionImportOptions.VersionMismatchPolicy.REJECT))))
                         .status());
         assertEquals(importJson.toFile(), FakeHost.FakeV5300MotionImporter.INSTANCE.lastFile);
-        assertFalse(FakeHost.FakeV5300MotionImporter.INSTANCE.lastOverwrite);
+        assertTrue(
+                FakeHost.FakeV5300MotionImporter.INSTANCE.lastOverwrite,
+                "host 3rd boolean argument must always be true to keep Undo and timeline UI refresh enabled");
+        assertTrue(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -283,6 +287,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertEquals(importJson.toFile(), FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
         assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastOverwrite);
+        assertTrue(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
 
         Path can3File = tempDir.resolve("other.can3");
         Files.writeString(can3File, "can3");
@@ -848,6 +853,162 @@ class VerifiedEditorFileCommandOperationsTest {
         assertNull(FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile, "no native import without a live scene");
         assertEquals(1, motionIo.discards, "the prepared temporary motion file must be removed");
         assertFalse(motionIo.lastTemporary.toFile().exists());
+    }
+
+    @Test
+    void importMotionAlwaysEnablesHostUndoAndSyncsBezierRestrictedAcrossAllImporterPaths() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        Path motionJson = tempDir.resolve("bezier-sync.motion3.json");
+        Files.writeString(
+                motionJson,
+                "{\"Version\": 3, \"Meta\": {\"Duration\": 1.0, \"AreBeziersRestricted\": false}, \"Curves\": []}");
+
+        try {
+            // 3-arg legacy path (5.0.00-5.2.03): overwrite=true and overwrite=false both pass true & sync false
+            FakeHost.FakeLegacyMotionImporter.INSTANCE.nextBezierRestricted = false;
+            host.sceneDoc.animation.scene.movieInfo.bezierRestricted = true;
+            host.sceneDoc.animation.scene.movieInfo.setBezierRestrictedCalls = 0;
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    host.ops("5.0.00")
+                            .execute(resolved(
+                                    EditorFileCommand.IMPORT_MOTION,
+                                    motionJson,
+                                    Optional.of(new EditorMotionImportOptions(
+                                            EditorModelTrackTarget.first(),
+                                            true,
+                                            0.001d,
+                                            EditorMotionImportOptions.VersionMismatchPolicy.REJECT))))
+                            .status());
+            assertTrue(FakeHost.FakeLegacyMotionImporter.INSTANCE.lastOverwrite);
+            assertFalse(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
+            assertEquals(1, host.sceneDoc.animation.scene.movieInfo.setBezierRestrictedCalls);
+
+            // 3-arg v5.3.00-5.3.03 path: overwrite=false still passes true & syncs true
+            FakeHost.FakeV5300MotionImporter.INSTANCE.nextBezierRestricted = true;
+            host.sceneDoc.animation.scene.movieInfo.bezierRestricted = false;
+            host.sceneDoc.animation.scene.movieInfo.setBezierRestrictedCalls = 0;
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    host.ops("5.3.02")
+                            .execute(resolved(
+                                    EditorFileCommand.IMPORT_MOTION,
+                                    motionJson,
+                                    Optional.of(new EditorMotionImportOptions(
+                                            EditorModelTrackTarget.first(),
+                                            false,
+                                            0.001d,
+                                            EditorMotionImportOptions.VersionMismatchPolicy.REJECT))))
+                            .status());
+            assertTrue(FakeHost.FakeV5300MotionImporter.INSTANCE.lastOverwrite);
+            assertTrue(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
+            assertEquals(1, host.sceneDoc.animation.scene.movieInfo.setBezierRestrictedCalls);
+
+            // 4-arg callback path (5.3.04-5.3.05): overwrite=true and overwrite=false both pass true & sync false
+            FakeHost.FakeV5304MotionImporter.INSTANCE.nextBezierRestricted = false;
+            host.sceneDoc.animation.scene.movieInfo.bezierRestricted = true;
+            host.sceneDoc.animation.scene.movieInfo.setBezierRestrictedCalls = 0;
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    host.ops("5.3.05")
+                            .execute(resolved(
+                                    EditorFileCommand.IMPORT_MOTION,
+                                    motionJson,
+                                    Optional.of(new EditorMotionImportOptions(
+                                            EditorModelTrackTarget.first(),
+                                            false,
+                                            0.001d,
+                                            EditorMotionImportOptions.VersionMismatchPolicy.REJECT))))
+                            .status());
+            assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastOverwrite);
+            assertFalse(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
+            assertEquals(1, host.sceneDoc.animation.scene.movieInfo.setBezierRestrictedCalls);
+        } finally {
+            FakeHost.FakeLegacyMotionImporter.INSTANCE.nextBezierRestricted = true;
+            FakeHost.FakeV5300MotionImporter.INSTANCE.nextBezierRestricted = true;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.nextBezierRestricted = true;
+        }
+    }
+
+    @Test
+    void importMotionOverlayMergesExistingCurvesOffEdtAndDegeneratesWhenEmpty() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
+        VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
+
+        Path incomingJson = tempDir.resolve("overlay.motion3.json");
+        Files.writeString(incomingJson, """
+                {
+                  "Version": 3,
+                  "Meta": { "Duration": 1.5, "Fps": 30.0, "AreBeziersRestricted": false },
+                  "Curves": [
+                    {
+                      "Target": "Parameter",
+                      "Id": "ParamMouthOpenY",
+                      "Segments": [0.5, 0.9, 0, 1.5, 0.2]
+                    }
+                  ]
+                }
+                """);
+
+        EditorMotionImportOptions overlayOptions = new EditorMotionImportOptions(
+                EditorModelTrackTarget.first(), false, 0.001d, EditorMotionImportOptions.VersionMismatchPolicy.REJECT);
+
+        try {
+            // Track with existing curves -> exports in Phase 1, merges off-EDT in Phase 2, imports temp file in Phase 3
+            FakeHost.FakeV53MotionExporter.nextExportJson = """
+                    {
+                      "Version": 3,
+                      "Meta": { "Duration": 1.0, "Fps": 30.0, "AreBeziersRestricted": true },
+                      "Curves": [
+                        {
+                          "Target": "Parameter",
+                          "Id": "ParamAngleX",
+                          "Segments": [0.0, 0.0, 1, 0.3, 0.0, 0.7, 25.0, 1.0, 25.0]
+                        }
+                      ]
+                    }
+                    """;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.nextBezierRestricted = false;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+            host.sceneDoc.animation.scene.movieInfo.bezierRestricted = true;
+
+            EditorCommandResult overlayResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, incomingJson, Optional.of(overlayOptions)));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, overlayResult.status());
+            assertFalse(motionIo.anyCallOnEdt, "overlay read, merge, temp write, and cleanup must stay off the EDT");
+            assertTrue(motionIo.edtRanDuringRead);
+            assertEquals(1, motionIo.temporaryWrites, "overlay merge must write one temporary merged .motion3.json");
+            assertEquals(1, motionIo.discards, "temporary merged .motion3.json must be cleaned up in finally");
+            assertFalse(motionIo.lastTemporary.toFile().exists());
+            assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastOverwrite);
+            assertFalse(host.sceneDoc.animation.scene.movieInfo.bezierRestricted);
+            assertNotNull(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent);
+            assertTrue(
+                    FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent.contains("ParamAngleX"),
+                    "uninvolved existing curve must be preserved in merged payload");
+            assertTrue(
+                    FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent.contains("ParamMouthOpenY"),
+                    "incoming curve must be present in merged payload");
+
+            // Track with no existing curves -> degenerates cleanly to standard import with no temp file
+            FakeHost.FakeV53MotionExporter.nextExportJson =
+                    "{\"Version\":3,\"Meta\":{\"Duration\":0.0,\"Fps\":30.0},\"Curves\":[]}";
+            motionIo.reset();
+            EditorCommandResult emptyOverlayResult = ops.importMotion(
+                    resolved(EditorFileCommand.IMPORT_MOTION, incomingJson, Optional.of(overlayOptions)));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, emptyOverlayResult.status());
+            assertEquals(0, motionIo.temporaryWrites, "empty target track must degenerate to standard import");
+            assertEquals(incomingJson.toFile(), FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+            assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastOverwrite);
+        } finally {
+            FakeHost.FakeV53MotionExporter.nextExportJson = null;
+            FakeHost.FakeV5304MotionImporter.INSTANCE.nextBezierRestricted = true;
+        }
     }
 
     @Test
@@ -4361,6 +4522,16 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeMotionImportResult.class,
                     "bezierRestricted",
                     "()Z"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SCENE_MOVIE_INFO,
+                    FakeSceneSource.class,
+                    "movieInfo",
+                    "()" + EditorTestFixtures.type(FakeMovieInfo.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.MOVIE_INFO_SET_BEZIER_RESTRICTED,
+                    FakeMovieInfo.class,
+                    "setBezierRestricted",
+                    "(Z)V"));
             return s;
         }
 
@@ -5557,12 +5728,20 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeMovieInfo {
+            boolean bezierRestricted = true;
+            int setBezierRestrictedCalls;
+
             public double fps() {
                 return 30.0;
             }
 
             public int duration() {
                 return 90;
+            }
+
+            public void setBezierRestricted(boolean restricted) {
+                this.bezierRestricted = restricted;
+                this.setBezierRestrictedCalls++;
             }
         }
 
@@ -5709,13 +5888,14 @@ class VerifiedEditorFileCommandOperationsTest {
             File lastFile;
             boolean lastOverwrite;
             Boolean lastImportOnEdt;
+            boolean nextBezierRestricted = true;
 
             public FakeMotionImportResult importMotion(FakeMotionExportableTrack track, File file, boolean overwrite) {
                 this.lastTrack = track;
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
                 this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
-                return new FakeMotionImportResult(1.5d, true);
+                return new FakeMotionImportResult(1.5d, nextBezierRestricted);
             }
         }
 
@@ -5725,13 +5905,14 @@ class VerifiedEditorFileCommandOperationsTest {
             File lastFile;
             boolean lastOverwrite;
             Boolean lastImportOnEdt;
+            boolean nextBezierRestricted = true;
 
             public FakeMotionImportResult importMotion(FakeMotionExportableTrack track, File file, boolean overwrite) {
                 this.lastTrack = track;
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
                 this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
-                return new FakeMotionImportResult(1.5d, true);
+                return new FakeMotionImportResult(1.5d, nextBezierRestricted);
             }
         }
 
@@ -5745,6 +5926,7 @@ class VerifiedEditorFileCommandOperationsTest {
             boolean simulateParseError;
             boolean lastVersionCallbackAllowed;
             Boolean lastImportOnEdt;
+            boolean nextBezierRestricted = true;
 
             public FakeMotionImportResult importMotion(
                     FakeMotionExportableTrack track, File file, boolean overwrite, FakeMotionImportCallback callback) {
@@ -5768,7 +5950,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         return null;
                     }
                 }
-                return new FakeMotionImportResult(1.5d, true);
+                return new FakeMotionImportResult(1.5d, nextBezierRestricted);
             }
         }
 
@@ -6000,6 +6182,7 @@ class VerifiedEditorFileCommandOperationsTest {
             static boolean lastExportUserData;
             static boolean lastExportMotionMeta;
             static boolean lastExportAudioEvents;
+            static String nextExportJson;
 
             public FakeV53MotionResult export(
                     FakeSceneDoc scene,
@@ -6023,7 +6206,10 @@ class VerifiedEditorFileCommandOperationsTest {
                 lastExportUserData = g;
                 lastExportMotionMeta = h;
                 lastExportAudioEvents = i;
-                return new FakeV53MotionResult("{\"Version\":3,\"Meta\":{\"Source\":\"v53-motion\"}}");
+                String payload = nextExportJson != null
+                        ? nextExportJson
+                        : "{\"Version\":3,\"Meta\":{\"Source\":\"v53-motion\"}}";
+                return new FakeV53MotionResult(payload);
             }
         }
 

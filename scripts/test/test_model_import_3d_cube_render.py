@@ -3,15 +3,15 @@
 
 import copy
 import hashlib
-import struct
-import zlib
 import json
 import math
 import os
-from pathlib import Path
 import runpy
+import struct
 import subprocess
 import unittest
+import zlib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-cube-render.py"))
@@ -315,7 +315,7 @@ def state_fixture():
             for i in range(6):
                 values = [
                     dict(guid=p, id=p, value=v)
-                    for p, v in zip(ORACLE["GEOMETRY"]["PARAMETERS"], pose)
+                    for p, v in zip(ORACLE["GEOMETRY"]["PARAMETERS"], pose, strict=False)
                 ]
                 actual = dict(
                     artMeshId=f"mesh-{i}",
@@ -378,7 +378,9 @@ class StateTests(unittest.TestCase):
         for field in ("initialState", "restoredState"):
             state = report["cubeRender"][field]
             state["pose"] = list(short)
-            for mesh, source in zip(state["meshes"], report["cubeGeometry"]["sources"]):
+            for mesh, source in zip(
+                state["meshes"], report["cubeGeometry"]["sources"], strict=False
+            ):
                 mesh["positions"] = ORACLE["GEOMETRY"]["truth"](source, *short)
         self.assertEqual(ORACLE["verify_state"](report)["frames"], 27)
         report["cubeGeometry"]["samples"][-1]["pose"][0] += 0.001

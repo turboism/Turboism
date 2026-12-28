@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 from .constants import DEPS_SOURCE, GENERATE, MODEL_BINDING, ROOT, TYPE_TOKEN
-
 
 # ---------------------------------------------------------------------------
 # CapabilitySelectorDependencies mirror

@@ -3,9 +3,9 @@
 
 import copy
 import importlib.util
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 

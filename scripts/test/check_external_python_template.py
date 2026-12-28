@@ -218,29 +218,31 @@ def run_check(
     if res.returncode != 0:
         fail(f"turboism-plugin init failed:\n{_log_tail(init_log)}")
 
-    # 4. Run static type checking against the installed wheel's .pyi stubs when mypy is available
+    # 4. Run static type checking against the installed wheel's .pyi stubs (fail-closed)
     mypy_bin = shutil.which("mypy")
-    if mypy_bin:
-        mypy_log = work / "logs" / "mypy.log"
-        res = _run(
-            [
-                mypy_bin,
-                "--python-executable",
-                str(venv_python),
-                "--no-incremental",
-                "--cache-dir",
-                str(work / ".mypy_cache"),
-                "main.py",
-                "tests/test_plugin.py",
-            ],
-            cwd=plugin_dir,
-            log=mypy_log,
-            env=env,
+    if not mypy_bin:
+        fail(
+            "mypy is required to validate installed turboism-sdk .pyi stubs; "
+            'install with: python3 -m pip install "mypy==2.4.1"'
         )
-        if res.returncode != 0:
-            fail(
-                f"mypy type check failed against installed turboism-sdk stubs:\n{_log_tail(mypy_log)}"
-            )
+    mypy_log = work / "logs" / "mypy.log"
+    res = _run(
+        [
+            mypy_bin,
+            "--python-executable",
+            str(venv_python),
+            "--no-incremental",
+            "--cache-dir",
+            str(work / ".mypy_cache"),
+            "main.py",
+            "tests/test_plugin.py",
+        ],
+        cwd=plugin_dir,
+        log=mypy_log,
+        env=env,
+    )
+    if res.returncode != 0:
+        fail(f"mypy type check failed against installed turboism-sdk stubs:\n{_log_tail(mypy_log)}")
 
     # 5. Run plugin unit tests inside the isolated venv
     unit_log = work / "logs" / "plugin-unittest.log"

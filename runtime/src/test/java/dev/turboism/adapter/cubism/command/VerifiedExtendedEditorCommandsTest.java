@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +56,11 @@ import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -1197,11 +1203,399 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
+    void blendShapeRequestValidationAndFactoryDefaults() {
+        final EditorBlendShapeRequest defaultReq = new EditorBlendShapeRequest();
+        assertEquals(EditorBlendShapeRequest.SourceMode.CALCULATED_FORM, defaultReq.sourceMode());
+        assertEquals(1.0f, defaultReq.blendWeight());
+        assertTrue(defaultReq.properties().isEmpty());
+
+        final EditorBlendShapeRequest clipReq = EditorBlendShapeRequest.clipboard(0.5f);
+        assertEquals(EditorBlendShapeRequest.SourceMode.CLIPBOARD, clipReq.sourceMode());
+        assertEquals(0.5f, clipReq.blendWeight());
+        assertTrue(clipReq.properties().isEmpty());
+
+        final EditorBlendShapeRequest clipFiltered =
+                EditorBlendShapeRequest.clipboard(0.25f, Set.of(EditorBlendShapeRequest.Property.ANGLE));
+        assertEquals(EditorBlendShapeRequest.SourceMode.CLIPBOARD, clipFiltered.sourceMode());
+        assertEquals(0.25f, clipFiltered.blendWeight());
+        assertEquals(Set.of(EditorBlendShapeRequest.Property.ANGLE), clipFiltered.properties());
+
+        final EditorBlendShapeRequest calcFiltered =
+                EditorBlendShapeRequest.calculatedForm(0.75f, Set.of(EditorBlendShapeRequest.Property.OPACITY));
+        assertEquals(EditorBlendShapeRequest.SourceMode.CALCULATED_FORM, calcFiltered.sourceMode());
+        assertEquals(0.75f, calcFiltered.blendWeight());
+        assertEquals(Set.of(EditorBlendShapeRequest.Property.OPACITY), calcFiltered.properties());
+
+        assertThrows(NullPointerException.class, () -> new EditorBlendShapeRequest(null, 1.0f, Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> EditorBlendShapeRequest.clipboard(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> EditorBlendShapeRequest.clipboard(Float.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> EditorBlendShapeRequest.clipboard(Float.NEGATIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> EditorBlendShapeRequest.clipboard(-0.01f));
+        assertThrows(IllegalArgumentException.class, () -> EditorBlendShapeRequest.clipboard(1.01f));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> clipFiltered.properties().add(EditorBlendShapeRequest.Property.SCALE));
+    }
+
+    @Test
+    void blendShapeClipboardDispatchesV50AndV52SignaturesWithWeightsPropertyFiltersAndGuardrails() {
+        // --- Cubism 5.0.00 branch (legacy AShapeCopyData dstShape_cache/dstShape_backup) ---
+        final FakeHost hostV50 = new FakeHost();
+        final FakeParameterControllableSource meshSource =
+                new FakeParameterControllableSource("ArtMesh0", "guid-mesh-0");
+        final FakeForm keyformV50 = new FakeForm(new float[] {2.0f, 4.0f});
+        final FakeForm calcV50 = new FakeForm(new float[] {2.0f, 4.0f});
+        hostV50.registerBlendTarget("guid-mesh-0", keyformV50, calcV50);
+        hostV50.selected.clear();
+        hostV50.selected.add(meshSource);
+        final VerifiedWave2ModelingCommandExecutor execV50 = hostV50.wave2ModelingExecutor("5.0.00");
+
+        // Missing clipboard content returns INVALID_STATE before opening Undo.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(execV50, EditorBlendShapeRequest.clipboard(0.5f)).status());
+        assertEquals(0, hostV50.undoPosition);
+        assertEquals(0, hostV50.lastModified);
+        assertFalse(hostV50.editing);
+
+        // Non-blend-shape clipboard content returns INVALID_STATE before opening Undo.
+        hostV50.clipboard.setContents(new StringSelection("not-a-blend-shape"), null);
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(execV50, EditorBlendShapeRequest.clipboard(0.5f)).status());
+        assertEquals(0, hostV50.undoPosition);
+
+        // Install valid CClipboardData_BlendShape on the clipboard.
+        final FakeForm clipTargetV50 = new FakeForm(new float[] {12.0f, 24.0f});
+        final FakeShapeCopyData copyDataV50 =
+                new FakeShapeCopyData(new FakeParameterGuid("guid-mesh-0"), clipTargetV50);
+        hostV50.setBlendShapeClipboard(List.of(copyDataV50));
+
+        // FormAnimationView and active editing are rejected before opening Undo.
+        hostV50.formAnimationViewActive = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(execV50, EditorBlendShapeRequest.clipboard(0.5f)).status());
+        hostV50.formAnimationViewActive = false;
+        hostV50.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(execV50, EditorBlendShapeRequest.clipboard(0.5f)).status());
+        hostV50.editing = false;
+        assertEquals(0, hostV50.undoPosition);
+
+        // Zero weight is a clean no-op without Undo or clipboard paste call.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(execV50, EditorBlendShapeRequest.clipboard(0.0f)).status());
+        assertEquals(0, hostV50.clipboardBlendCalls);
+        assertEquals(0, hostV50.undoPosition);
+        assertArrayEquals(new float[] {2.0f, 4.0f}, keyformV50.values());
+
+        // Weight 0.5f dispatches to the 5.0.00-5.1.03 ModelingUtil_CopyAndPaste signature and clears caches in finally.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(execV50, EditorBlendShapeRequest.clipboard(0.5f)).status());
+        assertTrue(hostV50.clipboardCopyPasteV50Called, "5.0.00 must dispatch via v50 blend-paste signature");
+        assertFalse(hostV50.clipboardCopyPasteV52Called);
+        assertEquals(0.5f, hostV50.lastClipboardWeight);
+        assertArrayEquals(new float[] {7.0f, 14.0f}, keyformV50.values());
+        assertNull(copyDataV50.dstShapeCache, "dstShape_cache must be cleared in finally");
+        assertNull(copyDataV50.dstShapeBackup, "dstShape_backup must be cleared in finally");
+        assertEquals(1, hostV50.undoPosition);
+        assertEquals(1, hostV50.inspectorRefreshes);
+
+        // Single Undo restores pre-blend state.
+        hostV50.undo();
+        assertArrayEquals(new float[] {2.0f, 4.0f}, keyformV50.values());
+
+        // Failure during v50 clipboard blend rolls back AND still clears dstShape_cache/dstShape_backup.
+        hostV50.failOnClipboardBlendCall = hostV50.clipboardBlendCalls + 1;
+        assertThrows(
+                VerifiedAccessException.class, () -> execV50.execute(EditorBlendShapeRequest.clipboard(0.5f), null));
+        hostV50.failOnClipboardBlendCall = -1;
+        assertNull(copyDataV50.dstShapeCache, "dstShape_cache must be cleared even when v50 blend fails");
+        assertNull(copyDataV50.dstShapeBackup, "dstShape_backup must be cleared even when v50 blend fails");
+        assertArrayEquals(new float[] {2.0f, 4.0f}, keyformV50.values());
+        assertEquals(0, hostV50.undoPosition);
+
+        // Unverified rollback (suppressUndo) throws RollbackFailed on v50 clipboard blend.
+        hostV50.failOnUpdateModelInstancesCall = hostV50.modelInstancesUpdateAttempts + 1;
+        hostV50.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV50.execute(EditorBlendShapeRequest.clipboard(0.5f), null));
+        hostV50.suppressUndo = false;
+        hostV50.failOnUpdateModelInstancesCall = -1;
+
+        // --- Cubism 5.3.05 branch (5.2.00-5.3.05 Map + ModelingUtil_CopyAndPaste$a cache entry) ---
+        final FakeHost hostV52 = new FakeHost();
+        final FakeParameterControllableSource rotSource = new FakeParameterControllableSource("Rot0", "guid-rot-0");
+        final FakeRotationDeformerForm rotKeyform = new FakeRotationDeformerForm(
+                new float[] {10.0f},
+                10.0f,
+                20.0f,
+                0.0f,
+                1.0f,
+                false,
+                false,
+                1.0f,
+                new FakeFloatColor(1f, 1f, 1f, 1f),
+                new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakeRotationDeformerForm rotClipForm = new FakeRotationDeformerForm(
+                new float[] {50.0f},
+                50.0f,
+                60.0f,
+                90.0f,
+                2.0f,
+                true,
+                true,
+                0.4f,
+                new FakeFloatColor(0.2f, 0.3f, 0.4f, 1f),
+                new FakeFloatColor(0.5f, 0.6f, 0.7f, 1f));
+        hostV52.registerBlendTarget("guid-rot-0", rotKeyform, rotKeyform.deepCopy());
+        hostV52.selected.clear();
+        hostV52.selected.add(rotSource);
+        hostV52.setBlendShapeClipboard(
+                List.of(new FakeShapeCopyData(new FakeParameterGuid("guid-rot-0"), rotClipForm)));
+        final VerifiedWave2ModelingCommandExecutor execV52 = hostV52.wave2ModelingExecutor("5.3.05");
+
+        // Property filter restricts clipboard blend to ANGLE and OPACITY only.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                execV52,
+                                EditorBlendShapeRequest.clipboard(
+                                        0.5f,
+                                        Set.of(
+                                                EditorBlendShapeRequest.Property.ANGLE,
+                                                EditorBlendShapeRequest.Property.OPACITY)))
+                        .status());
+        assertTrue(hostV52.clipboardCopyPasteV52Called, "5.3.05 must dispatch via v52 Map signature");
+        assertFalse(hostV52.clipboardCopyPasteV50Called);
+        assertEquals(45.0f, rotKeyform.getAngle(), 1e-4f);
+        assertEquals(0.7f, rotKeyform.getOpacity(), 1e-4f);
+        // Excluded properties must remain restored to their exact pre-blend values.
+        assertArrayEquals(new float[] {10.0f}, rotKeyform.values());
+        assertEquals(10.0f, rotKeyform.getOriginX());
+        assertEquals(20.0f, rotKeyform.getOriginY());
+        assertEquals(1.0f, rotKeyform.getScale());
+        assertFalse(rotKeyform.isReflectX());
+        assertFalse(rotKeyform.isReflectY());
+        assertEquals(1.0f, rotKeyform.getMultiplyColor().getR());
+        assertEquals(0.0f, rotKeyform.getScreenColor().getR());
+
+        hostV52.undo();
+        assertEquals(0.0f, rotKeyform.getAngle());
+        assertEquals(1.0f, rotKeyform.getOpacity());
+
+        // Unverified rollback (suppressUndo) throws RollbackFailed on v52 clipboard blend.
+        hostV52.failOnUpdateModelInstancesCall = hostV52.modelInstancesUpdateAttempts + 1;
+        hostV52.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> execV52.execute(EditorBlendShapeRequest.clipboard(0.5f), null));
+        hostV52.suppressUndo = false;
+        hostV52.failOnUpdateModelInstancesCall = -1;
+    }
+
+    @Test
+    void blendShapeRotationDeformerNonOriginPropertiesAreNotSkippedAndVerifyRollback() {
+        final FakeHost host = new FakeHost();
+        final FakeParameterControllableSource source = new FakeParameterControllableSource("RotDeformer", "guid-rot");
+        // Identical vertex coordinates & origin, but angle/scale/reflectX/reflectY differ.
+        final FakeRotationDeformerForm keyform = new FakeRotationDeformerForm(
+                new float[] {5.0f},
+                10.0f,
+                20.0f,
+                0.0f,
+                1.0f,
+                false,
+                false,
+                1.0f,
+                new FakeFloatColor(1f, 1f, 1f, 1f),
+                new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakeRotationDeformerForm calculated = new FakeRotationDeformerForm(
+                new float[] {5.0f},
+                10.0f,
+                20.0f,
+                60.0f,
+                2.0f,
+                true,
+                true,
+                1.0f,
+                new FakeFloatColor(1f, 1f, 1f, 1f),
+                new FakeFloatColor(0f, 0f, 0f, 1f));
+        host.registerBlendTarget("guid-rot", keyform, calculated);
+        host.selected.clear();
+        host.selected.add(source);
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // Filtered blend (ANGLE + SCALE only) must NOT skip as no-op and must preserve reflect flags.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        0.5f,
+                                        Set.of(
+                                                EditorBlendShapeRequest.Property.ANGLE,
+                                                EditorBlendShapeRequest.Property.SCALE)))
+                        .status());
+        assertEquals(30.0f, keyform.getAngle(), 1e-4f);
+        assertEquals(1.5f, keyform.getScale(), 1e-4f);
+        assertFalse(keyform.isReflectX(), "excluded REFLECT_X must not change");
+        assertFalse(keyform.isReflectY(), "excluded REFLECT_Y must not change");
+        assertEquals(1, host.undoPosition);
+
+        host.undo();
+        assertEquals(0.0f, keyform.getAngle());
+        assertEquals(1.0f, keyform.getScale());
+
+        // Rollback readback failure on non-vertex rotation properties must throw RollbackFailed.
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> executor.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null),
+                "rotation deformer rollback readback must fail closed even when vertex coordinates are unchanged");
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+    }
+
+    @Test
+    void blendShapeDrawableAndDeformerColorsOpacityDrawOrderAndGlueIntensity() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // 1. ACDrawableForm: identical vertices, differing drawOrder/opacity/multiplyColor/screenColor.
+        final FakeParameterControllableSource drawableSrc =
+                new FakeParameterControllableSource("Drawable0", "guid-draw");
+        final FakeDrawableForm drawableKey = new FakeDrawableForm(
+                new float[] {1.0f, 2.0f},
+                500,
+                1.0f,
+                new FakeFloatColor(1f, 1f, 1f, 1f),
+                new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakeDrawableForm drawableCalc = new FakeDrawableForm(
+                new float[] {1.0f, 2.0f},
+                700,
+                0.2f,
+                new FakeFloatColor(0.2f, 0.4f, 0.6f, 1f),
+                new FakeFloatColor(0.8f, 0.6f, 0.4f, 1f));
+        host.registerBlendTarget("guid-draw", drawableKey, drawableCalc);
+        host.selected.clear();
+        host.selected.add(drawableSrc);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f,
+                                        Set.of(
+                                                EditorBlendShapeRequest.Property.DRAW_ORDER,
+                                                EditorBlendShapeRequest.Property.MULTIPLY_COLOR)))
+                        .status());
+        assertEquals(700, drawableKey.getDrawOrder());
+        assertEquals(0.2f, drawableKey.getMultiplyColor().getR(), 1e-4f);
+        assertEquals(1.0f, drawableKey.getOpacity(), "excluded OPACITY must remain unchanged");
+        assertEquals(0.0f, drawableKey.getScreenColor().getR(), "excluded SCREEN_COLOR must remain unchanged");
+        host.undo();
+        assertEquals(500, drawableKey.getDrawOrder());
+        assertEquals(1.0f, drawableKey.getMultiplyColor().getR());
+
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> executor.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null));
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+
+        // 2. ACDeformerForm: identical vertices, differing opacity/multiplyColor/screenColor.
+        final FakeParameterControllableSource deformerSrc =
+                new FakeParameterControllableSource("Deformer0", "guid-def");
+        final FakeDeformerForm deformerKey = new FakeDeformerForm(
+                new float[] {3.0f, 4.0f}, 1.0f, new FakeFloatColor(1f, 1f, 1f, 1f), new FakeFloatColor(0f, 0f, 0f, 1f));
+        final FakeDeformerForm deformerCalc = new FakeDeformerForm(
+                new float[] {3.0f, 4.0f},
+                0.4f,
+                new FakeFloatColor(0.5f, 0.5f, 0.5f, 1f),
+                new FakeFloatColor(0.3f, 0.6f, 0.9f, 1f));
+        host.registerBlendTarget("guid-def", deformerKey, deformerCalc);
+        host.selected.clear();
+        host.selected.add(deformerSrc);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.SCREEN_COLOR)))
+                        .status());
+        assertEquals(0.3f, deformerKey.getScreenColor().getR(), 1e-4f);
+        assertEquals(1.0f, deformerKey.getOpacity(), "excluded deformer OPACITY must remain unchanged");
+        assertEquals(1.0f, deformerKey.getMultiplyColor().getR(), "excluded MULTIPLY_COLOR must remain unchanged");
+        host.undo();
+        assertEquals(0.0f, deformerKey.getScreenColor().getR());
+
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> executor.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null));
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+
+        // 3. CGlueForm: EMPTY getAllPointRef() list, differing intensity (regression for List.of().equals(List.of())).
+        final FakeParameterControllableSource glueSrc = new FakeParameterControllableSource("Glue0", "guid-glue");
+        final FakeGlueForm glueKey = new FakeGlueForm(0.2f);
+        final FakeGlueForm glueCalc = new FakeGlueForm(0.8f);
+        assertTrue(glueKey.getAllPointRef().isEmpty(), "CGlueForm must have empty point list");
+        host.registerBlendTarget("guid-glue", glueKey, glueCalc);
+        host.selected.clear();
+        host.selected.add(glueSrc);
+
+        // Excluding GLUE_INTENSITY must detect a no-op and avoid creating an Undo entry.
+        final int undoBeforeGlueNoOp = host.undoPosition;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                EditorBlendShapeRequest.calculatedForm(
+                                        1.0f, Set.of(EditorBlendShapeRequest.Property.POSITION)))
+                        .status());
+        assertEquals(undoBeforeGlueNoOp, host.undoPosition, "filtered-out CGlueForm must be treated as no-op");
+        assertEquals(0.2f, glueKey.getIntensity());
+
+        // Blending CGlueForm at 0.5f must NOT skip as no-op despite empty point list.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, EditorBlendShapeRequest.calculatedForm(0.5f)).status());
+        assertEquals(0.5f, glueKey.getIntensity(), 1e-4f);
+        assertEquals(undoBeforeGlueNoOp + 1, host.undoPosition);
+        host.undo();
+        assertEquals(0.2f, glueKey.getIntensity(), 1e-4f);
+
+        // Rollback readback on CGlueForm must fail closed with RollbackFailed when undo does not restore intensity.
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> executor.execute(EditorBlendShapeRequest.calculatedForm(1.0f), null),
+                "CGlueForm rollback readback must fail closed when intensity is not restored");
+        host.suppressUndo = false;
+        host.failOnUpdateModelInstancesCall = -1;
+    }
+
+    @Test
     void executorsContainZeroTimersPollingOrHardcodedObfuscatedHostNames() throws Exception {
         final List<Path> sources = List.of(
                 Path.of(
                         "src/main/java/dev/turboism/adapter/cubism/command/VerifiedValidationAndToolsCommandExecutor.java"),
                 Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedWave2ModelingCommandExecutor.java"),
+                Path.of("src/main/java/dev/turboism/adapter/cubism/command/FormPropertySnapshot.java"),
                 Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedTypedEditorCommandOperations.java"));
         for (final Path source : sources) {
             final String content = Files.readString(source);
@@ -1437,6 +1831,12 @@ final class VerifiedExtendedEditorCommandsTest {
         int showViewerLaunches;
         int blendInterpolations;
         float lastBlendWeight;
+        int clipboardBlendCalls;
+        float lastClipboardWeight;
+        boolean clipboardCopyPasteV50Called;
+        boolean clipboardCopyPasteV52Called;
+        int failOnClipboardBlendCall = -1;
+        final Clipboard clipboard = new Clipboard("fake-cubism-clipboard");
         boolean editing;
         boolean headless = true;
         boolean formAnimationViewActive;
@@ -1501,7 +1901,14 @@ final class VerifiedExtendedEditorCommandsTest {
             textureAtlases.add(defaultAtlas);
             FakeIdConverter.a = new FakeIdConverter();
             FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
+            FakeCopyPasteUtil.INSTANCE = new FakeCopyPasteUtil();
             current = this;
+        }
+
+        void setBlendShapeClipboard(final List<FakeShapeCopyData> entries) {
+            final FakeClipboardBlendShape data = new FakeClipboardBlendShape(entries);
+            final FakeClipboardTransferable transferable = new FakeClipboardTransferable(data);
+            clipboard.setContents(transferable, null);
         }
 
         private static CubismModel fakeCubismModel() {
@@ -1641,6 +2048,12 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.staticMethod(
                             APP_INSTANCE_ALIAS, app, "instance", "()L" + app + ";", PUBLIC | STATIC),
                     StaticSelector.method(
+                            Aliases.CANVAS_COMPLETE_PACK,
+                            app,
+                            "completePack",
+                            "()L" + internal(FakeCompletePack.class) + ";",
+                            PUBLIC),
+                    StaticSelector.method(
                             Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app, "currentViewContext", "()L" + view + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, view),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, view, "modelingDoc", "()L" + doc + ";", PUBLIC),
@@ -1749,8 +2162,19 @@ final class VerifiedExtendedEditorCommandsTest {
             final String model = internal(FakeModel.class);
             final String controllableInstance = internal(FakeControllableInstance.class);
             final String form = internal(FakeForm.class);
+            final String rotForm = internal(FakeRotationDeformerForm.class);
+            final String drawableForm = internal(FakeDrawableForm.class);
+            final String deformerForm = internal(FakeDeformerForm.class);
+            final String glueForm = internal(FakeGlueForm.class);
+            final String floatColor = internal(FakeFloatColor.class);
             final String pointRef = internal(FakePointRef.class);
             final String vector2 = internal(FakeVector2.class);
+            final String clipTransferable = internal(FakeClipboardTransferable.class);
+            final String clipBlendShape = internal(FakeClipboardBlendShape.class);
+            final String shapeCopyData = internal(FakeShapeCopyData.class);
+            final String copyableDefaultImpls = internal(FakeCopyableDefaultImpls.class);
+            final String copyPasteUtil = internal(FakeCopyPasteUtil.class);
+            final String copyPasteCacheEntry = internal(FakeCopyPasteCacheEntry.class);
             final List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
@@ -2113,6 +2537,12 @@ final class VerifiedExtendedEditorCommandsTest {
                             "()L" + form + ";",
                             PUBLIC),
                     StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_INTERPOLATED_FORM,
+                            controllableInstance,
+                            "getInterpolatedForm",
+                            "()L" + form + ";",
+                            PUBLIC),
+                    StaticSelector.method(
                             Aliases.EXTENDED_FORM_INTERPOLATE, form, "interpolate", "(L" + form + ";F)V", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_FORM_GET_ALL_POINT_REF,
@@ -2122,8 +2552,206 @@ final class VerifiedExtendedEditorCommandsTest {
                             PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_POINT_REF_GET_POS, pointRef, "getPos", "()L" + vector2 + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_POINT_REF_MOVE_TO_ON_LOCAL,
+                            pointRef,
+                            "moveToOnLocal",
+                            "(L" + vector2 + ";F)V",
+                            PUBLIC),
+                    StaticSelector.constructor(Aliases.EXTENDED_VECTOR2_CTOR, vector2, "(FF)V", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_VECTOR2_GET_X, vector2, "getX", "()F", PUBLIC),
-                    StaticSelector.method(Aliases.EXTENDED_VECTOR2_GET_Y, vector2, "getY", "()F", PUBLIC)));
+                    StaticSelector.method(Aliases.EXTENDED_VECTOR2_GET_Y, vector2, "getY", "()F", PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_CLASS, rotForm),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_ORIGIN_X, rotForm, "getOriginX", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_ORIGIN_X,
+                            rotForm,
+                            "setOriginX",
+                            "(F)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_ORIGIN_Y, rotForm, "getOriginY", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_ORIGIN_Y,
+                            rotForm,
+                            "setOriginY",
+                            "(F)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_ANGLE, rotForm, "getAngle", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_ANGLE, rotForm, "setAngle", "(F)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_SCALE, rotForm, "getScale", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_SCALE, rotForm, "setScale", "(F)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_IS_REFLECT_X, rotForm, "isReflectX", "()Z", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_REFLECT_X,
+                            rotForm,
+                            "setReflectX",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_IS_REFLECT_Y, rotForm, "isReflectY", "()Z", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_REFLECT_Y,
+                            rotForm,
+                            "setReflectY",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_DRAWABLE_FORM_CLASS, drawableForm),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_FORM_GET_DRAW_ORDER, drawableForm, "getDrawOrder", "()I", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_FORM_SET_DRAW_ORDER,
+                            drawableForm,
+                            "setDrawOrder",
+                            "(I)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_FORM_GET_OPACITY, drawableForm, "getOpacity", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_FORM_SET_OPACITY, drawableForm, "setOpacity", "(F)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_FORM_GET_MULTIPLY_COLOR,
+                            drawableForm,
+                            "getMultiplyColor",
+                            "()L" + floatColor + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_FORM_GET_SCREEN_COLOR,
+                            drawableForm,
+                            "getScreenColor",
+                            "()L" + floatColor + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_DEFORMER_FORM_CLASS, deformerForm),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DEFORMER_FORM_GET_OPACITY, deformerForm, "getOpacity", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DEFORMER_FORM_SET_OPACITY, deformerForm, "setOpacity", "(F)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DEFORMER_FORM_GET_MULTIPLY_COLOR,
+                            deformerForm,
+                            "getMultiplyColor",
+                            "()L" + floatColor + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR,
+                            deformerForm,
+                            "getScreenColor",
+                            "()L" + floatColor + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_GLUE_FORM_CLASS, glueForm),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_GLUE_FORM_GET_INTENSITY, glueForm, "getIntensity", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_GLUE_FORM_SET_INTENSITY, glueForm, "setIntensity", "(F)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_R, floatColor, "getR", "()F", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_G, floatColor, "getG", "()F", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_B, floatColor, "getB", "()F", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_FLOAT_COLOR_GET_A, floatColor, "getA", "()F", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_FLOAT_COLOR_SET_RGBA, floatColor, "setRgba", "(FFFF)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_COMPLETE_PACK_GET_CLIPBOARD,
+                            completePack,
+                            "getClipboard",
+                            "()Ljava/awt/datatransfer/Clipboard;",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_CLASS, clipTransferable),
+                    StaticSelector.staticMethod(
+                            Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_FLAVOR,
+                            clipTransferable,
+                            "getFlavor",
+                            "()Ljava/awt/datatransfer/DataFlavor;",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_DATA,
+                            clipTransferable,
+                            "getData",
+                            "()Ljava/lang/Object;",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_CLASS, clipBlendShape),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_GET_COPY_DATA_LIST,
+                            clipBlendShape,
+                            "getDataList",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_SHAPE_COPY_DATA_CLASS, shapeCopyData),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_SHAPE_COPY_DATA_GET_GUID,
+                            shapeCopyData,
+                            "getTargetGuid",
+                            "()L" + guid + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE,
+                            shapeCopyData,
+                            "isCompatible",
+                            "(L" + controllableInstance + ";)Z",
+                            PUBLIC),
+                    StaticSelector.staticMethod(
+                            Aliases.EXTENDED_COPYABLE_COPY_DEFAULT,
+                            copyableDefaultImpls,
+                            "copyDefault",
+                            "(L" + form + ";Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
+                            PUBLIC | STATIC),
+                    StaticSelector.field(
+                            Aliases.EXTENDED_COPY_PASTE_UTIL_INSTANCE,
+                            copyPasteUtil,
+                            "INSTANCE",
+                            "L" + copyPasteUtil + ";",
+                            PUBLIC | STATIC)));
+            if (version.compareTo("5.2.00") < 0) {
+                selectors.addAll(List.of(
+                        StaticSelector.method(
+                                Aliases.EXTENDED_COPY_PASTE_V50_BLEND_SHAPE_ENTRY,
+                                copyPasteUtil,
+                                "blendShapeEntryV50",
+                                "()V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE,
+                                shapeCopyData,
+                                "setDstShapeCache",
+                                "(L" + form + ";)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP,
+                                shapeCopyData,
+                                "setDstShapeBackup",
+                                "(L" + form + ";)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_COPY_PASTE_V50_BLEND_PASTE,
+                                copyPasteUtil,
+                                "applyBlendShapeV50",
+                                "(Ljava/util/List;FLjava/util/List;Ljava/util/List;)V",
+                                PUBLIC)));
+            } else {
+                selectors.addAll(List.of(
+                        StaticSelector.method(
+                                Aliases.EXTENDED_COPY_PASTE_V52_BLEND_SHAPE_ENTRY,
+                                copyPasteUtil,
+                                "blendShapeEntryV52",
+                                "()V",
+                                PUBLIC),
+                        StaticSelector.constructor(
+                                Aliases.EXTENDED_COPY_PASTE_V52_CACHE_ENTRY_CTOR,
+                                copyPasteCacheEntry,
+                                "(L" + guid + ";L" + form + ";L" + form + ";L" + form + ";)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_COPY_PASTE_V52_APPLY_MAP,
+                                copyPasteUtil,
+                                "applyBlendShapeV52",
+                                "(Ljava/util/Map;FLjava/util/List;Z)V",
+                                PUBLIC)));
+            }
             if (version.compareTo("5.1.00") >= 0) {
                 selectors.addAll(List.of(
                         StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_CONFIG, autoYureConfig),
@@ -2228,6 +2856,10 @@ final class VerifiedExtendedEditorCommandsTest {
         public FakeUpdateManager updateManager() {
             return new FakeUpdateManager();
         }
+
+        public FakeCompletePack completePack() {
+            return new FakeCompletePack();
+        }
     }
 
     /** Static host helper mirroring {@code CUpdateManager.updateInspector$default}. */
@@ -2260,10 +2892,14 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake complete pack exposing the editor update manager. */
+    /** Fake complete pack exposing the editor update manager and clipboard. */
     static final class FakeCompletePack {
         public FakeUpdateManager getUpdateManager() {
             return new FakeUpdateManager();
+        }
+
+        public Clipboard getClipboard() {
+            return FakeHost.current.clipboard;
         }
     }
 
@@ -2316,14 +2952,18 @@ final class VerifiedExtendedEditorCommandsTest {
         public FakeForm getCalculatedForm() {
             return calculatedForm;
         }
+
+        public FakeForm getInterpolatedForm() {
+            return calculatedForm;
+        }
     }
 
     /** Fake GVector2 exposing getX() and getY(). */
-    static final class FakeVector2 {
+    public static final class FakeVector2 {
         private final float x;
         private final float y;
 
-        FakeVector2(final float x, final float y) {
+        public FakeVector2(final float x, final float y) {
             this.x = x;
             this.y = y;
         }
@@ -2337,31 +2977,89 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake IPointRef exposing getPos(). */
+    /** Fake IPointRef exposing getPos() and moveToOnLocal(GVector2). */
     static final class FakePointRef {
-        private final FakeVector2 pos;
+        private final FakeForm owner;
+        private final int index;
 
-        FakePointRef(final FakeVector2 pos) {
-            this.pos = pos;
+        FakePointRef(final FakeForm owner, final int index) {
+            this.owner = owner;
+            this.index = index;
         }
 
         public FakeVector2 getPos() {
-            return pos;
+            return new FakeVector2(owner.values[index], owner.yValues[index]);
+        }
+
+        public void moveToOnLocal(final FakeVector2 pos, final float weight) {
+            owner.values[index] = pos.getX();
+            owner.yValues[index] = pos.getY();
+        }
+    }
+
+    /** Fake mutable float RGBA color mirroring Cubism {@code GFloatColor}. */
+    static final class FakeFloatColor {
+        private float r;
+        private float g;
+        private float b;
+        private float a;
+
+        FakeFloatColor(final float r, final float g, final float b, final float a) {
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+        }
+
+        public float getR() {
+            return r;
+        }
+
+        public float getG() {
+            return g;
+        }
+
+        public float getB() {
+            return b;
+        }
+
+        public float getA() {
+            return a;
+        }
+
+        public void setRgba(final float r, final float g, final float b, final float a) {
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+        }
+
+        FakeFloatColor copy() {
+            return new FakeFloatColor(r, g, b, a);
+        }
+
+        void interpolateFrom(final FakeFloatColor base, final FakeFloatColor target, final float weight) {
+            this.r = base.r + (target.r - base.r) * weight;
+            this.g = base.g + (target.g - base.g) * weight;
+            this.b = base.b + (target.b - base.b) * weight;
+            this.a = base.a + (target.a - base.a) * weight;
         }
     }
 
     /** Fake ACForm exposing interpolate(ACForm, float) and getAllPointRef() with mutable keyform values. */
-    static final class FakeForm {
-        private final float[] values;
+    static class FakeForm {
+        final float[] values;
+        final float[] yValues;
 
         FakeForm(final float[] initialValues) {
             this.values = initialValues.clone();
+            this.yValues = new float[initialValues.length];
         }
 
         public List<FakePointRef> getAllPointRef() {
             final List<FakePointRef> refs = new ArrayList<>(values.length);
-            for (float value : values) {
-                refs.add(new FakePointRef(new FakeVector2(value, 0.0f)));
+            for (int i = 0; i < values.length; i++) {
+                refs.add(new FakePointRef(this, i));
             }
             return refs;
         }
@@ -2371,11 +3069,16 @@ final class VerifiedExtendedEditorCommandsTest {
             if (FakeHost.current.failOnBlendInterpolate || FakeHost.current.failOnBlendInterpolateCall == callNumber) {
                 throw new IllegalStateException("fake host refused blend interpolate");
             }
-            for (int i = 0; i < Math.min(values.length, other.values.length); i++) {
-                values[i] = values[i] + (other.values[i] - values[i]) * weight;
-            }
+            interpolateFrom(this.deepCopy(), other, weight);
             FakeHost.current.blendInterpolations++;
             FakeHost.current.lastBlendWeight = weight;
+        }
+
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            for (int i = 0; i < Math.min(values.length, Math.min(base.values.length, target.values.length)); i++) {
+                values[i] = base.values[i] + (target.values[i] - base.values[i]) * weight;
+                yValues[i] = base.yValues[i] + (target.yValues[i] - base.yValues[i]) * weight;
+            }
         }
 
         float[] values() {
@@ -2384,6 +3087,473 @@ final class VerifiedExtendedEditorCommandsTest {
 
         void restore(final float[] snapshot) {
             System.arraycopy(snapshot, 0, values, 0, Math.min(values.length, snapshot.length));
+        }
+
+        FakeForm deepCopy() {
+            final FakeForm copy = new FakeForm(values);
+            System.arraycopy(yValues, 0, copy.yValues, 0, yValues.length);
+            return copy;
+        }
+
+        void restoreFrom(final FakeForm snapshot) {
+            System.arraycopy(snapshot.values, 0, values, 0, Math.min(values.length, snapshot.values.length));
+            System.arraycopy(snapshot.yValues, 0, yValues, 0, Math.min(yValues.length, snapshot.yValues.length));
+        }
+    }
+
+    /** Fake ACDeformerForm exposing opacity, multiplyColor, and screenColor. */
+    static class FakeDeformerForm extends FakeForm {
+        private float opacity;
+        private final FakeFloatColor multiplyColor;
+        private final FakeFloatColor screenColor;
+
+        FakeDeformerForm(
+                final float[] initialValues,
+                final float opacity,
+                final FakeFloatColor multiplyColor,
+                final FakeFloatColor screenColor) {
+            super(initialValues);
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor.copy();
+            this.screenColor = screenColor.copy();
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+
+        @Override
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            super.interpolateFrom(base, target, weight);
+            if (base instanceof FakeDeformerForm b && target instanceof FakeDeformerForm t) {
+                this.opacity = b.opacity + (t.opacity - b.opacity) * weight;
+                this.multiplyColor.interpolateFrom(b.multiplyColor, t.multiplyColor, weight);
+                this.screenColor.interpolateFrom(b.screenColor, t.screenColor, weight);
+            }
+        }
+
+        @Override
+        FakeDeformerForm deepCopy() {
+            final FakeDeformerForm copy = new FakeDeformerForm(values, opacity, multiplyColor, screenColor);
+            System.arraycopy(yValues, 0, copy.yValues, 0, yValues.length);
+            return copy;
+        }
+
+        @Override
+        void restoreFrom(final FakeForm snapshot) {
+            super.restoreFrom(snapshot);
+            if (snapshot instanceof FakeDeformerForm s) {
+                this.opacity = s.opacity;
+                this.multiplyColor.setRgba(
+                        s.multiplyColor.getR(), s.multiplyColor.getG(), s.multiplyColor.getB(), s.multiplyColor.getA());
+                this.screenColor.setRgba(
+                        s.screenColor.getR(), s.screenColor.getG(), s.screenColor.getB(), s.screenColor.getA());
+            }
+        }
+    }
+
+    /** Fake CRotationDeformerForm extending ACDeformerForm with origin, angle, scale, and reflect flags. */
+    static final class FakeRotationDeformerForm extends FakeDeformerForm {
+        private float originX;
+        private float originY;
+        private float angle;
+        private float scale;
+        private boolean reflectX;
+        private boolean reflectY;
+
+        FakeRotationDeformerForm(
+                final float[] initialValues,
+                final float originX,
+                final float originY,
+                final float angle,
+                final float scale,
+                final boolean reflectX,
+                final boolean reflectY,
+                final float opacity,
+                final FakeFloatColor multiplyColor,
+                final FakeFloatColor screenColor) {
+            super(initialValues, opacity, multiplyColor, screenColor);
+            this.originX = originX;
+            this.originY = originY;
+            this.angle = angle;
+            this.scale = scale;
+            this.reflectX = reflectX;
+            this.reflectY = reflectY;
+        }
+
+        public float getOriginX() {
+            return originX;
+        }
+
+        public void setOriginX(final float originX) {
+            this.originX = originX;
+            if (values.length > 0) {
+                values[0] = originX;
+            }
+        }
+
+        public float getOriginY() {
+            return originY;
+        }
+
+        public void setOriginY(final float originY) {
+            this.originY = originY;
+            if (yValues.length > 0) {
+                yValues[0] = originY;
+            }
+        }
+
+        public float getAngle() {
+            return angle;
+        }
+
+        public void setAngle(final float angle) {
+            this.angle = angle;
+        }
+
+        public float getScale() {
+            return scale;
+        }
+
+        public void setScale(final float scale) {
+            this.scale = scale;
+        }
+
+        public boolean isReflectX() {
+            return reflectX;
+        }
+
+        public void setReflectX(final boolean reflectX) {
+            this.reflectX = reflectX;
+        }
+
+        public boolean isReflectY() {
+            return reflectY;
+        }
+
+        public void setReflectY(final boolean reflectY) {
+            this.reflectY = reflectY;
+        }
+
+        @Override
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            super.interpolateFrom(base, target, weight);
+            if (base instanceof FakeRotationDeformerForm b && target instanceof FakeRotationDeformerForm t) {
+                this.originX = b.originX + (t.originX - b.originX) * weight;
+                this.originY = b.originY + (t.originY - b.originY) * weight;
+                this.angle = b.angle + (t.angle - b.angle) * weight;
+                this.scale = b.scale + (t.scale - b.scale) * weight;
+                this.reflectX = weight >= 0.5f ? t.reflectX : b.reflectX;
+                this.reflectY = weight >= 0.5f ? t.reflectY : b.reflectY;
+            }
+        }
+
+        @Override
+        FakeRotationDeformerForm deepCopy() {
+            final FakeRotationDeformerForm copy = new FakeRotationDeformerForm(
+                    values,
+                    originX,
+                    originY,
+                    angle,
+                    scale,
+                    reflectX,
+                    reflectY,
+                    getOpacity(),
+                    getMultiplyColor(),
+                    getScreenColor());
+            System.arraycopy(yValues, 0, copy.yValues, 0, yValues.length);
+            return copy;
+        }
+
+        @Override
+        void restoreFrom(final FakeForm snapshot) {
+            super.restoreFrom(snapshot);
+            if (snapshot instanceof FakeRotationDeformerForm s) {
+                this.originX = s.originX;
+                this.originY = s.originY;
+                this.angle = s.angle;
+                this.scale = s.scale;
+                this.reflectX = s.reflectX;
+                this.reflectY = s.reflectY;
+            }
+        }
+    }
+
+    /** Fake ACDrawableForm exposing drawOrder, opacity, multiplyColor, and screenColor. */
+    static final class FakeDrawableForm extends FakeForm {
+        private int drawOrder;
+        private float opacity;
+        private final FakeFloatColor multiplyColor;
+        private final FakeFloatColor screenColor;
+
+        FakeDrawableForm(
+                final float[] initialValues,
+                final int drawOrder,
+                final float opacity,
+                final FakeFloatColor multiplyColor,
+                final FakeFloatColor screenColor) {
+            super(initialValues);
+            this.drawOrder = drawOrder;
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor.copy();
+            this.screenColor = screenColor.copy();
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int drawOrder) {
+            this.drawOrder = drawOrder;
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+
+        @Override
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            super.interpolateFrom(base, target, weight);
+            if (base instanceof FakeDrawableForm b && target instanceof FakeDrawableForm t) {
+                this.drawOrder = Math.round(b.drawOrder + (t.drawOrder - b.drawOrder) * weight);
+                this.opacity = b.opacity + (t.opacity - b.opacity) * weight;
+                this.multiplyColor.interpolateFrom(b.multiplyColor, t.multiplyColor, weight);
+                this.screenColor.interpolateFrom(b.screenColor, t.screenColor, weight);
+            }
+        }
+
+        @Override
+        FakeDrawableForm deepCopy() {
+            final FakeDrawableForm copy = new FakeDrawableForm(values, drawOrder, opacity, multiplyColor, screenColor);
+            System.arraycopy(yValues, 0, copy.yValues, 0, yValues.length);
+            return copy;
+        }
+
+        @Override
+        void restoreFrom(final FakeForm snapshot) {
+            super.restoreFrom(snapshot);
+            if (snapshot instanceof FakeDrawableForm s) {
+                this.drawOrder = s.drawOrder;
+                this.opacity = s.opacity;
+                this.multiplyColor.setRgba(
+                        s.multiplyColor.getR(), s.multiplyColor.getG(), s.multiplyColor.getB(), s.multiplyColor.getA());
+                this.screenColor.setRgba(
+                        s.screenColor.getR(), s.screenColor.getG(), s.screenColor.getB(), s.screenColor.getA());
+            }
+        }
+    }
+
+    /** Fake CGlueForm with an empty vertex list and mutable glue intensity. */
+    static final class FakeGlueForm extends FakeForm {
+        private float intensity;
+
+        FakeGlueForm(final float intensity) {
+            super(new float[0]);
+            this.intensity = intensity;
+        }
+
+        public float getIntensity() {
+            return intensity;
+        }
+
+        public void setIntensity(final float intensity) {
+            this.intensity = intensity;
+        }
+
+        @Override
+        void interpolateFrom(final FakeForm base, final FakeForm target, final float weight) {
+            if (base instanceof FakeGlueForm b && target instanceof FakeGlueForm t) {
+                this.intensity = b.intensity + (t.intensity - b.intensity) * weight;
+            }
+        }
+
+        @Override
+        FakeGlueForm deepCopy() {
+            return new FakeGlueForm(intensity);
+        }
+
+        @Override
+        void restoreFrom(final FakeForm snapshot) {
+            if (snapshot instanceof FakeGlueForm s) {
+                this.intensity = s.intensity;
+            }
+        }
+    }
+
+    /** Fake CClipboardTransferable wrapping Cubism clipboard payloads. */
+    static final class FakeClipboardTransferable implements Transferable {
+        static final DataFlavor FLAVOR = new DataFlavor(FakeClipboardTransferable.class, "FakeCubismClipboard");
+        private final Object data;
+
+        FakeClipboardTransferable(final Object data) {
+            this.data = data;
+        }
+
+        public static DataFlavor getFlavor() {
+            return FLAVOR;
+        }
+
+        public Object getData() {
+            return data;
+        }
+
+        @Override
+        public DataFlavor[] getTransferDataFlavors() {
+            return new DataFlavor[] {FLAVOR};
+        }
+
+        @Override
+        public boolean isDataFlavorSupported(final DataFlavor flavor) {
+            return FLAVOR.equals(flavor);
+        }
+
+        @Override
+        public Object getTransferData(final DataFlavor flavor) throws UnsupportedFlavorException {
+            if (!FLAVOR.equals(flavor)) {
+                throw new UnsupportedFlavorException(flavor);
+            }
+            return this;
+        }
+    }
+
+    /** Fake CClipboardData_BlendShape holding shape copy data entries. */
+    static final class FakeClipboardBlendShape {
+        private final List<FakeShapeCopyData> dataList;
+
+        FakeClipboardBlendShape(final List<FakeShapeCopyData> dataList) {
+            this.dataList = List.copyOf(dataList);
+        }
+
+        public List<FakeShapeCopyData> getDataList() {
+            return dataList;
+        }
+    }
+
+    /** Fake AShapeCopyData carrying copied form data and legacy 5.0-5.1 cache slots. */
+    static final class FakeShapeCopyData {
+        private final FakeParameterGuid targetGuid;
+        final FakeForm copiedForm;
+        FakeForm dstShapeCache;
+        FakeForm dstShapeBackup;
+
+        FakeShapeCopyData(final FakeParameterGuid targetGuid, final FakeForm copiedForm) {
+            this.targetGuid = targetGuid;
+            this.copiedForm = copiedForm;
+        }
+
+        public FakeParameterGuid getTargetGuid() {
+            return targetGuid;
+        }
+
+        public boolean isCompatible(final FakeControllableInstance instance) {
+            return instance != null && instance.getCurrentKeyform().getClass() == copiedForm.getClass();
+        }
+
+        public void setDstShapeCache(final FakeForm cache) {
+            this.dstShapeCache = cache;
+        }
+
+        public void setDstShapeBackup(final FakeForm backup) {
+            this.dstShapeBackup = backup;
+        }
+    }
+
+    /** Fake ICopyable$b default clone helper. */
+    static final class FakeCopyableDefaultImpls {
+        public static Object copyDefault(
+                final FakeForm form, final Object copyOption, final int flags, final Object extra) {
+            return form.deepCopy();
+        }
+    }
+
+    /** Fake ModelingUtil_CopyAndPaste$a cache entry for Cubism 5.2.00-5.3.05. */
+    public static final class FakeCopyPasteCacheEntry {
+        final FakeParameterGuid guid;
+        final FakeForm currentKeyform;
+        final FakeForm currentClone;
+        final FakeForm interpolatedClone;
+
+        public FakeCopyPasteCacheEntry(
+                final FakeParameterGuid guid,
+                final FakeForm currentKeyform,
+                final FakeForm currentClone,
+                final FakeForm interpolatedClone) {
+            this.guid = guid;
+            this.currentKeyform = currentKeyform;
+            this.currentClone = currentClone;
+            this.interpolatedClone = interpolatedClone;
+        }
+    }
+
+    /** Fake ModelingUtil_CopyAndPaste singleton implementing both 5.0-5.1 and 5.2-5.3 blend-paste branches. */
+    public static final class FakeCopyPasteUtil {
+        public static FakeCopyPasteUtil INSTANCE = new FakeCopyPasteUtil();
+
+        public void blendShapeEntryV50() {}
+
+        public void blendShapeEntryV52() {}
+
+        public void applyBlendShapeV50(
+                final List<?> copyDataList,
+                final float weight,
+                final List<?> targetInstances,
+                final List<?> baseForms) {
+            final int callNumber = FakeHost.current.clipboardBlendCalls + 1;
+            if (FakeHost.current.failOnClipboardBlendCall == callNumber) {
+                throw new IllegalStateException("fake host refused v50 clipboard blend");
+            }
+            FakeHost.current.clipboardCopyPasteV50Called = true;
+            FakeHost.current.clipboardBlendCalls++;
+            FakeHost.current.lastClipboardWeight = weight;
+            for (Object raw : copyDataList) {
+                final FakeShapeCopyData entry = (FakeShapeCopyData) raw;
+                if (entry.dstShapeCache == null || entry.dstShapeBackup == null) {
+                    throw new IllegalStateException(
+                            "v50 blend paste requires populated dstShapeCache and dstShapeBackup");
+                }
+                entry.dstShapeCache.interpolateFrom(entry.dstShapeBackup, entry.copiedForm, weight);
+            }
+        }
+
+        public void applyBlendShapeV52(
+                final Map<?, ?> blendMap, final float weight, final List<?> cacheEntries, final boolean dryRun) {
+            final int callNumber = FakeHost.current.clipboardBlendCalls + 1;
+            if (FakeHost.current.failOnClipboardBlendCall == callNumber) {
+                throw new IllegalStateException("fake host refused v52 clipboard blend");
+            }
+            FakeHost.current.clipboardCopyPasteV52Called = true;
+            FakeHost.current.clipboardBlendCalls++;
+            FakeHost.current.lastClipboardWeight = weight;
+            int idx = 0;
+            for (Map.Entry<?, ?> pair : blendMap.entrySet()) {
+                final FakeShapeCopyData copyData = (FakeShapeCopyData) pair.getValue();
+                final FakeCopyPasteCacheEntry cacheEntry = (FakeCopyPasteCacheEntry) cacheEntries.get(idx++);
+                cacheEntry.currentKeyform.interpolateFrom(cacheEntry.currentClone, copyData.copiedForm, weight);
+            }
         }
     }
 
@@ -2512,8 +3682,8 @@ final class VerifiedExtendedEditorCommandsTest {
                     FakeHost.current.constraints.addAll(prevConstraints);
                 };
             } else if (target instanceof FakeForm form) {
-                final float[] prevValues = form.values();
-                this.restoreAction = () -> form.restore(prevValues);
+                final FakeForm snapshot = form.deepCopy();
+                this.restoreAction = () -> form.restoreFrom(snapshot);
             } else if (target instanceof FakeViewerSetting setting) {
                 final List<FakeTrackCursorSetting> prevSettings = setting.copySettings();
                 this.restoreAction = () -> setting.restore(prevSettings);

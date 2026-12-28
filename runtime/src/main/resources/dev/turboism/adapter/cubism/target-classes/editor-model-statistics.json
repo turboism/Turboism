@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/model/parts/CPartSource" ],
+  "default": [ "@cubism.doc.model.parts.CPartSource" ],
   "values": {
     "default": {
       "supportsOffscreenStatistics": "false"

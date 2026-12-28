@@ -198,6 +198,8 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.scene.animation",
         "cubism.editor-command.file.animation.current-scene",
         "cubism.editor-command.file.scene.all-tracks",
+        "cubism.editor-command.file.scene.movie-info",
+        "cubism.editor-command.file.movie-info.set-bezier-restricted",
         "cubism.editor-command.file.track.motion-exportable",
         "cubism.editor-command.file.motion.importer-instance",
         "cubism.editor-command.file.motion.import-result-duration",

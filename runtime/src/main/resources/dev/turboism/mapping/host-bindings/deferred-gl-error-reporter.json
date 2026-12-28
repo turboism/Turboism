@@ -4,7 +4,7 @@
   "supportedSince": "5.0.00",
   "classes": {
     "frame": {
-      "default": "com/live2d/graphics3d/a"
+      "default": "@graphics3d.a"
     },
     "gl": {
       "default": "com/jogamp/opengl/GL",

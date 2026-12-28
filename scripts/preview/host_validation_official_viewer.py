@@ -1,24 +1,26 @@
 """Queue-only official Viewer observation in an owned display; no Turboism injection."""
 
 from __future__ import annotations
+
 import argparse
 import json
 import os
 import re
+import runpy
 import select
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
 from host_validation_queue import (
     QueueError,
     atomic_json,
     file_digest,
-    tree_inventory,
     runtime_digest,
+    tree_inventory,
     validate_admission,
 )
-import runpy
 
 _CORE = runpy.run_path(str(Path(__file__).with_name("host_validation_official_core.py")))
 path, windows, wait_for_task_exit, xvfb_binary, EDITOR_SHA = (
@@ -49,7 +51,7 @@ def options(argv, runtime=False):
         argv[:2] == ["--name", "official-viewer"] and len(argv) % 2 == 0,
         "canonical dedicated dispatch",
     )
-    for k, v in zip(argv[::2], argv[1::2]):
+    for k, v in zip(argv[::2], argv[1::2], strict=False):
         require(k in allowed and k not in o and v and "\0" not in v, "unknown/duplicate option")
         o[k] = v
     require(
@@ -97,7 +99,7 @@ def bundle(root):
             and len(axes) == 3
             and all(
                 re.fullmatch("Param3D" + name + "[0-9a-f]{12}", axis)
-                for name, axis in zip(("Yaw", "Pitch", "Roll"), axes)
+                for name, axis in zip(("Yaw", "Pitch", "Roll"), axes, strict=False)
             )
             and len({a[-12:] for a in axes}) == 1,
             "exact imported XYZ axes",
