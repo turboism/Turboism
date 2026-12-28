@@ -39,7 +39,11 @@ final class ProtectedExportAtlasScrambler {
     private static final float UV_MIN_ALLOWED = -0.001f;
     private static final float UV_MAX_ALLOWED = 1.001f;
     private static final long BYTES_PER_ARGB_PIXEL = 4L;
-    private static final long DEFAULT_UNLOADED_PAGE_BYTES = 2048L * 2048L * BYTES_PER_ARGB_PIXEL;
+    private static final long WORKSPACE_BYTES_PER_SOURCE_PIXEL = 2L;
+    private static final long WORKSPACE_FIXED_OVERHEAD_BYTES = 64L * 1024L;
+    private static final int DEFAULT_UNLOADED_DIMENSION = 2048;
+    private static final long DEFAULT_UNLOADED_PAGE_BYTES =
+            estimateWorkingSetBytes(DEFAULT_UNLOADED_DIMENSION, DEFAULT_UNLOADED_DIMENSION);
     private static final String SEED_DOMAIN = "turboism-atlas-scramble-v1:";
 
     private ProtectedExportAtlasScrambler() {}
@@ -173,10 +177,24 @@ final class ProtectedExportAtlasScrambler {
             return 0L;
         }
         if (texPage.isLoaded()) {
-            final long pixels = (long) texPage.width() * texPage.height();
-            return pixels <= 0L ? 0L : pixels * BYTES_PER_ARGB_PIXEL;
+            return estimateWorkingSetBytes(texPage.width(), texPage.height());
         }
         return DEFAULT_UNLOADED_PAGE_BYTES;
+    }
+
+    private static long estimateWorkingSetBytes(final int srcW, final int srcH) {
+        final long srcPixels = (long) srcW * srcH;
+        if (srcPixels <= 0L) {
+            return 0L;
+        }
+        // packIslands may upscale dstW x dstH to the next power-of-two square up to MAX_ATLAS_DIMENSION.
+        final int basePow2 = Math.max(nextPowerOfTwo(Math.max(srcW, srcH)), 256);
+        final int upscaledDim = Math.min(MAX_ATLAS_DIMENSION, basePow2 * 2);
+        final long maxDstPixels = Math.max(srcPixels, (long) upscaledDim * upscaledDim);
+        final long dstBytes = maxDstPixels * BYTES_PER_ARGB_PIXEL;
+        // Include per-worker MaskWorkspace (2 boolean[]) and GutterBuffers (2 int[]) plus fixed scratch overhead.
+        final long workspaceBytes = srcPixels * WORKSPACE_BYTES_PER_SOURCE_PIXEL + WORKSPACE_FIXED_OVERHEAD_BYTES;
+        return dstBytes + workspaceBytes;
     }
 
     private static PageScrambleResult scrambleSinglePage(

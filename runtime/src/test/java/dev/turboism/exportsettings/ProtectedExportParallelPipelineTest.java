@@ -558,6 +558,140 @@ final class ProtectedExportParallelPipelineTest {
     }
 
     @Test
+    void maxWorkersBoundsParallelConcurrencyEvenWithAmpleBudgetHeadroom() throws Exception {
+        final ProtectedExportPageExecutor.PageByteBudget generousBudget =
+                new ProtectedExportPageExecutor.PageByteBudget(192L * 1024L * 1024L);
+        final int pageCount = 8;
+        final int maxWorkers = 2;
+        final AtomicInteger active = new AtomicInteger();
+        final AtomicInteger peakActive = new AtomicInteger();
+        final AtomicInteger workspacesCreated = new AtomicInteger();
+        final CountDownLatch twoConcurrent =
+                new CountDownLatch(Math.min(maxWorkers, ProtectedExportPageExecutor.defaultWorkerCount()));
+
+        final List<Integer> results = ProtectedExportPageExecutor.executePages(
+                pageCount,
+                page -> 1024L,
+                () -> {
+                    workspacesCreated.incrementAndGet();
+                    return new Object();
+                },
+                (page, ws) -> {
+                    final int now = active.incrementAndGet();
+                    peakActive.accumulateAndGet(now, Math::max);
+                    twoConcurrent.countDown();
+                    try {
+                        twoConcurrent.await(1, TimeUnit.SECONDS);
+                        // Light deterministic CPU work so queued pages overlap against the semaphore bound.
+                        int acc = page;
+                        for (int i = 0; i < 200_000; i++) {
+                            acc = acc * 31 + i;
+                        }
+                        return acc;
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new InterruptedIOException("interrupted");
+                    } finally {
+                        active.decrementAndGet();
+                    }
+                },
+                generousBudget,
+                maxWorkers);
+
+        assertEquals(pageCount, results.size());
+        assertEquals(0L, generousBudget.inFlightBytes());
+        assertTrue(
+                peakActive.get() <= maxWorkers,
+                "peak active workers must respect maxWorkers=" + maxWorkers + ", got " + peakActive.get());
+        assertTrue(
+                workspacesCreated.get() <= maxWorkers,
+                "workspace pool should create at most maxWorkers=" + maxWorkers + " workspaces, got "
+                        + workspacesCreated.get());
+    }
+
+    @Test
+    void callerInterruptFailsDeterministicallyEvenForTrivialAlreadyCompletingTasks() {
+        final ProtectedExportPageExecutor.PageByteBudget budget =
+                new ProtectedExportPageExecutor.PageByteBudget(64L * 1024L * 1024L);
+
+        // 1. Pre-interrupted caller in parallel mode with trivial tasks must fail with InterruptedIOException.
+        final AtomicInteger parallelExecutions = new AtomicInteger();
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(
+                    InterruptedIOException.class,
+                    () -> ProtectedExportPageExecutor.executePages(
+                            4,
+                            page -> 1024L,
+                            () -> null,
+                            (page, ws) -> parallelExecutions.incrementAndGet(),
+                            budget,
+                            4));
+            assertTrue(Thread.currentThread().isInterrupted(), "caller interrupt status must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(0, parallelExecutions.get(), "pre-interrupted caller should fail fast before running tasks");
+        assertEquals(0L, budget.inFlightBytes());
+
+        // 2. Pre-interrupted caller in serial mode with trivial tasks must fail with InterruptedIOException.
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(
+                    InterruptedIOException.class,
+                    () -> ProtectedExportPageExecutor.executePages(
+                            2, page -> 1024L, () -> null, (page, ws) -> page, budget, 1));
+            assertTrue(Thread.currentThread().isInterrupted(), "caller interrupt status must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(0L, budget.inFlightBytes());
+
+        // 3. Interrupt occurring during the final page in serial mode must still fail rather than return success.
+        try {
+            assertThrows(
+                    InterruptedIOException.class,
+                    () -> ProtectedExportPageExecutor.executePages(
+                            1,
+                            page -> 1024L,
+                            () -> null,
+                            (page, ws) -> {
+                                Thread.currentThread().interrupt();
+                                return page;
+                            },
+                            budget,
+                            1));
+            assertTrue(Thread.currentThread().isInterrupted(), "caller interrupt status must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(0L, budget.inFlightBytes());
+
+        // 4. Interrupt set on caller while parallel futures complete trivially before future.get() must still fail.
+        final Thread mainThread = Thread.currentThread();
+        try {
+            assertThrows(
+                    InterruptedIOException.class,
+                    () -> ProtectedExportPageExecutor.executePages(
+                            4,
+                            page -> 1024L,
+                            () -> null,
+                            (page, ws) -> {
+                                if (page == 0) {
+                                    mainThread.interrupt();
+                                }
+                                return page;
+                            },
+                            budget,
+                            4));
+            assertTrue(Thread.currentThread().isInterrupted(), "caller interrupt status must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(0L, budget.inFlightBytes());
+    }
+
+    @Test
     void multiPageHighResPipelineRespectsBudgetAndCompletesCleanly() throws Exception {
         final int pageCount = 4;
         final int atlasSize = 1024;

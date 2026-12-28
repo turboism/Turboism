@@ -81,8 +81,10 @@ final class ProtectedExportVisibleWatermark {
     private static final int DEFAULT_RGB = 0xE02424;
     private static final int OPAQUE_WHITE_RGB = 0xFFFFFF;
     private static final int PLACEMENT_CAP_PER_PAGE = 4_000;
-    private static final long WORKSPACE_BYTES_PER_PIXEL = 3L;
-    private static final long DEFAULT_UNLOADED_PAGE_BYTES = 2048L * 2048L * WORKSPACE_BYTES_PER_PIXEL;
+    private static final long WORKSPACE_FIXED_OVERHEAD_BYTES = 64L * 1024L;
+    private static final int DEFAULT_UNLOADED_DIMENSION = 2048;
+    private static final long DEFAULT_UNLOADED_PAGE_BYTES =
+            estimateWorkspaceBytes(DEFAULT_UNLOADED_DIMENSION, DEFAULT_UNLOADED_DIMENSION);
     private static final String HASH_PREFIX = "#";
     private static final List<String> CJK_FALLBACK_FONTS = List.of(
             "Microsoft YaHei",
@@ -245,10 +247,26 @@ final class ProtectedExportVisibleWatermark {
             return 0L;
         }
         if (texPage.isLoaded()) {
-            final long pixels = (long) texPage.width() * texPage.height();
-            return pixels <= 0L ? 0L : pixels * WORKSPACE_BYTES_PER_PIXEL;
+            return estimateWorkspaceBytes(texPage.width(), texPage.height());
         }
         return DEFAULT_UNLOADED_PAGE_BYTES;
+    }
+
+    private static long estimateWorkspaceBytes(final int width, final int height) {
+        if (width <= 0 || height <= 0) {
+            return 0L;
+        }
+        final long pixels = (long) width * height;
+        final long coarseW = (width + COARSE_CELL_PX - 1L) / COARSE_CELL_PX;
+        final long coarseH = (height + COARSE_CELL_PX - 1L) / COARSE_CELL_PX;
+        // boolean[] forbidden + byte[] distSq
+        final long fullPageMaskBytes = pixels * 2L;
+        // byte[] occupied + int[] prefix
+        final long coarseGridBytes = coarseW * coarseH + (coarseW + 1L) * (coarseH + 1L) * Integer.BYTES;
+        // byte[] rowVDist + int[] parabolaV + double[] parabolaZ
+        final long distanceTransformScratchBytes =
+                (long) width + (long) width * Integer.BYTES + (width + 1L) * Double.BYTES;
+        return fullPageMaskBytes + coarseGridBytes + distanceTransformScratchBytes + WORKSPACE_FIXED_OVERHEAD_BYTES;
     }
 
     /** Normalizes a hex color string to uppercase {@code #RRGGBB}, or returns {@code fallback} when invalid. */

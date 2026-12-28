@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
@@ -29,10 +30,13 @@ import java.util.function.ToLongFunction;
  *
  * <p>Single-page batches execute directly on the calling thread to avoid unnecessary thread
  * switching. Multi-page batches schedule pages concurrently on a shared bounded daemon worker lane
- * while bounding concurrent working-set memory via {@link PageByteBudget} and pooling per-worker
- * scratch workspaces strictly within the lifetime of each batch. Any page failure or caller
- * interruption cancels remaining sibling tasks and awaits worker quiescence before unwinding so
- * the caller can perform clean rollback.</p>
+ * while enforcing the caller's {@code maxWorkers} bound, bounding concurrent working-set memory
+ * via {@link PageByteBudget}, and pooling per-worker scratch workspaces strictly within the
+ * lifetime of each batch. Any page failure or caller interruption cancels remaining sibling tasks
+ * and awaits worker quiescence before unwinding so the caller can perform clean rollback. Note
+ * that in-place pixel mutations already written to page buffers by workers before an abort may
+ * remain partially applied in memory; on-disk output is still cleanly rolled back via staging
+ * because encoding only runs after all processing stages succeed.</p>
  */
 final class ProtectedExportPageExecutor {
 
@@ -101,6 +105,9 @@ final class ProtectedExportPageExecutor {
         if (pageCount < 0) {
             throw new IllegalArgumentException("pageCount must be non-negative: " + pageCount);
         }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("Protected export page processing interrupted");
+        }
         if (pageCount == 0) {
             return List.of();
         }
@@ -120,9 +127,14 @@ final class ProtectedExportPageExecutor {
                     permit.release();
                 }
             }
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException("Protected export page processing interrupted");
+            }
             return results;
         }
 
+        final int effectiveMaxWorkers = Math.max(1, Math.min(maxWorkers, SHARED_WORKER_COUNT));
+        final Semaphore workerPermits = new Semaphore(effectiveMaxWorkers, true);
         final List<CompletableFuture<R>> futures = new ArrayList<>(pageCount);
         final Future<?>[] submittedTasks = new Future<?>[pageCount];
         final AtomicBoolean batchFailed = new AtomicBoolean(false);
@@ -137,6 +149,10 @@ final class ProtectedExportPageExecutor {
         boolean succeeded = false;
         try {
             for (int i = 0; i < pageCount; i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    abortOnCallerInterrupt(batchFailed, firstFailure, drain, futures, submittedTasks, null);
+                    throw unwrapFailure(firstFailure.get());
+                }
                 if (batchFailed.get()) {
                     futures.get(i).cancel(true);
                     continue;
@@ -149,7 +165,28 @@ final class ProtectedExportPageExecutor {
                         Thread.interrupted();
                         return;
                     }
+                    boolean workerPermitAcquired = false;
                     try {
+                        if (batchFailed.get() || Thread.currentThread().isInterrupted()) {
+                            completion.cancel(true);
+                            return;
+                        }
+                        try {
+                            workerPermits.acquire();
+                            workerPermitAcquired = true;
+                        } catch (final InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            final InterruptedIOException cancelled = new InterruptedIOException(
+                                    "Protected export page worker wait interrupted: page " + pageIndex);
+                            cancelled.initCause(interrupted);
+                            if (firstFailure.compareAndSet(null, cancelled)) {
+                                batchFailed.set(true);
+                                drain.markAborted();
+                                cancelAll(futures, submittedTasks);
+                            }
+                            completion.completeExceptionally(cancelled);
+                            return;
+                        }
                         if (batchFailed.get() || Thread.currentThread().isInterrupted()) {
                             completion.cancel(true);
                             return;
@@ -167,6 +204,9 @@ final class ProtectedExportPageExecutor {
                         completion.completeExceptionally(failure);
                         FatalErrors.rethrowIfFatal(failure);
                     } finally {
+                        if (workerPermitAcquired) {
+                            workerPermits.release();
+                        }
                         // Clear any batch-cancellation interrupt before returning this daemon thread to the pool.
                         Thread.interrupted();
                         drain.exit();
@@ -180,7 +220,17 @@ final class ProtectedExportPageExecutor {
                     }
                 } catch (final RejectedExecutionException saturated) {
                     // Bounded queue saturated: execute this page inline on the caller thread.
+                    boolean inlinePermitAcquired = false;
                     try {
+                        try {
+                            workerPermits.acquire();
+                            inlinePermitAcquired = true;
+                        } catch (final InterruptedException interrupted) {
+                            abortOnCallerInterrupt(
+                                    batchFailed, firstFailure, drain, futures, submittedTasks, interrupted);
+                            completion.completeExceptionally(firstFailure.get());
+                            continue;
+                        }
                         final R result = runOneBudgeted(
                                 pageIndex, byteEstimator, workspaceFactory, workspacePool, task, budget, batchFailed);
                         completion.complete(result);
@@ -193,24 +243,24 @@ final class ProtectedExportPageExecutor {
                         }
                         completion.completeExceptionally(failure);
                         FatalErrors.rethrowIfFatal(failure);
+                    } finally {
+                        if (inlinePermitAcquired) {
+                            workerPermits.release();
+                        }
                     }
                 }
             }
 
             final List<R> results = new ArrayList<>(pageCount);
             for (CompletableFuture<R> future : futures) {
+                if (Thread.currentThread().isInterrupted()) {
+                    abortOnCallerInterrupt(batchFailed, firstFailure, drain, futures, submittedTasks, null);
+                    throw unwrapFailure(firstFailure.get());
+                }
                 try {
                     results.add(future.get());
                 } catch (InterruptedException interrupted) {
-                    final InterruptedIOException cancelled =
-                            new InterruptedIOException("Protected export page processing interrupted");
-                    cancelled.initCause(interrupted);
-                    if (firstFailure.compareAndSet(null, cancelled)) {
-                        batchFailed.set(true);
-                        drain.markAborted();
-                        cancelAll(futures, submittedTasks);
-                    }
-                    Thread.currentThread().interrupt();
+                    abortOnCallerInterrupt(batchFailed, firstFailure, drain, futures, submittedTasks, interrupted);
                     throw unwrapFailure(firstFailure.get());
                 } catch (ExecutionException wrapped) {
                     final Throwable root = firstFailure.get();
@@ -219,6 +269,10 @@ final class ProtectedExportPageExecutor {
                     final Throwable root = firstFailure.get();
                     throw unwrapFailure(root != null ? root : cancelled);
                 }
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                abortOnCallerInterrupt(batchFailed, firstFailure, drain, futures, submittedTasks, null);
+                throw unwrapFailure(firstFailure.get());
             }
             succeeded = true;
             return results;
@@ -230,6 +284,26 @@ final class ProtectedExportPageExecutor {
             }
             workspacePool.clear();
         }
+    }
+
+    private static <R> void abortOnCallerInterrupt(
+            final AtomicBoolean batchFailed,
+            final AtomicReference<Throwable> firstFailure,
+            final BatchDrain drain,
+            final List<CompletableFuture<R>> futures,
+            final Future<?>[] submittedTasks,
+            final InterruptedException cause) {
+        final InterruptedIOException cancelled =
+                new InterruptedIOException("Protected export page processing interrupted");
+        if (cause != null) {
+            cancelled.initCause(cause);
+        }
+        if (firstFailure.compareAndSet(null, cancelled)) {
+            batchFailed.set(true);
+            drain.markAborted();
+            cancelAll(futures, submittedTasks);
+        }
+        Thread.currentThread().interrupt();
     }
 
     private static <W, R> R runOneBudgeted(
