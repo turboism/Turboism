@@ -86,7 +86,23 @@ public final class McpCaptureStore {
             boolean overlaysStripped,
             int[] pixels) {
 
-        /** Validates capture invariants and freezes metadata. */
+        /**
+         * Validates capture invariants and freezes metadata.
+         *
+         * @param captureId unique capture identifier
+         * @param capturedAt ISO-8601 capture timestamp
+         * @param sourceTool MCP tool name that produced the capture
+         * @param state immutable document/model/pose binding state
+         * @param width image width in pixels
+         * @param height image height in pixels
+         * @param pixelCoordinates coordinate convention string
+         * @param alphaMode alpha compositing mode string
+         * @param modelToPixelTransform exact reversible model-to-pixel transform
+         * @param sha256 lowercase hex SHA-256 digest of the clean ARGB pixel buffer
+         * @param byteLength byte length of the clean ARGB pixel buffer
+         * @param overlaysStripped whether diagnostic overlays or head references were excluded
+         * @param pixels dense ARGB pixel buffer of length {@code width * height}
+         */
         public StoredCapture {
             Objects.requireNonNull(captureId, "captureId");
             Objects.requireNonNull(capturedAt, "capturedAt");
