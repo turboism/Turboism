@@ -185,7 +185,12 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_EXTENDED_INTERP_INSTANCE =
                 "cubism.editor-command.modeling.extended-interp.instance";
         static final String MODELING_EXTENDED_INTERP_APPLY = "cubism.editor-command.modeling.extended-interp.apply";
-        static final String MODELING_EXTENDED_INTERP_TYPES = "cubism.editor-command.modeling.extended-interp.types";
+        static final String MODELING_EXTENDED_INTERP_TYPE_LINEAR =
+                "cubism.editor-command.modeling.extended-interp.type.linear";
+        static final String MODELING_EXTENDED_INTERP_TYPE_ELLIPSE =
+                "cubism.editor-command.modeling.extended-interp.type.ellipse";
+        static final String MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE =
+                "cubism.editor-command.modeling.extended-interp.type.sns-curve";
         static final String MODELING_PARAM_UTILS_INSTANCE = "cubism.editor-command.modeling.param-utils.instance";
         static final String MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER =
                 "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer";
