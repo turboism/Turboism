@@ -265,7 +265,20 @@ final class DynamicCubismModelAccess
         if (owner.isEmpty()) {
             throw new IllegalArgumentException("pluginId must not be blank");
         }
-        return request -> {
+        return new DynamicWarpMirrorService(owner);
+    }
+
+    private final class DynamicWarpMirrorService
+            implements WarpMirrorService, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
+
+        private final String owner;
+
+        private DynamicWarpMirrorService(final String owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public WarpMirrorResult apply(final WarpMirrorRequest request) {
             final WarpMirrorRequest checked = Objects.requireNonNull(request, "request");
             return withActiveLeaseOrFallback(
                     () -> WarpMirrorResult.blocked(java.util.List.of(new WarpMirrorBlocker(
@@ -278,80 +291,83 @@ final class DynamicCubismModelAccess
                         }
                         return provider.warpMirrorService(owner).apply(checked);
                     });
-        };
+        }
     }
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinningService() {
-        return new dev.turboism.sdk.cubism.skinning.SkinningService() {
-            @Override
-            public Inspection inspect() {
-                return withActiveLeaseOrFallback(
-                        () -> dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
-                                .inspect(),
-                        lease -> lease.modelAccess() instanceof RuntimeSkinningProvider provider
-                                ? provider.skinningService().inspect()
-                                : dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
-                                        .inspect());
-            }
+        return new DynamicSkinningService();
+    }
 
-            @Override
-            public java.util.List<String> apply(
-                    final String artMeshId, final java.util.List<String> rotationDeformerIds) {
-                return withActiveLeaseOrFallback(
-                        () -> {
-                            throw new UnsupportedOperationException("Native Skinning is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
-                                throw new UnsupportedOperationException("Native Skinning is unavailable");
-                            }
-                            return provider.skinningService().apply(artMeshId, rotationDeformerIds);
-                        });
-            }
+    private final class DynamicSkinningService
+            implements dev.turboism.sdk.cubism.skinning.SkinningService,
+                    dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
+        @Override
+        public Inspection inspect() {
+            return withActiveLeaseOrFallback(
+                    () -> dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
+                            .inspect(),
+                    lease -> lease.modelAccess() instanceof RuntimeSkinningProvider provider
+                            ? provider.skinningService().inspect()
+                            : dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
+                                    .inspect());
+        }
 
-            @Override
-            public java.util.List<String> apply(final ApplyRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public java.util.List<String> apply(final String artMeshId, final java.util.List<String> rotationDeformerIds) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Skinning is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
                             throw new UnsupportedOperationException("Native Skinning is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
-                                throw new UnsupportedOperationException("Native Skinning is unavailable");
-                            }
-                            return provider.skinningService().apply(request);
-                        });
-            }
+                        }
+                        return provider.skinningService().apply(artMeshId, rotationDeformerIds);
+                    });
+        }
 
-            @Override
-            public DeformPathSkinningResult applyFromDeformPath(final DeformPathSkinningRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public java.util.List<String> apply(final ApplyRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Skinning is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
                             throw new UnsupportedOperationException("Native Skinning is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
-                                throw new UnsupportedOperationException("Native Skinning is unavailable");
-                            }
-                            return provider.skinningService().applyFromDeformPath(request);
-                        });
-            }
+                        }
+                        return provider.skinningService().apply(request);
+                    });
+        }
 
-            @Override
-            public MultiApplyResult applyMulti(final MultiApplyRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public DeformPathSkinningResult applyFromDeformPath(final DeformPathSkinningRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Skinning is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
                             throw new UnsupportedOperationException("Native Skinning is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
-                                throw new UnsupportedOperationException("Native Skinning is unavailable");
-                            }
-                            return provider.skinningService().applyMulti(request);
-                        });
-            }
-        };
+                        }
+                        return provider.skinningService().applyFromDeformPath(request);
+                    });
+        }
+
+        @Override
+        public MultiApplyResult applyMulti(final MultiApplyRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Skinning is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
+                            throw new UnsupportedOperationException("Native Skinning is unavailable");
+                        }
+                        return provider.skinningService().applyMulti(request);
+                    });
+        }
     }
 
     @Override
@@ -439,113 +455,117 @@ final class DynamicCubismModelAccess
 
     @Override
     public dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService() {
-        return new dev.turboism.sdk.cubism.deformpath.DeformPathService() {
-            @Override
-            public Inspection inspect(final java.util.Optional<String> artMeshId) {
-                return withActiveLeaseOrFallback(
-                        () -> dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
-                                .inspect(artMeshId),
-                        lease -> lease.modelAccess() instanceof RuntimeDeformPathProvider provider
-                                ? provider.deformPathService().inspect(artMeshId)
-                                : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
-                                        .inspect(artMeshId));
-            }
+        return new DynamicDeformPathService();
+    }
 
-            @Override
-            public TargetInspection inspectTarget(final InspectRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
-                                .inspectTarget(request),
-                        lease -> lease.modelAccess() instanceof RuntimeDeformPathProvider provider
-                                ? provider.deformPathService().inspectTarget(request)
-                                : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
-                                        .inspectTarget(request));
-            }
+    private final class DynamicDeformPathService
+            implements dev.turboism.sdk.cubism.deformpath.DeformPathService,
+                    dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
+        @Override
+        public Inspection inspect(final java.util.Optional<String> artMeshId) {
+            return withActiveLeaseOrFallback(
+                    () -> dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                            .inspect(artMeshId),
+                    lease -> lease.modelAccess() instanceof RuntimeDeformPathProvider provider
+                            ? provider.deformPathService().inspect(artMeshId)
+                            : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                                    .inspect(artMeshId));
+        }
 
-            @Override
-            public CreatedCurve create(final CreateRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public TargetInspection inspectTarget(final InspectRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                            .inspectTarget(request),
+                    lease -> lease.modelAccess() instanceof RuntimeDeformPathProvider provider
+                            ? provider.deformPathService().inspectTarget(request)
+                            : dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                                    .inspectTarget(request));
+        }
+
+        @Override
+        public CreatedCurve create(final CreateRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Deform Path service is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
                             throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
-                                throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                            }
-                            return provider.deformPathService().create(request);
-                        });
-            }
+                        }
+                        return provider.deformPathService().create(request);
+                    });
+        }
 
-            @Override
-            public TargetCreatedCurve createTarget(final TargetCreateRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public TargetCreatedCurve createTarget(final TargetCreateRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Deform Path service is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
                             throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
-                                throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                            }
-                            return provider.deformPathService().createTarget(request);
-                        });
-            }
+                        }
+                        return provider.deformPathService().createTarget(request);
+                    });
+        }
 
-            @Override
-            public UpdatedCurve updatePoints(final UpdatePointsRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public UpdatedCurve updatePoints(final UpdatePointsRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Deform Path service is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
                             throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
-                                throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                            }
-                            return provider.deformPathService().updatePoints(request);
-                        });
-            }
+                        }
+                        return provider.deformPathService().updatePoints(request);
+                    });
+        }
 
-            @Override
-            public TargetUpdatedCurve updateTargetPoints(final TargetUpdatePointsRequest request) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public TargetUpdatedCurve updateTargetPoints(final TargetUpdatePointsRequest request) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Deform Path service is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
                             throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
-                                throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                            }
-                            return provider.deformPathService().updateTargetPoints(request);
-                        });
-            }
+                        }
+                        return provider.deformPathService().updateTargetPoints(request);
+                    });
+        }
 
-            @Override
-            public RemoveResult remove(final String artMeshId, final java.util.Optional<String> curveId) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public RemoveResult remove(final String artMeshId, final java.util.Optional<String> curveId) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Deform Path service is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
                             throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
-                                throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                            }
-                            return provider.deformPathService().remove(artMeshId, curveId);
-                        });
-            }
+                        }
+                        return provider.deformPathService().remove(artMeshId, curveId);
+                    });
+        }
 
-            @Override
-            public TargetRemoveResult removeTarget(final Target target, final java.util.Optional<String> curveId) {
-                return withActiveLeaseOrFallback(
-                        () -> {
+        @Override
+        public TargetRemoveResult removeTarget(final Target target, final java.util.Optional<String> curveId) {
+            return withActiveLeaseOrFallback(
+                    () -> {
+                        throw new UnsupportedOperationException("Native Deform Path service is unavailable");
+                    },
+                    lease -> {
+                        if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
                             throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                        },
-                        lease -> {
-                            if (!(lease.modelAccess() instanceof RuntimeDeformPathProvider provider)) {
-                                throw new UnsupportedOperationException("Native Deform Path service is unavailable");
-                            }
-                            return provider.deformPathService().removeTarget(target, curveId);
-                        });
-            }
-        };
+                        }
+                        return provider.deformPathService().removeTarget(target, curveId);
+                    });
+        }
     }
 
     @Override

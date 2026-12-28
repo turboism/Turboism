@@ -777,6 +777,20 @@
         "names": [ "src", "out", "len", "index" ]
       },
       "supportedRange": "5.0.00..5.3.03",
+      "referencedCallees": [ {
+        "owner": "@targetTable:warp-deform-edit-acceleration#actionLegacyOwner",
+        "method": "@targetTable:warp-deform-edit-acceleration#actionLegacySampleMethodName",
+        "descriptor": "@targetTable:warp-deform-edit-acceleration#actionLegacySampleMethodDesc"
+      }, {
+        "owner": "@targetTable:warp-deform-edit-acceleration#actionLegacyHelperOwner",
+        "method": "@targetTable:warp-deform-edit-acceleration#actionLegacyHelperMethodName",
+        "descriptor": "@targetTable:warp-deform-edit-acceleration#actionLegacyHelperMethodDesc"
+      } ],
+      "referencedFields": [ {
+        "owner": "@targetTable:warp-deform-edit-acceleration#actionLegacyHelperOwner",
+        "name": "@targetTable:warp-deform-edit-acceleration#actionLegacyHelperFieldName",
+        "descriptor": "@targetTable:warp-deform-edit-acceleration#actionLegacyHelperFieldDesc"
+      } ],
       "overrides": {
         "5.0.00..5.2.03": {
           "owner": "com/live2d/cubism/view/context/action/y$c"
@@ -797,6 +811,16 @@
         "names": [ "src", "len", "out", "dx", "dy", "index" ]
       },
       "supportedSince": "5.3.04",
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/view/context/action/a$a",
+        "method": "b",
+        "descriptor": "()[F"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/view/context/action/a",
+        "name": "b",
+        "descriptor": "Lcom/live2d/cubism/view/context/action/a$a;"
+      } ],
       "expectedShape": [ "access:18", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L2FjdGlvbi9h:Yg==:TGNvbS9saXZlMmQvY3ViaXNtL3ZpZXcvY29udGV4dC9hY3Rpb24vYSRhOw==", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L2FjdGlvbi9hJGE=:Yg==:KClbRg==:false", "op:89", "jump:199:8", "op:87", "op:1", "op:176", "var:58:2", "var:25:2", "var:58:3", "op:3", "var:54:4", "var:25:3", "var:58:5", "type:187:amF2YS91dGlsL0FycmF5TGlzdA==", "op:89", "var:25:3", "op:190", "call:183:amF2YS91dGlsL0FycmF5TGlzdA==:PGluaXQ+:KEkpVg==:false", "type:192:amF2YS91dGlsL0NvbGxlY3Rpb24=", "var:58:6", "op:3", "var:54:7", "op:3", "var:54:8", "op:3", "var:54:9", "var:25:5", "op:190", "var:54:10", "var:21:9", "var:21:10", "jump:162:67", "var:25:5", "var:21:9", "op:48", "var:56:11", "var:25:6", "var:21:8", "inc:8:1", "var:23:11", "var:56:12", "var:54:13", "var:58:16", "op:3", "var:54:14", "var:21:13", "op:5", "op:112", "jump:154:54", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR1ZlY3RvcjI=:Z2V0WA==:KClG:false", "jump:167:56", "var:25:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR1ZlY3RvcjI=:Z2V0WQ==:KClG:false", "var:56:15", "var:23:12", "var:23:15", "op:98", "call:184:amF2YS9sYW5nL0Zsb2F0:dmFsdWVPZg==:KEYpTGphdmEvbGFuZy9GbG9hdDs=:false", "var:25:16", "op:95", "call:185:amF2YS91dGlsL0NvbGxlY3Rpb24=:YWRk:KExqYXZhL2xhbmcvT2JqZWN0Oyla:true", "op:87", "inc:9:1", "jump:167:31", "var:25:6", "type:192:amF2YS91dGlsL0xpc3Q=", "op:0", "type:192:amF2YS91dGlsL0NvbGxlY3Rpb24=", "call:184:a290bGluL2NvbGxlY3Rpb25zL0NvbGxlY3Rpb25zS3Q=:dG9GbG9hdEFycmF5:KExqYXZhL3V0aWwvQ29sbGVjdGlvbjspW0Y=:false", "op:176" ]
     },
     "coreUpdate": {

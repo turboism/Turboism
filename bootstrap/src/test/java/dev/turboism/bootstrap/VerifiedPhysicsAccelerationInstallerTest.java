@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge;
+import dev.turboism.bootstrap.installer.VerifiedPhysicsAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;

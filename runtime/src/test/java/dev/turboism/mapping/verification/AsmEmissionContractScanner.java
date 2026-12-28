@@ -61,6 +61,14 @@ final class AsmEmissionContractScanner {
             "dev/turboism/mapping/verification/ReviewedResourceTable";
     private static final String HOST_HANDLE_BINDER_OWNER = "dev/turboism/mapping/verification/HostHandleBinder";
     private static final String HOST_ACCESSOR_FACTORY_OWNER = "dev/turboism/core/reflect/HostAccessorFactory";
+    private static final String REPLAY_BUFFER_OWNER =
+            "dev/turboism/adapter/cubism/optimization/InstructionReplayBuffer";
+    private static final String RECORD_METHOD_INSN_METHOD = "recordMethodInsn";
+    private static final String RECORD_METHOD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)"
+            + "Ldev/turboism/adapter/cubism/optimization/InstructionReplayBuffer$Entry;";
+    private static final String RECORD_FIELD_INSN_METHOD = "recordFieldInsn";
+    private static final String RECORD_FIELD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)"
+            + "Ldev/turboism/adapter/cubism/optimization/InstructionReplayBuffer$Entry;";
     private static final String BASELINE_VALUE_METHOD = "baselineValue";
     private static final String UNIQUE_VALUE_METHOD = "uniqueValue";
     private static final String VALUE_METHOD = "value";
@@ -86,6 +94,11 @@ final class AsmEmissionContractScanner {
     private static final Object UNKNOWN = new Object();
     private static final Object NULL_VALUE = new Object();
     private static final Object NON_HOST_GENERATED_OWNER = new Object();
+    private static final Object INCOMING_VISIT_OPCODE = new Object();
+    private static final Object INCOMING_VISIT_OWNER = new Object();
+    private static final Object INCOMING_VISIT_NAME = new Object();
+    private static final Object INCOMING_VISIT_DESC = new Object();
+    private static final Object INCOMING_VISIT_ITF = new Object();
 
     private AsmEmissionContractScanner() {}
 
@@ -556,10 +569,12 @@ final class AsmEmissionContractScanner {
             final String internalName = entry.getKey();
             final String unitPath = sourceUnits.get(internalName);
             final UnitAccumulator acc = units.computeIfAbsent(unitPath, ignored -> new UnitAccumulator());
-            if (isAsmVisitorSubclass(internalName, superNames)) {
+            final boolean isAsmVisitor = isAsmVisitorSubclass(internalName, superNames);
+            if (isAsmVisitor) {
                 acc.hasAsmVisitor = true;
             }
-            inspectClassMethods(internalName, superNames.get(internalName), unitPath, entry.getValue(), state, acc);
+            inspectClassMethods(
+                    internalName, superNames.get(internalName), isAsmVisitor, unitPath, entry.getValue(), state, acc);
         }
 
         int totalUnits = 0;
@@ -838,6 +853,7 @@ final class AsmEmissionContractScanner {
     private static void inspectClassMethods(
             final String internalName,
             final String superName,
+            final boolean isAsmVisitor,
             final String unitPath,
             final byte[] bytes,
             final AnalysisState state,
@@ -867,10 +883,31 @@ final class AsmEmissionContractScanner {
             final MethodKey key = new MethodKey(internalName, mh.name(), mh.descriptor());
             final Set<String> initialActiveVersions = state.effectiveActiveVersions(key, mh.access());
             final List<Map<Integer, Object>> initialContexts = buildInitialLocalContexts(key, mh.access(), state);
+            final boolean isVisitMethodOverride = isAsmVisitor
+                    && (mh.access() & Opcodes.ACC_STATIC) == 0
+                    && "visitMethodInsn".equals(mh.name())
+                    && VISIT_METHOD_INSN_DESC.equals(mh.descriptor());
+            final boolean isVisitFieldOverride = isAsmVisitor
+                    && (mh.access() & Opcodes.ACC_STATIC) == 0
+                    && "visitFieldInsn".equals(mh.name())
+                    && VISIT_FIELD_INSN_DESC.equals(mh.descriptor());
             // Track unresolvable site keys per call-site index within this method so specializing
             // across N call contexts does not artificially multiply an unresolvable site count by N.
             final Map<String, Integer> maxUnresolvableInMethod = new TreeMap<>();
-            for (final Map<Integer, Object> initLocals : initialContexts) {
+            for (final Map<Integer, Object> baseLocals : initialContexts) {
+                final Map<Integer, Object> initLocals;
+                if (isVisitMethodOverride || isVisitFieldOverride) {
+                    initLocals = new HashMap<>(baseLocals);
+                    initLocals.put(1, INCOMING_VISIT_OPCODE);
+                    initLocals.put(2, INCOMING_VISIT_OWNER);
+                    initLocals.put(3, INCOMING_VISIT_NAME);
+                    initLocals.put(4, INCOMING_VISIT_DESC);
+                    if (isVisitMethodOverride) {
+                        initLocals.put(5, INCOMING_VISIT_ITF);
+                    }
+                } else {
+                    initLocals = baseLocals;
+                }
                 final Map<String, Integer> contextUnresolvable = new TreeMap<>();
                 runSingleMethodVisitor(
                         reader,
@@ -914,12 +951,40 @@ final class AsmEmissionContractScanner {
                                     return;
                                 }
 
-                                final boolean isEmitMethod = "visitMethodInsn".equals(name)
-                                        && VISIT_METHOD_INSN_DESC.equals(desc)
+                                final boolean isReplayRecordMethod = REPLAY_BUFFER_OWNER.equals(owner)
+                                        && RECORD_METHOD_INSN_METHOD.equals(name)
+                                        && RECORD_METHOD_INSN_DESC.equals(desc)
                                         && callArgs.length == 5;
-                                final boolean isEmitField = "visitFieldInsn".equals(name)
-                                        && VISIT_FIELD_INSN_DESC.equals(desc)
+                                final boolean isReplayRecordField = REPLAY_BUFFER_OWNER.equals(owner)
+                                        && RECORD_FIELD_INSN_METHOD.equals(name)
+                                        && RECORD_FIELD_INSN_DESC.equals(desc)
                                         && callArgs.length == 4;
+                                if (isReplayRecordMethod
+                                        && isVisitMethodOverride
+                                        && callArgs[0] == INCOMING_VISIT_OPCODE
+                                        && callArgs[1] == INCOMING_VISIT_OWNER
+                                        && callArgs[2] == INCOMING_VISIT_NAME
+                                        && callArgs[3] == INCOMING_VISIT_DESC
+                                        && callArgs[4] == INCOMING_VISIT_ITF) {
+                                    return;
+                                }
+                                if (isReplayRecordField
+                                        && isVisitFieldOverride
+                                        && callArgs[0] == INCOMING_VISIT_OPCODE
+                                        && callArgs[1] == INCOMING_VISIT_OWNER
+                                        && callArgs[2] == INCOMING_VISIT_NAME
+                                        && callArgs[3] == INCOMING_VISIT_DESC) {
+                                    return;
+                                }
+
+                                final boolean isEmitMethod = ("visitMethodInsn".equals(name)
+                                                && VISIT_METHOD_INSN_DESC.equals(desc)
+                                                && callArgs.length == 5)
+                                        || isReplayRecordMethod;
+                                final boolean isEmitField = ("visitFieldInsn".equals(name)
+                                                && VISIT_FIELD_INSN_DESC.equals(desc)
+                                                && callArgs.length == 4)
+                                        || isReplayRecordField;
                                 if (!isEmitMethod && !isEmitField) {
                                     return;
                                 }

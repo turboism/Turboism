@@ -229,8 +229,55 @@ final class HostConnectionBinding {
                 shapeResolver.cubismVersion());
         final var bridge = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge(
                 shapeResolver, modelingSession);
-        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(bridge);
+        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(
+                bridge,
+                coordinators.shapeCopyPasteLifecycleEvents(),
+                transactionLifecyclePort(coordinators.authoringTransactionLifecycleEvents()));
         coordinators.dynamicShapeCopyPaste().connect(service);
+    }
+
+    private static dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort
+            transactionLifecyclePort(
+                    final dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents events) {
+        return new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort() {
+            @Override
+            public Optional<String> veto(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label) {
+                return events.veto(kind, pluginId, label);
+            }
+
+            @Override
+            public void before(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId) {
+                events.before(kind, pluginId, label, transactionId);
+            }
+
+            @Override
+            public void on(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId,
+                    final dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome outcome) {
+                events.on(kind, pluginId, label, transactionId, outcome);
+            }
+
+            @Override
+            public void after(
+                    final dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId,
+                    final dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome outcome,
+                    final boolean succeeded) {
+                events.after(kind, pluginId, label, transactionId, outcome, succeeded);
+            }
+        };
     }
 
     private void bindPhysicsAuthoring(final HostAdapterConnection candidate) {
@@ -285,6 +332,7 @@ final class HostConnectionBinding {
                     coordinators.textureAtlasLayouts().lifecycleEvents());
             editorAccess.bindAnimationResourceLifecycleEvents(coordinators.animationResourceLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
+            editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);

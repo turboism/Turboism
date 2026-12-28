@@ -46,6 +46,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.config.PluginConfigChangedEvent",
             "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent",
             "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
             "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
             "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
             "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
@@ -77,6 +78,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent",
             "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent",
             "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent",
+            "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent",
             "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
             "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
             "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent",
@@ -215,7 +217,7 @@ class SdkEventStratificationContractTest {
         }
 
         assertEquals(
-                34, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
+                36, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
         assertEquals(
                 Set.of(
                         "dev.turboism.sdk.cubism.event.EditorExitEvent$Before",
@@ -226,9 +228,9 @@ class SdkEventStratificationContractTest {
                         "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$After"),
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER));
         assertEquals(
-                24,
+                26,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(99, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(103, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test

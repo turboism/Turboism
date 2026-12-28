@@ -16,9 +16,16 @@ import java.util.Objects;
  * @param policyCheck whether admission consults {@code safeMode}/{@code hooks.disabledIds}
  * @param jvmCheck the JVM predicate this hook froze
  */
-record Admission(String hookId, PolicyCheck policyCheck, JvmCheck jvmCheck) {
+public record Admission(String hookId, PolicyCheck policyCheck, JvmCheck jvmCheck) {
 
-    Admission {
+    /**
+     * Creates a new {@code Admission} instance.
+     *
+     * @param hookId the hookId
+     * @param policyCheck the policyCheck
+     * @param jvmCheck the jvmCheck
+     */
+    public Admission {
         Objects.requireNonNull(hookId, "hookId");
         Objects.requireNonNull(policyCheck, "policyCheck");
         Objects.requireNonNull(jvmCheck, "jvmCheck");

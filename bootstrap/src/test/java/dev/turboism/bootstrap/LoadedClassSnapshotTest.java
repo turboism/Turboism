@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.bootstrap.installer.VerifiedDockTabPopupHookInstaller;
+import dev.turboism.bootstrap.installer.VerifiedFloatingFrameDisposeHookInstaller;
+import dev.turboism.bootstrap.installer.VerifiedFloatingTabCloseHookInstaller;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

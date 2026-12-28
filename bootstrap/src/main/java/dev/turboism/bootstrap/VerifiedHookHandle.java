@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  *
  * @param <T> the target/profile type the hook installs with
  */
-final class VerifiedHookHandle<T> {
+public final class VerifiedHookHandle<T> {
 
     private final Supplier<RuntimeException> refusal;
     private VerifiedInstall<T> hook;
@@ -31,7 +31,7 @@ final class VerifiedHookHandle<T> {
      * @param refusal creates the exception an installer throws when its own admission gate refused the
      *     host; the supplier runs only on that path, so the message stays lazily built
      */
-    VerifiedHookHandle(final Supplier<RuntimeException> refusal) {
+    public VerifiedHookHandle(final Supplier<RuntimeException> refusal) {
         this.refusal = Objects.requireNonNull(refusal, "refusal");
     }
 
@@ -42,7 +42,7 @@ final class VerifiedHookHandle<T> {
      * @throws Exception when the host is admitted but the weave fails, or when the host is refused and
      *     the installer's refusal supplier throws
      */
-    synchronized void installOnce(final AttemptSource<T> attempt) throws Exception {
+    public synchronized void installOnce(final AttemptSource<T> attempt) throws Exception {
         if (hook != null) {
             return;
         }
@@ -59,7 +59,7 @@ final class VerifiedHookHandle<T> {
      * @throws Exception when the bind or the weave fails, or when the host is refused and the
      *     installer's refusal supplier throws
      */
-    synchronized void installOnceWoven(final AttemptSource<T> attempt) throws Exception {
+    public synchronized void installOnceWoven(final AttemptSource<T> attempt) throws Exception {
         if (hook == null) {
             hook = require(attempt);
         }
@@ -73,14 +73,14 @@ final class VerifiedHookHandle<T> {
     /**
      * @return the bound handle, or {@code null} when this installer never bound one
      */
-    synchronized VerifiedInstall<T> get() {
+    public synchronized VerifiedInstall<T> get() {
         return hook;
     }
 
     /**
      * @return whether this handle holds a weave, readable by a hook that reports its own close line
      */
-    synchronized boolean bound() {
+    public synchronized boolean bound() {
         return hook != null;
     }
 
@@ -88,7 +88,7 @@ final class VerifiedHookHandle<T> {
      * @return whether the bound weave was restored to the original host definition; {@code false} when
      *     this installer never bound one, and readable after {@link #close()}
      */
-    synchronized boolean restored() {
+    public synchronized boolean restored() {
         return hook != null && hook.restored();
     }
 
@@ -96,7 +96,7 @@ final class VerifiedHookHandle<T> {
      * Closes the bound weave. A handle that never bound one closes as a no-op, so a startup pass that
      * refused the hook costs no cleanup.
      */
-    synchronized void close() {
+    public synchronized void close() {
         if (hook != null) {
             hook.close();
         }
@@ -111,13 +111,13 @@ final class VerifiedHookHandle<T> {
 
     /** Performs the bind and, for a weaving source, the weave of one install attempt. */
     @FunctionalInterface
-    interface AttemptSource<T> {
+    public interface AttemptSource<T> {
 
         /**
          * @return the attempted handle, or the refusal code of an unadmitted host
          * @throws Exception when the artifact cannot be read, the bridge cannot be built, or the
          *     attempt weaves and the weave fails
          */
-        VerifiedInstall.Attempt<T> attempt() throws Exception;
+        public VerifiedInstall.Attempt<T> attempt() throws Exception;
     }
 }

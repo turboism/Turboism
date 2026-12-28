@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 
 /**
@@ -17,7 +18,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
  * optimization can never stop official startup.</p>
  *
  * <p>The completion flag kept here is per start attempt, matching the
- * {@link MeshMirrorHookContributor} precedent; the close handle itself owns no
+ * premain mesh-mirror contributor precedent; the close handle itself owns no
  * protocol line because these hooks do not close on the process-exit path.</p>
  */
 public abstract class NativeOptimizationHookContributor implements ReportedHookContributor {
@@ -134,7 +135,7 @@ public abstract class NativeOptimizationHookContributor implements ReportedHookC
      * its own target proof — {@code ReviewedHostContract} still resolves the actual
      * target class bytes before any transformation.
      */
-    static final String HOOK_SLICE = "editor-model";
+    public static final String HOOK_SLICE = "editor-model";
 
     /**
      * Emits an informational bootstrap log line through the runtime diagnostics bridge when available.
