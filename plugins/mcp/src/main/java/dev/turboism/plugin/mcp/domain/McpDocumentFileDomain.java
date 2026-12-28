@@ -685,7 +685,6 @@ public final class McpDocumentFileDomain {
         return map.containsKey(key) ? ((Number) map.get(key)).doubleValue() : defaultValue;
     }
 
-    @SuppressWarnings("unchecked")
     private static List<String> stringListArg(Map<String, Object> map, String key) {
         Object raw = map.get(key);
         if (!(raw instanceof List<?> list)) {
