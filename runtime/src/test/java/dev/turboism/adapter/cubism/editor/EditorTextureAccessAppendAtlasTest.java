@@ -14,12 +14,15 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -38,6 +41,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +127,118 @@ class EditorTextureAccessAppendAtlasTest {
         fixture.editMode.redo();
         assertEquals(2, textures.textureAtlases().size());
         assertEquals(newId, textures.textureAtlases().get(1).id());
+    }
+
+    @Test
+    void appendAndResizeTextureAtlasEmitFourPhaseLifecycleAndHonorVetoAndFailure() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("texture.append.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                TextureAtlasLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), TextureAtlasLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                TextureAtlasLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final EditorTextureAccess access = createAccess(VERSION, true, null);
+        access.bindTextureAtlasLifecycleEvents(lifecycleEvents);
+        final ModelTextures textures = access.textures(IDENTITY, fixture.source, fixture.model);
+
+        final HostModelImage image2 = new HostModelImage("image-2", "Image B", 256, 256);
+        fixture.manager.allModelImages.add(image2);
+        final AtlasPageAppendPlan plan = new AtlasPageAppendPlan(
+                1024,
+                1024,
+                1,
+                List.of("Lifecycle Page"),
+                List.of(new ModelImagePlacement(new ModelImageId("image-2"), 0, 10, 20, 256, 256)));
+
+        // 1. Admitted APPEND_TEXTURE_ATLAS_PAGES
+        textures.appendTextureAtlasPages(plan);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:APPEND_TEXTURE_ATLAS_PAGES",
+                        "Before:APPEND_TEXTURE_ATLAS_PAGES",
+                        "On:APPEND_TEXTURE_ATLAS_PAGES",
+                        "After:APPEND_TEXTURE_ATLAS_PAGES:true"),
+                phases);
+
+        // 2. Admitted RESIZE_TEXTURE_ATLAS
+        phases.clear();
+        textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 1024, 512);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:RESIZE_TEXTURE_ATLAS",
+                        "Before:RESIZE_TEXTURE_ATLAS",
+                        "On:RESIZE_TEXTURE_ATLAS",
+                        "After:RESIZE_TEXTURE_ATLAS:true"),
+                phases);
+
+        // 3. No-op RESIZE_TEXTURE_ATLAS emits no lifecycle events
+        phases.clear();
+        textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 1024, 512);
+        assertTrue(phases.isEmpty());
+
+        // 4. Vetoed paths perform zero host mutations and emit no Before/On/After
+        shouldVeto.set(true);
+        final int atlasesBeforeVeto = fixture.manager.textureAtlases.size();
+        final int editsBeforeVeto = fixture.editMode.edits.size();
+
+        final HostModelImage image3 = new HostModelImage("image-3", "Image C", 256, 256);
+        fixture.manager.allModelImages.add(image3);
+        final AtlasPageAppendPlan vetoPlan = new AtlasPageAppendPlan(
+                1024,
+                1024,
+                1,
+                List.of("Vetoed Page"),
+                List.of(new ModelImagePlacement(new ModelImageId("image-3"), 0, 10, 20, 256, 256)));
+
+        phases.clear();
+        final IllegalStateException appendVeto =
+                assertThrows(IllegalStateException.class, () -> textures.appendTextureAtlasPages(vetoPlan));
+        assertTrue(appendVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:APPEND_TEXTURE_ATLAS_PAGES"), phases);
+        assertEquals(atlasesBeforeVeto, fixture.manager.textureAtlases.size());
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+
+        phases.clear();
+        final IllegalStateException resizeVeto = assertThrows(
+                IllegalStateException.class,
+                () -> textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 512, 512));
+        assertTrue(resizeVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:RESIZE_TEXTURE_ATLAS"), phases);
+        assertEquals(1024, textures.textureAtlases().get(0).width());
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+
+        // 5. Failure after admission emits BeforeVeto -> Before -> After(succeeded=false)
+        shouldVeto.set(false);
+        Undo.throwOnForceRedo = true;
+        phases.clear();
+        assertThrows(
+                RuntimeException.class, () -> textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 512, 512));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:RESIZE_TEXTURE_ATLAS",
+                        "Before:RESIZE_TEXTURE_ATLAS",
+                        "After:RESIZE_TEXTURE_ATLAS:false"),
+                phases);
     }
 
     @Test
