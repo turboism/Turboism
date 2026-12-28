@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.BUFFER_UPLOAD_DESCRIPTOR;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.BUFFER_UPLOAD_METHOD;
+import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.CONTRACT_ID;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.INVOKE_EXACT_METHOD;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.LIST_OWNER;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.METHOD_HANDLE_OWNER;
@@ -15,6 +16,7 @@ import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.ActionLegacyAnchors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.ActionOffsetAnchors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -23,6 +25,8 @@ import org.objectweb.asm.Opcodes;
  * Overlay draw and deform-brush ASM {@link MethodVisitor} adapters for {@link WarpDeformEditTransformer}.
  */
 final class WarpDeformOverlayAndBrushAdapters {
+
+    static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String LIST_SIZE_METHOD = "size";
     private static final String LIST_SIZE_DESCRIPTOR = "()I";

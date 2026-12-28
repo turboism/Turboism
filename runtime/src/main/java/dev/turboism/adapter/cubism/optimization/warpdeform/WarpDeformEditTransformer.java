@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.CONTRACT;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.CONTRACT_ID;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.LIST_OWNER;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.countBufferUploadsInSelectedPoint;
@@ -27,6 +26,7 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecod
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBytecodeScanners.SoftSelectionAnchor;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditMethodCatalog.MethodKey;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditMethodCatalog.MethodSpec;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -49,6 +49,8 @@ import org.objectweb.asm.Opcodes;
  * {@code WarpDeformer_Draw.drawNormalPoint} so it composes cleanly with normal-point elision.</p>
  */
 public final class WarpDeformEditTransformer implements ClassFileTransformer {
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final int EXPECTED_SELECTED_BUFFER_UPLOADS = 2;
     private static final int EXPECTED_WARP_SOURCE_COPY_OF_SITES = 1;

@@ -26,6 +26,12 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
     }
 
+    /**
+     * Binds all timeline call sites, field handles, and class checks against the verified resolver.
+     *
+     * @param resolver verified Cubism member resolver
+     * @return bound call-site bundle for timeline operations
+     */
     public static EditorTimelineCallSites bind(final VerifiedMemberResolver resolver) {
         return VerifiedCallSiteBundle.build(resolver, bundle -> new EditorTimelineCallSites(bundle, resolver));
     }
