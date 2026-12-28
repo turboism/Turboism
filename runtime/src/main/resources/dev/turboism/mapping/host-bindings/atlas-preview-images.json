@@ -4,16 +4,16 @@
   "supportedSince": "5.0.00",
   "classes": {
     "dataModel": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel"
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel"
     },
     "editorPanel": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v"
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.v"
     },
     "modelImageList": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList"
+      "default": "@cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList"
     },
     "editLayer": {
-      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage"
+      "default": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage"
     }
   },
   "bindings": {
