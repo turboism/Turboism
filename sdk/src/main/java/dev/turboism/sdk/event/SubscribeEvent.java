@@ -46,4 +46,30 @@ public @interface SubscribeEvent {
      * @return the subscriber thread affinity
      */
     EventThreadAffinity thread() default EventThreadAffinity.ASYNC;
+
+    /**
+     * Declares the exporting plugin identifier for a contracted {@link PluginCustomEvent} topic.
+     *
+     * <p>This attribute is only permitted when the annotated method parameter is
+     * {@link PluginCustomEvent}, and must be paired with a non-blank {@link #eventId()}.
+     * Subscribing to {@link PluginCustomEvent} without both non-blank {@code providerId} and
+     * {@code eventId}, providing only one attribute, or specifying either attribute on a
+     * non-{@link PluginCustomEvent} parameter is rejected at compile time and runtime.</p>
+     *
+     * @return the custom event provider plugin identifier, or an empty string for typed events
+     */
+    String providerId() default "";
+
+    /**
+     * Declares the exported event topic identifier for a contracted {@link PluginCustomEvent}.
+     *
+     * <p>This attribute is only permitted when the annotated method parameter is
+     * {@link PluginCustomEvent}, and must be paired with a non-blank {@link #providerId()}.
+     * Subscribing to {@link PluginCustomEvent} without both non-blank {@code providerId} and
+     * {@code eventId}, providing only one attribute, or specifying either attribute on a
+     * non-{@link PluginCustomEvent} parameter is rejected at compile time and runtime.</p>
+     *
+     * @return the custom event topic identifier, or an empty string for typed events
+     */
+    String eventId() default "";
 }
