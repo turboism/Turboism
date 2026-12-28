@@ -175,6 +175,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "rotationChainPose",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "runtime",
     "readOnly": true
   }, {
@@ -3995,6 +3999,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "transformCanvasToLocal",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "transformLocalToCanvas",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
     "method": "ui",
     "readOnly": true
   }, {
@@ -5288,6 +5300,22 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Rotate3DConfig",
     "method": "zOffset",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "forModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "solveFk",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "solveIk",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "validateChain",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/RotationDeformer",

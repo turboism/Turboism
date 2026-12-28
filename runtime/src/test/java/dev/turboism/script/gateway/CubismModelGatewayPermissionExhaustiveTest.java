@@ -48,6 +48,7 @@ import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartPackageService;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.model.RotationChainPoseService;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
@@ -196,6 +197,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             Parts.class.getName() + "#createMany",
             Parts.class.getName() + "#exportPackage",
             Parts.class.getName() + "#importPackage",
+            RotationChainPoseService.class.getName() + "#solveFk",
+            RotationChainPoseService.class.getName() + "#solveIk",
             RotationDeformer.class.getName() + "#addRotationParameter");
 
     private static final Set<Class<?>> CORE_MODEL_INTERFACES = Set.of(

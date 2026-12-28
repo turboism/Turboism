@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.42` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 225 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 227 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -310,6 +310,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | Reshapes a Warp Deformer's Bezier/conversion division grid while preserving child deformation with native Undo. |
 | `turboism.deformer.original_shape` | Resets or restores a deformer's original un-deformed shape with native Undo. |
 | `turboism.deformer.add_rotation_parameter` | Creates and binds a rotation parameter to a Rotation Deformer with native Undo. |
+| `turboism.rig.rotation_chain.solve_preview` | Evaluates a 2D Rotation Deformer chain IK (1-bone/2-bone) or parent-first FK pose in zero-Undo dry-run mode and returns solved angles, canvas positions, and residuals. |
+| `turboism.rig.rotation_chain.apply_pose` | Solves and applies a 2D Rotation Deformer chain IK/FK pose atomically in a single native Undo group (or joins an ambient transaction/draft) with optional CAS snapshot verification. |
 | `turboism.deformer.validate_containment` | Checks whether child ArtMeshes and deformers lie within their parent Warp Deformer bounds. |
 | `turboism.deformer.delete_and_reflect` | Deletes a deformer while reflecting its current deformation onto its child objects in one native Undo step. |
 | `turboism.draft.reset_from_baseline` | Clears or atomically replaces all staged steps of an open session-owned draft back to its pinned `baseState` without mutating Cubism state or Undo history. |
@@ -568,7 +570,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 225 typed tool workflows. |
+| `mcp.tools` | Publishes 227 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
