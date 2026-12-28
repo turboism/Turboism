@@ -12479,6 +12479,26 @@
     },
     "clip-mask-probe.json": { },
     "document-archive-extension.json": {
+      "archiveReaderCloseMethod": {
+        "owner": "@serialize.archiver.ArchiveReader",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "archiveReaderGetFileByFilePathMethod": {
+        "owner": "@serialize.archiver.ArchiveReader",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)[B"
+      },
+      "archiveReaderPathToFileInfoMapField": {
+        "owner": "@serialize.archiver.ArchiveReader",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/HashMap;"
+      },
+      "archiveWriterAddFileEntryMethod": {
+        "owner": "@serialize.archiver.ArchiveWriter",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+      },
       "formatCheckAnimationMethod": {
         "owner": "@cubism.partPackageConstants",
         "memberKind": "method",

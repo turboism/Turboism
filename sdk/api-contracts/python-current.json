@@ -107635,7 +107635,7 @@
             "DOCUMENT_ARCHIVE_EXTENSIONS": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 55,
+              "order": 57,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "DOCUMENT_ARCHIVE_EXTENSIONS"
@@ -107869,7 +107869,7 @@
             "PLUGIN_CATALOG": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 56,
+              "order": 55,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PLUGIN_CATALOG"
@@ -107878,7 +107878,7 @@
             "PLUGIN_DEV_RELOAD": {
               "annotation": "PluginService",
               "has_default": false,
-              "order": 57,
+              "order": 56,
               "value": [
                 "dev.turboism.sdk.plugin.PluginService",
                 "PLUGIN_DEV_RELOAD"

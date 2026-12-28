@@ -4,6 +4,10 @@
   "default": [ "@serialize.UUSerialize", "@serialize.archiver.ArchiveReader", "@serialize.archiver.ArchiveWriter", "@cubism.partPackageConstants" ],
   "values": {
     "default": {
+      "archiveReaderCloseMethod": "close",
+      "archiveReaderGetFileByFilePathMethod": "getFileByFilePath",
+      "archiveReaderPathToFileInfoMapField": "pathToFileInfoMap",
+      "archiveWriterAddFileEntryMethod": "addFileEntry",
       "formatCheckOwner": "@cubism.partPackageConstants",
       "formatCheckProjectMethod": "a",
       "formatCheckModelMethod": "b",

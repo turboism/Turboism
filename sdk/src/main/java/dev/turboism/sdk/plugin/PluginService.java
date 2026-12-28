@@ -189,14 +189,14 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
     HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
 
-    /** {@link dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService} */
-    DOCUMENT_ARCHIVE_EXTENSIONS(dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService.class),
-
     /** {@link dev.turboism.sdk.runtime.PluginCatalogService} */
     PLUGIN_CATALOG(dev.turboism.sdk.runtime.PluginCatalogService.class),
 
     /** {@link dev.turboism.sdk.runtime.PluginDevReloadService} */
-    PLUGIN_DEV_RELOAD(dev.turboism.sdk.runtime.PluginDevReloadService.class);
+    PLUGIN_DEV_RELOAD(dev.turboism.sdk.runtime.PluginDevReloadService.class),
+
+    /** {@link dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService} */
+    DOCUMENT_ARCHIVE_EXTENSIONS(dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService.class);
 
     private final Class<?> type;
 

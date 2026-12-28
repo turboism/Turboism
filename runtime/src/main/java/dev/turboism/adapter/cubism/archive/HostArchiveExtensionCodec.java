@@ -3,12 +3,14 @@ package dev.turboism.adapter.cubism.archive;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.archive.ArchivePathPolicy;
 import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.DurableFile;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import java.io.ByteArrayInputStream;
@@ -17,7 +19,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -54,7 +55,12 @@ public final class HostArchiveExtensionCodec {
 
     private static final int TMOC3_SCHEMA_VERSION = 1;
     private static final String ARCHIVE_READER_BINARY = "com.live2d.serialize.archiver.ArchiveReader";
-    private static final String PATH_TO_FILE_INFO_MAP_FIELD = "pathToFileInfoMap";
+    private static final String COMPRESS_OPTION_BINARY = "com.live2d.serialize.CompressOption";
+    private static final String FUNCTION2_BINARY = "kotlin.jvm.functions.Function2";
+    private static final String ADD_FILE_ENTRY_METHOD_KEY = "archiveWriterAddFileEntryMethod";
+    private static final String PATH_TO_FILE_INFO_MAP_FIELD_KEY = "archiveReaderPathToFileInfoMapField";
+    private static final String GET_FILE_BY_FILE_PATH_METHOD_KEY = "archiveReaderGetFileByFilePathMethod";
+    private static final String ARCHIVE_READER_CLOSE_METHOD_KEY = "archiveReaderCloseMethod";
     private static final StrictZipArchive.Limits DOCUMENT_ARCHIVE_LIMITS =
             new StrictZipArchive.Limits(512L * 1024L * 1024L, 256L * 1024L * 1024L, 1024L * 1024L * 1024L, 8192, 500.0);
     private static final ArchivePathPolicy DOCUMENT_ARCHIVE_POLICY = new ArchivePathPolicy() {
@@ -360,12 +366,18 @@ public final class HostArchiveExtensionCodec {
         try {
             final Class<?> writerClass = archiveWriter.getClass();
             final ClassLoader loader = writerClass.getClassLoader();
-            final Class<?> compressOptionClass =
-                    Class.forName("com.live2d.serialize.archiver.CompressOption", false, loader);
+            final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_BINARY);
             final Object compressOption = resolveCompressOption(compressOptionClass);
-            final Class<?> function2Class = Class.forName("kotlin.jvm.functions.Function2", false, loader);
-            final Method addFileEntry = ReflectAccess.publicMethod(
-                    writerClass, "addFileEntry", String.class, String.class, compressOptionClass, function2Class);
+            final Class<?> function2Class = HostClassCache.load(loader, FUNCTION2_BINARY);
+            final String addFileEntryMethodName =
+                    TargetClassTable.uniqueValue(DocumentArchiveHostProfile.TABLE, ADD_FILE_ENTRY_METHOD_KEY);
+            final Method addFileEntry = HostHandleBinder.publicMethod(
+                    writerClass,
+                    addFileEntryMethodName,
+                    String.class,
+                    String.class,
+                    compressOptionClass,
+                    function2Class);
             int written = 0;
             for (final Map.Entry<String, byte[]> entry : validated.entrySet()) {
                 final byte[] payload = entry.getValue();
@@ -379,7 +391,8 @@ public final class HostArchiveExtensionCodec {
                             }
                             return null;
                         });
-                addFileEntry.invoke(archiveWriter, entry.getKey(), HOST_ARCHIVE_TAG, compressOption, callback);
+                HostHandleBinder.invokeMethod(
+                        addFileEntry, archiveWriter, entry.getKey(), HOST_ARCHIVE_TAG, compressOption, callback);
                 written++;
             }
             return written;
@@ -392,28 +405,31 @@ public final class HostArchiveExtensionCodec {
             final Path archiveFile, final ClassLoader hostLoader) throws IOException {
         final Class<?> readerClass;
         try {
-            readerClass = Class.forName(ARCHIVE_READER_BINARY, false, hostLoader);
+            readerClass = HostClassCache.load(hostLoader, ARCHIVE_READER_BINARY);
         } catch (ClassNotFoundException ignored) {
             return null;
         }
         Object reader = null;
         try {
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(readerClass, File.class);
-            reader = ctor.newInstance(archiveFile.toFile());
-            final Field mapField =
-                    ReflectAccess.open(ReflectAccess.declaredField(readerClass, PATH_TO_FILE_INFO_MAP_FIELD));
-            final Object rawMap = mapField.get(reader);
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(readerClass, File.class);
+            reader = HostHandleBinder.newInstance(ctor, archiveFile.toFile());
+            final String mapFieldName =
+                    TargetClassTable.uniqueValue(DocumentArchiveHostProfile.TABLE, PATH_TO_FILE_INFO_MAP_FIELD_KEY);
+            final Object rawMap = HostHandleBinder.readField(reader, mapFieldName);
             if (!(rawMap instanceof Map<?, ?> entries)) {
                 return Map.of();
             }
-            final Method getFileByFilePath = ReflectAccess.publicMethod(readerClass, "getFileByFilePath", String.class);
+            final String getFileMethodName =
+                    TargetClassTable.uniqueValue(DocumentArchiveHostProfile.TABLE, GET_FILE_BY_FILE_PATH_METHOD_KEY);
+            final Method getFileByFilePath =
+                    HostHandleBinder.publicMethod(readerClass, getFileMethodName, String.class);
             final Map<String, String> result = new LinkedHashMap<>();
             for (final Object key : entries.keySet()) {
                 if (!(key instanceof String entryPath) || !isExtensionEntryName(entryPath)) {
                     continue;
                 }
                 DocumentArchiveExtensionService.validateEntryPath(entryPath);
-                final Object rawBytes = getFileByFilePath.invoke(reader, entryPath);
+                final Object rawBytes = HostHandleBinder.invokeMethod(getFileByFilePath, reader, entryPath);
                 if (rawBytes instanceof byte[] bytes) {
                     if (bytes.length > DocumentArchiveExtensionService.MAX_ENTRY_BYTES) {
                         throw new IllegalArgumentException("Archive extension entry exceeds maximum size of "
@@ -427,7 +443,9 @@ public final class HostArchiveExtensionCodec {
             throw new IOException("Failed to read Turboism extensions via Cubism ArchiveReader", failure);
         } finally {
             if (reader != null) {
-                ReflectAccess.tryInvokeZeroArg(reader, "close");
+                final String closeMethodName =
+                        TargetClassTable.uniqueValue(DocumentArchiveHostProfile.TABLE, ARCHIVE_READER_CLOSE_METHOD_KEY);
+                HostHandleBinder.tryInvokeZeroArg(reader, closeMethodName);
             }
         }
     }
