@@ -83,6 +83,8 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong();
     private static final AtomicReference<TextureAtlasPreviewImages> ACTIVE_ASYNC_SESSION = new AtomicReference<>();
 
+    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+
     private static final ReflectCaches.PerClassCache<Optional<Host>> HOST = ReflectCaches.perClass(Host::bind);
 
     private static final ReflectCaches.PerClassCache<Optional<UiAccessor>> UI_ACCESSOR =
@@ -536,10 +538,9 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 if (panelMethod == null) {
                     return Optional.empty();
                 }
-                final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final MethodHandle panelHandle = lookup.unreflect(panelMethod).asType(COMPONENT_GETTER);
+                final MethodHandle panelHandle = LOOKUP.unreflect(panelMethod).asType(COMPONENT_GETTER);
                 final MethodHandle listHandle =
-                        listMethod == null ? null : lookup.unreflect(listMethod).asType(COMPONENT_GETTER);
+                        listMethod == null ? null : LOOKUP.unreflect(listMethod).asType(COMPONENT_GETTER);
                 return Optional.of(new UiAccessor(panelHandle, listHandle));
             } catch (ReflectiveOperationException
                     | LinkageError
@@ -576,19 +577,18 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 if (loader == null || !IMAGE_RESOURCE_CLASS.equals(srcImageClass.getName())) {
                     return Optional.empty();
                 }
-                final MethodHandles.Lookup lookup = MethodHandles.lookup();
                 final Class<?> writableClass = loader.loadClass(WRITABLE_IMAGE_CLASS);
                 final Class<?> colorTypeClass = loader.loadClass(COLOR_TYPE_CLASS);
                 return Optional.of(new Host(
                         srcImageClass,
-                        lookup.unreflect(ReflectAccess.publicMethod(srcImageClass, GET_IMAGE_METHOD))
+                        LOOKUP.unreflect(ReflectAccess.publicMethod(srcImageClass, GET_IMAGE_METHOD))
                                 .asType(OBJ_TO_OBJ),
-                        lookup.unreflect(ReflectAccess.publicMethod(
+                        LOOKUP.unreflect(ReflectAccess.publicMethod(
                                         writableClass, CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass))
                                 .asType(CREATE_SCALED_TYPE),
-                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
+                        LOOKUP.unreflect(ReflectAccess.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
                                 .asType(OBJ_TO_BUFFERED),
-                        lookup.unreflectConstructor(ReflectAccess.publicConstructor(writableClass, BufferedImage.class))
+                        LOOKUP.unreflectConstructor(ReflectAccess.publicConstructor(writableClass, BufferedImage.class))
                                 .asType(BUFFERED_TO_OBJ)));
             } catch (ReflectiveOperationException
                     | LinkageError
