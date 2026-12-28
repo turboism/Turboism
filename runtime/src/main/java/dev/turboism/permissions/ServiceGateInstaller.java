@@ -1,5 +1,6 @@
 package dev.turboism.permissions;
 
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
@@ -367,6 +368,45 @@ public final class ServiceGateInstaller {
                     "isAvailable",
                     null,
                     "cubism.ui.panel.surface.available",
+                    ServiceGate.Access.READ),
+
+            // Document archive extensions: read/write/remove require explicit archive permissions;
+            // settings inspection and event subscription are read-only probes.
+            new ServiceGate(
+                    DocumentArchiveExtensionService.class,
+                    "readUtf8",
+                    PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ,
+                    "cubism.archive.extension.read",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    DocumentArchiveExtensionService.class,
+                    "writeUtf8",
+                    PermissionIds.TURBOISM_CUBISM_ARCHIVE_WRITE,
+                    "cubism.archive.extension.write",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    DocumentArchiveExtensionService.class,
+                    "remove",
+                    PermissionIds.TURBOISM_CUBISM_ARCHIVE_WRITE,
+                    "cubism.archive.extension.remove",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    DocumentArchiveExtensionService.class,
+                    "settings",
+                    null,
+                    "cubism.archive.extension.settings",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    DocumentArchiveExtensionService.class,
+                    "onSettingsChanged",
+                    null,
+                    "cubism.archive.extension.settings.observe",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    DocumentArchiveExtensionService.class,
+                    "isAvailable",
+                    null,
+                    "cubism.archive.extension.available",
                     ServiceGate.Access.READ));
 
     private ServiceGateInstaller() {}

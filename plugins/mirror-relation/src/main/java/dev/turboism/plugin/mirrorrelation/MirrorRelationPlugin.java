@@ -3,6 +3,9 @@ package dev.turboism.plugin.mirrorrelation;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -104,6 +107,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private PluginLocalization i18n;
     private ObjectMirrorRelationService mirrorService;
     private PartsTreeCustomObjectRegistry partsTreeRegistry;
+    private DocumentArchiveExtensionService archiveExtensions = DocumentArchiveExtensionService.unavailable();
+    private volatile DocumentArchiveSettings archiveSettings = DocumentArchiveSettings.DEFAULT;
 
     private final Map<String, Map<String, ActiveRelation>> activeByModel = new ConcurrentHashMap<>();
     private final Map<String, String> contentIdToModelGuid = new ConcurrentHashMap<>();
@@ -146,12 +151,41 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     public void enable() {
         this.mirrorService = context.services().require(ObjectMirrorRelationService.class);
         this.partsTreeRegistry = context.services().require(PartsTreeCustomObjectRegistry.class);
+        final Optional<DocumentArchiveExtensionService> foundArchive =
+                context.services().find(DocumentArchiveExtensionService.class);
+        this.archiveExtensions = foundArchive != null
+                ? foundArchive.orElse(DocumentArchiveExtensionService.unavailable())
+                : DocumentArchiveExtensionService.unavailable();
+        if (this.archiveExtensions.isAvailable()) {
+            this.archiveSettings = this.archiveExtensions.settings();
+            context.disposableScope().register(this.archiveExtensions.onSettingsChanged(this::applyArchiveSettings));
+        }
 
         registerPartsTreeType();
         registerActionsAndContextMenus();
         loadAxisPreferenceAsync();
         restoreActiveModelRelationsIfNeeded();
         logger.info("MirrorRelationPlugin enabled");
+    }
+
+    /**
+     * Immediately reacts to Turboism archive setting changes without requiring a restart.
+     *
+     * @param event archive settings changed event
+     */
+    @SubscribeEvent
+    public void onDocumentArchiveSettingsChanged(final DocumentArchiveSettingsChangedEvent event) {
+        if (closed.get() || event == null) {
+            return;
+        }
+        applyArchiveSettings(event.current());
+    }
+
+    private void applyArchiveSettings(final DocumentArchiveSettings next) {
+        if (next == null) {
+            return;
+        }
+        this.archiveSettings = next;
     }
 
     /**
@@ -1476,22 +1510,34 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                             lastPreferredAxis = axis;
                             axisPreferencePersisted = true;
                         });
-                final StorageReadResult<String> read = context.storage()
-                        .readUtf8(
-                                MirrorRelationStore.storagePathForModel(modelGuid), MirrorRelationStore.MAX_STORE_BYTES)
-                        .toCompletableFuture()
-                        .join();
-                if (read.value().isEmpty()) {
-                    read.error().ifPresent(err -> {
-                        if (err.code() != dev.turboism.sdk.storage.StorageErrorCode.NOT_FOUND) {
-                            logger.warn("MirrorRelationPlugin read failed for model " + modelGuid + ": " + err.code()
-                                    + " " + err.message());
-                        }
-                    });
-                    return;
+                Optional<String> rawJson = Optional.empty();
+                if (archiveExtensions != null && archiveExtensions.isAvailable()) {
+                    try {
+                        rawJson = archiveExtensions.readUtf8(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE);
+                    } catch (final RuntimeException archiveFailure) {
+                        logger.warn("MirrorRelationPlugin archive read failed for model " + modelGuid + ": "
+                                + archiveFailure.getMessage());
+                    }
                 }
-                final List<MirrorRelationDefinition> loaded =
-                        MirrorRelationStore.parse(read.value().get());
+                if (rawJson.isEmpty()) {
+                    final StorageReadResult<String> read = context.storage()
+                            .readUtf8(
+                                    MirrorRelationStore.storagePathForModel(modelGuid),
+                                    MirrorRelationStore.MAX_STORE_BYTES)
+                            .toCompletableFuture()
+                            .join();
+                    if (read.value().isEmpty()) {
+                        read.error().ifPresent(err -> {
+                            if (err.code() != dev.turboism.sdk.storage.StorageErrorCode.NOT_FOUND) {
+                                logger.warn("MirrorRelationPlugin read failed for model " + modelGuid + ": "
+                                        + err.code() + " " + err.message());
+                            }
+                        });
+                        return;
+                    }
+                    rawJson = read.value();
+                }
+                final List<MirrorRelationDefinition> loaded = MirrorRelationStore.parse(rawJson.get());
                 if (loaded.isEmpty()) {
                     return;
                 }
@@ -1522,6 +1568,15 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         final String json = MirrorRelationStore.serialize(snapshot);
         storageIo.submit(() -> {
             try {
+                if (archiveExtensions != null
+                        && archiveExtensions.isAvailable()
+                        && archiveSettings.writeConfigToProjectFile()) {
+                    try {
+                        archiveExtensions.writeUtf8(modelGuid, MirrorRelationStore.ARCHIVE_NAMESPACE, json);
+                    } catch (final RuntimeException archiveFailure) {
+                        logger.warn("MirrorRelationPlugin archive write failed: " + archiveFailure.getMessage());
+                    }
+                }
                 final StorageWriteResult res = context.storage()
                         .writeUtf8Atomic(MirrorRelationStore.storagePathForModel(modelGuid), json)
                         .toCompletableFuture()

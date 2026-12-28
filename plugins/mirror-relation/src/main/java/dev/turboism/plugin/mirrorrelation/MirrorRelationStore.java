@@ -24,6 +24,7 @@ import java.util.Optional;
  */
 final class MirrorRelationStore {
 
+    static final String ARCHIVE_NAMESPACE = "mirror-relation";
     static final int MAX_STORE_BYTES = 1024 * 1024;
     private static final int SCHEMA_VERSION = 1;
     private static final String DIRECTORY_PREFIX = "relations/";

@@ -266,6 +266,34 @@
     "method": "updateLabelPosition",
     "readOnly": false
   }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "entryPathForNamespace",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "readUtf8",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "settings",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "validateEntryPath",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "validateNamespace",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveExtensionService",
+    "method": "validatePayloadUtf8",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/backup/BackupArtifactHandle",
     "method": "artifact",
     "readOnly": true

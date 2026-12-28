@@ -2,26 +2,39 @@ package dev.turboism.plugin.mesheditmirroraxisenhance;
 
 import dev.turboism.plugin.mesheditmirroraxisenhance.service.MeshInspectorService;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.mesh.MeshEditContribution;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditTool;
 import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.storage.StorageReadResult;
+import dev.turboism.sdk.storage.StorageWriteResult;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Official SDK-only plugin shell for read-only mesh inspection.
+ * Official SDK-only plugin shell for mesh inspection and enhanced mirror-axis rotation.
  */
 public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
 
     private PluginContext context;
     private PluginLogger logger;
     private MeshInspectorService inspectorService;
+    private DocumentArchiveExtensionService archiveExtensions = DocumentArchiveExtensionService.unavailable();
+    private volatile DocumentArchiveSettings archiveSettings = DocumentArchiveSettings.DEFAULT;
+    private volatile String activeDocumentId;
+    private volatile float lastAngleDegrees;
 
     @Override
     public void init(final PluginContext context) {
@@ -35,6 +48,16 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
     @Override
     public void enable() {
         try {
+            final Optional<DocumentArchiveExtensionService> foundArchive =
+                    context.services().find(DocumentArchiveExtensionService.class);
+            this.archiveExtensions = foundArchive != null
+                    ? foundArchive.orElse(DocumentArchiveExtensionService.unavailable())
+                    : DocumentArchiveExtensionService.unavailable();
+            if (this.archiveExtensions.isAvailable()) {
+                this.archiveSettings = this.archiveExtensions.settings();
+                context.disposableScope()
+                        .register(this.archiveExtensions.onSettingsChanged(this::applyArchiveSettings));
+            }
             registerAction(
                     MeshInspectorService.INSPECT_ACTION_ID,
                     "Inspect Meshes",
@@ -76,12 +99,124 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
     }
 
     /**
+     * Immediately reacts to Turboism archive setting changes without requiring a restart.
+     *
+     * @param event archive settings changed event
+     */
+    @SubscribeEvent
+    public void onDocumentArchiveSettingsChanged(final DocumentArchiveSettingsChangedEvent event) {
+        if (event != null) {
+            applyArchiveSettings(event.current());
+        }
+    }
+
+    /**
+     * Restores or persists per-document mirror-axis angle in response to document lifecycle events.
+     *
+     * @param event project document lifecycle event
+     */
+    @SubscribeEvent
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
+        if (!(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {
+            return;
+        }
+        final String documentId = after.documentId().orElse(null);
+        if (documentId == null || documentId.isBlank()) {
+            return;
+        }
+        switch (after.operation()) {
+            case OPEN, CREATE, SWITCH_ACTIVE -> {
+                activeDocumentId = documentId;
+                restoreAngleForDocument(documentId);
+            }
+            case SAVE -> {
+                activeDocumentId = documentId;
+                persistAngleForDocument(documentId, lastAngleDegrees);
+            }
+            case CLOSE -> {
+                if (documentId.equals(activeDocumentId)) {
+                    activeDocumentId = null;
+                }
+            }
+        }
+    }
+
+    /**
      * Called by the native-position mesh-edit control to update the mirror axis angle.
      *
      * @param angleDegrees mirror axis angle in degrees
      */
     public void setMirrorAxisAngleDegrees(final float angleDegrees) {
-        context.services().require(MeshMirrorControl.class).setCurrentAngleDegrees(angleDegrees);
+        final MeshMirrorControl mirror = context.services().require(MeshMirrorControl.class);
+        mirror.setCurrentAngleDegrees(angleDegrees);
+        lastAngleDegrees = mirror.currentAngleDegrees();
+        final String docId = activeDocumentId;
+        if (docId != null && !docId.isBlank()) {
+            persistAngleForDocument(docId, lastAngleDegrees);
+        }
+    }
+
+    private void applyArchiveSettings(final DocumentArchiveSettings next) {
+        if (next != null) {
+            this.archiveSettings = next;
+        }
+    }
+
+    private void restoreAngleForDocument(final String documentId) {
+        Optional<String> rawJson = Optional.empty();
+        if (archiveExtensions != null && archiveExtensions.isAvailable()) {
+            try {
+                rawJson = archiveExtensions.readUtf8(documentId, MirrorAxisStore.ARCHIVE_NAMESPACE);
+            } catch (final RuntimeException failure) {
+                logger.warn("MeshEditMirrorAxisEnhancePlugin archive read failed: " + failure.getMessage());
+            }
+        }
+        if (rawJson.isEmpty()) {
+            final PluginStorage storage = context.storage();
+            if (storage != null && storage.isAvailable()) {
+                try {
+                    final StorageReadResult<String> read = storage.readUtf8(
+                                    MirrorAxisStore.storagePathForDocument(documentId), MirrorAxisStore.MAX_STORE_BYTES)
+                            .toCompletableFuture()
+                            .join();
+                    rawJson = read.value();
+                } catch (final RuntimeException failure) {
+                    logger.warn("MeshEditMirrorAxisEnhancePlugin storage read failed: " + failure.getMessage());
+                }
+            }
+        }
+        rawJson.flatMap(MirrorAxisStore::parseAngleDegrees).ifPresent(angle -> {
+            final MeshMirrorControl mirror = context.services().require(MeshMirrorControl.class);
+            mirror.setCurrentAngleDegrees(angle);
+            lastAngleDegrees = mirror.currentAngleDegrees();
+        });
+    }
+
+    private void persistAngleForDocument(final String documentId, final float angleDegrees) {
+        final String json = MirrorAxisStore.serialize(angleDegrees);
+        if (archiveExtensions != null
+                && archiveExtensions.isAvailable()
+                && archiveSettings.writeConfigToProjectFile()) {
+            try {
+                archiveExtensions.writeUtf8(documentId, MirrorAxisStore.ARCHIVE_NAMESPACE, json);
+            } catch (final RuntimeException failure) {
+                logger.warn("MeshEditMirrorAxisEnhancePlugin archive write failed: " + failure.getMessage());
+            }
+        }
+        final PluginStorage storage = context.storage();
+        if (storage != null && storage.isAvailable()) {
+            try {
+                final StorageWriteResult result = storage.writeUtf8Atomic(
+                                MirrorAxisStore.storagePathForDocument(documentId), json)
+                        .toCompletableFuture()
+                        .join();
+                if (!result.written()) {
+                    logger.warn("MeshEditMirrorAxisEnhancePlugin storage write failed for " + documentId);
+                }
+            } catch (final RuntimeException failure) {
+                logger.warn("MeshEditMirrorAxisEnhancePlugin storage write failed: " + failure.getMessage());
+            }
+        }
     }
 
     /**

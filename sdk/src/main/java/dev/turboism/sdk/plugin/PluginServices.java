@@ -226,6 +226,7 @@ public final class PluginServices {
                     AUTOMESH_ALGORITHMS,
                     MODELING_TOOLS,
                     MODELING_GUIDES,
+                    DOCUMENT_ARCHIVE_EXTENSIONS,
                     TEMPORARY_DEFORM_TOOLS,
                     EDITOR_COMMANDS,
                     ACTION_CATALOG,

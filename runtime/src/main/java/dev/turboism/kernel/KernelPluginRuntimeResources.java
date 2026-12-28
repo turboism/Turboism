@@ -234,16 +234,22 @@ record KernelPluginRuntimeResources(
                 effectiveLocale);
         projectLifecycleHookRegistry.projectFiles().attachEventBroker(contextFactory.eventBroker());
         projectLifecycleHookRegistry.editor().attachEventBroker(contextFactory.eventBroker());
+        dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service()
+                .attachEventBroker(contextFactory.eventBroker());
         final dev.turboism.config.RuntimeSettingsFileService runtimeSettings =
                 new dev.turboism.config.RuntimeSettingsFileService(
                         home,
                         hostAccess.dockMaintenance()::cleanEmptyDocks,
                         log::setMinimumLevel,
                         log::setMaxStorageMiB,
-                        message -> log.warn("config", message));
+                        message -> log.warn("config", message),
+                        dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge::applySettings);
         final dev.turboism.sdk.runtime.RuntimeSettings settings = runtimeSettings.read();
         log.setMinimumLevel(settings.logLevel());
         log.setMaxStorageMiB(settings.maxLogStorageMiB());
+        dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.applySettings(
+                new dev.turboism.sdk.cubism.archive.DocumentArchiveSettings(
+                        settings.writeConfigToProjectFile(), settings.useStandaloneFormat()));
         final dev.turboism.config.CubismJvmSettingsFileService cubismJvmSettings =
                 new dev.turboism.config.CubismJvmSettingsFileService(home, message -> log.warn("config", message));
         final dev.turboism.config.OptimizationSettingsFileService optimizationSettings =

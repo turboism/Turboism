@@ -66,6 +66,14 @@
     "id": "turboism.file.write",
     "scope": "application",
     "reason": "Persist per-model Mirror Relation configurations atomically in plugin storage."
+  }, {
+    "id": "turboism.cubism.archive.read",
+    "scope": "application",
+    "reason": "Read Mirror Relation configurations embedded in Cubism document archives."
+  }, {
+    "id": "turboism.cubism.archive.write",
+    "scope": "application",
+    "reason": "Write Mirror Relation configurations into saved Cubism document archives when enabled."
   } ],
   "capabilities": [ "ui.context-menu.contribute", "ui.dialog.contribute", "ui.status.notify", "cubism.model.read", "cubism.model.write", "cubism.model.observe", "file.read", "file.write" ],
   "environment": {

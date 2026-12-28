@@ -187,7 +187,10 @@ public enum PluginService {
     HOST_TABLE_SURFACES(dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
 
     /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
-    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class);
+    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
+
+    /** {@link dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService} */
+    DOCUMENT_ARCHIVE_EXTENSIONS(dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService.class);
 
     private final Class<?> type;
 

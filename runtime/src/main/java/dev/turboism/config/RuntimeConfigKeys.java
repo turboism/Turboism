@@ -26,6 +26,12 @@ public final class RuntimeConfigKeys {
     public static final String MAX_LOG_STORAGE_MIB = "maxLogStorageMiB";
     public static final String LOCALE = "locale";
     public static final String USE_TEXT_ICON = "useTextIcon";
+    /** Root boolean enabling plugin configuration persistence inside document archives. */
+    public static final String WRITE_CONFIG_TO_PROJECT_FILE = "writeConfigToProjectFile";
+
+    /** Root boolean enabling Turboism standalone document formats ({@code .tcmo3}/{@code .tcan3}/{@code .tmoc3}). */
+    public static final String USE_STANDALONE_FORMAT = "useStandaloneFormat";
+
     public static final String SAFE_MODE = "safeMode";
     public static final String DIAGNOSTICS = "diagnostics";
     public static final String HOOKS = "hooks";

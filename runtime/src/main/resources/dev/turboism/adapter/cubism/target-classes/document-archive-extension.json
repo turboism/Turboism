@@ -1,0 +1,15 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "com/live2d/serialize/UUSerialize", "com/live2d/serialize/archiver/ArchiveReader", "com/live2d/serialize/archiver/ArchiveWriter", "@cubism.partPackageConstants" ],
+  "values": {
+    "default": {
+      "formatCheckOwner": "com/live2d/cubism/h"
+    },
+    "overrides": {
+      "5.0.00..5.0.06": {
+        "formatCheckOwner": "com/live2d/cubism/g"
+      }
+    }
+  }
+}

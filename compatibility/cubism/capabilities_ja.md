@@ -434,6 +434,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`clip-mask-picker.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`deformer-color.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`document-archive-extension.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`editor-model-statistics.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-clone-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |

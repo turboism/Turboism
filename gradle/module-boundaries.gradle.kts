@@ -355,6 +355,7 @@ private val runtimeOptimizationSubPackageRules: List<RuntimeSubPackageRule> =
  */
 private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
     mapOf(
+        "archive" to setOf("optimization"),
         "backup" to emptySet(),
         "bytecode/automesh" to setOf("optimization"),
         "bytecode/export" to setOf("optimization", "profile"),

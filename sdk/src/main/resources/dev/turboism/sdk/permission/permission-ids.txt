@@ -78,3 +78,5 @@ turboism.cubism.animation-parameter-bookmark.intercept
 turboism.process.run
 turboism.mcp.connection.read
 turboism.mcp.connection.publish
+turboism.cubism.archive.read
+turboism.cubism.archive.write

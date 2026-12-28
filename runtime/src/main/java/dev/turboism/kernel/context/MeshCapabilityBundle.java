@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge;
 import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideService;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditContributionSurface;
@@ -17,6 +18,7 @@ import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.ServiceGateInstaller;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
@@ -40,7 +42,8 @@ record MeshCapabilityBundle(
         WarpAltMirrorParticipation warpAltMirrorParticipationService,
         ViewContextMenuRegistry viewContextMenuRegistry,
         ObjectMirrorRelationService objectMirrorRelationService,
-        ModelingGuideService modelingGuideService)
+        ModelingGuideService modelingGuideService,
+        DocumentArchiveExtensionService documentArchiveExtensionService)
         implements PluginCapabilityBundle {
 
     MeshCapabilityBundle {
@@ -124,6 +127,12 @@ record MeshCapabilityBundle(
                 meshPermissionChecker,
                 scope,
                 boundaryProxy);
+        final DocumentArchiveExtensionService documentArchiveExtensionService = gate(
+                DocumentArchiveExtensionService.class,
+                NativeDocumentArchiveBridge.service(),
+                meshPermissionChecker,
+                scope,
+                boundaryProxy);
         return new MeshCapabilityBundle(
                 meshEditService,
                 meshMirrorControlService,
@@ -132,7 +141,8 @@ record MeshCapabilityBundle(
                 warpAltMirrorParticipationService,
                 viewContextMenuRegistry,
                 objectMirrorRelationService,
-                modelingGuideService);
+                modelingGuideService,
+                documentArchiveExtensionService);
     }
 
     /**
@@ -165,5 +175,9 @@ record MeshCapabilityBundle(
                 () -> objectMirrorRelationService,
                 ObjectMirrorRelationService::unavailable);
         directory.install(PluginService.MODELING_GUIDES, () -> modelingGuideService, ModelingGuideService::unavailable);
+        directory.install(
+                PluginService.DOCUMENT_ARCHIVE_EXTENSIONS,
+                () -> documentArchiveExtensionService,
+                DocumentArchiveExtensionService::unavailable);
     }
 }
