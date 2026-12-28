@@ -134,6 +134,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("workflow_call:", text)
         self.assertIn("contents: read", text)
         self.assertIn("fetch-depth: 0", text)
+        self.assertIn("filter: blob:none", text)
         self.assertIn("persist-credentials: false", text)
         self.assertIn("runs-on: ubuntu-24.04", text)
         self.assertIn("timeout-minutes: 10", text)
@@ -472,6 +473,55 @@ class GitRangeExecutionTest(unittest.TestCase):
             self.assertNotIn("vibe@mistral.ai", combined)
             self.assertNotIn("noreply@mistral.ai", combined)
             self.assertNotIn("clean message without co-author trailer", combined)
+
+    def test_blobless_partial_clone_scans_commit_range_without_blobs(self):
+        with tempfile.TemporaryDirectory(prefix="rch-blobless-") as tmp:
+            origin = fresh_repo(tmp)
+            run_git(origin, "config", "uploadpack.allowFilter", "true")
+            # Seed binary content across multiple commits.
+            binary_path = Path(origin) / "5.0.00" / "host.jar"
+            binary_path.parent.mkdir(parents=True, exist_ok=True)
+            binary_path.write_bytes(b"PK\x03\x04" + b"\x00" * 4096)
+            run_git(origin, "add", "5.0.00/host.jar")
+            run_git(origin, "commit", "-q", "-m", "chore: archive 5.0.00 host jar")
+            base = run_git(origin, "rev-parse", "HEAD").stdout.strip()
+
+            binary_path2 = Path(origin) / "5.3.05" / "host.jar"
+            binary_path2.parent.mkdir(parents=True, exist_ok=True)
+            binary_path2.write_bytes(b"PK\x03\x04" + b"\xff" * 4096)
+            run_git(origin, "add", "5.3.05/host.jar")
+            run_git(origin, "commit", "-q", "-m", "chore: archive 5.3.05 host jar")
+            clean_head = run_git(origin, "rev-parse", "HEAD").stdout.strip()
+
+            partial = os.path.join(tmp, "partial")
+            run_git(
+                tmp,
+                "clone",
+                "-q",
+                "--filter=blob:none",
+                "--no-checkout",
+                f"file://{origin}",
+                partial,
+            )
+            res = run_embedded_cli(
+                partial,
+                {
+                    "EVENT_NAME": "pull_request",
+                    "PR_BASE_SHA": base,
+                    "PR_HEAD_SHA": clean_head,
+                },
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("scanned 1 commit(s)", res.stdout)
+
+            # Verify no blobs were fetched during the commit-hygiene scan.
+            missing_blobs = run_git(
+                partial, "rev-list", "--objects", "--all", "--missing=print"
+            ).stdout.splitlines()
+            self.assertTrue(
+                any(line.startswith("?") for line in missing_blobs),
+                "expected blobs to remain unfetched in blobless partial clone",
+            )
 
     def test_missing_pr_env_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="rch-err-") as tmp:
