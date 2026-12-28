@@ -65,6 +65,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 
 /**
  * Read-only visual inspection MCP domain for ArtMesh textures, texture atlas pages, and
@@ -1169,6 +1170,8 @@ public final class McpVisualInspectDomain {
             return error("ENCODING_FAILED", "Full-model inspect composite could not be encoded as PNG");
         } catch (McpDomainSupport.Budget budget) {
             return error("RESOURCE_LIMIT", Objects.requireNonNullElse(budget.getMessage(), "RESOURCE_LIMIT"));
+        } catch (CancellationException canceled) {
+            throw canceled;
         } catch (RuntimeException failure) {
             return failure(failure);
         }
@@ -1748,15 +1751,17 @@ public final class McpVisualInspectDomain {
     private static McpWeightOverlayRenderer.WeightSnapshot snapshotWeights(
             final CubismModel model, final List<Drawable> allDrawables) {
         final Glues glues;
+        final Optional<String> maybeVersion;
         try {
             glues = model.glues();
+            if (glues == null) {
+                throw new UnavailableWeights("Glue weight reading is unavailable on this Cubism host");
+            }
+            maybeVersion = glues.providerVersion();
         } catch (UnsupportedOperationException failure) {
             throw new UnavailableWeights("Glue weight reading is unavailable on this Cubism host");
         }
-        if (glues == null) {
-            throw new UnavailableWeights("Glue weight reading is unavailable on this Cubism host");
-        }
-        final String providerVersion = glues.providerVersion()
+        final String providerVersion = (maybeVersion == null ? Optional.<String>empty() : maybeVersion)
                 .filter(GLUE_WEIGHT_SUPPORTED_VERSIONS::contains)
                 .orElseThrow(() -> new UnavailableWeights(
                         "No exact-version Editor Glue weight provider is bound for this Cubism host"));

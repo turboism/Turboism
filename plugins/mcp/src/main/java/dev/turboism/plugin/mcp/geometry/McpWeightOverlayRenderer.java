@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.geometry;
 
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -9,6 +10,7 @@ import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -114,6 +116,21 @@ public final class McpWeightOverlayRenderer {
          * @param applyIntensity whether to scale weights by Glue intensity
          */
         public WeightOverlayConfig {
+            if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 1.0) {
+                throw new IllegalArgumentException("opacity must be finite and in [0.0, 1.0], got " + opacity);
+            }
+            if (!Double.isFinite(pieRadiusPx) || pieRadiusPx <= 0.0) {
+                throw new IllegalArgumentException("pieRadiusPx must be finite and > 0, got " + pieRadiusPx);
+            }
+            if (!Double.isFinite(minWeight) || minWeight < 0.0 || minWeight > 1.0) {
+                throw new IllegalArgumentException("minWeight must be finite and in [0.0, 1.0], got " + minWeight);
+            }
+            if (pieStride < 1) {
+                throw new IllegalArgumentException("pieStride must be >= 1, got " + pieStride);
+            }
+            if (maxPieVertices < 0) {
+                throw new IllegalArgumentException("maxPieVertices must be >= 0, got " + maxPieVertices);
+            }
             glueIds = glueIds == null ? List.of() : List.copyOf(glueIds);
             deformerIds = deformerIds == null ? List.of() : List.copyOf(deformerIds);
         }
@@ -361,7 +378,7 @@ public final class McpWeightOverlayRenderer {
             out.put("matchedGlueIds", matchedGlueIds);
             out.put("seamBindingCount", seamBindingCount);
             out.put("providerVersion", providerVersion);
-            return Map.copyOf(out);
+            return Collections.unmodifiableMap(out);
         }
     }
 
@@ -514,6 +531,7 @@ public final class McpWeightOverlayRenderer {
         int seamBindingCount = 0;
 
         for (GlueWeightRecord glue : snapshot.glues()) {
+            McpRequestRegistry.throwIfCancelled();
             if (!glueFilter.isEmpty() && !glueFilter.contains(glue.id())) {
                 continue;
             }
@@ -545,22 +563,8 @@ public final class McpWeightOverlayRenderer {
                         && (deformerFilter.isEmpty() || deformerFilter.contains(glue.deformerAId()));
                 final boolean allowB = glue.deformerBId() != null
                         && (deformerFilter.isEmpty() || deformerFilter.contains(glue.deformerBId()));
-                final int srcA = allowA
-                        ? registerSource(
-                                palette,
-                                sourceIndexByKey,
-                                glue.deformerAId(),
-                                glue.deformerAName() != null ? glue.deformerAName() : glue.deformerAId(),
-                                KIND_ROTATION_DEFORMER)
-                        : -1;
-                final int srcB = allowB
-                        ? registerSource(
-                                palette,
-                                sourceIndexByKey,
-                                glue.deformerBId(),
-                                glue.deformerBName() != null ? glue.deformerBName() : glue.deformerBId(),
-                                KIND_ROTATION_DEFORMER)
-                        : -1;
+                int srcA = -1;
+                int srcB = -1;
 
                 final MeshVertexWeights weightsA = meshAIncluded
                         ? weightsByMesh.computeIfAbsent(
@@ -571,26 +575,62 @@ public final class McpWeightOverlayRenderer {
                                 glue.drawableBId(), id -> new MeshVertexWeights(vertexCountByMesh.get(id)))
                         : null;
 
+                int bindingIdx = 0;
                 for (GlueVertexBinding b : glue.bindings()) {
+                    if ((bindingIdx++ & 255) == 0) {
+                        McpRequestRegistry.throwIfCancelled();
+                    }
                     final double wA = clamp01(b.weightA() * intensityScale);
                     final double wB = clamp01(b.weightB() * intensityScale);
                     boolean bindingMatched = false;
-                    if (weightsA != null && b.vertexIndexA() < weightsA.vertexCount) {
-                        if (srcA >= 0 && wA > 0.0) {
+                    if (weightsA != null && b.vertexIndexA() >= 0 && b.vertexIndexA() < weightsA.vertexCount) {
+                        if (allowA && wA > 0.0) {
+                            if (srcA < 0) {
+                                srcA = registerSource(
+                                        palette,
+                                        sourceIndexByKey,
+                                        glue.deformerAId(),
+                                        glue.deformerAName() != null ? glue.deformerAName() : glue.deformerAId(),
+                                        KIND_ROTATION_DEFORMER);
+                            }
                             weightsA.addWeight(b.vertexIndexA(), srcA, wA);
                             bindingMatched = true;
                         }
-                        if (srcB >= 0 && wB > 0.0) {
+                        if (allowB && wB > 0.0) {
+                            if (srcB < 0) {
+                                srcB = registerSource(
+                                        palette,
+                                        sourceIndexByKey,
+                                        glue.deformerBId(),
+                                        glue.deformerBName() != null ? glue.deformerBName() : glue.deformerBId(),
+                                        KIND_ROTATION_DEFORMER);
+                            }
                             weightsA.addWeight(b.vertexIndexA(), srcB, wB);
                             bindingMatched = true;
                         }
                     }
-                    if (weightsB != null && b.vertexIndexB() < weightsB.vertexCount) {
-                        if (srcA >= 0 && wA > 0.0) {
+                    if (weightsB != null && b.vertexIndexB() >= 0 && b.vertexIndexB() < weightsB.vertexCount) {
+                        if (allowA && wA > 0.0) {
+                            if (srcA < 0) {
+                                srcA = registerSource(
+                                        palette,
+                                        sourceIndexByKey,
+                                        glue.deformerAId(),
+                                        glue.deformerAName() != null ? glue.deformerAName() : glue.deformerAId(),
+                                        KIND_ROTATION_DEFORMER);
+                            }
                             weightsB.addWeight(b.vertexIndexB(), srcA, wA);
                             bindingMatched = true;
                         }
-                        if (srcB >= 0 && wB > 0.0) {
+                        if (allowB && wB > 0.0) {
+                            if (srcB < 0) {
+                                srcB = registerSource(
+                                        palette,
+                                        sourceIndexByKey,
+                                        glue.deformerBId(),
+                                        glue.deformerBName() != null ? glue.deformerBName() : glue.deformerBId(),
+                                        KIND_ROTATION_DEFORMER);
+                            }
                             weightsB.addWeight(b.vertexIndexB(), srcB, wB);
                             bindingMatched = true;
                         }
@@ -601,8 +641,7 @@ public final class McpWeightOverlayRenderer {
                     }
                 }
             } else {
-                final int srcGlue = registerSource(
-                        palette, sourceIndexByKey, glue.id(), glue.name() != null ? glue.name() : glue.id(), KIND_GLUE);
+                int srcGlue = -1;
                 final MeshVertexWeights weightsA = meshAIncluded
                         ? weightsByMesh.computeIfAbsent(
                                 glue.drawableAId(), id -> new MeshVertexWeights(vertexCountByMesh.get(id)))
@@ -611,15 +650,41 @@ public final class McpWeightOverlayRenderer {
                         ? weightsByMesh.computeIfAbsent(
                                 glue.drawableBId(), id -> new MeshVertexWeights(vertexCountByMesh.get(id)))
                         : null;
+                int bindingIdx = 0;
                 for (GlueVertexBinding b : glue.bindings()) {
+                    if ((bindingIdx++ & 255) == 0) {
+                        McpRequestRegistry.throwIfCancelled();
+                    }
                     final double wA = clamp01(b.weightA() * intensityScale);
                     final double wB = clamp01(b.weightB() * intensityScale);
                     boolean bindingMatched = false;
-                    if (weightsA != null && b.vertexIndexA() < weightsA.vertexCount && wA > 0.0) {
+                    if (weightsA != null
+                            && b.vertexIndexA() >= 0
+                            && b.vertexIndexA() < weightsA.vertexCount
+                            && wA > 0.0) {
+                        if (srcGlue < 0) {
+                            srcGlue = registerSource(
+                                    palette,
+                                    sourceIndexByKey,
+                                    glue.id(),
+                                    glue.name() != null ? glue.name() : glue.id(),
+                                    KIND_GLUE);
+                        }
                         weightsA.addWeight(b.vertexIndexA(), srcGlue, wA);
                         bindingMatched = true;
                     }
-                    if (weightsB != null && b.vertexIndexB() < weightsB.vertexCount && wB > 0.0) {
+                    if (weightsB != null
+                            && b.vertexIndexB() >= 0
+                            && b.vertexIndexB() < weightsB.vertexCount
+                            && wB > 0.0) {
+                        if (srcGlue < 0) {
+                            srcGlue = registerSource(
+                                    palette,
+                                    sourceIndexByKey,
+                                    glue.id(),
+                                    glue.name() != null ? glue.name() : glue.id(),
+                                    KIND_GLUE);
+                        }
                         weightsB.addWeight(b.vertexIndexB(), srcGlue, wB);
                         bindingMatched = true;
                     }
@@ -646,14 +711,18 @@ public final class McpWeightOverlayRenderer {
         final double minThreshold = config.minWeight();
 
         for (MeshVertexWeights mw : weightsByMesh.values()) {
+            McpRequestRegistry.throwIfCancelled();
             for (int v = 0; v < mw.vertexCount; v++) {
+                if ((v & 1023) == 0) {
+                    McpRequestRegistry.throwIfCancelled();
+                }
                 final Map<Integer, Double> vw = mw.weightsAt(v);
                 if (vw == null || vw.isEmpty()) {
                     continue;
                 }
                 if (singleSourceOnly) {
                     final Double primary = vw.get(0);
-                    if (primary != null && primary >= minThreshold) {
+                    if (primary != null && primary > 0.0 && primary >= minThreshold) {
                         positiveVertexCount++;
                         minWeight = Math.min(minWeight, primary);
                         maxWeight = Math.max(maxWeight, primary);
@@ -663,7 +732,7 @@ public final class McpWeightOverlayRenderer {
                     double vertexMax = 0.0;
                     double vertexMin = Double.POSITIVE_INFINITY;
                     for (double w : vw.values()) {
-                        if (w >= minThreshold) {
+                        if (w > 0.0 && w >= minThreshold) {
                             activeSources++;
                             vertexMin = Math.min(vertexMin, w);
                             vertexMax = Math.max(vertexMax, w);
@@ -716,7 +785,8 @@ public final class McpWeightOverlayRenderer {
         final int width = image.getWidth();
         final int height = image.getHeight();
         final int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
-        final int pixelBudget = Math.min(MAX_HEATMAP_SHADED_PIXELS, Math.max(width * height * 4, 65_536));
+        final int pixelBudget =
+                (int) Math.min(MAX_HEATMAP_SHADED_PIXELS, Math.max((long) width * (long) height * 4L, 65_536L));
         int shadedPixels = 0;
 
         final boolean singleGradient = MODE_SINGLE_GRADIENT.equals(prepared.mode);
@@ -735,6 +805,7 @@ public final class McpWeightOverlayRenderer {
         }
 
         for (McpMeshRasterizer.ProjectedInspectMesh pm : meshes) {
+            McpRequestRegistry.throwIfCancelled();
             if (shadedPixels >= pixelBudget) {
                 break;
             }
@@ -757,6 +828,9 @@ public final class McpWeightOverlayRenderer {
             final double[] vPremulB = singleGradient ? null : new double[vCount];
 
             for (int v = 0; v < vCount; v++) {
+                if ((v & 1023) == 0) {
+                    McpRequestRegistry.throwIfCancelled();
+                }
                 final Map<Integer, Double> vw = mw.weightsAt(v);
                 if (vw == null || vw.isEmpty()) {
                     continue;
@@ -771,7 +845,7 @@ public final class McpWeightOverlayRenderer {
                     for (Map.Entry<Integer, Double> e : vw.entrySet()) {
                         final int srcIdx = e.getKey();
                         final double w = e.getValue();
-                        if (srcIdx >= 0 && srcIdx < paletteSize && w >= minThreshold) {
+                        if (srcIdx >= 0 && srcIdx < paletteSize && w > 0.0 && w >= minThreshold) {
                             wSum += w;
                             rSum += w * palR[srcIdx];
                             gSum += w * palG[srcIdx];
@@ -787,7 +861,11 @@ public final class McpWeightOverlayRenderer {
 
             final double[] sx = pm.sx();
             final double[] sy = pm.sy();
+            int triCount = 0;
             for (int t = 0; t + 2 < indices.length && shadedPixels < pixelBudget; t += 3) {
+                if ((triCount++ & 63) == 0) {
+                    McpRequestRegistry.throwIfCancelled();
+                }
                 final int i0 = indices[t];
                 final int i1 = indices[t + 1];
                 final int i2 = indices[t + 2];
@@ -797,7 +875,8 @@ public final class McpWeightOverlayRenderer {
                 final double wt0 = vWeight[i0];
                 final double wt1 = vWeight[i1];
                 final double wt2 = vWeight[i2];
-                if (wt0 < minThreshold && wt1 < minThreshold && wt2 < minThreshold) {
+                if ((!(wt0 > 0.0) && !(wt1 > 0.0) && !(wt2 > 0.0))
+                        || (wt0 < minThreshold && wt1 < minThreshold && wt2 < minThreshold)) {
                     continue;
                 }
 
@@ -826,6 +905,9 @@ public final class McpWeightOverlayRenderer {
                 final double invArea = 1.0 / area;
 
                 for (int py = minPy; py <= maxPy && shadedPixels < pixelBudget; py++) {
+                    if ((py & 15) == 0) {
+                        McpRequestRegistry.throwIfCancelled();
+                    }
                     final double sampleY = py + 0.5;
                     final int rowOffset = py * width;
                     for (int px = minPx; px <= maxPx && shadedPixels < pixelBudget; px++) {
@@ -844,7 +926,7 @@ public final class McpWeightOverlayRenderer {
                         }
 
                         final double interpWeight = b0 * wt0 + b1 * wt1 + b2 * wt2;
-                        if (interpWeight < minThreshold) {
+                        if (!(interpWeight > 0.0) || interpWeight < minThreshold) {
                             continue;
                         }
 
@@ -901,6 +983,7 @@ public final class McpWeightOverlayRenderer {
         // Collect all in-viewport candidate vertices deterministically before applying stride/budget.
         final List<PieCandidate> candidates = new ArrayList<>();
         for (McpMeshRasterizer.ProjectedInspectMesh pm : meshes) {
+            McpRequestRegistry.throwIfCancelled();
             if (targetOnly && !pm.mesh().isTarget()) {
                 continue;
             }
@@ -912,6 +995,9 @@ public final class McpWeightOverlayRenderer {
             final double[] sx = pm.sx();
             final double[] sy = pm.sy();
             for (int v = 0; v < pm.vertexCount(); v++) {
+                if ((v & 1023) == 0) {
+                    McpRequestRegistry.throwIfCancelled();
+                }
                 final double vx = sx[v];
                 final double vy = sy[v];
                 if (!Double.isFinite(vx)
@@ -939,7 +1025,11 @@ public final class McpWeightOverlayRenderer {
         }
 
         final int requestedStride = Math.max(1, prepared.config.pieStride());
-        final int maxPies = Math.max(1, Math.min(MAX_PIE_VERTICES_LIMIT, prepared.config.maxPieVertices()));
+        final int maxPies = Math.min(MAX_PIE_VERTICES_LIMIT, prepared.config.maxPieVertices());
+        if (maxPies <= 0) {
+            prepared.renderedPieCount = 0;
+            return;
+        }
         final int effectiveStride =
                 Math.max(requestedStride, (int) Math.ceil((double) candidates.size() / (double) maxPies));
         prepared.sampledPieStride = effectiveStride;
@@ -957,6 +1047,9 @@ public final class McpWeightOverlayRenderer {
             final double diameter = radius * 2.0;
             final BasicStroke outlineStroke = new BasicStroke(PIE_OUTLINE_STROKE);
             for (int idx = 0; idx < candidates.size() && drawn < maxPies; idx += effectiveStride) {
+                if ((drawn & 63) == 0) {
+                    McpRequestRegistry.throwIfCancelled();
+                }
                 final PieCandidate c = candidates.get(idx);
                 final double x = c.vx - radius;
                 final double y = c.vy - radius;
@@ -1037,7 +1130,7 @@ public final class McpWeightOverlayRenderer {
         final List<PieSlice> slices = new ArrayList<>();
         if (singleGradient) {
             final Double w = vw.get(0);
-            if (w != null && w >= minThreshold) {
+            if (w != null && w > 0.0 && w >= minThreshold) {
                 slices.add(new PieSlice(0, w));
             }
             return slices;
@@ -1045,7 +1138,7 @@ public final class McpWeightOverlayRenderer {
         for (Map.Entry<Integer, Double> e : vw.entrySet()) {
             final int srcIdx = e.getKey();
             final double w = e.getValue();
-            if (srcIdx >= 0 && srcIdx < paletteSize && w >= minThreshold) {
+            if (srcIdx >= 0 && srcIdx < paletteSize && w > 0.0 && w >= minThreshold) {
                 slices.add(new PieSlice(srcIdx, w));
             }
         }
@@ -1101,6 +1194,9 @@ public final class McpWeightOverlayRenderer {
     }
 
     private static double clamp01(final double value) {
+        if (Double.isNaN(value)) {
+            return 0.0;
+        }
         return Math.max(0.0, Math.min(1.0, value));
     }
 

@@ -6,6 +6,7 @@ import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
@@ -1190,6 +1191,40 @@ final class McpVisualInspectDomainTest {
         final Map<String, Object> baselineRes = unavailFixture.tools.call(McpVisualInspectDomain.INSPECT, Map.of());
         assertEquals(false, baselineRes.get("isError"), baselineRes.toString());
         assertNull(((Map<?, ?>) baselineRes.get("structuredContent")).get("weightSummary"));
+
+        // 3. Non-reviewed provider version -> UNAVAILABLE.
+        final Fixture unreviewedFixture = new Fixture();
+        unreviewedFixture.glueProviderVersion = Optional.of("5.9.99");
+        final Map<String, Object> unreviewedRes = unreviewedFixture.tools.call(
+                McpVisualInspectDomain.INSPECT, Map.of("overlays", Map.of("weightHeatmap", true)));
+        assertEquals(true, unreviewedRes.get("isError"));
+        assertEquals(
+                "UNAVAILABLE",
+                ((Map<?, ?>) ((Map<?, ?>) unreviewedRes.get("structuredContent")).get("error")).get("code"));
+
+        // 4. UnsupportedOperationException thrown by glues.providerVersion() -> UNAVAILABLE (not RENDER_FAILED).
+        final Fixture throwingVersionFixture = new Fixture();
+        throwingVersionFixture.glueProviderVersion = Optional.of("5.3.05");
+        throwingVersionFixture.throwUnsupportedOnProviderVersion = true;
+        final Map<String, Object> throwingRes = throwingVersionFixture.tools.call(
+                McpVisualInspectDomain.INSPECT, Map.of("overlays", Map.of("weightHeatmap", true)));
+        assertEquals(true, throwingRes.get("isError"));
+        assertEquals(
+                "UNAVAILABLE",
+                ((Map<?, ?>) ((Map<?, ?>) throwingRes.get("structuredContent")).get("error")).get("code"));
+
+        // 5. Cancellation during inspect compute propagates CancellationException (not RENDER_FAILED).
+        final Fixture cancelFixture = new Fixture();
+        cancelFixture.glueProviderVersion = Optional.of("5.3.05");
+        final McpRequestRegistry registry = new McpRequestRegistry();
+        try (McpRequestRegistry.Scope ignored = registry.enter("session-inspect-cancel", "req-cancel")) {
+            registry.cancel("session-inspect-cancel", "req-cancel");
+            assertThrows(
+                    java.util.concurrent.CancellationException.class,
+                    () -> cancelFixture.tools.call(
+                            McpVisualInspectDomain.INSPECT,
+                            Map.of("width", 64, "height", 64, "overlays", Map.of("weightHeatmap", true))));
+        }
     }
 
     @Test
@@ -1254,6 +1289,7 @@ final class McpVisualInspectDomainTest {
         final Map<String, TexturePixels> rasterByMesh = new LinkedHashMap<>();
         final List<Glue> glues = new ArrayList<>();
         Optional<String> glueProviderVersion = null;
+        boolean throwUnsupportedOnProviderVersion = false;
         boolean enableTextureInput = true;
         List<AtlasTexture> atlases;
         final McpToolCatalog tools;
@@ -1393,7 +1429,12 @@ final class McpVisualInspectDomainTest {
                         throw new AssertionError("Unexpected CubismModel.glues() call when weight overlays disabled");
                     }
                     yield proxy(Glues.class, (gm, ga) -> switch (gm) {
-                        case "providerVersion" -> glueProviderVersion;
+                        case "providerVersion" -> {
+                            if (throwUnsupportedOnProviderVersion) {
+                                throw new UnsupportedOperationException("providerVersion unsupported");
+                            }
+                            yield glueProviderVersion;
+                        }
                         case "all" -> List.copyOf(glues);
                         default -> throw new AssertionError("Unexpected Glues call: " + gm);
                     });
