@@ -39,7 +39,7 @@ public final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseab
      * @param hostArtifact the hostArtifact
      * @param hostClassLoader the hostClassLoader
      * @param loadedClasses the loadedClasses
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public VerifiedOwPreviewCallbackHookInstaller(
             final Instrumentation instrumentation,

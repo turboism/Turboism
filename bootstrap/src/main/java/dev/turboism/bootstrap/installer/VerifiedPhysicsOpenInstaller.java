@@ -43,7 +43,7 @@ public final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
      * @param artifact the artifact
      * @param target the target
      * @param loadedClasses the loadedClasses
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public VerifiedPhysicsOpenInstaller(
             final Instrumentation instrumentation,

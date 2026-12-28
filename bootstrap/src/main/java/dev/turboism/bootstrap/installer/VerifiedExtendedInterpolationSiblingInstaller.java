@@ -93,7 +93,7 @@ public final class VerifiedExtendedInterpolationSiblingInstaller implements Veri
      * @param config the config
      * @param requested the requested
      * @return the result
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {

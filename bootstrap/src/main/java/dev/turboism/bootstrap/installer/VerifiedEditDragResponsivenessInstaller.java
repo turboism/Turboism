@@ -102,7 +102,7 @@ public final class VerifiedEditDragResponsivenessInstaller implements AutoClosea
      * @param config the config
      * @param requested the requested
      * @return the result
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
@@ -117,7 +117,7 @@ public final class VerifiedEditDragResponsivenessInstaller implements AutoClosea
      * @param requested the requested
      * @param jvmFeature the jvmFeature
      * @return the result
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvmFeature)

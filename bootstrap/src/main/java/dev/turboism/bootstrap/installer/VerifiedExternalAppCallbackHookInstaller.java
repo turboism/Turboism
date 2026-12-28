@@ -34,7 +34,7 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
      * @param hostArtifact the hostArtifact
      * @param hostClassLoader the hostClassLoader
      * @param loadedClasses the loadedClasses
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public VerifiedExternalAppCallbackHookInstaller(
             final Instrumentation instrumentation,

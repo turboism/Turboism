@@ -113,7 +113,7 @@ public final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHo
      * @param requested the requested
      * @param jvm the jvm
      * @return the result
-     * @throws IOException if the operation fails
+     * @throws java.io.IOException if the operation fails
      */
     public static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)

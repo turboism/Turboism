@@ -26,7 +26,7 @@ public final class ReviewedTargetContractSupport {
      * @param requiredMethodsFor the requiredMethodsFor
      * @param contractKeyFor the contractKeyFor
      * @return the result
-     * @param <<T>> generic type parameter
+     * @param <T>> generic type parameter
      */
     public static <T> List<ReviewedHostContract.Candidate<Object>> candidates(
             final Function<String, Optional<T>> targetForVersion,
@@ -61,7 +61,7 @@ public final class ReviewedTargetContractSupport {
      * @param requiredMethods the requiredMethods
      * @param contractKey the contractKey
      * @return the result
-     * @param <<T>> generic type parameter
+     * @param <T>> generic type parameter
      */
     public static <T> List<ReviewedHostContract.Candidate<Object>> candidates(
             final Function<String, Optional<T>> targetForVersion,
@@ -90,7 +90,7 @@ public final class ReviewedTargetContractSupport {
      * @param candidates the candidates
      * @param targetForVersion the targetForVersion
      * @return the result
-     * @param <<T>> generic type parameter
+     * @param <T>> generic type parameter
      */
     public static <T> Optional<T> resolveTarget(
             final InstallContext context,
