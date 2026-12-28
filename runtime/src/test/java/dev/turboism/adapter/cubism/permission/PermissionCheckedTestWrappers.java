@@ -1,13 +1,19 @@
 package dev.turboism.adapter.cubism.permission;
 
+import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 
-/** Test-only factory for constructing package-private permission-checked model wrappers. */
+/** Test-only factory for constructing package-private permission-checked wrappers. */
 public final class PermissionCheckedTestWrappers {
 
     private PermissionCheckedTestWrappers() {}
+
+    public static ArtPath wrapArtPath(
+            final PermissionCheckedFacadeSupport facade, final Object wrapperOwner, final ArtPath delegate) {
+        return new PermissionCheckedArtPath(facade, wrapperOwner, delegate);
+    }
 
     public static Deformer wrapDeformer(
             final PermissionCheckedFacadeSupport facade, final Object wrapperOwner, final Deformer delegate) {

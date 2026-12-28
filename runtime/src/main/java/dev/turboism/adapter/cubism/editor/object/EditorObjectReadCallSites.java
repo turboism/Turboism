@@ -57,6 +57,7 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     final VerifiedMethodCallSite artPathSourceClosed;
     final VerifiedMethodCallSite artPathSourceColorComposition;
     final VerifiedMethodCallSite artPathSourceDefaultKeyForm;
+    final VerifiedMethodCallSite artPathSourceDivNum;
     final VerifiedMethodCallSite artPathSourceLineAlgorithm;
     final VerifiedMethodCallSite artPathSourceLineAlignment;
     final VerifiedMethodCallSite artPathSourceUserData;
@@ -247,6 +248,7 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.artPathSourceColorComposition =
                 bundle.bindOptional("cubism.editor-model.art-path-source.color-composition");
         this.artPathSourceDefaultKeyForm = bundle.bindOptional("cubism.editor-model.art-path-source.default-key-form");
+        this.artPathSourceDivNum = bundle.bindOptional("cubism.editor-model.art-path-source.div-num");
         this.artPathSourceLineAlgorithm = bundle.bindOptional("cubism.editor-model.art-path-source.line-algorithm");
         this.artPathSourceLineAlignment = bundle.bindOptional("cubism.editor-model.art-path-source.line-alignment");
         this.artPathSourceUserData = bundle.bindOptional("cubism.editor-model.art-path-source.user-data");
@@ -599,6 +601,10 @@ final class EditorObjectReadCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite artPathSourceDefaultKeyForm() {
         return require(artPathSourceDefaultKeyForm, "cubism.editor-model.art-path-source.default-key-form");
+    }
+
+    VerifiedMethodCallSite artPathSourceDivNum() {
+        return require(artPathSourceDivNum, "cubism.editor-model.art-path-source.div-num");
     }
 
     VerifiedMethodCallSite artPathSourceLineAlgorithm() {
