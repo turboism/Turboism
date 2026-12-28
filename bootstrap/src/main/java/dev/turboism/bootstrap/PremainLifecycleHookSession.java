@@ -7,6 +7,7 @@ import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -34,6 +35,7 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
     private final ClassLoader hostClassLoader;
     private final ClassFileTransformer transformer;
     private final Set<String> targetInternalNames;
+    private final List<String> targetBinaryNames;
     private final Runnable resetTransformedCount;
     private final IntSupplier transformedCount;
     private final Runnable bindBridge;
@@ -76,7 +78,12 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
         this.attachmentMode = Objects.requireNonNull(attachmentMode, "attachmentMode");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         this.transformer = Objects.requireNonNull(transformer, "transformer");
-        this.targetInternalNames = Set.copyOf(Objects.requireNonNull(targetInternalNames, "targetInternalNames"));
+        final Set<String> orderedInternalNames =
+                new LinkedHashSet<>(Objects.requireNonNull(targetInternalNames, "targetInternalNames"));
+        this.targetInternalNames = Set.copyOf(orderedInternalNames);
+        this.targetBinaryNames = orderedInternalNames.stream()
+                .map(VerifiedHookInstallerSupport::toBinaryName)
+                .toList();
         this.resetTransformedCount = Objects.requireNonNull(resetTransformedCount, "resetTransformedCount");
         this.transformedCount = Objects.requireNonNull(transformedCount, "transformedCount");
         this.bindBridge = Objects.requireNonNull(bindBridge, "bindBridge");
@@ -162,13 +169,10 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException(labels.targetEnumerationFailedCode(), failure);
         }
-        final List<String> targetNames = targetInternalNames.stream()
-                .map(name -> VerifiedHookInstallerSupport.toBinaryName(name))
-                .toList();
         final var seen = new HashSet<String>();
         final List<Class<?>> exact = new ArrayList<>();
         for (final Class<?> type : loaded) {
-            if (type == null || !targetNames.contains(type.getName())) continue;
+            if (type == null || !targetBinaryNames.contains(type.getName())) continue;
             final String targetName = type.getName();
             if (type.getClassLoader() != hostClassLoader) {
                 throw new IllegalStateException(labels.targetLoaderMismatchCode() + ": " + targetName);
@@ -209,10 +213,7 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
 
     private void restoreLoadedOwners() {
         try {
-            final List<Class<?>> targets = loadedClasses()
-                    .select(
-                            hostClassLoader,
-                            type -> targetInternalNames.contains(type.getName().replace('.', '/')));
+            final List<Class<?>> targets = loadedClasses().select(targetBinaryNames, hostClassLoader);
             for (final Class<?> type : targets) {
                 if (!instrumentation.isModifiableClass(type)) {
                     throw new IllegalStateException(labels.targetUnmodifiableCode());

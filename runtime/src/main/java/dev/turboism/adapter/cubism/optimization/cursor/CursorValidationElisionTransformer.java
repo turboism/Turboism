@@ -55,34 +55,28 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     public CursorValidationElisionTransformer(final byte[] containerReference, final byte[] componentReference) {
         Objects.requireNonNull(containerReference, "containerReference");
         Objects.requireNonNull(componentReference, "componentReference");
-        validateShape = ReviewedMethodShape.resolveExpected(
+        final ReviewedMethodShape.ClassShapes containerShapes =
+                ReviewedMethodShape.inspectClass(containerReference, CursorValidationElisionTarget.CONTAINER_OWNER);
+        final ReviewedMethodShape.ClassShapes componentShapes =
+                ReviewedMethodShape.inspectClass(componentReference, CursorValidationElisionTarget.COMPONENT_OWNER);
+        validateShape = containerShapes.resolveExpected(
                 CONTRACT.method("validate"),
-                containerReference,
-                CursorValidationElisionTarget.CONTAINER_OWNER,
                 CursorValidationElisionTarget.VALIDATE_METHOD,
                 CursorValidationElisionTarget.VALIDATE_DESCRIPTOR);
-        mousePositionShape = ReviewedMethodShape.resolveExpected(
+        mousePositionShape = containerShapes.resolveExpected(
                 CONTRACT.method("getMousePosition"),
-                containerReference,
-                CursorValidationElisionTarget.CONTAINER_OWNER,
                 CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD,
                 CursorValidationElisionTarget.GET_MOUSE_POSITION_DESCRIPTOR);
-        setCursorShape = ReviewedMethodShape.resolveExpected(
+        setCursorShape = componentShapes.resolveExpected(
                 CONTRACT.method("setCursor"),
-                componentReference,
-                CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.SET_CURSOR_METHOD,
                 CursorValidationElisionTarget.SET_CURSOR_DESCRIPTOR);
-        showShape = ReviewedMethodShape.resolveExpected(
+        showShape = componentShapes.resolveExpected(
                 CONTRACT.method("show"),
-                componentReference,
-                CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.SHOW_METHOD,
                 CursorValidationElisionTarget.SHOW_DESCRIPTOR);
-        hideShape = ReviewedMethodShape.resolveExpected(
+        hideShape = componentShapes.resolveExpected(
                 CONTRACT.method("hide"),
-                componentReference,
-                CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.HIDE_METHOD,
                 CursorValidationElisionTarget.HIDE_DESCRIPTOR);
         if (validateShape == null
@@ -138,22 +132,20 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     }
 
     private byte[] rewriteContainer(final byte[] bytes) {
+        final ReviewedMethodShape.ClassShapes containerShapes =
+                ReviewedMethodShape.inspectClass(bytes, CursorValidationElisionTarget.CONTAINER_OWNER);
         if (!matchesJrtShape(
                         validateShape,
-                        ReviewedMethodShape.readObserved(
+                        containerShapes.readObserved(
                                 CONTRACT_ID,
                                 "validate",
-                                bytes,
-                                CursorValidationElisionTarget.CONTAINER_OWNER,
                                 CursorValidationElisionTarget.VALIDATE_METHOD,
                                 CursorValidationElisionTarget.VALIDATE_DESCRIPTOR))
                 || !matchesJrtShape(
                         mousePositionShape,
-                        ReviewedMethodShape.readObserved(
+                        containerShapes.readObserved(
                                 CONTRACT_ID,
                                 "getMousePosition",
-                                bytes,
-                                CursorValidationElisionTarget.CONTAINER_OWNER,
                                 CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD,
                                 CursorValidationElisionTarget.GET_MOUSE_POSITION_DESCRIPTOR))) {
             failure = "Container method shape mismatch";
@@ -209,31 +201,27 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     }
 
     private byte[] rewriteComponent(final byte[] bytes) {
+        final ReviewedMethodShape.ClassShapes componentShapes =
+                ReviewedMethodShape.inspectClass(bytes, CursorValidationElisionTarget.COMPONENT_OWNER);
         if (!matchesJrtShape(
                         setCursorShape,
-                        ReviewedMethodShape.readObserved(
+                        componentShapes.readObserved(
                                 CONTRACT_ID,
                                 "setCursor",
-                                bytes,
-                                CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.SET_CURSOR_METHOD,
                                 CursorValidationElisionTarget.SET_CURSOR_DESCRIPTOR))
                 || !matchesJrtShape(
                         showShape,
-                        ReviewedMethodShape.readObserved(
+                        componentShapes.readObserved(
                                 CONTRACT_ID,
                                 "show",
-                                bytes,
-                                CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.SHOW_METHOD,
                                 CursorValidationElisionTarget.SHOW_DESCRIPTOR))
                 || !matchesJrtShape(
                         hideShape,
-                        ReviewedMethodShape.readObserved(
+                        componentShapes.readObserved(
                                 CONTRACT_ID,
                                 "hide",
-                                bytes,
-                                CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.HIDE_METHOD,
                                 CursorValidationElisionTarget.HIDE_DESCRIPTOR))) {
             failure = "Component method shape mismatch";

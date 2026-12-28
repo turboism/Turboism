@@ -206,13 +206,17 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 "matrix inspection observer removal failed");
         try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(source)) {
             final JarFile jar = jarHandle.jar();
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceViews = new LinkedHashMap<>();
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> actualViews = new LinkedHashMap<>();
             for (final Requirement requirement : requirements) {
                 require(
                         jar,
                         requirement.type(),
                         requirement.name(),
                         requirement.descriptor(),
-                        captured.get(requirement.type()));
+                        captured.get(requirement.type()),
+                        referenceViews,
+                        actualViews);
             }
             transformer = new MatrixScratchTransformer(
                     loader, source, VerifiedHookInstallerSupport.readReferenceBytes(jar, target));
@@ -422,27 +426,43 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     }
 
     private void require(
-            final JarFile jar, final Class<?> type, final String name, final String descriptor, final byte[] actual)
+            final JarFile jar,
+            final Class<?> type,
+            final String name,
+            final String descriptor,
+            final byte[] actual,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceViews,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> actualViews)
             throws Exception {
         if (actual == null) {
             throw new IllegalStateException("matrix class capture missing: " + type.getName());
         }
-        List<String> expected = ReviewedMethodShape.read(
-                VerifiedHookInstallerSupport.readReferenceBytes(
-                        jar, type, "matrix reference class missing: " + type.getName()),
-                type.getName().replace('.', '/'),
-                name,
-                descriptor);
-        Body body = new Body(name, descriptor, expected);
-        verifyBodies(type, actual, List.of(body));
-        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).add(body);
+        final String owner = type.getName().replace('.', '/');
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceViews.get(type);
+        if (referenceShapes == null) {
+            referenceShapes = ReviewedMethodShape.inspectClass(
+                    VerifiedHookInstallerSupport.readReferenceBytes(
+                            jar, type, "matrix reference class missing: " + type.getName()),
+                    owner);
+            referenceViews.put(type, referenceShapes);
+        }
+        ReviewedMethodShape.ClassShapes actualShapes = actualViews.get(type);
+        if (actualShapes == null) {
+            actualShapes = ReviewedMethodShape.inspectClass(actual, owner);
+            actualViews.put(type, actualShapes);
+        }
+        final List<String> expected = referenceShapes.read(name, descriptor);
+        if (expected == null || !expected.equals(actualShapes.read(name, descriptor))) {
+            throw new IllegalStateException("matrix dependency body mismatch: " + owner + "." + name + descriptor);
+        }
+        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).add(new Body(name, descriptor, expected));
     }
 
-    private static void verifyBodies(Class<?> type, byte[] actual, List<Body> bodies) {
-        String owner = type.getName().replace('.', '/');
-        for (Body body : bodies) {
-            if (body.shape() == null
-                    || !body.shape().equals(ReviewedMethodShape.read(actual, owner, body.name(), body.descriptor()))) {
+    private static void verifyBodies(final Class<?> type, final byte[] actual, final List<Body> bodies) {
+        final String owner = type.getName().replace('.', '/');
+        final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+        for (final Body body : bodies) {
+            if (body.shape() == null || !body.shape().equals(observedShapes.read(body.name(), body.descriptor()))) {
                 throw new IllegalStateException(
                         "matrix dependency body mismatch: " + owner + "." + body.name() + body.descriptor());
             }
