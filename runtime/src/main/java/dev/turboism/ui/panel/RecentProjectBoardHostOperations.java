@@ -8,6 +8,7 @@ import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.ui.action.EditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,6 +43,7 @@ public final class RecentProjectBoardHostOperations {
     private final VerifiedMemberResolver resolver;
     private final EditorUiActionRouter actionRouter;
     private final Supplier<java.util.Locale> locale;
+    private final ProjectFileCompletionSource projectFileLifecycle;
     private final ReplacingPanelRegistry boards = new ReplacingPanelRegistry();
     private final Map<PanelView.HostImageKind, Optional<BufferedImage>> hostImages = new ConcurrentHashMap<>();
 
@@ -49,9 +51,18 @@ public final class RecentProjectBoardHostOperations {
             final VerifiedMemberResolver resolver,
             final EditorUiActionRouter actionRouter,
             final Supplier<java.util.Locale> locale) {
+        this(resolver, actionRouter, locale, null);
+    }
+
+    public RecentProjectBoardHostOperations(
+            final VerifiedMemberResolver resolver,
+            final EditorUiActionRouter actionRouter,
+            final Supplier<java.util.Locale> locale,
+            final ProjectFileCompletionSource projectFileLifecycle) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.actionRouter = Objects.requireNonNull(actionRouter, "actionRouter");
         this.locale = Objects.requireNonNull(locale, "locale");
+        this.projectFileLifecycle = projectFileLifecycle;
     }
 
     /**
@@ -133,7 +144,8 @@ public final class RecentProjectBoardHostOperations {
                 content.set(next);
                 return next;
             };
-            return ViewportPanelInstaller.install(resolver, descriptor, () -> true, contentBuilder);
+            return ViewportPanelInstaller.install(
+                    resolver, descriptor, () -> true, contentBuilder, projectFileLifecycle);
         });
     }
 
