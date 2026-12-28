@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -14,7 +13,7 @@ from pathlib import Path
 
 from .build_identity import verify_receipt
 from .candidate import _load_script, developer_artifacts, framework_artifacts, plugin_candidates
-from .contracts import ReleaseError, plan_id, read_document, write_document
+from .contracts import ReleaseError, plan_id, read_document, sha256_text, write_document
 from .versions import (
     CHANGELOG_HEADING,
     SOURCE_SHA,
@@ -268,8 +267,7 @@ def verify_bundle(source_root, bundle_root, run, source_sha):
     extractor = _load_script("promotion_release_notes", SCRIPTS / "extract-release-notes.py")
     notes = extractor.extract(text, version)
     require(
-        framework.get("changelog")
-        == {"date": dates[0], "sha256": hashlib.sha256(notes.encode("utf-8")).hexdigest()},
+        framework.get("changelog") == {"date": dates[0], "sha256": sha256_text(notes)},
         "candidate changelog binding mismatch",
     )
     require(
@@ -524,9 +522,7 @@ def promote(
     binding = None
     if run["event"] == "workflow_dispatch":
         identity = {"source": source_sha, "tag": tag, "assets": expected, "notes": notes}
-        binding = hashlib.sha256(
-            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
+        binding = sha256_text(json.dumps(identity, sort_keys=True, separators=(",", ":")))
     bound = tag_binding(github, tag, source_sha, binding)
     release = find_release(github, tag)
     if release is not None:

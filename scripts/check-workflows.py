@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -459,6 +460,216 @@ def audit_workflow_text(text: str, display_path: str) -> list[str]:
     return violations
 
 
+REVIEWED_EXCLUSIONS_ALLOWLIST_REL = Path(
+    "scripts/test/reviewed-cubism-artifact-exclusions-allowlist.json"
+)
+REVIEWED_TASK_START_RE = re.compile(
+    r"val\s+reviewedCubismArtifactTest\s+by\s+tasks\.registering\s*\(\s*Test::class\s*\)\s*\{"
+)
+INCLUDE_TESTS_MATCHING_RE = re.compile(r'includeTestsMatching\s*\(\s*"([^"\n]+)"\s*\)')
+EXCLUDE_TESTS_MATCHING_RE = re.compile(r'excludeTestsMatching\s*\(\s*"([^"\n]+)"\s*\)')
+PRE_EXISTING_MISMATCH_RE = re.compile(r"pre-existing\b[^\n]*\bmismatch", re.IGNORECASE)
+
+
+def _extract_reviewed_cubism_task_block(gradle_text: str) -> str | None:
+    """Extract the full text (including comments) of the reviewedCubismArtifactTest task block."""
+    match = REVIEWED_TASK_START_RE.search(gradle_text)
+    if not match:
+        return None
+    brace_start = match.end() - 1
+    depth = 0
+    in_string = False
+    in_line_comment = False
+    in_block_comment = False
+    escaped = False
+    idx = brace_start
+    length = len(gradle_text)
+    while idx < length:
+        ch = gradle_text[idx]
+        nxt = gradle_text[idx + 1] if idx + 1 < length else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            idx += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                idx += 2
+                continue
+            idx += 1
+            continue
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            idx += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            idx += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            idx += 2
+            continue
+        if ch == '"':
+            in_string = True
+            idx += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return gradle_text[match.start() : idx + 1]
+        idx += 1
+    return None
+
+
+def _strip_kotlin_comments(text: str) -> str:
+    return re.sub(
+        r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',
+        lambda m: "" if m.group(0).startswith(("//", "/*")) else m.group(0),
+        text,
+    )
+
+
+def _comment_blocks(text: str) -> list[str]:
+    blocks: list[str] = []
+    current: list[str] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("//"):
+            current.append(stripped[2:].strip())
+        else:
+            if current:
+                blocks.append(" ".join(current))
+                current = []
+    if current:
+        blocks.append(" ".join(current))
+    return blocks
+
+
+def audit_reviewed_cubism_artifact_exclusions(
+    repo_root: Path,
+    allowlist_path: Path | None = None,
+    build_file_overrides: dict[str, str] | None = None,
+) -> list[str]:
+    """Enforce controlled allowlist governance for reviewedCubismArtifactTest exclusions."""
+    violations: list[str] = []
+    manifest_path = allowlist_path or (repo_root / REVIEWED_EXCLUSIONS_ALLOWLIST_REL)
+    if not manifest_path.is_file():
+        return [f"missing reviewedCubismArtifactTest exclusion allowlist: {manifest_path}"]
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"invalid JSON in {manifest_path}: {exc}"]
+
+    modules = manifest.get("modules")
+    if not isinstance(modules, dict) or not modules:
+        return [f"{manifest_path}: 'modules' must be a non-empty object"]
+
+    overrides = build_file_overrides or {}
+    for rel_path, spec in modules.items():
+        if not isinstance(spec, dict):
+            violations.append(f"{manifest_path}: module '{rel_path}' entry must be an object")
+            continue
+        if rel_path in overrides:
+            gradle_text = overrides[rel_path]
+        else:
+            gradle_path = repo_root / rel_path
+            if not gradle_path.is_file():
+                violations.append(f"{rel_path}: build file listed in allowlist does not exist")
+                continue
+            gradle_text = gradle_path.read_text(encoding="utf-8")
+
+        task_block = _extract_reviewed_cubism_task_block(gradle_text)
+        if task_block is None:
+            violations.append(f"{rel_path}: missing reviewedCubismArtifactTest task registration")
+            continue
+
+        code_only = _strip_kotlin_comments(task_block)
+        actual_includes = set(INCLUDE_TESTS_MATCHING_RE.findall(code_only))
+        actual_excludes = set(EXCLUDE_TESTS_MATCHING_RE.findall(code_only))
+
+        allowed_excludes = spec.get("excludeTestsMatching", {})
+        if not isinstance(allowed_excludes, dict):
+            violations.append(f"{rel_path}: allowlist 'excludeTestsMatching' must be an object")
+            continue
+        for pattern, meta in allowed_excludes.items():
+            if (
+                not isinstance(meta, dict)
+                or not str(meta.get("category", "")).strip()
+                or not str(meta.get("rationale", "")).strip()
+            ):
+                violations.append(
+                    f"{rel_path}: allowlist entry '{pattern}' must declare non-empty 'category' and 'rationale'"
+                )
+            if pattern not in actual_excludes:
+                violations.append(
+                    f"{rel_path}: stale excludeTestsMatching allowlist entry '{pattern}' "
+                    "(remove it from scripts/test/reviewed-cubism-artifact-exclusions-allowlist.json)"
+                )
+
+        for pattern in sorted(actual_excludes):
+            if pattern not in allowed_excludes:
+                violations.append(
+                    f"{rel_path}: unregistered excludeTestsMatching('{pattern}') in "
+                    "reviewedCubismArtifactTest (register approved app/lib exclusions in "
+                    "scripts/test/reviewed-cubism-artifact-exclusions-allowlist.json)"
+                )
+
+        required_whole_classes = spec.get("requiredWholeClassIncludes", [])
+        if not isinstance(required_whole_classes, list):
+            violations.append(f"{rel_path}: allowlist 'requiredWholeClassIncludes' must be a list")
+            continue
+        for class_name in required_whole_classes:
+            if class_name not in actual_includes:
+                violations.append(
+                    f"{rel_path}: required whole-class 21-JAR test '{class_name}' is missing "
+                    "from reviewedCubismArtifactTest includeTestsMatching"
+                )
+            matching_excludes = [
+                pat
+                for pat in sorted(actual_excludes)
+                if pat == class_name or pat.startswith(class_name + ".")
+            ]
+            for pat in matching_excludes:
+                violations.append(
+                    f"{rel_path}: required whole-class 21-JAR test '{class_name}' must not be "
+                    f"narrowed by excludeTestsMatching('{pat}')"
+                )
+
+        tracked_comments = spec.get("trackedCommentExclusions", {})
+        if not isinstance(tracked_comments, dict):
+            violations.append(f"{rel_path}: allowlist 'trackedCommentExclusions' must be an object")
+            continue
+        comment_blocks = _comment_blocks(task_block)
+        matched_tracked: set[str] = set()
+        for block in comment_blocks:
+            for key in tracked_comments:
+                if key in block:
+                    matched_tracked.add(key)
+            if PRE_EXISTING_MISMATCH_RE.search(block):
+                if not any(key in block for key in tracked_comments):
+                    violations.append(
+                        f"{rel_path}: unapproved silent exclusion comment matching "
+                        f"'pre-existing ... mismatch' in reviewedCubismArtifactTest: {block}"
+                    )
+        for key in sorted(tracked_comments):
+            if key not in matched_tracked:
+                violations.append(
+                    f"{rel_path}: stale trackedCommentExclusions entry '{key}' "
+                    "(remove it from scripts/test/reviewed-cubism-artifact-exclusions-allowlist.json)"
+                )
+
+    return violations
+
+
 def collect_workflow_files(workflows_dir: Path) -> list[Path]:
     if not workflows_dir.is_dir():
         return []
@@ -511,6 +722,9 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError:
             display = str(wf_path)
         all_violations.extend(audit_workflow_text(wf_path.read_text(encoding="utf-8"), display))
+
+    if not args.paths and args.workflows_dir is None:
+        all_violations.extend(audit_reviewed_cubism_artifact_exclusions(repo_root))
 
     if all_violations:
         print("Workflow audit failed:", file=sys.stderr)

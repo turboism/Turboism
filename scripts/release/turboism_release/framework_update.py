@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 from .channels import require_version
-from .contracts import ReleaseError, canonical_bytes, validate_document
+from .contracts import ReleaseError, canonical_bytes, sha256_bytes, validate_document
 
 MAX_FILE = 512 * 1024 * 1024
 MAX_DOCUMENT = 1024 * 1024
@@ -225,7 +225,7 @@ def sign(
             "schemaVersion": 1,
             "algorithm": "Ed25519",
             "keyId": key_id,
-            "manifestSha256": hashlib.sha256(manifest).hexdigest(),
+            "manifestSha256": sha256_bytes(manifest),
             "signature": base64.b64encode(signature).decode("ascii"),
         }
     )
@@ -452,10 +452,7 @@ def publish(output: Path, blobs: dict[str, Path], documents: dict[str, bytes]) -
         for digest, source in blobs.items()
     }
     targets.update(
-        {
-            name: (len(data), hashlib.sha256(data).hexdigest(), data)
-            for name, data in documents.items()
-        }
+        {name: (len(data), sha256_bytes(data), data) for name, data in documents.items()}
     )
     missing = []
     for name, (size, digest, source) in targets.items():
@@ -540,7 +537,7 @@ def generate(
             "layout": "windows-standard-zip",
             "identity": identity,
             "manifest": manifest_name,
-            "manifestSha256": hashlib.sha256(manifest).hexdigest(),
+            "manifestSha256": sha256_bytes(manifest),
             "objects": objects,
             "excludedPaths": excluded,
         }
@@ -555,9 +552,9 @@ def generate(
             "schemaVersion": 1,
             "repository": "turboism/Turboism",
             "identity": identity,
-            "manifest": {"sha256": hashlib.sha256(manifest).hexdigest(), "bytes": len(manifest)},
-            "envelope": {"sha256": hashlib.sha256(envelope).hexdigest(), "bytes": len(envelope)},
-            "objectsSha256": hashlib.sha256(canonical_bytes(closure)).hexdigest(),
+            "manifest": {"sha256": sha256_bytes(manifest), "bytes": len(manifest)},
+            "envelope": {"sha256": sha256_bytes(envelope), "bytes": len(envelope)},
+            "objectsSha256": sha256_bytes(canonical_bytes(closure)),
         }
         publish(
             output,
