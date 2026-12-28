@@ -4,7 +4,7 @@
   "default": [ "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.shader.errorOwner" ],
   "values": {
     "default": {
-      "sizeOwner": "com/live2d/graphics3d/shader/w",
+      "sizeOwner": "@graphics3d.shader.w",
       "bufferNameMethod": "i",
       "dirtyMethod": "k",
       "payloadBufferMethod": "b",
@@ -12,10 +12,10 @@
     },
     "overrides": {
       "5.2.00..5.2.03": {
-        "sizeOwner": "com/live2d/graphics3d/shader/y"
+        "sizeOwner": "@graphics3d.shader.y"
       },
       "5.3.00..5.3.05": {
-        "sizeOwner": "com/live2d/graphics3d/shader/A"
+        "sizeOwner": "@graphics3d.shader.A"
       }
     }
   }

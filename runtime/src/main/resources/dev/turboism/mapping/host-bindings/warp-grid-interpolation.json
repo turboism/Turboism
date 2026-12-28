@@ -2,13 +2,13 @@
   "format": "turboism.host-bindings/v1",
   "schemaVersion": 1,
   "classes": {
-    "utils": "com/live2d/cubism/doc/model/deformer/warp/o",
-    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
-    "warpForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
-    "warpSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
-    "vec2": "com/live2d/graphics3d/type/GVector2",
-    "borderGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/a",
-    "borderGridItem": "com/live2d/cubism/doc/model/deformer/warp/grid/a$b"
+    "utils": "@cubism.doc.model.deformer.warp.o",
+    "warpDeformer": "@cubism.doc.model.deformer.warp.CWarpDeformer",
+    "warpForm": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "warpSource": "@cubism.doc.model.deformer.warp.CWarpDeformerSource",
+    "vec2": "@graphics3d.type.GVector2",
+    "borderGrid": "@cubism.doc.model.deformer.warp.grid.a",
+    "borderGridItem": "@cubism.doc.model.deformer.warp.grid.a.b"
   },
   "bindings": {
     "utilsSingletonField": {

@@ -40,7 +40,7 @@ final class MorphTargetKeyCache {
     private static final String DEFORMER_SET_CLASS = "com.live2d.cubism.doc.model.deformer.CDeformerSourceSet";
     private static final String AFFECTER_SET_CLASS = "com.live2d.cubism.doc.model.affecter.CAffecterSourceSet";
     private static final String PART_SET_CLASS = "com.live2d.cubism.doc.model.parts.CPartSourceSet";
-    private static final String ALIAS_SET_CLASS = "com.live2d.cubism.doc.model.alias.CAliasSourceSet";
+    private static final String ALIAS_SET_CLASS = OptimizationModelHostNames.aliasSourceSetClassDefault();
 
     private static final String[] REQUIRED_SOURCE_SET_GETTERS = {
         "getDrawableSourceSet", "getDeformerSourceSet", "getAffecterSourceSet", "getPartSourceSet"

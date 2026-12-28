@@ -1,16 +1,16 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/animation/CAnimationFileContent" ],
+  "default": [ "@cubism.CEAppCtrl", "@cubism.doc.modeling.CModelingDocument", "@cubism.doc.animation.CAnimationFileContent" ],
   "values": {
     "default": {
       "appOwner": "com/live2d/cubism/CEAppCtrl",
       "modelOwner": "com/live2d/cubism/doc/modeling/CModelingDocument",
       "animationOwner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
       "modelOpenMethod": "openModelDocument",
-      "modelOpenDescriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;ZLcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+      "modelOpenDescriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;ZL@{util.a.a};)Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
       "animationOpenMethod": "openAnimationContent",
-      "animationOpenDescriptor": "(Lcom/live2d/cubism/doc/animation/CAnimation;Ljava/io/File;ZLcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/animation/CAnimationFileContent;",
+      "animationOpenDescriptor": "(Lcom/live2d/cubism/doc/animation/CAnimation;Ljava/io/File;ZL@{util.a.a};)Lcom/live2d/cubism/doc/animation/CAnimationFileContent;",
       "editorExitMethod": "command_exit",
       "editorExitDescriptor": "()Z",
       "modelSaveMethod": "saveDocument",

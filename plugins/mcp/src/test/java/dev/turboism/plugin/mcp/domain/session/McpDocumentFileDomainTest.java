@@ -514,6 +514,13 @@ class McpDocumentFileDomainTest {
         assertEquals(0.005d, importOpts.mtnSimplificationThreshold(), 1e-9);
         assertEquals(EditorMotionImportOptions.VersionMismatchPolicy.ALLOW, importOpts.versionMismatchPolicy());
 
+        var importSchema = McpDocumentFileSchemas.definition(McpDocumentFileDomain.IMPORT_MOTION);
+        String importDesc = String.valueOf(importSchema.get("description"));
+        assertTrue(importDesc.contains("Undo"));
+        assertTrue(importDesc.contains("AreBeziersRestricted"));
+        assertTrue(importDesc.contains("overwriteExistingKeyframes"));
+        assertTrue(importDesc.contains("lossless overlay merge"));
+
         // .mtn READ grant accepted; WRITE grant and disallowed extension rejected
         var importMtnOut = f.call(
                 McpDocumentFileDomain.IMPORT_MOTION,

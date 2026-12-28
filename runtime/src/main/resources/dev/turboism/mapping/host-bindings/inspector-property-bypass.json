@@ -4,31 +4,31 @@
   "supportedSince": "5.3.00",
   "classes": {
     "artMeshAlpha": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1"
+      "default": "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector.alphaComposition.1"
     },
     "partsAlpha": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+      "default": "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector.alphaComposition.1"
     },
     "aliasAlpha": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1"
+      "default": "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting.alphaComposition.1"
     },
     "artMeshColor": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector"
+      "default": "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector"
     },
     "partsColor": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector"
+      "default": "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector"
     },
     "aliasColor": {
-      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting"
+      "default": "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting"
     },
     "artMesh": {
-      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh"
+      "default": "@cubism.doc.model.drawable.artMesh.CArtMesh"
     },
     "part": {
-      "default": "com/live2d/cubism/doc/model/parts/CPart"
+      "default": "@cubism.doc.model.parts.CPart"
     },
     "alias": {
-      "default": "com/live2d/cubism/doc/model/alias/CAlias"
+      "default": "@cubism.doc.model.alias.CAlias"
     }
   },
   "bindings": {
