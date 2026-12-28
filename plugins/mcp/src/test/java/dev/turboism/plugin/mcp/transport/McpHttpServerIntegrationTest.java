@@ -276,11 +276,13 @@ public final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(215, toolDefinitions.size());
+            assertEquals(217, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
             assertTrue(owToolNames.contains("turboism.animation.keyframe.batch_write"));
+            assertTrue(owToolNames.contains("turboism.animation.frame.evaluate"));
+            assertTrue(owToolNames.contains("turboism.animation.frame.trace"));
             assertTrue(owToolNames.contains("turboism.export.preflight"));
             assertTrue(owToolNames.contains(McpOwHitAreaTools.TOOL));
             assertTrue(owToolNames.contains(McpOwMotionTools.TOOL));
@@ -316,7 +318,7 @@ public final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(215, toolDefinitions.size());
+            assertEquals(217, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
