@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -20,7 +21,9 @@ import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptLanguage;
+import dev.turboism.task.RuntimePluginTaskScheduler;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -960,6 +963,94 @@ final class PythonRegistrationLifecycleIntegrationTest {
             stopPublishing.set(true);
             publisher.shutdownNow();
             scope.close();
+        }
+    }
+
+    @Test
+    void repeatedEnableDisableCyclesCloseTrackedTaskHandlesWithoutQuotaExhaustionOrUnknownCallbacks() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final RuntimeScheduler runtimeScheduler = RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        final RuntimePluginTaskScheduler taskScheduler =
+                new RuntimePluginTaskScheduler(PLUGIN_ID, runtimeScheduler, scope);
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        final String source = """
+                from turboism.task import FixedDelayTaskRequest, PluginTaskKind, PluginTaskPriority, TaskId
+
+                _ctx = None
+                _cycle = 0
+
+                def _tick(token):
+                    pass
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    global _cycle
+                    _cycle += 1
+                    submission = _ctx.tasks().schedule_with_fixed_delay(
+                        FixedDelayTaskRequest(
+                            id=TaskId(f"enable.tick.{_cycle}"),
+                            kind=PluginTaskKind.LOW_FREQUENCY_REFRESH,
+                            priority=PluginTaskPriority.NORMAL,
+                            initial_delay=0.005,
+                            delay=0.005,
+                            action=_tick,
+                        )
+                    )
+                    if not submission.accepted():
+                        raise RuntimeError(
+                            f"Task rejected on cycle {_cycle}: {submission.rejection_reason}"
+                        )
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """;
+        final Path entry = writePlugin("py-plugin-task-quota", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .tasks(taskScheduler)
+                .permissions(PLUGIN_PERMISSIONS.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", PLUGIN_PERMISSIONS, context, scope);
+
+            final int cycles = 70; // Exceeds RuntimePluginTaskScheduler's 64-active-task quota
+            for (int cycle = 1; cycle <= cycles; cycle++) {
+                host.enablePlugin(session);
+                assertEquals(
+                        1,
+                        session.gatewaySession().liveRegistrationCount(),
+                        "TaskHandle must be tracked during enable phase on cycle " + cycle);
+                host.disablePlugin(session);
+                assertEquals(
+                        0,
+                        session.gatewaySession().liveRegistrationCount(),
+                        "TaskHandle must be closed and untracked after disablePlugin on cycle " + cycle);
+            }
+
+            host.shutdownPlugin(session);
+            assertFalse(
+                    diagnostics.stream().anyMatch(msg -> msg.contains("Unknown callback")),
+                    "Must never emit Unknown callback errors after closing tracked TaskHandles: " + diagnostics);
+        } finally {
+            scope.close();
+            runtimeScheduler.shutdown();
         }
     }
 

@@ -29,21 +29,46 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import dev.turboism.sdk.hostread.AsyncHostReadHandle;
+import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.io.File;
+import java.io.InputStream;
+import java.io.Reader;
+import java.io.StringReader;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,6 +81,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
@@ -1332,6 +1359,371 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             session.close();
             scope.close();
         }
+    }
+
+    @Test
+    void pluginDisableClosesTaskAsyncReadScriptRunAndBoundedLineReaderHandlesOffEdt() throws Exception {
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
+        try {
+            final List<String> order = harness.closeOrder;
+            final AtomicInteger initTaskCloses = new AtomicInteger();
+            final AtomicBoolean initTaskOnEdt = new AtomicBoolean(true);
+            final AtomicInteger enableTaskCloses = new AtomicInteger();
+            final AtomicBoolean enableTaskOnEdt = new AtomicBoolean(true);
+            final AtomicInteger asyncReadCloses = new AtomicInteger();
+            final AtomicBoolean asyncReadOnEdt = new AtomicBoolean(true);
+            final AtomicInteger scriptRunCloses = new AtomicInteger();
+            final AtomicBoolean scriptRunOnEdt = new AtomicBoolean(true);
+            final AtomicInteger lineReaderCloses = new AtomicInteger();
+            final AtomicBoolean lineReaderOnEdt = new AtomicBoolean(true);
+
+            final TaskHandle initTaskHandle =
+                    recordingCloseableProxy(TaskHandle.class, "init-task", order, initTaskCloses, initTaskOnEdt);
+            final TaskHandle enableTaskHandle =
+                    recordingCloseableProxy(TaskHandle.class, "enable-task", order, enableTaskCloses, enableTaskOnEdt);
+            final AsyncHostReadHandle asyncReadHandle = recordingCloseableProxy(
+                    AsyncHostReadHandle.class, "async-host-read", order, asyncReadCloses, asyncReadOnEdt);
+            final ScriptRunHandle scriptRunHandle = recordingCloseableProxy(
+                    ScriptRunHandle.class, "script-run", order, scriptRunCloses, scriptRunOnEdt);
+            final Reader recordingReader = new StringReader("line1\n") {
+                @Override
+                public void close() {
+                    lineReaderOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    lineReaderCloses.incrementAndGet();
+                    order.add("bounded-line-reader");
+                    super.close();
+                }
+            };
+            final BoundedLineReader lineReader = new BoundedLineReader(recordingReader, 128);
+
+            // Export one handle in init phase before entering enable phase.
+            harness.session.toWire(initTaskHandle);
+            harness.session.beginEnablePhase();
+            harness.session.toWire(enableTaskHandle);
+            harness.session.toWire(asyncReadHandle);
+            harness.session.toWire(scriptRunHandle);
+            harness.session.toWire(lineReader);
+            assertEquals(5, harness.session.liveRegistrationCount());
+
+            harness.session.closeEnablePhaseRegistrations();
+
+            assertEquals(1, enableTaskCloses.get());
+            assertEquals(1, asyncReadCloses.get());
+            assertEquals(1, scriptRunCloses.get());
+            assertEquals(1, lineReaderCloses.get());
+            assertEquals(
+                    List.of("bounded-line-reader", "script-run", "async-host-read", "enable-task"),
+                    order,
+                    "all four enable-phase non-UI handles must close in LIFO order");
+            assertFalse(enableTaskOnEdt.get(), "TaskHandle must close off-EDT");
+            assertFalse(asyncReadOnEdt.get(), "AsyncHostReadHandle must close off-EDT");
+            assertFalse(scriptRunOnEdt.get(), "ScriptRunHandle must close off-EDT");
+            assertFalse(lineReaderOnEdt.get(), "BoundedLineReader must close off-EDT");
+            assertEquals(0, initTaskCloses.get(), "init-phase TaskHandle must survive disablePlugin()");
+            assertEquals(1, harness.session.liveRegistrationCount());
+
+            harness.session.close();
+            assertEquals(1, initTaskCloses.get(), "init-phase TaskHandle must close on session close");
+            assertFalse(initTaskOnEdt.get(), "init-phase TaskHandle must close off-EDT");
+            assertEquals(0, harness.session.liveRegistrationCount());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void dismissOnProgressDialogHandleAndCanvasHintHandleUntracksAndReleasesCallbacksImmediately() throws Exception {
+        final AtomicReference<Object> nextReturn = new AtomicReference<>();
+        final RecordingDispatcher resolvedDispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("openDialog".equals(memberName(methodId))) {
+                    return nextReturn.get();
+                }
+                if ("dismiss".equals(memberName(methodId)) && receiver instanceof ProgressDialogHandle dialog) {
+                    dialog.dismiss();
+                    return null;
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int openDialogId =
+                resolvedDispatcher.registerMethod("dev.turboism.sdk.ui.UiHostCapabilityService", "openDialog");
+        final int resolvedDialogDismissId =
+                resolvedDispatcher.registerMethod(ProgressDialogHandle.class.getName(), "dismiss");
+
+        final Harness resolvedHarness = new Harness(new RecordingGatewayEventBus(), resolvedDispatcher);
+        try {
+            final AtomicInteger dialog1Closes = new AtomicInteger();
+            final AtomicBoolean dialog1OnEdt = new AtomicBoolean();
+            final ProgressDialogHandle dialog1 = recordingDismissableProgressDialog(dialog1Closes, dialog1OnEdt);
+
+            nextReturn.set(dialog1);
+            final long dialog1Handle = resolvedHarness.handleOf(resolvedHarness
+                    .session
+                    .handleInvokeWithMetadata(openDialogId, null, List.of(Map.of("$cb", 901)))
+                    .wireValue());
+            assertEquals(1, resolvedHarness.session.liveRegistrationCount());
+            assertTrue(resolvedHarness.releasedCallbacks.isEmpty());
+
+            // 1. Resolved handleInvoke path for ProgressDialogHandle#dismiss
+            resolvedHarness.session.handleInvoke(resolvedDialogDismissId, dialog1Handle, List.of());
+            assertEquals(1, dialog1Closes.get());
+            assertEquals(0, resolvedHarness.session.liveRegistrationCount());
+            assertEquals(List.of(List.of(901)), resolvedHarness.releasedCallbacks);
+
+            // Closing the session afterwards must not double-close the dismissed handle.
+            resolvedHarness.session.close();
+            assertEquals(1, dialog1Closes.get());
+        } finally {
+            resolvedHarness.close();
+        }
+
+        // 2. Unresolved handleOverload fallback path for ProgressDialogHandle#dismiss and CanvasHintHandle#dismiss
+        final RecordingDispatcher fallbackDispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("openDialog".equals(memberName(methodId)) || "showHint".equals(memberName(methodId))) {
+                    return nextReturn.get();
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int fallbackOpenDialogId =
+                fallbackDispatcher.registerMethod("dev.turboism.sdk.ui.UiHostCapabilityService", "openDialog");
+        final int fallbackShowHintId =
+                fallbackDispatcher.registerMethod("dev.turboism.sdk.ui.UiHostCapabilityService", "showHint");
+
+        final Harness fallbackHarness = new Harness(new RecordingGatewayEventBus(), fallbackDispatcher);
+        try {
+            final AtomicInteger dialog2Closes = new AtomicInteger();
+            final AtomicBoolean dialog2OnEdt = new AtomicBoolean();
+            final AtomicInteger hintCloses = new AtomicInteger();
+            final AtomicBoolean hintOnEdt = new AtomicBoolean();
+
+            final ProgressDialogHandle dialog2 = recordingDismissableProgressDialog(dialog2Closes, dialog2OnEdt);
+            final CanvasHintHandle hint = recordingDismissableCanvasHint(hintCloses, hintOnEdt);
+
+            nextReturn.set(dialog2);
+            final long dialog2Handle = fallbackHarness.handleOf(fallbackHarness
+                    .session
+                    .handleInvokeWithMetadata(fallbackOpenDialogId, null, List.of(Map.of("$cb", 902)))
+                    .wireValue());
+            nextReturn.set(hint);
+            final long hintHandle = fallbackHarness.handleOf(fallbackHarness
+                    .session
+                    .handleInvokeWithMetadata(fallbackShowHintId, null, List.of(Map.of("$cb", 903)))
+                    .wireValue());
+            assertEquals(2, fallbackHarness.session.liveRegistrationCount());
+
+            fallbackHarness.session.handleOverload(
+                    ProgressDialogHandle.class.getName(), "dismiss", dialog2Handle, List.of());
+            assertEquals(1, dialog2Closes.get());
+            assertTrue(dialog2OnEdt.get(), "ProgressDialogHandle.dismiss() fallback must run on the EDT");
+            assertEquals(1, fallbackHarness.session.liveRegistrationCount());
+            assertEquals(List.of(List.of(902)), fallbackHarness.releasedCallbacks);
+
+            fallbackHarness.session.handleOverload(CanvasHintHandle.class.getName(), "dismiss", hintHandle, List.of());
+            assertEquals(1, hintCloses.get());
+            assertTrue(hintOnEdt.get(), "CanvasHintHandle.dismiss() fallback must run on the EDT");
+            assertEquals(0, fallbackHarness.session.liveRegistrationCount());
+            assertEquals(List.of(List.of(902), List.of(903)), fallbackHarness.releasedCallbacks);
+
+            fallbackHarness.session.close();
+            assertEquals(1, dialog2Closes.get());
+            assertEquals(1, hintCloses.get());
+        } finally {
+            fallbackHarness.close();
+        }
+    }
+
+    @Test
+    void allPublicSdkReturnedAutoCloseableTypesAreExplicitlyClassified() throws Exception {
+        final List<Class<?>> publicSdkTypes = discoverPublicSdkTypes();
+        assertFalse(publicSdkTypes.isEmpty(), "expected public SDK types under dev.turboism.sdk");
+
+        final Set<Class<?>> discoveredCloseables = new LinkedHashSet<>();
+        final Set<Class<?>> visitedRecords = new HashSet<>();
+        for (final Class<?> sdkType : publicSdkTypes) {
+            if (AutoCloseable.class.isAssignableFrom(sdkType)) {
+                for (final Constructor<?> ctor : sdkType.getConstructors()) {
+                    if (Modifier.isPublic(ctor.getModifiers())) {
+                        discoveredCloseables.add(sdkType);
+                    }
+                }
+            }
+            for (final Method method : sdkType.getMethods()) {
+                if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.isBridge()) {
+                    collectReturnedAutoCloseables(method.getGenericReturnType(), discoveredCloseables, visitedRecords);
+                }
+            }
+        }
+
+        assertFalse(discoveredCloseables.isEmpty(), "expected SDK AutoCloseable return types");
+        final List<String> unclassified = new ArrayList<>();
+        final List<String> bothClassified = new ArrayList<>();
+        for (final Class<?> closeableType : discoveredCloseables) {
+            if (closeableType == AutoCloseable.class
+                    || InputStream.class.isAssignableFrom(closeableType)
+                    || isRuntimeOwnedEventCallbackScope(closeableType)) {
+                continue;
+            }
+            final boolean sessionOwned = PythonSdkGatewaySession.isSessionOwnedCloseableType(closeableType);
+            final boolean excluded = PythonSdkGatewaySession.isExplicitlyExcludedCloseableType(closeableType);
+            if (!sessionOwned && !excluded) {
+                unclassified.add(closeableType.getName());
+            } else if (sessionOwned && excluded) {
+                bothClassified.add(closeableType.getName());
+            }
+        }
+        assertTrue(
+                bothClassified.isEmpty(),
+                "AutoCloseable types must not be both session-owned and excluded: " + bothClassified);
+        assertTrue(
+                unclassified.isEmpty(),
+                "Every public SDK AutoCloseable return type must be explicitly classified as session-owned or "
+                        + "explicitly excluded in PythonSdkGatewaySession: "
+                        + unclassified);
+    }
+
+    private static boolean isRuntimeOwnedEventCallbackScope(final Class<?> type) {
+        if (!type.getName().startsWith("dev.turboism.sdk.") || !"Callback".equals(type.getSimpleName())) {
+            return false;
+        }
+        final Class<?> enclosing = type.getEnclosingClass();
+        return enclosing != null
+                && ("Before".equals(enclosing.getSimpleName()) || "BeforeVeto".equals(enclosing.getSimpleName()));
+    }
+
+    private static void collectReturnedAutoCloseables(
+            final Type type, final Set<Class<?>> out, final Set<Class<?>> visitedRecords) {
+        if (type instanceof Class<?> cls) {
+            if (cls.isArray()) {
+                collectReturnedAutoCloseables(cls.getComponentType(), out, visitedRecords);
+                return;
+            }
+            if (AutoCloseable.class.isAssignableFrom(cls)) {
+                out.add(cls);
+                return;
+            }
+            if (cls.isRecord() && cls.getName().startsWith("dev.turboism.sdk.") && visitedRecords.add(cls)) {
+                for (final RecordComponent component : cls.getRecordComponents()) {
+                    collectReturnedAutoCloseables(component.getGenericType(), out, visitedRecords);
+                }
+            }
+        } else if (type instanceof ParameterizedType pt) {
+            collectReturnedAutoCloseables(pt.getRawType(), out, visitedRecords);
+            for (final Type arg : pt.getActualTypeArguments()) {
+                collectReturnedAutoCloseables(arg, out, visitedRecords);
+            }
+        } else if (type instanceof WildcardType wt) {
+            for (final Type upper : wt.getUpperBounds()) {
+                collectReturnedAutoCloseables(upper, out, visitedRecords);
+            }
+        } else if (type instanceof GenericArrayType gat) {
+            collectReturnedAutoCloseables(gat.getGenericComponentType(), out, visitedRecords);
+        }
+    }
+
+    private static List<Class<?>> discoverPublicSdkTypes() throws Exception {
+        final String packagePath = "dev/turboism/sdk/";
+        final URI codeLocation = PluginContext.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI();
+        final Path root = Path.of(codeLocation);
+        final List<String> classNames = new ArrayList<>();
+        if (Files.isDirectory(root)) {
+            final Path pkgDir = root.resolve(packagePath);
+            try (var stream = Files.walk(pkgDir)) {
+                stream.filter(p -> p.toString().endsWith(".class")).forEach(p -> {
+                    final String rel = root.relativize(p).toString().replace(File.separatorChar, '/');
+                    if (rel.startsWith(packagePath) && !rel.endsWith("/package-info.class")) {
+                        classNames.add(rel.substring(0, rel.length() - ".class".length())
+                                .replace('/', '.'));
+                    }
+                });
+            }
+        } else {
+            try (JarFile jar = new JarFile(root.toFile())) {
+                final Enumeration<JarEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    final String name = entries.nextElement().getName();
+                    if (name.startsWith(packagePath)
+                            && name.endsWith(".class")
+                            && !name.endsWith("/package-info.class")) {
+                        classNames.add(name.substring(0, name.length() - ".class".length())
+                                .replace('/', '.'));
+                    }
+                }
+            }
+        }
+        classNames.sort(String::compareTo);
+        final List<Class<?>> types = new ArrayList<>();
+        final ClassLoader loader = PluginContext.class.getClassLoader();
+        for (final String className : classNames) {
+            final Class<?> cls = Class.forName(className, false, loader);
+            if (!cls.isAnnotation() && !cls.isSynthetic() && isGloballyPublic(cls)) {
+                types.add(cls);
+            }
+        }
+        return types;
+    }
+
+    private static boolean isGloballyPublic(final Class<?> cls) {
+        Class<?> current = cls;
+        while (current != null) {
+            if (!Modifier.isPublic(current.getModifiers())) {
+                return false;
+            }
+            current = current.getEnclosingClass();
+        }
+        return true;
+    }
+
+    private static ProgressDialogHandle recordingDismissableProgressDialog(
+            final AtomicInteger closes, final AtomicBoolean closedOnEdt) {
+        return new ProgressDialogHandle() {
+            @Override
+            public void setMessage(final String message) {}
+
+            @Override
+            public void setProgress(final int value, final int maximum) {}
+
+            @Override
+            public void setIndeterminate() {}
+
+            @Override
+            public void focus() {}
+
+            @Override
+            public boolean isCancelled() {
+                return false;
+            }
+
+            @Override
+            public void close() {
+                closedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                closes.incrementAndGet();
+            }
+        };
+    }
+
+    private static CanvasHintHandle recordingDismissableCanvasHint(
+            final AtomicInteger closes, final AtomicBoolean closedOnEdt) {
+        return new CanvasHintHandle() {
+            @Override
+            public void renew() {}
+
+            @Override
+            public void close() {
+                closedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                closes.incrementAndGet();
+            }
+        };
     }
 
     interface MultiCallbackTarget {
