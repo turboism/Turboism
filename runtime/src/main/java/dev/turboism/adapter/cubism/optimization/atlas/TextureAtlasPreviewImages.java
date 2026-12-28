@@ -341,6 +341,8 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 }
                 resultFuture.complete(scaled);
             } catch (Throwable failure) {
+                // @containment-exempt: settle future before rethrowIfFatal so fatal Error reaches caller before pool
+                // rethrow
                 resultFuture.completeExceptionally(failure);
                 FatalErrors.rethrowIfFatal(failure);
             }
