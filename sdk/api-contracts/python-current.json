@@ -31004,6 +31004,42 @@
             "SdkEnum"
           ],
           "fields": {
+            "ADJUST_OUTPUT_SCALE": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "ADJUST_OUTPUT_SCALE"
+              ]
+            },
+            "APPLY_PRESET": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "APPLY_PRESET"
+              ]
+            },
+            "CLEAN_INVALID_PARAMETERS": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "CLEAN_INVALID_PARAMETERS"
+              ]
+            },
+            "IMPORT_JSON": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "IMPORT_JSON"
+              ]
+            },
             "REPLACE": {
               "annotation": "PhysicsSettingsLifecycleEvent.Operation",
               "has_default": false,
@@ -31011,6 +31047,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
                 "REPLACE"
+              ]
+            },
+            "RESET_CALCULATION_FPS": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "RESET_CALCULATION_FPS"
               ]
             }
           },

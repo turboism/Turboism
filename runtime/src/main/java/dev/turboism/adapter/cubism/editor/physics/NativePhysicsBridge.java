@@ -18,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Reads detailed Cubism physics groups and replaces the native {@code CPhysicsSettingsSourceSet}
@@ -232,247 +231,270 @@ public final class NativePhysicsBridge {
         }
         final int groupCount = document.groups().size();
         final int settingFps = document.settingFps();
-        final Optional<String> vetoReason =
-                events.veto(PhysicsSettingsLifecycleEvent.Operation.REPLACE, identity, groupCount, settingFps);
-        if (vetoReason.isPresent()) {
-            throw new IllegalStateException("Physics settings replacement was vetoed: " + vetoReason.orElseThrow());
-        }
-        events.before(PhysicsSettingsLifecycleEvent.Operation.REPLACE, identity, groupCount, settingFps);
-        boolean succeeded = false;
-        try {
-            EditorHostThread.dispatch(WRITE_LABEL, () -> {
-                modelGuard.requireCurrent(identity, model);
-                final Object settingsSet = resolver.invoke(ALIAS_PHYSICS_SET, modelSource);
-                if (settingsSet == null || !resolver.isInstance(ALIAS_PHYSICS_SET_CLASS, settingsSet)) {
-                    throw new UnsupportedOperationException("Editor physics settings document is unavailable.");
-                }
-                final ClassLoader loader = settingsSet.getClass().getClassLoader();
-                final Map<String, Object> nativeParamGuids = nativeParameterGuidsById(resolver, model);
-                final List<List<PhysicsSettings.PendulumVertex>> normalizedVerticesByGroup =
-                        new ArrayList<>(document.groups().size());
-                for (final PhysicsSettings.GroupSpec group : document.groups()) {
-                    normalizedVerticesByGroup.add(normalizePendulumVertices(group.vertices()));
-                }
-                validateParametersExist(document, normalizedVerticesByGroup, nativeParamGuids);
+        PhysicsSettingsWriteCoordinator.executeVoid(
+                events, PhysicsSettingsLifecycleEvent.Operation.REPLACE, identity, groupCount, settingFps, () -> {
+                    EditorHostThread.dispatch(WRITE_LABEL, () -> {
+                        modelGuard.requireCurrent(identity, model);
+                        final Object settingsSet = resolver.invoke(ALIAS_PHYSICS_SET, modelSource);
+                        if (settingsSet == null || !resolver.isInstance(ALIAS_PHYSICS_SET_CLASS, settingsSet)) {
+                            throw new UnsupportedOperationException("Editor physics settings document is unavailable.");
+                        }
+                        final ClassLoader loader = settingsSet.getClass().getClassLoader();
+                        final Map<String, Object> nativeParamGuids = nativeParameterGuidsById(resolver, model);
+                        final List<List<PhysicsSettings.PendulumVertex>> normalizedVerticesByGroup =
+                                new ArrayList<>(document.groups().size());
+                        for (final PhysicsSettings.GroupSpec group : document.groups()) {
+                            normalizedVerticesByGroup.add(normalizePendulumVertices(group.vertices()));
+                        }
+                        validateParametersExist(document, normalizedVerticesByGroup, nativeParamGuids);
 
-                final Map<String, ParameterId> paramByGuid = parameterIdsByGuid(resolver, model);
-                final PhysicsSetSnapshot before = captureSnapshot(resolver, settingsSet);
-                if (matchesDocument(resolver, settingsSet, before, document, normalizedVerticesByGroup, paramByGuid)) {
-                    return null;
-                }
+                        final Map<String, ParameterId> paramByGuid = parameterIdsByGuid(resolver, model);
+                        final PhysicsSetSnapshot before = captureSnapshot(resolver, settingsSet);
+                        if (matchesDocument(
+                                resolver, settingsSet, before, document, normalizedVerticesByGroup, paramByGuid)) {
+                            return null;
+                        }
 
-                final Class<?> vectorClass = loadClass(loader, VECTOR2_CLASS);
-                final Class<?> settingIdClass = loadClass(loader, PHYSICS_SETTING_ID_CLASS);
-                final Class<?> sourceClass = loadClass(loader, PHYSICS_SOURCE_CLASS);
-                final Class<?> inputClass = loadClass(loader, PHYSICS_INPUT_CLASS);
-                final Class<?> outputClass = loadClass(loader, PHYSICS_OUTPUT_CLASS);
-                final Class<?> vertexClass = loadClass(loader, PHYSICS_VERTEX_CLASS);
-                final Class<?> sourceTypeClass = loadClass(loader, PHYSICS_SOURCE_TYPE_CLASS);
-                final Class<?> arrayListClass = loadClass(loader, ARRAY_LIST_CLASS);
-                final String subjectId = identity + ":physics:settings";
+                        final Class<?> vectorClass = loadClass(loader, VECTOR2_CLASS);
+                        final Class<?> settingIdClass = loadClass(loader, PHYSICS_SETTING_ID_CLASS);
+                        final Class<?> sourceClass = loadClass(loader, PHYSICS_SOURCE_CLASS);
+                        final Class<?> inputClass = loadClass(loader, PHYSICS_INPUT_CLASS);
+                        final Class<?> outputClass = loadClass(loader, PHYSICS_OUTPUT_CLASS);
+                        final Class<?> vertexClass = loadClass(loader, PHYSICS_VERTEX_CLASS);
+                        final Class<?> sourceTypeClass = loadClass(loader, PHYSICS_SOURCE_TYPE_CLASS);
+                        final Class<?> arrayListClass = loadClass(loader, ARRAY_LIST_CLASS);
+                        final String subjectId = identity + ":physics:settings";
 
-                authoringRuntime
-                        .authoringWriter()
-                        .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
-                                .subject(subjectId)
-                                .refusalLabel(REFUSAL_LABEL)
-                                .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
-                                        edit,
-                                        transactionLabel,
-                                        settingsSet,
-                                        () -> refreshPhysics(resolver, settingsSet, modelSource)))
-                                .mutate(() -> {
-                                    invoke(
-                                            settingsSet,
-                                            "setGravity",
-                                            newVector(vectorClass, document.gravityX(), document.gravityY()));
-                                    invoke(
-                                            settingsSet,
-                                            "setWind",
-                                            newVector(vectorClass, document.windX(), document.windY()));
-                                    invokeTyped(
-                                            settingsSet,
-                                            "setSettingFPS",
-                                            new Class<?>[] {Integer.class},
-                                            document.settingFps());
-                                    invoke(settingsSet, "clearSource");
-
-                                    int index = 0;
-                                    for (int groupIndex = 0;
-                                            groupIndex < document.groups().size();
-                                            groupIndex++) {
-                                        final PhysicsSettings.GroupSpec group =
-                                                document.groups().get(groupIndex);
-                                        final List<PhysicsSettings.PendulumVertex> normalizedVertices =
-                                                normalizedVerticesByGroup.get(groupIndex);
-                                        final Object settingId =
-                                                newInstance(settingIdClass, new Class<?>[] {String.class}, group.id());
-                                        final Object nativeGroup =
-                                                newInstance(sourceClass, new Class<?>[] {settingIdClass}, settingId);
-                                        invoke(nativeGroup, "setName", group.name());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setEnable",
-                                                new Class<?>[] {boolean.class},
-                                                group.enabled());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setNormalizedPositionValueMin",
-                                                new Class<?>[] {float.class},
-                                                group.normalizationPositionMin());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setNormalizedPositionDefaultValue",
-                                                new Class<?>[] {float.class},
-                                                group.normalizationPositionDefault());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setNormalizedPositionValueMax",
-                                                new Class<?>[] {float.class},
-                                                group.normalizationPositionMax());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setNormalizedAngleValueMin",
-                                                new Class<?>[] {float.class},
-                                                group.normalizationAngleMin());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setNormalizedAngleDefaultValue",
-                                                new Class<?>[] {float.class},
-                                                group.normalizationAngleDefault());
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setNormalizedAngleValueMax",
-                                                new Class<?>[] {float.class},
-                                                group.normalizationAngleMax());
-
-                                        // Reflectively constructed host ArrayList is populated as List<Object>.
-                                        @SuppressWarnings("unchecked")
-                                        final List<Object> nativeInputs =
-                                                (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
-                                        for (final PhysicsSettings.InputBinding in : group.inputs()) {
-                                            final Object item = newInstance(inputClass, new Class<?>[0]);
-                                            final Object guid = nativeParamGuids.get(
-                                                    in.parameterId().value());
-                                            invoke(item, "setSource", guid);
-                                            invoke(item, "setType", toSourceTypeEnum(sourceTypeClass, in.type()));
-                                            invokeTyped(item, "setWeight", new Class<?>[] {float.class}, in.weight());
-                                            invokeTyped(
-                                                    item, "setReverse", new Class<?>[] {boolean.class}, in.reverse());
-                                            invokeTyped(
-                                                    item,
-                                                    "setAngleScale",
-                                                    new Class<?>[] {float.class},
-                                                    in.angleScale());
-                                            invoke(
-                                                    item,
-                                                    "setTranslationScale",
-                                                    newVector(
-                                                            vectorClass,
-                                                            in.translationScaleX(),
-                                                            in.translationScaleY()));
-                                            nativeInputs.add(item);
-                                        }
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setInputs",
-                                                new Class<?>[] {arrayListClass},
-                                                nativeInputs);
-
-                                        // Reflectively constructed host ArrayList is populated as List<Object>.
-                                        @SuppressWarnings("unchecked")
-                                        final List<Object> nativeOutputs =
-                                                (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
-                                        for (final PhysicsSettings.OutputBinding out : group.outputs()) {
-                                            final Object item = newInstance(outputClass, new Class<?>[0]);
-                                            final Object guid = nativeParamGuids.get(
-                                                    out.parameterId().value());
-                                            invoke(item, "setDestination", guid);
-                                            invokeTyped(
-                                                    item,
-                                                    "setVertexIndex",
-                                                    new Class<?>[] {int.class},
-                                                    out.vertexIndex());
-                                            invoke(item, "setType", toSourceTypeEnum(sourceTypeClass, out.type()));
-                                            invokeTyped(item, "setWeight", new Class<?>[] {float.class}, out.weight());
-                                            invokeTyped(
-                                                    item, "setReverse", new Class<?>[] {boolean.class}, out.reverse());
-                                            invokeTyped(
-                                                    item,
-                                                    "setAngleScale",
-                                                    new Class<?>[] {float.class},
-                                                    out.angleScale());
-                                            invoke(
-                                                    item,
-                                                    "setTranslationScale",
-                                                    newVector(
-                                                            vectorClass,
-                                                            out.translationScaleX(),
-                                                            out.translationScaleY()));
-                                            nativeOutputs.add(item);
-                                        }
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setOutputs",
-                                                new Class<?>[] {arrayListClass},
-                                                nativeOutputs);
-
-                                        // Reflectively constructed host ArrayList is populated as List<Object>.
-                                        @SuppressWarnings("unchecked")
-                                        final List<Object> nativeVertices =
-                                                (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
-                                        for (final PhysicsSettings.PendulumVertex vertex : normalizedVertices) {
-                                            final Object item = newInstance(vertexClass, new Class<?>[0]);
-                                            invoke(item, "setPosition", newVector(vectorClass, vertex.x(), vertex.y()));
-                                            invokeTyped(
-                                                    item,
-                                                    "setMobility",
-                                                    new Class<?>[] {float.class},
-                                                    vertex.mobility());
-                                            invokeTyped(item, "setDelay", new Class<?>[] {float.class}, vertex.delay());
-                                            invokeTyped(
-                                                    item,
-                                                    "setAcceleration",
-                                                    new Class<?>[] {float.class},
-                                                    vertex.acceleration());
-                                            invokeTyped(
-                                                    item, "setRadius", new Class<?>[] {float.class}, vertex.radius());
-                                            nativeVertices.add(item);
-                                        }
-                                        invokeTyped(
-                                                nativeGroup,
-                                                "setVertices",
-                                                new Class<?>[] {arrayListClass},
-                                                nativeVertices);
-
-                                        // Syncs native pendulum positions from segment lengths without appending an
-                                        // extra
-                                        // default vertex.
-                                        invoke(nativeGroup, "updatePhysicsSettings");
-                                        invokeTyped(
+                        authoringRuntime
+                                .authoringWriter()
+                                .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
+                                        .subject(subjectId)
+                                        .refusalLabel(REFUSAL_LABEL)
+                                        .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
+                                                edit,
+                                                transactionLabel,
                                                 settingsSet,
-                                                "add",
-                                                new Class<?>[] {sourceClass, int.class},
-                                                nativeGroup,
-                                                index++);
-                                    }
-                                    refreshPhysics(resolver, settingsSet, modelSource);
-                                })
-                                .verifyApplied(() -> verifyReplaced(resolver, settingsSet, document))
-                                .compensate(() -> restoreSnapshot(
-                                        resolver, settingsSet, modelSource, vectorClass, sourceClass, before))
-                                .restored(() -> verifySnapshot(resolver, settingsSet, before))
-                                .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                                .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
-                                .build());
-                modelGuard.requireCurrent(identity, model);
-                return null;
-            });
-            succeeded = true;
-            events.on(PhysicsSettingsLifecycleEvent.Operation.REPLACE, identity, groupCount, settingFps);
-        } finally {
-            events.after(PhysicsSettingsLifecycleEvent.Operation.REPLACE, identity, groupCount, settingFps, succeeded);
-        }
+                                                () -> refreshPhysics(resolver, settingsSet, modelSource)))
+                                        .mutate(() -> {
+                                            invoke(
+                                                    settingsSet,
+                                                    "setGravity",
+                                                    newVector(vectorClass, document.gravityX(), document.gravityY()));
+                                            invoke(
+                                                    settingsSet,
+                                                    "setWind",
+                                                    newVector(vectorClass, document.windX(), document.windY()));
+                                            invokeTyped(
+                                                    settingsSet,
+                                                    "setSettingFPS",
+                                                    new Class<?>[] {Integer.class},
+                                                    document.settingFps());
+                                            invoke(settingsSet, "clearSource");
+
+                                            int index = 0;
+                                            for (int groupIndex = 0;
+                                                    groupIndex
+                                                            < document.groups().size();
+                                                    groupIndex++) {
+                                                final PhysicsSettings.GroupSpec group =
+                                                        document.groups().get(groupIndex);
+                                                final List<PhysicsSettings.PendulumVertex> normalizedVertices =
+                                                        normalizedVerticesByGroup.get(groupIndex);
+                                                final Object settingId = newInstance(
+                                                        settingIdClass, new Class<?>[] {String.class}, group.id());
+                                                final Object nativeGroup = newInstance(
+                                                        sourceClass, new Class<?>[] {settingIdClass}, settingId);
+                                                invoke(nativeGroup, "setName", group.name());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setEnable",
+                                                        new Class<?>[] {boolean.class},
+                                                        group.enabled());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setNormalizedPositionValueMin",
+                                                        new Class<?>[] {float.class},
+                                                        group.normalizationPositionMin());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setNormalizedPositionDefaultValue",
+                                                        new Class<?>[] {float.class},
+                                                        group.normalizationPositionDefault());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setNormalizedPositionValueMax",
+                                                        new Class<?>[] {float.class},
+                                                        group.normalizationPositionMax());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setNormalizedAngleValueMin",
+                                                        new Class<?>[] {float.class},
+                                                        group.normalizationAngleMin());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setNormalizedAngleDefaultValue",
+                                                        new Class<?>[] {float.class},
+                                                        group.normalizationAngleDefault());
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setNormalizedAngleValueMax",
+                                                        new Class<?>[] {float.class},
+                                                        group.normalizationAngleMax());
+
+                                                // Reflectively constructed host ArrayList is populated as List<Object>.
+                                                @SuppressWarnings("unchecked")
+                                                final List<Object> nativeInputs =
+                                                        (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
+                                                for (final PhysicsSettings.InputBinding in : group.inputs()) {
+                                                    final Object item = newInstance(inputClass, new Class<?>[0]);
+                                                    final Object guid = nativeParamGuids.get(
+                                                            in.parameterId().value());
+                                                    invoke(item, "setSource", guid);
+                                                    invoke(
+                                                            item,
+                                                            "setType",
+                                                            toSourceTypeEnum(sourceTypeClass, in.type()));
+                                                    invokeTyped(
+                                                            item,
+                                                            "setWeight",
+                                                            new Class<?>[] {float.class},
+                                                            in.weight());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setReverse",
+                                                            new Class<?>[] {boolean.class},
+                                                            in.reverse());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setAngleScale",
+                                                            new Class<?>[] {float.class},
+                                                            in.angleScale());
+                                                    invoke(
+                                                            item,
+                                                            "setTranslationScale",
+                                                            newVector(
+                                                                    vectorClass,
+                                                                    in.translationScaleX(),
+                                                                    in.translationScaleY()));
+                                                    nativeInputs.add(item);
+                                                }
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setInputs",
+                                                        new Class<?>[] {arrayListClass},
+                                                        nativeInputs);
+
+                                                // Reflectively constructed host ArrayList is populated as List<Object>.
+                                                @SuppressWarnings("unchecked")
+                                                final List<Object> nativeOutputs =
+                                                        (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
+                                                for (final PhysicsSettings.OutputBinding out : group.outputs()) {
+                                                    final Object item = newInstance(outputClass, new Class<?>[0]);
+                                                    final Object guid = nativeParamGuids.get(
+                                                            out.parameterId().value());
+                                                    invoke(item, "setDestination", guid);
+                                                    invokeTyped(
+                                                            item,
+                                                            "setVertexIndex",
+                                                            new Class<?>[] {int.class},
+                                                            out.vertexIndex());
+                                                    invoke(
+                                                            item,
+                                                            "setType",
+                                                            toSourceTypeEnum(sourceTypeClass, out.type()));
+                                                    invokeTyped(
+                                                            item,
+                                                            "setWeight",
+                                                            new Class<?>[] {float.class},
+                                                            out.weight());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setReverse",
+                                                            new Class<?>[] {boolean.class},
+                                                            out.reverse());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setAngleScale",
+                                                            new Class<?>[] {float.class},
+                                                            out.angleScale());
+                                                    invoke(
+                                                            item,
+                                                            "setTranslationScale",
+                                                            newVector(
+                                                                    vectorClass,
+                                                                    out.translationScaleX(),
+                                                                    out.translationScaleY()));
+                                                    nativeOutputs.add(item);
+                                                }
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setOutputs",
+                                                        new Class<?>[] {arrayListClass},
+                                                        nativeOutputs);
+
+                                                // Reflectively constructed host ArrayList is populated as List<Object>.
+                                                @SuppressWarnings("unchecked")
+                                                final List<Object> nativeVertices =
+                                                        (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
+                                                for (final PhysicsSettings.PendulumVertex vertex : normalizedVertices) {
+                                                    final Object item = newInstance(vertexClass, new Class<?>[0]);
+                                                    invoke(
+                                                            item,
+                                                            "setPosition",
+                                                            newVector(vectorClass, vertex.x(), vertex.y()));
+                                                    invokeTyped(
+                                                            item,
+                                                            "setMobility",
+                                                            new Class<?>[] {float.class},
+                                                            vertex.mobility());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setDelay",
+                                                            new Class<?>[] {float.class},
+                                                            vertex.delay());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setAcceleration",
+                                                            new Class<?>[] {float.class},
+                                                            vertex.acceleration());
+                                                    invokeTyped(
+                                                            item,
+                                                            "setRadius",
+                                                            new Class<?>[] {float.class},
+                                                            vertex.radius());
+                                                    nativeVertices.add(item);
+                                                }
+                                                invokeTyped(
+                                                        nativeGroup,
+                                                        "setVertices",
+                                                        new Class<?>[] {arrayListClass},
+                                                        nativeVertices);
+
+                                                // Syncs native pendulum positions from segment lengths without
+                                                // appending an
+                                                // extra
+                                                // default vertex.
+                                                invoke(nativeGroup, "updatePhysicsSettings");
+                                                invokeTyped(
+                                                        settingsSet,
+                                                        "add",
+                                                        new Class<?>[] {sourceClass, int.class},
+                                                        nativeGroup,
+                                                        index++);
+                                            }
+                                            refreshPhysics(resolver, settingsSet, modelSource);
+                                        })
+                                        .verifyApplied(() -> verifyReplaced(resolver, settingsSet, document))
+                                        .compensate(() -> restoreSnapshot(
+                                                resolver, settingsSet, modelSource, vectorClass, sourceClass, before))
+                                        .restored(() -> verifySnapshot(resolver, settingsSet, before))
+                                        .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                        .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
+                                        .build());
+                        modelGuard.requireCurrent(identity, model);
+                        return null;
+                    });
+                });
     }
 
     /**

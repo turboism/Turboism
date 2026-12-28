@@ -28,10 +28,13 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.writeEffectiveScale;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.io.File;
 import java.io.IOException;
@@ -106,9 +109,7 @@ final class NativePhysicsSimulationEngine {
     private static final String SET_INPUTS = "setInputs";
     private static final String SET_OUTPUTS = "setOutputs";
     private static final String PARAMETER_SOURCE_GET = "get";
-    private static final String CLEAR_SOURCE = "clear";
-    private static final String SET_GRAVITY = "setGravity";
-    private static final String SET_WIND = "setWind";
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private static final String OP_ADJUST_OUTPUT_SCALE = "physics.adjustOutputScale";
     private static final String LABEL_ADJUST_OUTPUT_SCALE = "Adjust Physics Output Scale";
@@ -164,77 +165,89 @@ final class NativePhysicsSimulationEngine {
             final PhysicsSimulatorService.OutputAdjustmentRequest request) {
         Objects.requireNonNull(request, "request");
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_ADJUST_SCALE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final List<?> sources = asList(invoke(context.settingsSet(), GET_SOURCES));
-            final Map<String, Object> groupsById = groupsById(sources);
-            final List<String> groupIds = resolveGroupIds(sources, request.groupIds());
-            if (needsPeakMeasurement(request)) {
-                runSweeps(
-                        context,
-                        new PhysicsSimulatorService.SimulationRequest(
-                                groupIds, DEFAULT_ADJUST_SWEEP_STEPS, NEUTRAL_SCALE, true),
-                        false);
-            }
-            final List<PhysicsSimulatorService.AdjustedOutputScale> adjusted = new ArrayList<>();
-            final List<PlannedOutputAdjustment> plans = new ArrayList<>();
-            final Map<String, Object> parametersByGuid = parametersByGuid(context);
-            for (final String groupId : groupIds) {
-                final Object nativeGroup = groupsById.get(groupId);
-                if (nativeGroup == null) {
-                    continue;
-                }
-                planAdjustment(request, nativeGroup, parametersByGuid, adjusted, plans);
-            }
-            final boolean hasDocumentChange = plans.stream().anyMatch(PlannedOutputAdjustment::changesDocument);
-            if (hasDocumentChange) {
-                final String subjectId = "physics:output-scale";
-                authoring
-                        .authoringWriter()
-                        .apply(EditorAuthoringWrite.of(OP_ADJUST_OUTPUT_SCALE, LABEL_ADJUST_OUTPUT_SCALE)
-                                .subject(subjectId)
-                                .refusalLabel("PhysicsSimulator.adjustOutputScale")
-                                .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
-                                        edit, transactionLabel, context.settingsSet(), () -> refreshPhysics(context)))
-                                .mutate(() -> {
-                                    for (final PlannedOutputAdjustment plan : plans) {
-                                        if (!plan.changesDocument()) {
-                                            continue;
-                                        }
-                                        if (plan.resetMax()) {
-                                            invokeFloat(plan.output(), SET_PEAK_NEGATIVE, RESET_PEAK);
-                                            invokeFloat(plan.output(), SET_PEAK_POSITIVE, RESET_PEAK);
-                                        } else if (plan.scaleAdjusted()) {
-                                            writeEffectiveScale(plan.output(), plan.newScale());
-                                            clampPeaksToParameter(plan.output(), plan.parameter());
-                                        }
-                                    }
-                                    refreshPhysics(context);
-                                })
-                                .verifyApplied(() -> verifyOutputAdjustments(plans))
-                                .compensate(() -> {
-                                    for (final PlannedOutputAdjustment plan : plans) {
-                                        if (!plan.changesDocument()) {
-                                            continue;
-                                        }
-                                        if (plan.scaleAdjusted()) {
-                                            writeEffectiveScale(plan.output(), plan.oldScale());
-                                        }
-                                        invokeFloat(plan.output(), SET_PEAK_NEGATIVE, plan.oldPeakNeg());
-                                        invokeFloat(plan.output(), SET_PEAK_POSITIVE, plan.oldPeakPos());
-                                    }
-                                    refreshPhysics(context);
-                                })
-                                .restored(() -> verifyOutputAdjustmentsRestored(plans))
-                                .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                                .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_ADJUST_OUTPUT_SCALE))
-                                .build());
-            }
-            if (request.autoUpdateMaxOutput() != null) {
-                applyAutoUpdateMaxOutput(context, request.autoUpdateMaxOutput().booleanValue());
-            }
-            return new PhysicsSimulatorService.OutputAdjustmentResult(true, request.action(), adjusted);
-        });
+        final int[] targetSpec = snapshotCurrentSpec(OPERATION_ADJUST_SCALE);
+        return PhysicsSettingsWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.ADJUST_OUTPUT_SCALE,
+                NativePhysicsSimulatorBridge.resolveModelIdentity(),
+                targetSpec[0],
+                targetSpec[1],
+                () -> EditorHostThread.dispatch(OPERATION_ADJUST_SCALE, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final List<?> sources = asList(invoke(context.settingsSet(), GET_SOURCES));
+                    final Map<String, Object> groupsById = groupsById(sources);
+                    final List<String> groupIds = resolveGroupIds(sources, request.groupIds());
+                    if (needsPeakMeasurement(request)) {
+                        runSweeps(
+                                context,
+                                new PhysicsSimulatorService.SimulationRequest(
+                                        groupIds, DEFAULT_ADJUST_SWEEP_STEPS, NEUTRAL_SCALE, true),
+                                false);
+                    }
+                    final List<PhysicsSimulatorService.AdjustedOutputScale> adjusted = new ArrayList<>();
+                    final List<PlannedOutputAdjustment> plans = new ArrayList<>();
+                    final Map<String, Object> parametersByGuid = parametersByGuid(context);
+                    for (final String groupId : groupIds) {
+                        final Object nativeGroup = groupsById.get(groupId);
+                        if (nativeGroup == null) {
+                            continue;
+                        }
+                        planAdjustment(request, nativeGroup, parametersByGuid, adjusted, plans);
+                    }
+                    final boolean hasDocumentChange = plans.stream().anyMatch(PlannedOutputAdjustment::changesDocument);
+                    if (hasDocumentChange) {
+                        final String subjectId = "physics:output-scale";
+                        authoring
+                                .authoringWriter()
+                                .apply(EditorAuthoringWrite.of(OP_ADJUST_OUTPUT_SCALE, LABEL_ADJUST_OUTPUT_SCALE)
+                                        .subject(subjectId)
+                                        .refusalLabel("PhysicsSimulator.adjustOutputScale")
+                                        .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                                edit,
+                                                transactionLabel,
+                                                context.settingsSet(),
+                                                () -> refreshPhysics(context)))
+                                        .mutate(() -> {
+                                            for (final PlannedOutputAdjustment plan : plans) {
+                                                if (!plan.changesDocument()) {
+                                                    continue;
+                                                }
+                                                if (plan.resetMax()) {
+                                                    invokeFloat(plan.output(), SET_PEAK_NEGATIVE, RESET_PEAK);
+                                                    invokeFloat(plan.output(), SET_PEAK_POSITIVE, RESET_PEAK);
+                                                } else if (plan.scaleAdjusted()) {
+                                                    writeEffectiveScale(plan.output(), plan.newScale());
+                                                    clampPeaksToParameter(plan.output(), plan.parameter());
+                                                }
+                                            }
+                                            refreshPhysics(context);
+                                        })
+                                        .verifyApplied(() -> verifyOutputAdjustments(plans))
+                                        .compensate(() -> {
+                                            for (final PlannedOutputAdjustment plan : plans) {
+                                                if (!plan.changesDocument()) {
+                                                    continue;
+                                                }
+                                                if (plan.scaleAdjusted()) {
+                                                    writeEffectiveScale(plan.output(), plan.oldScale());
+                                                }
+                                                invokeFloat(plan.output(), SET_PEAK_NEGATIVE, plan.oldPeakNeg());
+                                                invokeFloat(plan.output(), SET_PEAK_POSITIVE, plan.oldPeakPos());
+                                            }
+                                            refreshPhysics(context);
+                                        })
+                                        .restored(() -> verifyOutputAdjustmentsRestored(plans))
+                                        .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                        .afterCommit(
+                                                () -> authoring.notifyCommitted(subjectId, LABEL_ADJUST_OUTPUT_SCALE))
+                                        .build());
+                    }
+                    if (request.autoUpdateMaxOutput() != null) {
+                        applyAutoUpdateMaxOutput(
+                                context, request.autoUpdateMaxOutput().booleanValue());
+                    }
+                    return new PhysicsSimulatorService.OutputAdjustmentResult(true, request.action(), adjusted);
+                }));
     }
 
     /** Replaces the active model physics settings from a {@code .physics3.json} payload. */
@@ -243,53 +256,67 @@ final class NativePhysicsSimulationEngine {
             throw new IllegalArgumentException(ERR_JSON_PAYLOAD);
         }
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_IMPORT_JSON, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            Path tempFile = null;
-            try {
-                tempFile = Files.createTempFile(TEMP_PHYSICS_JSON_PREFIX, PHYSICS_JSON_SUFFIX);
-                Files.write(tempFile, jsonBytes);
-                final Class<?> loaderClass = type(context.loader(), JSON_LOADER_CLASS);
-                final Object loader = newInstance(loaderClass, new Class<?>[0]);
-                final File source = tempFile.toFile();
-                final SettingsBackup backup = captureSettingsBackup(context.settingsSet());
-                final Object[] importedHolder = new Object[1];
-                final String subjectId = "physics:import-json";
-                authoring
-                        .authoringWriter()
-                        .apply(EditorAuthoringWrite.of(OP_IMPORT_JSON, LABEL_IMPORT_JSON)
-                                .subject(subjectId)
-                                .refusalLabel("PhysicsSimulator.importPhysicsJson")
-                                .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
-                                        edit, transactionLabel, context.settingsSet(), () -> refreshPhysics(context)))
-                                .mutate(() -> {
-                                    importedHolder[0] =
-                                            invoke(loader, JSON_LOADER_IMPORT, context.source(), source, null);
-                                    refreshPhysics(context);
-                                })
-                                .verifyApplied(() ->
-                                        verifyPhysicsImportApplied(context.settingsSet(), backup, importedHolder[0]))
-                                .compensate(() -> restoreSettingsBackup(context, backup))
-                                .restored(() -> verifySettingsBackup(context.settingsSet(), backup))
-                                .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                                .afterCommit(() -> {
-                                    if (Boolean.TRUE.equals(importedHolder[0])) {
-                                        authoring.notifyCommitted(subjectId, LABEL_IMPORT_JSON);
-                                    }
-                                })
-                                .build());
-                return new PhysicsSimulatorService.PhysicsJsonImportResult(
-                        true,
-                        Boolean.TRUE.equals(importedHolder[0]),
-                        strings(invoke(loader, JSON_LOADER_ERRORS)),
-                        warningMap(invoke(loader, JSON_LOADER_WARNINGS)),
-                        currentSettingFps(context.settingsSet()));
-            } catch (IOException failure) {
-                throw new IllegalStateException(ERR_JSON_PAYLOAD, failure);
-            } finally {
-                deleteQuietly(tempFile);
-            }
-        });
+        final int[] fallbackSpec = snapshotCurrentSpec(OPERATION_IMPORT_JSON);
+        final int[] targetSpec = extractJsonTargetSpec(jsonBytes, fallbackSpec[0], fallbackSpec[1]);
+        return PhysicsSettingsWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.IMPORT_JSON,
+                NativePhysicsSimulatorBridge.resolveModelIdentity(),
+                targetSpec[0],
+                targetSpec[1],
+                () -> EditorHostThread.dispatch(OPERATION_IMPORT_JSON, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    Path tempFile = null;
+                    try {
+                        tempFile = Files.createTempFile(TEMP_PHYSICS_JSON_PREFIX, PHYSICS_JSON_SUFFIX);
+                        Files.write(tempFile, jsonBytes);
+                        final Class<?> loaderClass = type(context.loader(), JSON_LOADER_CLASS);
+                        final Object loader = newInstance(loaderClass, new Class<?>[0]);
+                        final File source = tempFile.toFile();
+                        final PhysicsSettingsWriteCoordinator.SettingsBackup backup =
+                                PhysicsSettingsWriteCoordinator.captureSettingsBackup(context.settingsSet());
+                        final Object[] importedHolder = new Object[1];
+                        final String subjectId = "physics:import-json";
+                        authoring
+                                .authoringWriter()
+                                .apply(EditorAuthoringWrite.of(OP_IMPORT_JSON, LABEL_IMPORT_JSON)
+                                        .subject(subjectId)
+                                        .refusalLabel("PhysicsSimulator.importPhysicsJson")
+                                        .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                                edit,
+                                                transactionLabel,
+                                                context.settingsSet(),
+                                                () -> refreshPhysics(context)))
+                                        .mutate(() -> {
+                                            importedHolder[0] =
+                                                    invoke(loader, JSON_LOADER_IMPORT, context.source(), source, null);
+                                            refreshPhysics(context);
+                                        })
+                                        .verifyApplied(() -> verifyPhysicsImportApplied(
+                                                context.settingsSet(), backup, importedHolder[0]))
+                                        .compensate(() ->
+                                                PhysicsSettingsWriteCoordinator.restoreSettingsBackup(context, backup))
+                                        .restored(() -> PhysicsSettingsWriteCoordinator.verifySettingsBackup(
+                                                context.settingsSet(), backup))
+                                        .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                        .afterCommit(() -> {
+                                            if (Boolean.TRUE.equals(importedHolder[0])) {
+                                                authoring.notifyCommitted(subjectId, LABEL_IMPORT_JSON);
+                                            }
+                                        })
+                                        .build());
+                        return new PhysicsSimulatorService.PhysicsJsonImportResult(
+                                true,
+                                Boolean.TRUE.equals(importedHolder[0]),
+                                strings(invoke(loader, JSON_LOADER_ERRORS)),
+                                warningMap(invoke(loader, JSON_LOADER_WARNINGS)),
+                                currentSettingFps(context.settingsSet()));
+                    } catch (IOException failure) {
+                        throw new IllegalStateException(ERR_JSON_PAYLOAD, failure);
+                    } finally {
+                        deleteQuietly(tempFile);
+                    }
+                }));
     }
 
     /** Exports the active model physics settings as {@code .physics3.json} text. */
@@ -309,102 +336,134 @@ final class NativePhysicsSimulationEngine {
     /** Resets the active model physics calculation FPS to Cubism's default value. */
     static int resetCalculationFps() {
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+        final int[] targetSpec = EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
             final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final int groupCount =
+                    asList(invoke(context.settingsSet(), GET_SOURCES)).size();
             final int defaultFps = defaultCalculationFps(context.loader());
-            final int beforeFps = currentSettingFps(context.settingsSet());
-            if (beforeFps == defaultFps) {
-                return effectiveFps(context.settingsSet(), defaultFps);
-            }
-            final String subjectId = "physics:calculation-fps";
-            authoring
-                    .authoringWriter()
-                    .apply(EditorAuthoringWrite.of(OP_RESET_FPS, LABEL_RESET_FPS)
-                            .subject(subjectId)
-                            .refusalLabel("PhysicsSimulator.resetCalculationFps")
-                            .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
-                                    edit, transactionLabel, context.settingsSet(), () -> refreshPhysics(context)))
-                            .mutate(() -> {
-                                invoke(context.settingsSet(), SET_SETTING_FPS, Integer.valueOf(defaultFps));
-                                refreshPhysics(context);
-                            })
-                            .verifyApplied(() -> currentSettingFps(context.settingsSet()) == defaultFps)
-                            .compensate(() -> {
-                                invoke(context.settingsSet(), SET_SETTING_FPS, Integer.valueOf(beforeFps));
-                                refreshPhysics(context);
-                            })
-                            .restored(() -> currentSettingFps(context.settingsSet()) == beforeFps)
-                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_RESET_FPS))
-                            .build());
-            NativePhysicsWindowController.refreshCalculationFps(Integer.valueOf(defaultFps));
-            return effectiveFps(context.settingsSet(), defaultFps);
+            return new int[] {groupCount, defaultFps};
         });
+        return PhysicsSettingsWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.RESET_CALCULATION_FPS,
+                NativePhysicsSimulatorBridge.resolveModelIdentity(),
+                targetSpec[0],
+                targetSpec[1],
+                () -> EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final int defaultFps = defaultCalculationFps(context.loader());
+                    final Integer beforeFps = currentSettingFps(context.settingsSet());
+                    if (beforeFps != null && beforeFps.intValue() == defaultFps) {
+                        return effectiveFps(context.settingsSet(), defaultFps);
+                    }
+                    final String subjectId = "physics:calculation-fps";
+                    authoring
+                            .authoringWriter()
+                            .apply(EditorAuthoringWrite.of(OP_RESET_FPS, LABEL_RESET_FPS)
+                                    .subject(subjectId)
+                                    .refusalLabel("PhysicsSimulator.resetCalculationFps")
+                                    .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                            edit,
+                                            transactionLabel,
+                                            context.settingsSet(),
+                                            () -> refreshPhysics(context)))
+                                    .mutate(() -> {
+                                        invoke(context.settingsSet(), SET_SETTING_FPS, Integer.valueOf(defaultFps));
+                                        refreshPhysics(context);
+                                    })
+                                    .verifyApplied(() -> Objects.equals(
+                                            currentSettingFps(context.settingsSet()), Integer.valueOf(defaultFps)))
+                                    .compensate(() -> {
+                                        if (beforeFps != null) {
+                                            invoke(context.settingsSet(), SET_SETTING_FPS, beforeFps);
+                                        }
+                                        refreshPhysics(context);
+                                    })
+                                    .restored(() -> Objects.equals(currentSettingFps(context.settingsSet()), beforeFps))
+                                    .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                    .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_RESET_FPS))
+                                    .build());
+                    NativePhysicsWindowController.refreshCalculationFps(Integer.valueOf(defaultFps));
+                    return effectiveFps(context.settingsSet(), defaultFps);
+                }));
     }
 
     /** Removes physics bindings whose parameter no longer exists on the active model. */
     static int cleanInvalidParameters() {
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final Object parameterSources =
-                    invoke(context.source(), NativePhysicsSimulatorBridge.PARAMETER_SOURCE_SET_GETTER);
-            if (parameterSources == null) {
-                return 0;
-            }
-            final List<PlannedPrune> plans = new ArrayList<>();
-            int removed = 0;
-            for (final Object nativeGroup : asList(invoke(context.settingsSet(), GET_SOURCES))) {
-                if (nativeGroup == null) {
-                    continue;
-                }
-                final PlannedPrune plan = planPruneBindings(parameterSources, nativeGroup);
-                if (plan != null) {
-                    plans.add(plan);
-                    removed += plan.removedCount();
-                }
-            }
-            if (removed == 0) {
-                return 0;
-            }
-            final String subjectId = "physics:invalid-parameters";
-            authoring
-                    .authoringWriter()
-                    .apply(EditorAuthoringWrite.of(OP_CLEAN_INVALID_PARAMS, LABEL_CLEAN_INVALID_PARAMS)
-                            .subject(subjectId)
-                            .refusalLabel("PhysicsSimulator.cleanInvalidParameters")
-                            .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
-                                    edit, transactionLabel, context.settingsSet(), () -> refreshPhysics(context)))
-                            .mutate(() -> {
-                                for (final PlannedPrune plan : plans) {
-                                    invoke(
-                                            plan.group(),
-                                            SET_INPUTS,
-                                            newNativeList(context.loader(), plan.validInputs()));
-                                    invoke(
-                                            plan.group(),
-                                            SET_OUTPUTS,
-                                            newNativeList(context.loader(), plan.validOutputs()));
-                                }
-                                refreshPhysics(context);
-                            })
-                            .verifyApplied(() -> verifyPruned(plans))
-                            .compensate(() -> {
-                                for (final PlannedPrune plan : plans) {
-                                    invoke(plan.group(), SET_INPUTS, newNativeList(context.loader(), plan.oldInputs()));
-                                    invoke(
-                                            plan.group(),
-                                            SET_OUTPUTS,
-                                            newNativeList(context.loader(), plan.oldOutputs()));
-                                }
-                                refreshPhysics(context);
-                            })
-                            .restored(() -> verifyPruneRestored(plans))
-                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_CLEAN_INVALID_PARAMS))
-                            .build());
-            return removed;
-        });
+        final int[] targetSpec = snapshotCurrentSpec(OPERATION_SIMULATE);
+        return PhysicsSettingsWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.CLEAN_INVALID_PARAMETERS,
+                NativePhysicsSimulatorBridge.resolveModelIdentity(),
+                targetSpec[0],
+                targetSpec[1],
+                () -> EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final Object parameterSources =
+                            invoke(context.source(), NativePhysicsSimulatorBridge.PARAMETER_SOURCE_SET_GETTER);
+                    if (parameterSources == null) {
+                        return 0;
+                    }
+                    final List<PlannedPrune> plans = new ArrayList<>();
+                    int removed = 0;
+                    for (final Object nativeGroup : asList(invoke(context.settingsSet(), GET_SOURCES))) {
+                        if (nativeGroup == null) {
+                            continue;
+                        }
+                        final PlannedPrune plan = planPruneBindings(parameterSources, nativeGroup);
+                        if (plan != null) {
+                            plans.add(plan);
+                            removed += plan.removedCount();
+                        }
+                    }
+                    if (removed == 0) {
+                        return 0;
+                    }
+                    final String subjectId = "physics:invalid-parameters";
+                    authoring
+                            .authoringWriter()
+                            .apply(EditorAuthoringWrite.of(OP_CLEAN_INVALID_PARAMS, LABEL_CLEAN_INVALID_PARAMS)
+                                    .subject(subjectId)
+                                    .refusalLabel("PhysicsSimulator.cleanInvalidParameters")
+                                    .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                            edit,
+                                            transactionLabel,
+                                            context.settingsSet(),
+                                            () -> refreshPhysics(context)))
+                                    .mutate(() -> {
+                                        for (final PlannedPrune plan : plans) {
+                                            invoke(
+                                                    plan.group(),
+                                                    SET_INPUTS,
+                                                    newNativeList(context.loader(), plan.validInputs()));
+                                            invoke(
+                                                    plan.group(),
+                                                    SET_OUTPUTS,
+                                                    newNativeList(context.loader(), plan.validOutputs()));
+                                        }
+                                        refreshPhysics(context);
+                                    })
+                                    .verifyApplied(() -> verifyPruned(plans))
+                                    .compensate(() -> {
+                                        for (final PlannedPrune plan : plans) {
+                                            invoke(
+                                                    plan.group(),
+                                                    SET_INPUTS,
+                                                    newNativeList(context.loader(), plan.oldInputs()));
+                                            invoke(
+                                                    plan.group(),
+                                                    SET_OUTPUTS,
+                                                    newNativeList(context.loader(), plan.oldOutputs()));
+                                        }
+                                        refreshPhysics(context);
+                                    })
+                                    .restored(() -> verifyPruneRestored(plans))
+                                    .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                    .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_CLEAN_INVALID_PARAMS))
+                                    .build());
+                    return removed;
+                }));
     }
 
     /**
@@ -569,40 +628,44 @@ final class NativePhysicsSimulationEngine {
         return true;
     }
 
-    private static SettingsBackup captureSettingsBackup(final Object settingsSet) {
-        final Object gravity = invoke(settingsSet, GET_GRAVITY);
-        final Object wind = invoke(settingsSet, GET_WIND);
-        final int fps = currentSettingFps(settingsSet);
-        final List<Object> sources = new ArrayList<>(asList(invoke(settingsSet, GET_SOURCES)));
-        return new SettingsBackup(gravity, wind, fps, List.copyOf(sources));
+    private static int[] snapshotCurrentSpec(final String operationLabel) {
+        return EditorHostThread.dispatch(operationLabel, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final Object settingsSet = context.settingsSet();
+            if (settingsSet == null) {
+                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+            }
+            final int groupCount = asList(invoke(settingsSet, GET_SOURCES)).size();
+            final int settingFps = effectiveFps(settingsSet, 0);
+            return new int[] {groupCount, settingFps};
+        });
     }
 
-    private static void restoreSettingsBackup(
-            final NativePhysicsSimulatorBridge.HostContext context, final SettingsBackup backup) {
-        final Object settingsSet = context.settingsSet();
-        if (backup.gravity() != null) {
-            invoke(settingsSet, SET_GRAVITY, backup.gravity());
+    static int[] extractJsonTargetSpec(final byte[] jsonBytes, final int fallbackGroupCount, final int fallbackFps) {
+        int groupCount = fallbackGroupCount;
+        int settingFps = fallbackFps;
+        try {
+            final JsonNode root = JSON_MAPPER.readTree(jsonBytes);
+            if (root != null && root.isObject()) {
+                final JsonNode physicsSettings = root.get("PhysicsSettings");
+                if (physicsSettings != null && physicsSettings.isArray()) {
+                    groupCount = physicsSettings.size();
+                }
+                final JsonNode metaFps = root.path("Meta").path("Fps");
+                if (metaFps.isIntegralNumber() && metaFps.asInt() >= 0) {
+                    settingFps = metaFps.asInt();
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Fall back to current settings counts when JSON is malformed; native importer handles validation.
         }
-        if (backup.wind() != null) {
-            invoke(settingsSet, SET_WIND, backup.wind());
-        }
-        invoke(settingsSet, SET_SETTING_FPS, Integer.valueOf(backup.fps()));
-        invoke(settingsSet, CLEAR_SOURCE);
-        int index = 0;
-        for (final Object rawSource : backup.sources()) {
-            invoke(settingsSet, NativePhysicsSimulatorBridge.ADD_SOURCE, rawSource, Integer.valueOf(index++));
-        }
-        refreshPhysics(context);
-    }
-
-    private static boolean verifySettingsBackup(final Object settingsSet, final SettingsBackup backup) {
-        return currentSettingFps(settingsSet) == backup.fps()
-                && asList(invoke(settingsSet, GET_SOURCES)).size()
-                        == backup.sources().size();
+        return new int[] {groupCount, settingFps};
     }
 
     private static boolean verifyPhysicsImportApplied(
-            final Object settingsSet, final SettingsBackup backup, final Object imported) {
+            final Object settingsSet,
+            final PhysicsSettingsWriteCoordinator.SettingsBackup backup,
+            final Object imported) {
         if (!Boolean.TRUE.equals(imported)) {
             return false;
         }
@@ -613,7 +676,7 @@ final class NativePhysicsSimulationEngine {
         if (!sameSourceList(currentSources, backup.sources())) {
             return true;
         }
-        if (currentSettingFps(settingsSet) != backup.fps()) {
+        if (!Objects.equals(currentSettingFps(settingsSet), backup.fps())) {
             return true;
         }
         if (!Objects.equals(invoke(settingsSet, GET_GRAVITY), backup.gravity())) {
@@ -704,8 +767,6 @@ final class NativePhysicsSimulationEngine {
                     || (resetMax && (Math.abs(oldPeakNeg) > RATIO_EPSILON || Math.abs(oldPeakPos) > RATIO_EPSILON));
         }
     }
-
-    private record SettingsBackup(Object gravity, Object wind, int fps, List<Object> sources) {}
 
     private record PlannedPrune(
             Object group,
