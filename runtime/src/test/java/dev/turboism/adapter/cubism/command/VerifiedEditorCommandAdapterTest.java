@@ -161,11 +161,11 @@ class VerifiedEditorCommandAdapterTest {
         assertTrue(Files.isRegularFile(zipOut));
         assertTrue(CollectedProbeHost.activeLookupOnEdt.get(), "active animation lookup must run on the EDT");
         assertTrue(CollectedProbeHost.writeXmlOnEdt.get(), "UUSerialize.writeXml must run on the EDT");
-        assertTrue(CollectedProbeHost.readXmlOnEdt.get(), "UUSerialize.readXml must run on the EDT");
-        assertTrue(CollectedProbeHost.resourceManagerOnEdt.get(), "getResourceManager must run on the EDT");
         assertTrue(
                 CollectedProbeHost.animationNameOnEdt.get(), "deriveCan3FileName must read live animation on the EDT");
 
+        assertFalse(CollectedProbeHost.readXmlOnEdt.get(), "UUSerialize.readXml must run off the EDT");
+        assertFalse(CollectedProbeHost.resourceManagerOnEdt.get(), "getResourceManager must run off the EDT");
         assertFalse(CollectedProbeHost.refListOnEdt.get(), "resource enumeration must run off the EDT");
         assertFalse(CollectedProbeHost.setSrcFileOnEdt.get(), "clone resource path rewrite must run off the EDT");
         assertFalse(CollectedProbeHost.saveAnimationOnEdt.get(), "CAnimation.saveAnimation must run off the EDT");
@@ -334,8 +334,8 @@ class VerifiedEditorCommandAdapterTest {
         static boolean verifyEdtResponsiveInSave;
         static final AtomicBoolean activeLookupOnEdt = new AtomicBoolean();
         static final AtomicBoolean writeXmlOnEdt = new AtomicBoolean();
-        static final AtomicBoolean readXmlOnEdt = new AtomicBoolean();
-        static final AtomicBoolean resourceManagerOnEdt = new AtomicBoolean();
+        static final AtomicBoolean readXmlOnEdt = new AtomicBoolean(true);
+        static final AtomicBoolean resourceManagerOnEdt = new AtomicBoolean(true);
         static final AtomicBoolean animationNameOnEdt = new AtomicBoolean();
         static final AtomicBoolean refListOnEdt = new AtomicBoolean(true);
         static final AtomicBoolean setSrcFileOnEdt = new AtomicBoolean(true);
@@ -349,8 +349,8 @@ class VerifiedEditorCommandAdapterTest {
             verifyEdtResponsiveInSave = probeEdtResponsiveness;
             activeLookupOnEdt.set(false);
             writeXmlOnEdt.set(false);
-            readXmlOnEdt.set(false);
-            resourceManagerOnEdt.set(false);
+            readXmlOnEdt.set(true);
+            resourceManagerOnEdt.set(true);
             animationNameOnEdt.set(false);
             refListOnEdt.set(true);
             setSrcFileOnEdt.set(true);
