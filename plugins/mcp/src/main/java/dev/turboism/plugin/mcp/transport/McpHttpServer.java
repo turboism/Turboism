@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
+import dev.turboism.plugin.mcp.support.McpServerDefaults;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -12,12 +13,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -56,6 +57,8 @@ public final class McpHttpServer implements AutoCloseable {
     static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
     static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
     static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
+    static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
+    static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
     /**
      * Request threads. All requests share this pool, so one thread stays reserved for
      * lifecycle and read requests while {@link #HOST_WORK_SLOTS} threads may wait on a
@@ -110,6 +113,16 @@ public final class McpHttpServer implements AutoCloseable {
     public static final int MAX_SESSION_IDLE_TIMEOUT_MINUTES = 240;
     /** Cross-package constant or field for default require auth for read. */
     public static final boolean DEFAULT_REQUIRE_AUTH_FOR_READ = false;
+    /** Cross-package constant or field for default auto port fallback. */
+    public static final boolean DEFAULT_AUTO_PORT_FALLBACK = McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK;
+    /** Cross-package constant or field for default max port probe count. */
+    public static final int DEFAULT_MAX_PORT_PROBE_COUNT = McpServerDefaults.DEFAULT_MAX_PORT_PROBE_COUNT;
+    /** Cross-package constant or field for min max port probe count. */
+    public static final int MIN_MAX_PORT_PROBE_COUNT = McpServerDefaults.MIN_MAX_PORT_PROBE_COUNT;
+    /** Cross-package constant or field for max max port probe count. */
+    public static final int MAX_MAX_PORT_PROBE_COUNT = McpServerDefaults.MAX_MAX_PORT_PROBE_COUNT;
+
+    private static final long ACTIVITY_TOUCH_INTERVAL_NANOS = 1_000_000_000L;
 
     private static final long RATE_LIMIT_WINDOW_NANOS = 60_000_000_000L;
     private static final long RATE_LIMIT_WINDOW_SECONDS = RATE_LIMIT_WINDOW_NANOS / 1_000_000_000L;
@@ -138,9 +151,20 @@ public final class McpHttpServer implements AutoCloseable {
     private final java.util.concurrent.CountDownLatch graphReady = new java.util.concurrent.CountDownLatch(1);
     private volatile String graphFailure = "";
     private final McpAccessToken accessToken;
+    private final Path stateDir;
     private final Path connectionFile;
     private final Path bridgeFile;
     private final URI endpoint;
+    private final String instanceId;
+    private final long pid;
+    private final String processStartInstant;
+    private final int preferredPort;
+    private final boolean portFallback;
+    private final String startedAt;
+    private final Object metadataLock = new Object();
+    private volatile McpInstanceRegistry.ActiveDocument activeDocument;
+    private volatile String lastActiveAt;
+    private volatile long lastActivityWriteNanos;
     private final Optional<McpStdioLaunch> stdioLaunch;
     private final WindowRateLimiter rateLimiter;
     private volatile boolean requireAuthForRead;
@@ -158,6 +182,7 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile List<Consumer<String>> sessionCleanups;
 
     private volatile List<AutoCloseable> surfaceCloseables = List.of();
+    private final List<AutoCloseable> lifecycleCloseables = new CopyOnWriteArrayList<>();
 
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -173,9 +198,15 @@ public final class McpHttpServer implements AutoCloseable {
             final ExecutorService awaitExecutor,
             final PluginLogger logger,
             final McpAccessToken accessToken,
+            final Path stateDir,
             final Path connectionFile,
             final Path bridgeFile,
             final URI endpoint,
+            final String instanceId,
+            final long pid,
+            final String processStartInstant,
+            final int preferredPort,
+            final boolean portFallback,
             final Optional<McpStdioLaunch> stdioLaunch,
             final WindowRateLimiter rateLimiter,
             final boolean requireAuthForRead,
@@ -186,9 +217,19 @@ public final class McpHttpServer implements AutoCloseable {
         this.awaitExecutor = awaitExecutor;
         this.logger = logger;
         this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
+        this.stateDir = Objects.requireNonNull(stateDir, "stateDir");
         this.connectionFile = connectionFile;
         this.bridgeFile = bridgeFile;
         this.endpoint = endpoint;
+        this.instanceId = Objects.requireNonNull(instanceId, "instanceId");
+        this.pid = pid;
+        this.processStartInstant = processStartInstant;
+        this.preferredPort = preferredPort;
+        this.portFallback = portFallback;
+        final String now = Instant.now().toString();
+        this.startedAt = now;
+        this.lastActiveAt = now;
+        this.lastActivityWriteNanos = System.nanoTime();
         this.stdioLaunch = Objects.requireNonNull(stdioLaunch, "stdioLaunch");
         this.rateLimiter = rateLimiter;
         this.requireAuthForRead = requireAuthForRead;
@@ -250,7 +291,38 @@ public final class McpHttpServer implements AutoCloseable {
             int port,
             int requestsPerMinute,
             boolean requireAuthForRead,
-            int sessionIdleTimeoutMinutes) {
+            int sessionIdleTimeoutMinutes,
+            boolean autoPortFallback,
+            int maxPortProbeCount) {
+
+        /**
+         * Creates a transport configuration using default port fallback settings.
+         *
+         * @param logger plugin logger
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port to bind
+         * @param requestsPerMinute per-session rate limit
+         * @param requireAuthForRead whether read requests require bearer authentication
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         */
+        public TransportConfig(
+                final PluginLogger logger,
+                final Path stateDir,
+                final int port,
+                final int requestsPerMinute,
+                final boolean requireAuthForRead,
+                final int sessionIdleTimeoutMinutes) {
+            this(
+                    logger,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    sessionIdleTimeoutMinutes,
+                    DEFAULT_AUTO_PORT_FALLBACK,
+                    DEFAULT_MAX_PORT_PROBE_COUNT);
+        }
+
         /**
          * Validates transport configuration values.
          *
@@ -260,6 +332,8 @@ public final class McpHttpServer implements AutoCloseable {
          * @param requestsPerMinute per-session rate limit
          * @param requireAuthForRead whether read requests require bearer authentication
          * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param autoPortFallback whether consecutive fallback ports are probed on bind conflicts
+         * @param maxPortProbeCount maximum number of consecutive fallback ports to probe
          */
         public TransportConfig {
             logger = Objects.requireNonNull(logger, "logger");
@@ -279,6 +353,12 @@ public final class McpHttpServer implements AutoCloseable {
                         + MIN_SESSION_IDLE_TIMEOUT_MINUTES
                         + " and "
                         + MAX_SESSION_IDLE_TIMEOUT_MINUTES);
+            }
+            if (maxPortProbeCount < MIN_MAX_PORT_PROBE_COUNT || maxPortProbeCount > MAX_MAX_PORT_PROBE_COUNT) {
+                throw new IllegalArgumentException("maxPortProbeCount must be between "
+                        + MIN_MAX_PORT_PROBE_COUNT
+                        + " and "
+                        + MAX_MAX_PORT_PROBE_COUNT);
             }
         }
     }
@@ -351,10 +431,8 @@ public final class McpHttpServer implements AutoCloseable {
         try {
             checkedStage.enter("numeric loopback resolution");
             final InetAddress loopback = InetAddress.getByName("127.0.0.1");
-            checkedStage.enter("socket-address construction");
-            final InetSocketAddress address = new InetSocketAddress(loopback, checked.port());
             checkedStage.enter("HTTP server create/bind");
-            server = HttpServer.create(address, 0);
+            server = bindLoopback(loopback, checked.port(), checked.autoPortFallback(), checked.maxPortProbeCount());
 
             checkedStage.enter("executor/transport construction");
             executor = Executors.newFixedThreadPool(HTTP_THREADS, new DaemonThreadFactory("turboism-mcp-http-"));
@@ -364,14 +442,19 @@ public final class McpHttpServer implements AutoCloseable {
                     Executors.newFixedThreadPool(MAX_AWAIT_REQUESTS, new DaemonThreadFactory("turboism-mcp-await-"));
             server.setExecutor(executor);
             final int actualPort = server.getAddress().getPort();
+            final int preferredPort = checked.port();
+            final boolean portFallback = preferredPort > 0 && actualPort != preferredPort;
             final URI endpoint = URI.create("http://127.0.0.1:" + actualPort + "/mcp");
+            final String instanceId = McpInstanceRegistry.newInstanceId();
+            final long pid = ProcessHandle.current().pid();
+            final String processStartInstant = McpInstanceRegistry.currentProcessStartInstant();
             final Path connectionFile = checked.stateDir().resolve("mcp-connection.json");
             checkedStage.enter("access-token publication");
             final McpAccessToken accessToken = McpAccessToken.loadOrCreate(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio bridge publication");
             final Path bridgeFile = McpStdioBridge.publish(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio launch descriptor");
-            final Optional<McpStdioLaunch> stdioLaunch = McpStdioBridge.launch(checked.stateDir(), logger);
+            final Optional<McpStdioLaunch> stdioLaunch = McpStdioBridge.launch(checked.stateDir(), instanceId, logger);
             checkedStage.enter("transport construction");
             transport = new McpHttpServer(
                     server,
@@ -380,9 +463,15 @@ public final class McpHttpServer implements AutoCloseable {
                     awaitExecutor,
                     logger,
                     accessToken,
+                    checked.stateDir(),
                     connectionFile,
                     bridgeFile,
                     endpoint,
+                    instanceId,
+                    pid,
+                    processStartInstant,
+                    preferredPort,
+                    portFallback,
                     stdioLaunch,
                     new WindowRateLimiter(checked.requestsPerMinute()),
                     checked.requireAuthForRead(),
@@ -397,8 +486,10 @@ public final class McpHttpServer implements AutoCloseable {
             transport.writeConnectionFile();
             // "started" stays in this line: the endpoint is live and serving before the tool
             // surface finishes warming, and startup diagnostics key on it.
-            logger.info("Turboism MCP server started on the local loopback interface (tool surface warming);"
-                    + " startup profile:" + checkedStage.profile());
+            final String fallbackNote =
+                    portFallback ? " (port fallback: preferred " + preferredPort + " -> bound " + actualPort + ")" : "";
+            logger.info("Turboism MCP server started on the local loopback interface" + fallbackNote
+                    + " (tool surface warming); startup profile:" + checkedStage.profile());
             startToolSurfaceWarmup(transport, checkedFactory);
             return transport;
         } catch (ThreadDeath | VirtualMachineError fatal) {
@@ -515,6 +606,93 @@ public final class McpHttpServer implements AutoCloseable {
      */
     public URI endpoint() {
         return endpoint;
+    }
+
+    /**
+     * Returns the configured preferred port before any fallback.
+     *
+     * @return preferred loopback port (0 if ephemeral was configured)
+     */
+    public int preferredPort() {
+        return preferredPort;
+    }
+
+    /**
+     * Reports whether port binding fell back from {@link #preferredPort()} to a different port.
+     *
+     * @return {@code true} if port fallback occurred
+     */
+    public boolean portFallback() {
+        return portFallback;
+    }
+
+    /**
+     * Returns the unique discovery identifier assigned to this server instance.
+     *
+     * @return instance identifier
+     */
+    public String instanceId() {
+        return instanceId;
+    }
+
+    /**
+     * Updates the active document metadata and activity timestamp in this instance's registry file.
+     *
+     * @param document active document metadata, or {@code null} when no document is active
+     */
+    public void updateActiveDocument(final McpInstanceRegistry.ActiveDocument document) {
+        if (closed.get()) {
+            return;
+        }
+        synchronized (metadataLock) {
+            if (closed.get()) {
+                return;
+            }
+            this.activeDocument = document;
+            this.lastActiveAt = Instant.now().toString();
+            this.lastActivityWriteNanos = System.nanoTime();
+            try {
+                publishInstanceRecordLocked();
+            } catch (IOException failure) {
+                logger.warn("Could not refresh MCP instance metadata after active document update");
+            }
+        }
+    }
+
+    /**
+     * Registers a lifecycle resource to be closed when this server stops.
+     *
+     * @param closeable resource to close on shutdown
+     */
+    public void registerLifecycleCloseable(final AutoCloseable closeable) {
+        Objects.requireNonNull(closeable, "closeable");
+        if (closed.get()) {
+            closeResources(List.of(closeable));
+            return;
+        }
+        lifecycleCloseables.add(closeable);
+    }
+
+    private static HttpServer bindLoopback(
+            final InetAddress loopback,
+            final int preferredPort,
+            final boolean autoPortFallback,
+            final int maxPortProbeCount)
+            throws IOException {
+        if (preferredPort == 0 || !autoPortFallback) {
+            return HttpServer.create(new InetSocketAddress(loopback, preferredPort), 0);
+        }
+        final int maxPort = Math.min(MAX_PORT, preferredPort + maxPortProbeCount);
+        for (int candidate = preferredPort; candidate <= maxPort; candidate++) {
+            try {
+                return HttpServer.create(new InetSocketAddress(loopback, candidate), 0);
+            } catch (BindException occupied) {
+                if (candidate == maxPort) {
+                    throw occupied;
+                }
+            }
+        }
+        throw new BindException("No available loopback port found starting at " + preferredPort);
     }
 
     /**
@@ -724,6 +902,7 @@ public final class McpHttpServer implements AutoCloseable {
                             McpProtocol.invalidHeaderParams(requestId(request), invalidHeader.getMessage()));
                     return;
                 }
+                touchActivity(true);
                 final McpProtocol.Outcome outcome = protocol.handle(request);
                 if (outcome.body() == null) {
                     sendEmpty(exchange, outcome.status());
@@ -753,6 +932,7 @@ public final class McpHttpServer implements AutoCloseable {
                 return;
             }
             if (initializedNotification) {
+                touchActivity(true);
                 sessions.initialize(session.id());
                 history.record(McpConnectionHistory.Event.SESSION_INITIALIZED, "", "client completed initialization");
                 sendEmpty(exchange, 202);
@@ -772,6 +952,7 @@ public final class McpHttpServer implements AutoCloseable {
                 return;
             }
             history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
+            touchActivity(false);
             if (awaitsJob(request) || awaitsInFlightIdempotent(request, session.id())) {
                 handedOff = handOffJobAwait(exchange, request, session.id(), portable, session.toolPolicy(), readOnly);
                 return;
@@ -1185,25 +1366,78 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     private void writeConnectionFile() throws IOException {
-        final LinkedHashMap<String, Object> content = new LinkedHashMap<>();
-        content.put("transport", "streamable-http");
-        content.put("endpoint", endpoint.toString());
-        content.put("protocolVersion", McpProtocol.VERSION);
-        content.put(
-                "authentication",
-                Map.of(
-                        "scheme",
-                        "bearer",
-                        "scope",
-                        requireAuthForRead
-                                ? "tools/call, resources/read, discovery methods, and DELETE"
-                                : "mutating tools/call methods and DELETE",
-                        "tokenFile",
-                        McpAccessToken.FILE_NAME));
-        content.put("stdio", McpStdioBridge.clientConfig(connectionFile.getParent()));
-        content.put("pid", ProcessHandle.current().pid());
-        content.put("startedAt", Instant.now().toString());
-        McpStateFiles.publish(connectionFile, ".mcp-connection-", Json.bytes(content), logger::warn);
+        synchronized (metadataLock) {
+            publishInstanceRecordLocked();
+            final LinkedHashMap<String, Object> content = new LinkedHashMap<>();
+            content.put("transport", "streamable-http");
+            content.put("instanceId", instanceId);
+            content.put("endpoint", endpoint.toString());
+            content.put("preferredPort", preferredPort);
+            content.put("portFallback", portFallback);
+            content.put("protocolVersion", McpProtocol.VERSION);
+            content.put("authentication", authenticationDescriptor());
+            content.put("stdio", McpStdioBridge.clientConfig(stateDir));
+            content.put("pid", pid);
+            if (processStartInstant != null && !processStartInstant.isBlank()) {
+                content.put("processStartInstant", processStartInstant);
+            }
+            content.put("startedAt", startedAt);
+            McpStateFiles.publish(connectionFile, ".mcp-connection-", Json.bytes(content), logger::warn);
+        }
+    }
+
+    private void publishInstanceRecordLocked() throws IOException {
+        final McpInstanceRegistry.InstanceRecord record = new McpInstanceRegistry.InstanceRecord(
+                instanceId,
+                pid,
+                processStartInstant,
+                endpoint.toString(),
+                preferredPort,
+                portFallback,
+                McpProtocol.VERSION,
+                authenticationDescriptor(),
+                McpStdioBridge.clientConfig(stateDir),
+                startedAt,
+                lastActiveAt,
+                activeDocument);
+        McpInstanceRegistry.publishInstance(stateDir, record, logger::warn);
+    }
+
+    private Map<String, Object> authenticationDescriptor() {
+        return Map.of(
+                "scheme",
+                "bearer",
+                "scope",
+                requireAuthForRead
+                        ? "tools/call, resources/read, discovery methods, and DELETE"
+                        : "mutating tools/call methods and DELETE",
+                "tokenFile",
+                McpAccessToken.FILE_NAME);
+    }
+
+    private void touchActivity(final boolean force) {
+        if (closed.get()) {
+            return;
+        }
+        final long nowNanos = System.nanoTime();
+        if (!force && nowNanos - lastActivityWriteNanos < ACTIVITY_TOUCH_INTERVAL_NANOS) {
+            return;
+        }
+        synchronized (metadataLock) {
+            if (closed.get()) {
+                return;
+            }
+            if (!force && System.nanoTime() - lastActivityWriteNanos < ACTIVITY_TOUCH_INTERVAL_NANOS) {
+                return;
+            }
+            this.lastActiveAt = Instant.now().toString();
+            this.lastActivityWriteNanos = System.nanoTime();
+            try {
+                publishInstanceRecordLocked();
+            } catch (IOException ignored) {
+                // Best-effort on-demand activity update.
+            }
+        }
     }
 
     /** Post-initialization read and discovery methods protected when {@code requireAuthForRead} is enabled. */
@@ -1370,19 +1604,15 @@ public final class McpHttpServer implements AutoCloseable {
         server.stop(0);
         // The tool surface may still be warming: every domain resource is released only when it
         // exists, and a warm-up that finishes after this point sees a closed server and exits.
+        closeResources(lifecycleCloseables);
         closeResources(surfaceCloseables);
         awaitExecutor.shutdownNow();
         sseExecutor.shutdownNow();
         executor.shutdownNow();
-        try {
-            if (Files.isRegularFile(connectionFile, LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isSymbolicLink(connectionFile)) {
-                Files.deleteIfExists(connectionFile);
-            } else if (Files.exists(connectionFile, LinkOption.NOFOLLOW_LINKS)) {
-                logger.warn("Refused to remove an unsafe MCP connection file");
-            }
-        } catch (IOException failure) {
-            logger.warn("Could not remove the MCP connection file");
+        synchronized (metadataLock) {
+            McpInstanceRegistry.deleteInstance(stateDir, instanceId, logger::warn);
+            McpInstanceRegistry.deleteLegacyConnectionIfOwned(
+                    connectionFile, pid, processStartInstant, endpoint.toString(), logger::warn);
         }
         logger.info("Turboism MCP server stopped");
     }
