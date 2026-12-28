@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 223 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 225 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -230,6 +230,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.bake` | 运行原生动画烘焙工作流：`mode: "evaluated"`（默认，5.2.00–5.3.05）用于单属性求值曲线烘焙，或 `mode: "physics"`（5.0.00–5.3.05）用于无弹窗多输出物理转动画烘焙（含双循环稳定化、`OPTIMAL_CURVE`/`EVERY_FRAME` 拟合、`ParamBreath` 排除、可选 `_COPY` 场景备份与单次原生 Undo）。 |
 | `turboism.animation.form.read` | 读取 Live2D 模型动画轨道上的形状动画对象轨道与关键帧（`GLOBAL` / `LOCAL` 作用域）。 |
 | `turboism.animation.form.write` | 在 Live2D 模型动画轨道上创建、更新或移除形状动画关键帧，支持原生 Undo。 |
+| `turboism.animation.frame.evaluate` | 基于不可变快照离线求值动画时间轴帧（参数、部件不透明度、可选形状动画、无副作用 `onlyTrackGuids` / `excludeTrackGuids` 轨道过滤与嵌套场景轨道）并可选通过软件光栅化渲染 PNG，不修改实时播放头、`soloSwitch`、模型参数或 Undo 历史（Cubism 5.0.00–5.3.05）。 |
+| `turboism.animation.frame.trace` | 基于不可变快照离线追踪指定帧上的有序通道写入与覆盖原因（`applied`、`overridden`、`muted`、`hidden`、`filtered_out`、`zero_weight`、`inactive_attribute`、`out_of_range`、`unsupported_dynamic_effect`），对编辑器无任何实时副作用（Cubism 5.0.00–5.3.05）。 |
 | `turboism.effect_parameter_groups.read` | 在 Cubism 5.0.00–5.3.05 中读取眼部闪烁与口型同步效果参数组。 |
 | `turboism.effect_parameter_groups.apply` | 带 CAS 校验与原生 Undo 替换眼部闪烁与口型同步效果参数组。 |
 | `turboism.motion_sync.read` | 在 Cubism 5.0.00–5.3.05 中读取活动模型的 MotionSync 设置。 |
@@ -451,7 +453,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 223 个类型化工具工作流。 |
+| `mcp.tools` | 发布 225 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

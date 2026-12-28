@@ -327,6 +327,8 @@ public final class McpServerLauncher {
                 storedAuthoring::context,
                 eventBroker::publishJobCompleted);
         final McpAnimationDomain animations = new McpAnimationDomain(checked.cubism(), execution, fileGrants);
+        final McpAnimationFrameDomain animationFrames =
+                new McpAnimationFrameDomain(checked.cubism(), execution, render);
         final McpAnimationExportDomain animationExport = new McpAnimationExportDomain(
                 checked.cubism(),
                 checked.userFiles(),
@@ -442,6 +444,7 @@ public final class McpServerLauncher {
                         mocExport.tools(),
                         exportPreflight.tools(),
                         animations.tools(),
+                        animationFrames.tools(),
                         animationExport.tools(),
                         fileGrants.tools(),
                         head3d.tools(),

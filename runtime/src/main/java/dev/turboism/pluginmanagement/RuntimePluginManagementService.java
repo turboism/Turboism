@@ -80,6 +80,9 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
     private volatile Supplier<Optional<StartupSummary>> startupSummarySupplier = Optional::empty;
     private volatile java.util.function.ToIntFunction<String> quarantinedEventRouteResetter;
+    private volatile boolean sessionSafeMode;
+    private volatile boolean sessionRestrictedReleased;
+    private volatile Set<String> postExitRestartRequiredIds = Set.of();
     private final Object mutationLock = new Object();
     private final Map<Path, CachedInstalledSummary> installedSummaryCache = new ConcurrentHashMap<>();
     volatile Runnable beforePythonZipInstall = () -> {};
@@ -229,6 +232,17 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         if (autoUpdater instanceof RuntimePluginAutoUpdater rpau) {
             rpau.bindHotReloadCoordinator(coordinator);
         }
+    }
+
+    /**
+     * Records whether this session was launched with a session-only Safe Mode override so the
+     * plugin manager can distinguish session isolation from persisted {@code config.json} Safe Mode.
+     *
+     * @param active {@code true} when session-only Safe Mode is active for this launch
+     */
+    public void bindSessionSafeMode(final boolean active) {
+        this.sessionSafeMode = active;
+        this.sessionRestrictedReleased = false;
     }
 
     /** Binds the host Cubism version provider. */
@@ -1443,6 +1457,267 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
             }
         }
+    }
+
+    @Override
+    public RestrictedModeStatus restrictedModeStatus() {
+        final boolean persistedSafeMode;
+        final Set<String> disabled;
+        try {
+            persistedSafeMode = config.safeMode();
+            disabled = config.disabledPlugins();
+        } catch (RuntimeException invalidConfig) {
+            return new RestrictedModeStatus(true, sessionSafeMode && !sessionRestrictedReleased, true, 0, 0);
+        }
+        final boolean sessionOverrideActive = sessionSafeMode && !sessionRestrictedReleased;
+        final boolean restrictedActive = persistedSafeMode || sessionOverrideActive;
+        final Set<String> runtimeLoaded = collectRuntimeLoadedThirdPartyIds();
+        final java.util.LinkedHashSet<String> installedThirdParty = new java.util.LinkedHashSet<>();
+        for (final PluginInfo plugin : installed()) {
+            if (!CORE_PLUGIN_ID.equals(plugin.id())) {
+                installedThirdParty.add(plugin.id());
+            }
+        }
+        final java.util.LinkedHashSet<String> loadedThirdParty = new java.util.LinkedHashSet<>();
+        for (final String id : installedThirdParty) {
+            if (isCurrentlyLoaded(id, runtimeLoaded)) {
+                loadedThirdParty.add(id);
+            }
+        }
+        for (final String id : runtimeLoaded) {
+            if (isCurrentlyLoaded(id, runtimeLoaded)) {
+                loadedThirdParty.add(id);
+            }
+        }
+        if (restrictedActive) {
+            int pausedCount = 0;
+            for (final String id : installedThirdParty) {
+                if (!disabled.contains(id) && !loadedThirdParty.contains(id)) {
+                    pausedCount++;
+                }
+            }
+            return new RestrictedModeStatus(
+                    persistedSafeMode, sessionOverrideActive, true, pausedCount, loadedThirdParty.size());
+        }
+        int restartRequired = 0;
+        for (final String id : postExitRestartRequiredIds) {
+            if (installedThirdParty.contains(id) && !disabled.contains(id) && !loadedThirdParty.contains(id)) {
+                restartRequired++;
+            }
+        }
+        return new RestrictedModeStatus(false, false, false, 0, restartRequired);
+    }
+
+    @Override
+    public OperationResult setRestrictedMode(final boolean enabled) {
+        synchronized (mutationLock) {
+            if (pending.recoveryRequired()) {
+                return pendingRecoveryRequired();
+            }
+            return enabled ? enableRestrictedModeLocked() : disableRestrictedModeLocked();
+        }
+    }
+
+    private OperationResult enableRestrictedModeLocked() {
+        try {
+            config.setSafeMode(true);
+        } catch (RuntimeException failure) {
+            return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Restricted mode state was not changed.");
+        }
+        sessionRestrictedReleased = false;
+        postExitRestartRequiredIds = Set.of();
+
+        final Set<String> runtimeLoaded = collectRuntimeLoadedThirdPartyIds();
+        final java.util.LinkedHashMap<String, Path> loadedTargets = new java.util.LinkedHashMap<>();
+        for (final PluginInfo plugin : installed()) {
+            final String id = plugin.id();
+            if (!CORE_PLUGIN_ID.equals(id) && isCurrentlyLoaded(id, runtimeLoaded)) {
+                loadedTargets.put(id, installedArchive(id).orElse(null));
+            }
+        }
+        for (final String id : runtimeLoaded) {
+            if (isCurrentlyLoaded(id, runtimeLoaded)) {
+                loadedTargets.putIfAbsent(id, installedArchive(id).orElse(null));
+            }
+        }
+        if (loadedTargets.isEmpty()) {
+            return OperationResult.accepted(
+                    "PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED",
+                    "Restricted mode enabled; no active third-party plugins needed unloading.");
+        }
+        final List<String> unloadOrder = topologicalUnloadOrder(loadedTargets);
+        int appliedCount = 0;
+        int pendingCount = 0;
+        for (final String pluginId : unloadOrder) {
+            if (hotReloadCoordinator == null) {
+                pendingCount++;
+                continue;
+            }
+            try {
+                if (!hotReloadCoordinator.isLoaded(pluginId)) {
+                    appliedCount++;
+                } else if (hotReloadCoordinator.hotUnload(pluginId).succeeded()) {
+                    appliedCount++;
+                } else {
+                    pendingCount++;
+                }
+            } catch (RuntimeException ignored) {
+                pendingCount++;
+            }
+        }
+        final String summary = formatBatchSummary("Restricted mode enable", appliedCount, pendingCount, 0);
+        if (pendingCount == 0) {
+            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED", summary);
+        }
+        if (appliedCount > 0) {
+            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_PARTIAL", summary);
+        }
+        return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_PENDING", summary);
+    }
+
+    private OperationResult disableRestrictedModeLocked() {
+        final boolean persistedSafeMode;
+        final Set<String> disabled;
+        try {
+            persistedSafeMode = config.safeMode();
+            if (persistedSafeMode) {
+                config.setSafeMode(false);
+            }
+            disabled = config.disabledPlugins();
+        } catch (RuntimeException failure) {
+            return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Restricted mode state was not changed.");
+        }
+        sessionRestrictedReleased = true;
+
+        final Set<String> runtimeLoaded = collectRuntimeLoadedThirdPartyIds();
+        final java.util.LinkedHashMap<String, Path> loadTargets = new java.util.LinkedHashMap<>();
+        for (final PluginInfo plugin : installed()) {
+            final String id = plugin.id();
+            if (CORE_PLUGIN_ID.equals(id) || disabled.contains(id) || isCurrentlyLoaded(id, runtimeLoaded)) {
+                continue;
+            }
+            installedArchive(id).ifPresent(path -> loadTargets.put(id, path));
+        }
+        if (loadTargets.isEmpty()) {
+            postExitRestartRequiredIds = Set.of();
+            return OperationResult.accepted(
+                    "PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED",
+                    "Restricted mode disabled; enabled third-party plugins are active.");
+        }
+        final List<String> loadOrder = topologicalLoadOrder(loadTargets);
+        int appliedCount = 0;
+        final java.util.LinkedHashSet<String> pendingIds = new java.util.LinkedHashSet<>();
+        for (final String pluginId : loadOrder) {
+            final Path archive = loadTargets.get(pluginId);
+            if (hotReloadCoordinator == null || archive == null) {
+                pendingIds.add(pluginId);
+                continue;
+            }
+            try {
+                if (hotReloadCoordinator.isLoaded(pluginId)) {
+                    appliedCount++;
+                } else if (hotReloadCoordinator.hotLoad(archive).succeeded()) {
+                    appliedCount++;
+                } else {
+                    pendingIds.add(pluginId);
+                }
+            } catch (RuntimeException ignored) {
+                pendingIds.add(pluginId);
+            }
+        }
+        postExitRestartRequiredIds = Set.copyOf(pendingIds);
+        final String summary = formatBatchSummary("Restricted mode exit", appliedCount, pendingIds.size(), 0);
+        if (pendingIds.isEmpty()) {
+            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED", summary);
+        }
+        if (appliedCount > 0) {
+            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_DISABLED_PARTIAL", summary);
+        }
+        return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_DISABLED_PENDING", summary);
+    }
+
+    private Set<String> collectRuntimeLoadedThirdPartyIds() {
+        final java.util.LinkedHashSet<String> loadedIds = new java.util.LinkedHashSet<>();
+        for (final PluginInfo plugin : runtimePlugins.get()) {
+            if (!plugin.core()
+                    && !CORE_PLUGIN_ID.equals(plugin.id())
+                    && ("ENABLED".equals(plugin.effectiveState()) || "LOADED".equals(plugin.effectiveState()))) {
+                loadedIds.add(plugin.id());
+            }
+        }
+        return loadedIds;
+    }
+
+    private boolean isCurrentlyLoaded(final String pluginId, final Set<String> runtimeLoaded) {
+        final PluginHotReloadPort coordinator = this.hotReloadCoordinator;
+        if (coordinator != null) {
+            return coordinator.isLoaded(pluginId);
+        }
+        return runtimeLoaded.contains(pluginId);
+    }
+
+    private List<String> topologicalUnloadOrder(final Map<String, Path> targets) {
+        final List<String> reversed = new ArrayList<>(topologicalLoadOrder(targets));
+        java.util.Collections.reverse(reversed);
+        return reversed;
+    }
+
+    private List<String> topologicalLoadOrder(final Map<String, Path> targets) {
+        if (targets.size() <= 1) {
+            return List.copyOf(targets.keySet());
+        }
+        final Locale locale = metadataLocale.get();
+        final Map<String, Set<String>> dependentsByDependency = new HashMap<>();
+        final Map<String, Integer> inDegree = new HashMap<>();
+        for (final String id : targets.keySet()) {
+            dependentsByDependency.put(id, new java.util.LinkedHashSet<>());
+            inDegree.put(id, 0);
+        }
+        for (final var entry : targets.entrySet()) {
+            final String pluginId = entry.getKey();
+            final Path archive = entry.getValue();
+            if (archive == null) {
+                continue;
+            }
+            final Optional<PluginArchiveMetadata> metadata =
+                    PluginArchiveMetadata.readSummary(archive, locale, metadataDiagnostics);
+            if (metadata.isEmpty()) {
+                continue;
+            }
+            for (final Dependency dep : metadata.get().dependencies()) {
+                final String depId = dep.id();
+                if (targets.containsKey(depId) && !pluginId.equals(depId)) {
+                    if (dependentsByDependency.get(depId).add(pluginId)) {
+                        inDegree.put(pluginId, inDegree.get(pluginId) + 1);
+                    }
+                }
+            }
+        }
+        final java.util.PriorityQueue<String> ready = new java.util.PriorityQueue<>();
+        for (final var entry : inDegree.entrySet()) {
+            if (entry.getValue() == 0) {
+                ready.add(entry.getKey());
+            }
+        }
+        final List<String> ordered = new ArrayList<>(targets.size());
+        while (!ready.isEmpty()) {
+            final String next = ready.poll();
+            ordered.add(next);
+            for (final String dependent : dependentsByDependency.get(next)) {
+                final int remaining = inDegree.get(dependent) - 1;
+                inDegree.put(dependent, remaining);
+                if (remaining == 0) {
+                    ready.add(dependent);
+                }
+            }
+        }
+        if (ordered.size() < targets.size()) {
+            targets.keySet().stream()
+                    .filter(id -> !ordered.contains(id))
+                    .sorted()
+                    .forEach(ordered::add);
+        }
+        return ordered;
     }
 
     @Override

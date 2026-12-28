@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.41` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 223 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 225 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -230,6 +230,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.bake` | 네이티브 애니메이션 베이크 워크플로우를 실행합니다: `mode: "evaluated"`(기본값, 5.2.00–5.3.05) 또는 `mode: "physics"`(5.0.00–5.3.05, 2루프 안정화 패스, `OPTIMAL_CURVE`/`EVERY_FRAME` 피팅, `ParamBreath` 제외, 선택적 `_COPY` 백업, 단일 네이티브 Undo). |
 | `turboism.animation.form.read` | Live2D 모델 애니메이션 트랙의 폼 애니메이션 객체 트랙과 키프레임(`GLOBAL`/`LOCAL` 범위)을 읽습니다. |
 | `turboism.animation.form.write` | 네이티브 Undo와 함께 Live2D 모델 애니메이션 트랙의 폼 애니메이션 키프레임을 생성, 갱신 또는 제거합니다. |
+| `turboism.animation.frame.evaluate` | 불변 스냅샷에서 애니메이션 타임라인 프레임을 오프라인 평가(파라미터, 파츠 불투명도, 선택적 폼 애니메이션, 비파괴 `onlyTrackGuids` / `excludeTrackGuids` 트랙 필터링, 중첩 씬 트랙)하고 선택적으로 소프트웨어 PNG 렌더링을 수행합니다. 실시간 재생 헤드, `soloSwitch`, 파라미터, Undo 기록을 변경하지 않습니다(Cubism 5.0.00–5.3.05). |
+| `turboism.animation.frame.trace` | 불변 스냅샷에서 지정 프레임의 정렬된 채널 쓰기와 덮어쓰기 사유(`applied`, `overridden`, `muted`, `hidden`, `filtered_out`, `zero_weight`, `inactive_attribute`, `out_of_range`, `unsupported_dynamic_effect`)를 부작용 없이 오프라인 추적합니다(Cubism 5.0.00–5.3.05). |
 | `turboism.effect_parameter_groups.read` | Cubism 5.0.00–5.3.05에서 눈 깜빡임 및 립싱크 효과 파라미터 그룹을 읽습니다. |
 | `turboism.effect_parameter_groups.apply` | CAS 검증과 네이티브 Undo로 눈 깜빡임 및 립싱크 효과 파라미터 그룹을 교체합니다. |
 | `turboism.motion_sync.read` | Cubism 5.0.00–5.3.05에서 활성 모델의 MotionSync 설정을 읽습니다. |
@@ -488,7 +490,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 223개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 225개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
