@@ -120,6 +120,70 @@ class RuntimePluginManagementServiceTest {
     }
 
     @Test
+    void setEnabledBatchUpdatesSubsetAtomicallyFiltersCoreAndReportsPartialMissing() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        installNow("example.gamma", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+
+        // Empty and core-only selections are rejected.
+        assertEquals(
+                "PLUGIN_BATCH_EMPTY", service.setEnabledBatch(List.of(), false).code());
+        assertEquals(
+                "PLUGIN_CORE_PROTECTED",
+                service.setEnabledBatch(List.of(CorePluginManagement.CORE_PLUGIN_ID), false)
+                        .code());
+
+        // Mixed selection with core plugin silently ignores core and disables only the selected subset.
+        final var disabled = service.setEnabledBatch(
+                List.of(CorePluginManagement.CORE_PLUGIN_ID, "example.alpha", "example.beta"), false);
+        assertTrue(disabled.accepted(), disabled.message());
+        assertEquals("PLUGIN_BATCH_DISABLE_PENDING", disabled.code());
+        assertTrue(disabled.message().contains("2 pending restart"), disabled.message());
+        final var disabledSet = new RuntimeConfigRepository(home, ignored -> {}).disabledPlugins();
+        assertTrue(disabledSet.contains("example.alpha"));
+        assertTrue(disabledSet.contains("example.beta"));
+        assertFalse(disabledSet.contains("example.gamma"));
+        assertFalse(disabledSet.contains(CorePluginManagement.CORE_PLUGIN_ID));
+
+        // Partial selection with one installed and one missing plugin updates installed and reports partial.
+        final var reenabled = service.setEnabledBatch(List.of("example.alpha", "example.missing"), true);
+        assertTrue(reenabled.accepted(), reenabled.message());
+        assertEquals("PLUGIN_BATCH_ENABLE_PARTIAL", reenabled.code());
+        assertTrue(reenabled.message().contains("1 pending restart"), reenabled.message());
+        assertTrue(reenabled.message().contains("1 failed"), reenabled.message());
+        final var afterEnable = new RuntimeConfigRepository(home, ignored -> {}).disabledPlugins();
+        assertFalse(afterEnable.contains("example.alpha"));
+        assertTrue(afterEnable.contains("example.beta"));
+    }
+
+    @Test
+    void uninstallBatchStagesSubsetFiltersCoreAndReportsPartialMissing() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        installNow("example.gamma", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+
+        assertEquals("PLUGIN_BATCH_EMPTY", service.uninstallBatch(List.of()).code());
+        assertEquals(
+                "PLUGIN_CORE_PROTECTED",
+                service.uninstallBatch(List.of(CorePluginManagement.CORE_PLUGIN_ID))
+                        .code());
+
+        final var result = service.uninstallBatch(
+                List.of(CorePluginManagement.CORE_PLUGIN_ID, "example.alpha", "example.beta", "example.missing"));
+        assertTrue(result.accepted(), result.message());
+        assertEquals("PLUGIN_BATCH_UNINSTALL_PARTIAL", result.code());
+        assertTrue(result.message().contains("2 pending restart"), result.message());
+        assertTrue(result.message().contains("1 failed"), result.message());
+
+        assertTrue(RuntimePluginManagementService.applyPending(home).applied());
+        assertFalse(Files.exists(home.resolve("plugins/example.alpha.jar")));
+        assertFalse(Files.exists(home.resolve("plugins/example.beta.jar")));
+        assertTrue(Files.exists(home.resolve("plugins/example.gamma.jar")));
+    }
+
+    @Test
     void uninstallIsPendingAndDoesNotDeleteLoadedJar() throws Exception {
         installNow("example.plugin", "1.0.0");
         final RuntimePluginManagementService service = service(Optional::empty);
