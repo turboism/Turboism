@@ -311,7 +311,7 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
-    void preparationReadsEachDependencyReferenceClassOnceFromHostJar() throws Exception {
+    void preparationInvokesLogicalReferenceReadOncePerDependencyClass() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
         System.getProperties().remove(STATS);
@@ -323,13 +323,13 @@ class VerifiedMatrixScratchInstallerTest {
             HookInstallCostProbe.begin();
             try (var installer = new VerifiedMatrixScratchInstaller(f.context())) {
                 final long referenceReads = HookInstallCostProbe.referenceReads();
-                // Each distinct dependency class is read once, plus GMeshRenderer and GLineRenderer (GTransform is
-                // reused).
+                // Each distinct dependency class incurs one logical readReferenceBytes call, plus GMeshRenderer
+                // and GLineRenderer (GTransform is reused from the per-type map).
                 final int expectedReads = installer.dependencyTypes().size() + 2;
                 assertEquals(
                         expectedReads,
                         referenceReads,
-                        "each dependency class and renderer target must be read from the host JAR at most once");
+                        "each dependency class and renderer target must incur at most one logical reference-read call");
             }
         }
     }

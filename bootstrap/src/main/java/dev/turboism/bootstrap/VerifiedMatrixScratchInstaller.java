@@ -16,6 +16,7 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -199,13 +200,16 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 final byte[] referenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, requiredType);
                 requireAll(requiredType, referenceBytes, entry.getValue(), actual);
             }
+            final byte[] targetReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, target);
             transformer = new MatrixScratchTransformer(
-                    loader, source, readReferenceBytesOnce(jar, referenceBytesByType, target));
+                    loader, source, Arrays.copyOf(targetReferenceBytes, targetReferenceBytes.length));
+            final byte[] meshRendererReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, meshRenderer);
+            final byte[] lineRendererReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, lineRenderer);
             renderTransformer = new RenderMatrixTransformer(
                     loader,
                     source,
-                    readReferenceBytesOnce(jar, referenceBytesByType, meshRenderer),
-                    readReferenceBytesOnce(jar, referenceBytesByType, lineRenderer));
+                    Arrays.copyOf(meshRendererReferenceBytes, meshRendererReferenceBytes.length),
+                    Arrays.copyOf(lineRendererReferenceBytes, lineRendererReferenceBytes.length));
             bridge = new MatrixScratchBridge(loader, admission);
         }
         dependencyGuard = new ClassFileTransformer() {
