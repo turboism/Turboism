@@ -571,9 +571,7 @@ public final class McpArtPathDomain {
         final Optional<String> brushGuid = McpToolArgParsers.optionalBoundedString(arguments, "brushGuid", 1, 256);
         final Optional<String> curveType = McpToolArgParsers.optionalBoundedString(arguments, "curveType", 1, 64);
         final Optional<ArtPathLineAlignment> lineAlignment = parseOptionalLineAlignment(arguments);
-        final Optional<Integer> divNum = arguments.containsKey("divNum") && arguments.get("divNum") != null
-                ? Optional.of(McpToolArgParsers.requiredInt(arguments, "divNum", 1, 200))
-                : Optional.empty();
+        final Optional<Integer> divNum = parseOptionalDivNum(arguments);
         final Optional<ModelObjectReference> parent = parseOptionalParentReference(arguments.get("parent"));
         final ArtPathGeometry geometry =
                 new ArtPathGeometry(controlPoints, closed, brushGuid, curveType, lineAlignment, divNum);
@@ -606,8 +604,7 @@ public final class McpArtPathDomain {
                 : null;
         final ArtPathLineAlignment lineAlignment =
                 arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
-        final Integer divNum =
-                arguments.containsKey("divNum") ? McpToolArgParsers.requiredInt(arguments, "divNum", 1, 200) : null;
+        final Integer divNum = parseOptionalDivNum(arguments).orElse(null);
         final List<ArtMeshId> clippingMaskIds = arguments.containsKey("clippingMaskIds")
                 ? parseClippingMaskIds(arguments.get("clippingMaskIds"))
                 : null;
@@ -736,8 +733,7 @@ public final class McpArtPathDomain {
         final String userData = hasUserData ? parseNullableUserData(arguments.get("userData")) : null;
         final ArtPathLineAlignment lineAlignment =
                 arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
-        final Integer divNum =
-                arguments.containsKey("divNum") ? McpToolArgParsers.requiredInt(arguments, "divNum", 1, 200) : null;
+        final Integer divNum = parseOptionalDivNum(arguments).orElse(null);
         if (opacity == null
                 && drawOrder == null
                 && visible == null
@@ -1040,6 +1036,13 @@ public final class McpArtPathDomain {
         }
         return new ArtPathBrushPreset.SpriteData(
                 density, List.copyOf(atlasSizeInfo), List.copyOf(atlasUvInfo), useTextureMagnification);
+    }
+
+    static Optional<Integer> parseOptionalDivNum(final Map<String, Object> arguments) {
+        if (!arguments.containsKey("divNum")) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolArgParsers.requiredInt(arguments, "divNum", 1, 200));
     }
 
     private static Optional<ArtPathLineAlignment> parseOptionalLineAlignment(final Map<String, Object> arguments) {

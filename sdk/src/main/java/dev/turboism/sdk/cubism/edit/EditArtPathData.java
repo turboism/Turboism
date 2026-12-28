@@ -229,8 +229,11 @@ public record EditArtPathData(
         Objects.requireNonNull(userData, "userData");
         Objects.requireNonNull(lineAlignment, "lineAlignment");
         Objects.requireNonNull(divNum, "divNum");
-        if (divNum.isPresent() && divNum.orElseThrow() < 1) {
-            throw new IllegalArgumentException("divNum must be positive");
+        if (divNum.isPresent()) {
+            final int value = divNum.orElseThrow();
+            if (value < 1 || value > 200) {
+                throw new IllegalArgumentException("divNum must be in [1, 200], got: " + value);
+            }
         }
     }
 

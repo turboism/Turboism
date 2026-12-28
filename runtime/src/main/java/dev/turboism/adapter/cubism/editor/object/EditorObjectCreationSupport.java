@@ -96,6 +96,14 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         setObjectId(created, "ArtPath", id);
         handles().parameterControllableSourceSetLocalName().invoke(created, name);
         initializeArtPath(created, checkedGeometry, modelSource);
+        if (checkedGeometry.divNum().isPresent()) {
+            final int expected = checkedGeometry.divNum().orElseThrow();
+            final Object rawDivNum = handles().artPathSourceDivNum().invoke(created);
+            if (!(rawDivNum instanceof Integer actual) || actual != expected) {
+                throw new IllegalStateException(
+                        "Editor ArtPath divNum did not apply: expected " + expected + ", got " + rawDivNum);
+            }
+        }
         writeCreatedSourceThroughCoordinator(
                 modelSource,
                 created,

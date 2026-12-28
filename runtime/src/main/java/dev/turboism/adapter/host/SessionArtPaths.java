@@ -325,6 +325,9 @@ final class SessionArtPath implements ArtPath {
 
     @Override
     public void setDivNum(final int divNum) {
+        if (divNum < 1 || divNum > 200) {
+            throw new IllegalArgumentException("divNum must be in [1, 200], got: " + divNum);
+        }
         host.guardedVoid(generation, () -> delegate.setDivNum(divNum));
     }
 

@@ -122,6 +122,65 @@ final class ArtPathNativeCapabilitiesTest {
                 Optional.of(ArtPathLineAlignment.RIGHT_CCW),
                 Optional.of(32));
         assertEquals(Optional.of(32), withDivNum.divNum());
+        assertEquals(
+                Optional.of(1),
+                new EditArtPathData(
+                                "Hair",
+                                Optional.empty(),
+                                Optional.empty(),
+                                500,
+                                1.0,
+                                Optional.of("brush-1"),
+                                Optional.of("CUBIC"),
+                                2,
+                                undefinedColor,
+                                Optional.of(BlendMode.NORMAL),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(""),
+                                Optional.of(ArtPathLineAlignment.RIGHT_CCW),
+                                Optional.of(1))
+                        .divNum());
+        assertEquals(
+                Optional.of(200),
+                new EditArtPathData(
+                                "Hair",
+                                Optional.empty(),
+                                Optional.empty(),
+                                500,
+                                1.0,
+                                Optional.of("brush-1"),
+                                Optional.of("CUBIC"),
+                                2,
+                                undefinedColor,
+                                Optional.of(BlendMode.NORMAL),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(""),
+                                Optional.of(ArtPathLineAlignment.RIGHT_CCW),
+                                Optional.of(200))
+                        .divNum());
+        for (final int invalid : new int[] {0, -1, 201}) {
+            final IllegalArgumentException error = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditArtPathData(
+                            "Hair",
+                            Optional.empty(),
+                            Optional.empty(),
+                            500,
+                            1.0,
+                            Optional.of("brush-1"),
+                            Optional.of("CUBIC"),
+                            2,
+                            undefinedColor,
+                            Optional.of(BlendMode.NORMAL),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of(""),
+                            Optional.of(ArtPathLineAlignment.RIGHT_CCW),
+                            Optional.of(invalid)));
+            assertEquals("divNum must be in [1, 200], got: " + invalid, error.getMessage());
+        }
     }
 
     @Test

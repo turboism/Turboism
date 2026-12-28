@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectInspectorAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -16,12 +17,15 @@ import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelec
 import dev.turboism.mapping.verification.selector.EditorArtPathDefaultBrushSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathLineInfoPickSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorObjectHierarchyEditSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
+import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.lang.invoke.MethodType;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 /** Unit tests for ArtPath LineAlignment, SpriteData, DefaultBrushSetting, and LineInfoPickParam runtime access. */
@@ -123,6 +128,110 @@ final class EditorArtPathNativeCapabilitiesTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> unauthorizedInspector.setArtPathDivNum("doc-1", new Object(), new Object(), ref, 32));
+    }
+
+    @Test
+    void createArtPathSourceFailsAndDoesNotCommitWhenHostClampsOrIgnoresDivNum() {
+        final List<StaticSelector> selectors = new ArrayList<>(List.of(
+                classSelector(M + "art-path-source.class", FakeClampingArtPathSource.class),
+                ctor(M + "art-path-source.create", FakeClampingArtPathSource.class, Object.class),
+                method(M + "model-source.all-objects", FakeCreateModelSource.class, "getAllObjects"),
+                method(M + "model-source.handler", FakeCreateModelSource.class, "getHandler"),
+                ctor(M + "drawable-id.create", FakeId.class, String.class),
+                method(M + "drawable-source.set-id", FakeClampingArtPathSource.class, "setId", FakeId.class),
+                method(
+                        M + "parameter-controllable-source.set-local-name",
+                        FakeClampingArtPathSource.class,
+                        "setLocalName",
+                        String.class),
+                method(M + "art-path-source.div-num", FakeClampingArtPathSource.class, "getDivNum"),
+                method(M + "art-path-source.set-div-num", FakeClampingArtPathSource.class, "setDivNum", int.class),
+                staticMethod(M + "coord-type.canvas", FakeCoordType.class, "canvas"),
+                ctor(
+                        M + "art-path-form.create",
+                        FakeArtPathForm.class,
+                        Object.class,
+                        Object.class,
+                        FakeCoordType.class),
+                method(M + "art-mesh-source.guid", FakeClampingArtPathSource.class, "getGuid"),
+                ctor(M + "c-array-list.create", FakeArrayList.class),
+                ctor(M + "art-path-point.create", FakeArtPathPoint.class, FakeGuid.class),
+                method(M + "art-path-point.curve-position", FakeArtPathPoint.class, "getCurvePosition"),
+                ctor(M + "vector.create", FakeVector.class, float.class, float.class),
+                method(M + "spline-curve-point.set-point", FakeCurvePosition.class, "setPoint", FakeVector.class),
+                method(M + "art-path-point.set-width", FakeArtPathPoint.class, "setWidth", float.class),
+                method(M + "art-path-point.set-opacity", FakeArtPathPoint.class, "setOpacity", float.class),
+                method(M + "art-path-point.color", FakeArtPathPoint.class, "getColor"),
+                method(M + "float-color.set-red", FakeFloatColor.class, "setRed", float.class),
+                method(M + "float-color.set-green", FakeFloatColor.class, "setGreen", float.class),
+                method(M + "float-color.set-blue", FakeFloatColor.class, "setBlue", float.class),
+                method(M + "float-color.set-alpha", FakeFloatColor.class, "setAlpha", float.class),
+                method(M + "art-path-point.set-corner", FakeArtPathPoint.class, "setCorner", boolean.class),
+                method(M + "c-array-list.add", FakeArrayList.class, "add", Object.class),
+                method(M + "art-path-form.set-positions", FakeArtPathForm.class, "setPositions", FakeArrayList.class),
+                method(M + "art-path-source.set-closed", FakeClampingArtPathSource.class, "setClosed", boolean.class),
+                ctor(M + "form-guid.create", FakeGuid.class),
+                method(M + "form.set-guid", FakeArtPathForm.class, "setGuid", FakeGuid.class),
+                method(M + "art-path-source.keyforms", FakeClampingArtPathSource.class, "getKeyforms"),
+                ctor(M + "keyform-grid-source.create", FakeKeyformGridSource.class, Object.class),
+                method(
+                        M + "keyform-grid-source.import-cubism21",
+                        FakeKeyformGridSource.class,
+                        "importCubism21",
+                        Object.class,
+                        List.class,
+                        List.class,
+                        Object.class),
+                method(
+                        M + "parameter-controllable-source.set-keyform-grid-source",
+                        FakeClampingArtPathSource.class,
+                        "setKeyformGridSource",
+                        FakeKeyformGridSource.class)));
+        fillMissing(selectors, EditorObjectHierarchyEditSelectorContract.REQUIRED_ALIASES);
+        fillMissing(selectors, EditorArtPathSelectorContract.REQUIRED_ALIASES);
+        fillMissing(selectors, EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES);
+
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                "5.0.06",
+                EditorObjectHierarchyEditSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorObjectHierarchyEditSelectorContract.CAPABILITY_ID,
+                        EditorArtPathSelectorContract.CAPABILITY_ID,
+                        EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
+                selectors,
+                FakeClampingArtPathSource.class.getClassLoader());
+        final AtomicBoolean commitAttempted = new AtomicBoolean(false);
+        final EditorObjectHierarchyEditAccess hierarchy = new EditorObjectHierarchyEditAccess(resolver, (id, m) -> {});
+        final FakeCreateModelSource modelSource = new FakeCreateModelSource(commitAttempted);
+        final ArtPathGeometry geometry = new ArtPathGeometry(
+                List.of(
+                        new ArtPathPoint(
+                                Optional.empty(),
+                                new Point2(0.0f, 0.0f),
+                                1.0f,
+                                1.0f,
+                                ArtPathPoint.DEFAULT_COLOR,
+                                false),
+                        new ArtPathPoint(
+                                Optional.empty(),
+                                new Point2(10.0f, 0.0f),
+                                1.0f,
+                                1.0f,
+                                ArtPathPoint.DEFAULT_COLOR,
+                                false)),
+                false,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(48));
+
+        final IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> hierarchy.createArtPathSource(
+                        "doc-1", modelSource, new Object(), "Clamped Path", new Object(), false, 0, geometry));
+        assertEquals("Editor ArtPath divNum did not apply: expected 48, got 20", failure.getMessage());
+        assertFalse(commitAttempted.get(), "creation must abort before coordinator commit on divNum mismatch");
+        assertTrue(modelSource.getAllObjects().isEmpty(), "no ArtPath source may be registered on rollback");
     }
 
     @Test
@@ -440,6 +549,139 @@ final class EditorArtPathNativeCapabilitiesTest {
         }
     }
 
+    public static final class FakeCreateModelSource {
+        private final List<Object> objects = new ArrayList<>();
+        private final AtomicBoolean commitAttempted;
+
+        FakeCreateModelSource(final AtomicBoolean commitAttempted) {
+            this.commitAttempted = commitAttempted;
+        }
+
+        public List<Object> getAllObjects() {
+            return objects;
+        }
+
+        public Object getHandler() {
+            commitAttempted.set(true);
+            throw new AssertionError("Coordinator commit must not be reached when divNum readback mismatches");
+        }
+    }
+
+    public enum FakeCoordType {
+        CANVAS;
+
+        public static FakeCoordType canvas() {
+            return CANVAS;
+        }
+    }
+
+    public static final class FakeArrayList {
+        private final List<Object> items = new ArrayList<>();
+
+        public FakeArrayList() {}
+
+        public boolean add(final Object item) {
+            return items.add(item);
+        }
+    }
+
+    public static final class FakeCurvePosition {
+        public FakeVector point;
+
+        public void setPoint(final FakeVector point) {
+            this.point = point;
+        }
+    }
+
+    public static final class FakeFloatColor {
+        public float r, g, b, a;
+
+        public void setRed(final float r) {
+            this.r = r;
+        }
+
+        public void setGreen(final float g) {
+            this.g = g;
+        }
+
+        public void setBlue(final float b) {
+            this.b = b;
+        }
+
+        public void setAlpha(final float a) {
+            this.a = a;
+        }
+    }
+
+    public static final class FakeArtPathPoint {
+        private final FakeCurvePosition curvePosition = new FakeCurvePosition();
+        private final FakeFloatColor color = new FakeFloatColor();
+
+        public FakeArtPathPoint(final FakeGuid drawableGuid) {}
+
+        public FakeCurvePosition getCurvePosition() {
+            return curvePosition;
+        }
+
+        public FakeFloatColor getColor() {
+            return color;
+        }
+
+        public void setWidth(final float width) {}
+
+        public void setOpacity(final float opacity) {}
+
+        public void setCorner(final boolean corner) {}
+    }
+
+    public static final class FakeArtPathForm {
+        public FakeArtPathForm(final Object source, final Object ignored, final FakeCoordType coordType) {}
+
+        public void setPositions(final FakeArrayList positions) {}
+
+        public void setGuid(final FakeGuid guid) {}
+    }
+
+    public static final class FakeKeyformGridSource {
+        public FakeKeyformGridSource(final Object source) {}
+
+        public void importCubism21(
+                final Object modelSource, final List<?> params, final List<?> formGuids, final Object ignored) {}
+    }
+
+    public static final class FakeClampingArtPathSource {
+        private final FakeGuid guid = new FakeGuid("art-path-guid");
+        private final FakeArrayList keyforms = new FakeArrayList();
+        private int divNum = 20;
+
+        public FakeClampingArtPathSource(final Object modelSource) {}
+
+        public void setId(final FakeId id) {}
+
+        public void setLocalName(final String name) {}
+
+        public FakeGuid getGuid() {
+            return guid;
+        }
+
+        public FakeArrayList getKeyforms() {
+            return keyforms;
+        }
+
+        public void setClosed(final boolean closed) {}
+
+        public void setKeyformGridSource(final FakeKeyformGridSource grid) {}
+
+        public int getDivNum() {
+            return divNum;
+        }
+
+        public void setDivNum(final int requested) {
+            // Intentionally clamps/ignores values > 20 to verify createArtPathSource post-condition readback.
+            this.divNum = Math.min(requested, 20);
+        }
+    }
+
     public static final class FakeBrush {
         private final FakeSpriteData spriteData;
 
@@ -516,7 +758,11 @@ final class EditorArtPathNativeCapabilitiesTest {
     public static final class FakeGuid {
         private final String value;
 
-        FakeGuid(final String value) {
+        public FakeGuid() {
+            this("form-guid");
+        }
+
+        public FakeGuid(final String value) {
             this.value = value;
         }
 
@@ -568,7 +814,7 @@ final class EditorArtPathNativeCapabilitiesTest {
     public static final class FakeId {
         private final String value;
 
-        FakeId(final String value) {
+        public FakeId(final String value) {
             this.value = value;
         }
 

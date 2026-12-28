@@ -313,6 +313,9 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setDivNum(final int divNum) {
         facade.requireModelWrite("artPath.setDivNum");
+        if (divNum < 1 || divNum > 200) {
+            throw new IllegalArgumentException("divNum must be in [1, 200], got: " + divNum);
+        }
         facade.runSemantic(
                 CubismOperation.SET_ART_PATH_DIV_NUM,
                 delegate.id().value(),

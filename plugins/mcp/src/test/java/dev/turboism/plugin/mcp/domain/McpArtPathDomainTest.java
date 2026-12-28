@@ -619,6 +619,95 @@ final class McpArtPathDomainTest {
     }
 
     @Test
+    void divNumBoundsAndNullHandlingAreConsistentAcrossCreateSetGeometryAndEdit() {
+        final FakeArtPath existing = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(existing), "5.0.06");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        final List<Map<String, Object>> controlPoints =
+                List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 20.0, "y", 10.0));
+
+        // Out-of-range values (0, -1, 201) and explicit null are uniformly rejected at both schema and parser layers.
+        assertEquals(Optional.empty(), McpArtPathDomain.parseOptionalDivNum(Map.of()));
+        assertEquals(Optional.of(1), McpArtPathDomain.parseOptionalDivNum(Map.of("divNum", 1)));
+        assertEquals(Optional.of(200), McpArtPathDomain.parseOptionalDivNum(Map.of("divNum", 200)));
+        for (final Object invalid : new Object[] {0, -1, 201, null}) {
+            final Map<String, Object> directArgs = new java.util.LinkedHashMap<>();
+            directArgs.put("divNum", invalid);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> McpArtPathDomain.parseOptionalDivNum(directArgs),
+                    "parseOptionalDivNum should reject divNum=" + invalid);
+
+            final Map<String, Object> createArgs = new java.util.LinkedHashMap<>();
+            createArgs.put("operation", "create");
+            createArgs.put("name", "Invalid DivNum");
+            createArgs.put("controlPoints", controlPoints);
+            createArgs.put("divNum", invalid);
+            assertThrows(
+                    McpToolCatalog.SchemaMismatch.class,
+                    () -> tools.call(McpArtPathDomain.ART_PATHS_WRITE, createArgs),
+                    "create should reject divNum=" + invalid);
+
+            final Map<String, Object> setGeoArgs = new java.util.LinkedHashMap<>();
+            setGeoArgs.put("operation", "set_geometry");
+            setGeoArgs.put("id", "ArtPathHair");
+            setGeoArgs.put("divNum", invalid);
+            assertThrows(
+                    McpToolCatalog.SchemaMismatch.class,
+                    () -> tools.call(McpArtPathDomain.ART_PATHS_WRITE, setGeoArgs),
+                    "set_geometry should reject divNum=" + invalid);
+
+            final Map<String, Object> editArgs = new java.util.LinkedHashMap<>();
+            editArgs.put("operation", "edit");
+            editArgs.put("id", "ArtPathHair");
+            editArgs.put("divNum", invalid);
+            assertThrows(
+                    McpToolCatalog.SchemaMismatch.class,
+                    () -> tools.call(McpArtPathDomain.ART_PATHS_WRITE, editArgs),
+                    "edit should reject divNum=" + invalid);
+        }
+
+        // Boundary values 1 and 200 succeed across create, set_geometry, and edit.
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> createMin = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "create",
+                        "name",
+                        "Min DivNum",
+                        "controlPoints",
+                        controlPoints,
+                        "divNum",
+                        1,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) createMin.get("ok"), createMin.toString());
+        final Map<String, Object> createdReadback =
+                object(object(createMin.get("result")).get("readback"));
+        assertEquals(1, createdReadback.get("divNum"));
+        final String createdId = (String) createdReadback.get("id");
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> setGeoMax = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "set_geometry", "id", createdId, "divNum", 200, "expectedState", stateToken)));
+        assertTrue((Boolean) setGeoMax.get("ok"), setGeoMax.toString());
+        assertEquals(
+                200, object(object(setGeoMax.get("result")).get("readback")).get("divNum"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> editMin = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "edit", "id", createdId, "divNum", 1, "expectedState", stateToken)));
+        assertTrue((Boolean) editMin.get("ok"), editMin.toString());
+        assertEquals(1, object(object(editMin.get("result")).get("readback")).get("divNum"));
+    }
+
+    @Test
     void brushSpriteDataRoundTripsThroughCreateAndUpdateBrush() {
         final FakeFacade facade = new FakeFacade(List.of(), "5.0.00");
         final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
