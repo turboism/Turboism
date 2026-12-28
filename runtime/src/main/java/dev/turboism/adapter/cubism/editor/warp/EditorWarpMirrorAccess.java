@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
 import dev.turboism.adapter.cubism.warp.WarpMirrorPairing;
 import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -17,6 +18,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorBlocker;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorBlockerCode;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorDirection;
+import dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorRequest;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorResult;
 import dev.turboism.sdk.cubism.model.IntSequence;
@@ -343,63 +345,152 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
             if (!CoordinatorAuthoringWriter.isAmbientEnvelopeJoinEnabled(resolver)) {
                 throw new EditorAmbientTransactionRejection("WarpMirrorService.apply");
             }
-            coordinator.mutate(authoring, contribution(capture, pairing.positions(), compensations, mutation));
-            publishCommittedGridEvents(capture, pairing.positions());
-            return WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
+            return executeWithGridLifecycle(
+                    eventBrokerSupplier.get(),
+                    capture.root().id(),
+                    capture.inputRows(),
+                    capture.inputColumns(),
+                    capture.rootOriginalPositions(),
+                    pairing.positions(),
+                    effectivePositions -> {
+                        coordinator.mutate(
+                                authoring, contribution(capture, effectivePositions, compensations, mutation));
+                        return WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
+                    });
         }
-        final AuthoringTransactionResult<MutationState> transaction =
-                coordinator.execute(authoring, AuthoringTransactionOptions.of(LABEL), () -> {
-                    coordinator.mutate(authoring, contribution(capture, pairing.positions(), compensations, mutation));
-                    return mutation;
-                });
-        return switch (transaction.outcome()) {
-            case COMMITTED -> {
-                publishCommittedGridEvents(capture, pairing.positions());
-                yield WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
-            }
-            case NO_CHANGE -> WarpMirrorResult.noChange();
-            case ROLLED_BACK ->
-                WarpMirrorResult.blocked(List.of(new WarpMirrorBlocker(mutation.failureCode, mutation.failureReason)));
-            case RECOVERY_FAILED ->
-                WarpMirrorResult.recoveryFailed("Mirror transaction failed and rollback could not be verified: "
-                        + transaction.diagnosticId().orElse("unknown"));
-            case REJECTED_STALE, REJECTED_SCOPE, UNAVAILABLE ->
-                WarpMirrorResult.blocked(List.of(new WarpMirrorBlocker(
-                        WarpMirrorBlockerCode.STALE_TARGET,
-                        "The authoring transaction was rejected: "
-                                + transaction.diagnosticId().orElse("unknown"))));
-        };
-    }
-
-    private void publishCommittedGridEvents(final Capture capture, final float[] newPositions) {
-        publishCommittedGridEvents(
+        return executeWithGridLifecycle(
                 eventBrokerSupplier.get(),
                 capture.root().id(),
                 capture.inputRows(),
                 capture.inputColumns(),
                 capture.rootOriginalPositions(),
-                newPositions);
+                pairing.positions(),
+                effectivePositions -> {
+                    final AuthoringTransactionResult<MutationState> transaction =
+                            coordinator.execute(authoring, AuthoringTransactionOptions.of(LABEL), () -> {
+                                coordinator.mutate(
+                                        authoring, contribution(capture, effectivePositions, compensations, mutation));
+                                return mutation;
+                            });
+                    return switch (transaction.outcome()) {
+                        case COMMITTED -> WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
+                        case NO_CHANGE -> WarpMirrorResult.noChange();
+                        case ROLLED_BACK ->
+                            WarpMirrorResult.blocked(
+                                    List.of(new WarpMirrorBlocker(mutation.failureCode, mutation.failureReason)));
+                        case RECOVERY_FAILED ->
+                            WarpMirrorResult.recoveryFailed(
+                                    "Mirror transaction failed and rollback could not be verified: "
+                                            + transaction.diagnosticId().orElse("unknown"));
+                        case REJECTED_STALE, REJECTED_SCOPE, UNAVAILABLE ->
+                            WarpMirrorResult.blocked(List.of(new WarpMirrorBlocker(
+                                    WarpMirrorBlockerCode.STALE_TARGET,
+                                    "The authoring transaction was rejected: "
+                                            + transaction.diagnosticId().orElse("unknown"))));
+                    };
+                });
     }
 
-    static void publishCommittedGridEvents(
+    static WarpMirrorResult executeWithGridLifecycle(
             final RuntimeEventBroker broker,
             final String deformerId,
             final int rows,
             final int columns,
             final float[] oldPositions,
-            final float[] newPositions) {
-        if (broker == null) {
-            return;
+            final float[] proposedPositions,
+            final java.util.function.Function<float[], WarpMirrorResult> writeAction) {
+        final WarpGrid oldGrid = toWarpGrid(rows, columns, oldPositions);
+        final WarpGrid requestedGrid = toWarpGrid(rows, columns, proposedPositions);
+        final DeformerId id = new DeformerId(deformerId);
+        final WarpDeformer beforeDeformer = new DetachedMirroredWarpDeformer(id, oldGrid);
+        WarpGrid effectiveGrid = requestedGrid;
+        if (broker != null) {
+            try {
+                final RuntimeEventBroker.TransformResult<WarpGrid> beforeResult =
+                        broker.publishRuntimeCancellableTransform(
+                                WarpDeformerGridEvent.Before.class,
+                                requestedGrid,
+                                candidate -> {
+                                    final WarpDeformerGridEvent.Before.Callback callback =
+                                            WarpDeformerGridEvent.Before.openCallback(
+                                                    beforeDeformer, requestedGrid, candidate);
+                                    return new RuntimeEventBroker.TransformCallback() {
+                                        @Override
+                                        public dev.turboism.sdk.event.EventBus.TurboismEvent event() {
+                                            return callback.event();
+                                        }
+
+                                        @Override
+                                        public void close() {
+                                            callback.close();
+                                        }
+                                    };
+                                },
+                                event -> ((WarpDeformerGridEvent.Before) event).grid(),
+                                Objects::nonNull);
+                if (beforeResult.isCancelled()) {
+                    return WarpMirrorResult.blocked(
+                            List.of(
+                                    new WarpMirrorBlocker(
+                                            WarpMirrorBlockerCode.WRITE_FAILED,
+                                            beforeResult
+                                                    .cancellationReason()
+                                                    .orElse(
+                                                            "Warp mirror was cancelled by a WarpDeformerGridEvent.Before subscriber."))));
+                }
+                effectiveGrid = beforeResult.value();
+            } catch (RuntimeException | Error failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
-        try {
-            final WarpGrid oldGrid = toWarpGrid(rows, columns, oldPositions);
-            final WarpGrid newGrid = toWarpGrid(rows, columns, newPositions);
-            final WarpDeformer detached = new DetachedMirroredWarpDeformer(new DeformerId(deformerId), newGrid);
-            broker.publishRuntime(new WarpDeformerGridEvent.On(detached, oldGrid, newGrid));
-            broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newGrid));
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        final WarpGrid committedGrid = effectiveGrid;
+        final float[] effectivePositions = toFloatPositions(committedGrid, proposedPositions);
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    boolean committed = false;
+                    try {
+                        final WarpMirrorResult result = writeAction.apply(effectivePositions);
+                        if (result != null && result.outcome() == WarpMirrorOutcome.APPLIED) {
+                            committed = true;
+                            if (broker != null) {
+                                try {
+                                    final WarpDeformer afterDeformer =
+                                            new DetachedMirroredWarpDeformer(id, committedGrid);
+                                    broker.publishRuntime(
+                                            new WarpDeformerGridEvent.On(afterDeformer, oldGrid, committedGrid));
+                                } catch (RuntimeException | Error failure) {
+                                    FatalErrors.rethrowIfFatal(failure);
+                                }
+                            }
+                        }
+                        return result;
+                    } finally {
+                        if (broker != null) {
+                            try {
+                                final WarpGrid finalGrid = committed ? committedGrid : oldGrid;
+                                final WarpDeformer finalDeformer = new DetachedMirroredWarpDeformer(id, finalGrid);
+                                broker.publishRuntime(new WarpDeformerGridEvent.After(finalDeformer, finalGrid));
+                            } catch (RuntimeException | Error failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                            }
+                        }
+                    }
+                },
+                result -> result != null && result.outcome() == WarpMirrorOutcome.APPLIED);
+    }
+
+    private static float[] toFloatPositions(final WarpGrid grid, final float[] fallback) {
+        final List<Point2> points = grid.controlPoints();
+        if (points.size() * 2 != fallback.length) {
+            return fallback;
         }
+        final float[] out = new float[fallback.length];
+        for (int i = 0; i < points.size(); i++) {
+            final Point2 pt = points.get(i);
+            out[i * 2] = pt.x();
+            out[i * 2 + 1] = pt.y();
+        }
+        return out;
     }
 
     private static WarpGrid toWarpGrid(final int rows, final int columns, final float[] xyPositions) {

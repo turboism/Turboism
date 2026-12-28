@@ -240,8 +240,6 @@ final class HostSessionCoordinators {
             psdTextureReplaceLifecycleEvents.attachEventBroker(target);
             animationResourceLifecycleEvents.attachEventBroker(target);
             animationParameterBookmarkLifecycleEvents.attachEventBroker(target);
-            dev.turboism.adapter.cubism.editor.timeline.NativeAnimationParameterBookmarkService
-                    .bindSessionLifecycleEvents(animationParameterBookmarkLifecycleEvents);
             shapeCopyPasteLifecycleEvents.attachEventBroker(target);
             parameterStructureLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
@@ -779,6 +777,9 @@ final class HostSessionCoordinators {
                 parameterRowSelectionBrokerBinding = null;
             }
             attachedEventBroker = null;
+            animationResourceLifecycleEvents.detachEventBroker();
+            animationParameterBookmarkLifecycleEvents.detachEventBroker();
+            shapeCopyPasteLifecycleEvents.detachEventBroker();
         }
         for (Registration registration : toClose) {
             registration.close();

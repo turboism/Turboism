@@ -167,17 +167,22 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 ? new CubismOperationEvent(
                         sequence.incrementAndGet(), semantic, eventOrigin, eventSubject, Optional.empty())
                 : null;
+        boolean settled = false;
         try {
             if (event != null) {
                 publishBeforeSafely(event);
             }
             final T result = action.get();
+            settled = true;
             if (event != null) {
                 final boolean confirmed = isConfirmed.test(result);
                 publishAfterSafely(event, confirmed);
             }
             return result;
         } finally {
+            if (!settled && event != null) {
+                publishAfterSafely(event, false);
+            }
             leaveThreadOperation(semantic);
             if (addedToInstance) {
                 operations.remove(semantic);

@@ -325,8 +325,10 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
         this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
         this.aliasAccess.bindModelObjectLifecycleEvents(checked);
-        this.skinningBridge.bindModelObjectLifecycleEvents(checked);
-        this.deformPathBridge.bindModelObjectLifecycleEvents(checked);
+        final dev.turboism.adapter.cubism.editor.deformer.ModelObjectLifecyclePort port =
+                ModelObjectLifecyclePortAdapter.adapt(checked);
+        this.skinningBridge.bindModelObjectLifecycle(port);
+        this.deformPathBridge.bindModelObjectLifecycle(port);
     }
 
     private volatile java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> eventBrokerSupplier =

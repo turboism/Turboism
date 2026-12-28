@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.shapecopypaste;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -79,7 +80,7 @@ final class ShapeCopyPasteLifecycleEventsTest {
             txEvents.attachEventBroker(broker);
 
             final VerifiedShapeCopyPasteService service =
-                    new VerifiedShapeCopyPasteService(bridge, DIRECT_RUNNER, shapeEvents, txEvents);
+                    new VerifiedShapeCopyPasteService(bridge, DIRECT_RUNNER, shapeEvents, txPort(txEvents));
 
             final ShapeCopySnapshot snapshot = service.copyShapes(List.of("MeshA"));
             final ShapeCopyPasteResult result =
@@ -131,7 +132,7 @@ final class ShapeCopyPasteLifecycleEventsTest {
             txEvents.attachEventBroker(broker);
 
             final VerifiedShapeCopyPasteService service =
-                    new VerifiedShapeCopyPasteService(bridge, DIRECT_RUNNER, shapeEvents, txEvents);
+                    new VerifiedShapeCopyPasteService(bridge, DIRECT_RUNNER, shapeEvents, txPort(txEvents));
 
             final ShapeCopySnapshot snapshot = service.copyShapes(List.of("MeshA"));
 
@@ -153,8 +154,8 @@ final class ShapeCopyPasteLifecycleEventsTest {
             assertEquals(Status.INVALID_STATE, constraint.status());
             assertTrue(constraint.message().contains("blocked by policy"));
 
-            final ShapeCopyPasteVetoedException settingsVeto = assertThrows(
-                    ShapeCopyPasteVetoedException.class, () -> service.updatePasteBlendSettings(true, 0.25f));
+            final LifecycleOperationVetoedException settingsVeto = assertThrows(
+                    LifecycleOperationVetoedException.class, () -> service.updatePasteBlendSettings(true, 0.25f));
             assertEquals("blocked by policy", settingsVeto.vetoReason());
             assertTrue(settingsVeto.getMessage().contains("blocked by policy"));
 
@@ -194,6 +195,47 @@ final class ShapeCopyPasteLifecycleEventsTest {
         } finally {
             scheduler.shutdown();
         }
+    }
+
+    private static VerifiedShapeCopyPasteService.TransactionLifecyclePort txPort(
+            final AuthoringTransactionLifecycleEvents events) {
+        return new VerifiedShapeCopyPasteService.TransactionLifecyclePort() {
+            @Override
+            public Optional<String> veto(
+                    final AuthoringTransactionLifecycleEvent.Kind kind, final String pluginId, final String label) {
+                return events.veto(kind, pluginId, label);
+            }
+
+            @Override
+            public void before(
+                    final AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId) {
+                events.before(kind, pluginId, label, transactionId);
+            }
+
+            @Override
+            public void on(
+                    final AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId,
+                    final dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome outcome) {
+                events.on(kind, pluginId, label, transactionId, outcome);
+            }
+
+            @Override
+            public void after(
+                    final AuthoringTransactionLifecycleEvent.Kind kind,
+                    final String pluginId,
+                    final String label,
+                    final String transactionId,
+                    final dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome outcome,
+                    final boolean succeeded) {
+                events.after(kind, pluginId, label, transactionId, outcome, succeeded);
+            }
+        };
     }
 
     private static PermissionChecker checkerFor(final Set<String> granted) {

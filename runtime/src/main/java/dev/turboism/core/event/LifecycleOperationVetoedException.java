@@ -1,12 +1,12 @@
-package dev.turboism.adapter.cubism.editor.timeline;
+package dev.turboism.core.event;
 
 import java.util.Objects;
 
 /**
- * Thrown when an {@code AnimationParameterBookmarkLifecycleEvent.BeforeVeto} subscriber cancels a
- * parameter bookmark write before {@code ACEditMode.beginEdit} opens.
+ * Thrown when a synchronous {@code BeforeVeto} subscriber cancels a runtime-owned Cubism write
+ * operation before host mutation begins.
  */
-public final class AnimationParameterBookmarkVetoedException extends IllegalStateException {
+public final class LifecycleOperationVetoedException extends IllegalStateException {
 
     private static final long serialVersionUID = 1L;
     private final String vetoReason;
@@ -17,7 +17,7 @@ public final class AnimationParameterBookmarkVetoedException extends IllegalStat
      * @param operationLabel human-readable operation description
      * @param vetoReason cancellation reason supplied by the vetoing subscriber
      */
-    public AnimationParameterBookmarkVetoedException(final String operationLabel, final String vetoReason) {
+    public LifecycleOperationVetoedException(final String operationLabel, final String vetoReason) {
         super(Objects.requireNonNull(operationLabel, "operationLabel")
                 + " vetoed by subscriber: "
                 + Objects.requireNonNull(vetoReason, "vetoReason"));

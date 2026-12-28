@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -98,10 +99,9 @@ final class AnimationParameterBookmarkLifecycleEventsTest {
 
             final Optional<String> vetoReason = events.veto(Operation.RENAME_LABEL, Optional.of("bm-42"));
             assertEquals(Optional.of("bookmark writes locked"), vetoReason);
-            assertThrows(AnimationParameterBookmarkVetoedException.class, () -> {
+            assertThrows(LifecycleOperationVetoedException.class, () -> {
                 if (vetoReason.isPresent()) {
-                    throw new AnimationParameterBookmarkVetoedException(
-                            Operation.RENAME_LABEL.name(), vetoReason.get());
+                    throw new LifecycleOperationVetoedException(Operation.RENAME_LABEL.name(), vetoReason.get());
                 }
                 editModeOpened.set(true);
             });
@@ -175,6 +175,60 @@ final class AnimationParameterBookmarkLifecycleEventsTest {
 
             assertDoesNotThrow(
                     () -> interceptBus.subscribe(AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class, e -> {}));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void separateSessionsDoNotLeakVetoesOrEventsAndDetachStopsDelivery() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var ownerA = brokerA.admit("test.bookmark.session.a");
+            ownerA.activate();
+            final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var ownerB = brokerB.admit("test.bookmark.session.b");
+            ownerB.activate();
+
+            final List<String> eventsA = new CopyOnWriteArrayList<>();
+            final List<String> eventsB = new CopyOnWriteArrayList<>();
+            final CountDownLatch settledB = new CountDownLatch(1);
+            brokerA.subscribe(ownerA.key(), AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class, e -> {
+                eventsA.add("VetoA");
+                e.cancel("session A locked");
+            });
+            brokerA.subscribe(
+                    ownerA.key(), AnimationParameterBookmarkLifecycleEvent.After.class, e -> eventsA.add("AfterA"));
+            brokerB.subscribe(ownerB.key(), AnimationParameterBookmarkLifecycleEvent.After.class, e -> {
+                eventsB.add("AfterB:" + e.succeeded());
+                settledB.countDown();
+            });
+
+            final AnimationParameterBookmarkLifecycleEvents lifecycleA =
+                    new AnimationParameterBookmarkLifecycleEvents();
+            lifecycleA.attachEventBroker(brokerA);
+            final AnimationParameterBookmarkLifecycleEvents lifecycleB =
+                    new AnimationParameterBookmarkLifecycleEvents();
+            lifecycleB.attachEventBroker(brokerB);
+
+            // Both services are session-scoped instances, no shared static state.
+            assertNotNull(NativeAnimationParameterBookmarkService.createLiveService(lifecycleA));
+            assertNotNull(NativeAnimationParameterBookmarkService.createLiveService(lifecycleB));
+
+            assertEquals(Optional.of("session A locked"), lifecycleA.veto(Operation.CREATE_LABEL, Optional.of("L1")));
+            assertTrue(
+                    lifecycleB.veto(Operation.CREATE_LABEL, Optional.of("L1")).isEmpty());
+            lifecycleB.after(Operation.CREATE_LABEL, Optional.of("L1"), true);
+            assertTrue(settledB.await(3, TimeUnit.SECONDS));
+            assertEquals(List.of("VetoA"), eventsA);
+            assertEquals(List.of("AfterB:true"), eventsB);
+
+            // Detaching broker A stops all veto/event delivery on session A.
+            lifecycleA.detachEventBroker();
+            assertTrue(
+                    lifecycleA.veto(Operation.CREATE_LABEL, Optional.of("L2")).isEmpty());
+            assertEquals(List.of("VetoA"), eventsA);
         } finally {
             scheduler.shutdown();
         }

@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwProjectBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwUserDataBridge;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.NativeAnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
@@ -27,6 +28,7 @@ import dev.turboism.sdk.cubism.owuserdata.OwUserDataService;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -35,18 +37,36 @@ import java.util.function.Supplier;
  */
 public final class NativeCubismEditorBridgePort implements CubismEditorBridgePort {
 
-    private static final NativeCubismEditorBridgePort INSTANCE = new NativeCubismEditorBridgePort();
+    private static final NativeCubismEditorBridgePort INSTANCE =
+            new NativeCubismEditorBridgePort(new AnimationParameterBookmarkLifecycleEvents());
     private static final PhysicsSimulatorService PHYSICS_SIMULATOR = new NativePhysicsSimulatorDelegate();
 
-    private NativeCubismEditorBridgePort() {}
+    private final AnimationParameterBookmarkLifecycleEvents bookmarkLifecycleEvents;
+
+    private NativeCubismEditorBridgePort(final AnimationParameterBookmarkLifecycleEvents bookmarkLifecycleEvents) {
+        this.bookmarkLifecycleEvents = Objects.requireNonNull(bookmarkLifecycleEvents, "bookmarkLifecycleEvents");
+    }
 
     /**
-     * Returns the stateless singleton native editor bridge port.
+     * Returns the stateless singleton native editor bridge port backed by an isolated no-op bookmark
+     * lifecycle publisher.
      *
      * @return singleton native editor bridge port
      */
     public static CubismEditorBridgePort instance() {
         return INSTANCE;
+    }
+
+    /**
+     * Returns a session-scoped native editor bridge port bound to the given animation parameter
+     * bookmark lifecycle event publisher.
+     *
+     * @param bookmarkLifecycleEvents session-owned bookmark lifecycle event publisher
+     * @return session-scoped native editor bridge port
+     */
+    public static CubismEditorBridgePort forSession(
+            final AnimationParameterBookmarkLifecycleEvents bookmarkLifecycleEvents) {
+        return new NativeCubismEditorBridgePort(bookmarkLifecycleEvents);
     }
 
     @Override
@@ -101,7 +121,7 @@ public final class NativeCubismEditorBridgePort implements CubismEditorBridgePor
 
     @Override
     public AnimationParameterBookmarkService animationParameterBookmarks() {
-        return NativeAnimationParameterBookmarkService.createLiveService();
+        return NativeAnimationParameterBookmarkService.createLiveService(bookmarkLifecycleEvents);
     }
 
     @Override

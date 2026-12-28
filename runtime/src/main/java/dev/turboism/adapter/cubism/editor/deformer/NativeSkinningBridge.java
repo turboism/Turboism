@@ -6,7 +6,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
-import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
@@ -33,7 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 
 /** Session-bound bridge invoking the non-interactive Glue Skinning core through {@link EditorAuthoringWriter}. */
-public final class NativeSkinningBridge implements SkinningService {
+public final class NativeSkinningBridge implements SkinningService, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
     private static final String MODEL = "com.live2d.cubism.doc.model.CModel";
@@ -128,7 +129,7 @@ public final class NativeSkinningBridge implements SkinningService {
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
-    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+    private volatile ModelObjectLifecyclePort modelObjectLifecycle = ModelObjectLifecyclePort.noOp();
     private volatile LoaderHandles cachedHandles;
 
     /**
@@ -149,41 +150,104 @@ public final class NativeSkinningBridge implements SkinningService {
     }
 
     /**
-     * Binds the session model-object lifecycle event publisher for post-commit skinning object
-     * creation events.
+     * Binds the session model-object lifecycle port for four-phase skinning object creation events.
      *
-     * @param events the session-owned model-object lifecycle event publisher
+     * @param port the session-owned model-object lifecycle port
      */
-    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
-        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    public void bindModelObjectLifecycle(final ModelObjectLifecyclePort port) {
+        this.modelObjectLifecycle = Objects.requireNonNull(port, "port");
     }
 
-    private void publishCreatedObjects(final ModelObjectKind kind, final List<String> createdIds) {
+    static <T> T runWithModelObjectLifecycle(
+            final ModelObjectLifecyclePort port,
+            final ModelObjectKind primaryKind,
+            final String detail,
+            final java.util.function.Supplier<T> writeAction,
+            final java.util.function.Function<T, List<ModelObjectReference>> createdRefsExtractor) {
+        final Optional<String> detailOpt = Optional.of(detail);
+        if (port.isActiveOnCurrentThread()) {
+            return DeferredSemanticLifecycleScope.enterIfPresent(writeAction, Objects::nonNull);
+        }
+        final Optional<String> vetoReason = port.veto(
+                ModelObjectLifecycleEvent.Operation.CREATE,
+                primaryKind,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                detailOpt);
+        if (vetoReason.isPresent()) {
+            throw new LifecycleOperationVetoedException("skinning", vetoReason.get());
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    port.before(
+                            ModelObjectLifecycleEvent.Operation.CREATE,
+                            primaryKind,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            detailOpt);
+                    boolean succeeded = false;
+                    List<ModelObjectReference> createdRefs = List.of();
+                    try {
+                        final T result = port.runWithinActiveScope(writeAction);
+                        succeeded = true;
+                        final List<ModelObjectReference> extracted = createdRefsExtractor.apply(result);
+                        createdRefs = extracted == null ? List.of() : extracted;
+                        for (final ModelObjectReference ref : createdRefs) {
+                            port.on(
+                                    ModelObjectLifecycleEvent.Operation.CREATE,
+                                    ref.kind(),
+                                    Optional.of(ref),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    detailOpt);
+                        }
+                        return result;
+                    } finally {
+                        if (succeeded && createdRefs.size() == 1) {
+                            final ModelObjectReference only = createdRefs.get(0);
+                            port.after(
+                                    ModelObjectLifecycleEvent.Operation.CREATE,
+                                    only.kind(),
+                                    Optional.of(only),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    true,
+                                    detailOpt);
+                        } else {
+                            port.after(
+                                    ModelObjectLifecycleEvent.Operation.CREATE,
+                                    primaryKind,
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    succeeded,
+                                    detailOpt);
+                        }
+                    }
+                },
+                Objects::nonNull);
+    }
+
+    private static List<ModelObjectReference> toRefs(final ModelObjectKind kind, final List<String> createdIds) {
         if (createdIds == null || createdIds.isEmpty()) {
-            return;
+            return List.of();
         }
-        final ModelObjectLifecycleEvents events = modelObjectLifecycleEvents;
+        final ArrayList<ModelObjectReference> refs = new ArrayList<>(createdIds.size());
         for (final String createdId : createdIds) {
-            if (createdId == null || createdId.isBlank()) {
-                continue;
+            if (createdId != null && !createdId.isBlank()) {
+                refs.add(new ModelObjectReference(kind, createdId));
             }
-            final Optional<ModelObjectReference> ref = Optional.of(new ModelObjectReference(kind, createdId));
-            events.on(
-                    ModelObjectLifecycleEvent.Operation.CREATE,
-                    kind,
-                    ref,
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.of("skinning:create"));
-            events.after(
-                    ModelObjectLifecycleEvent.Operation.CREATE,
-                    kind,
-                    ref,
-                    Optional.empty(),
-                    Optional.empty(),
-                    true,
-                    Optional.of("skinning:create"));
         }
+        return refs;
+    }
+
+    private static List<ModelObjectReference> combineRefs(final List<String> rotationIds, final List<String> glueIds) {
+        final ArrayList<ModelObjectReference> refs = new ArrayList<>();
+        refs.addAll(toRefs(ModelObjectKind.ROTATION_DEFORMER, rotationIds));
+        refs.addAll(toRefs(ModelObjectKind.GLUE, glueIds));
+        return refs;
     }
 
     /** Reports connected chains and existing Glues without changing selection or geometry. */
@@ -300,67 +364,77 @@ public final class NativeSkinningBridge implements SkinningService {
             final AtomicReference<Optional<SkinningService.RotationCurveExtension>> curveExtRef =
                     new AtomicReference<>(Optional.empty());
 
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID_DEFORM_PATH, LABEL_DEFORM_PATH)
-                    .subject("art-mesh:" + request.artMeshId())
-                    .refusalLabel(REFUSAL_LABEL_DEFORM_PATH)
-                    .admit((edit, transactionLabel) -> {
-                        if (edit == null) {
-                            throw new IllegalStateException("Editor authoring edit group is unavailable.");
-                        }
-                        editRef.set(edit);
-                    })
-                    .mutate(() -> {
-                        try {
-                            final Object rawRotations = invoke(
-                                    dpHandles.createRotationsMethod(),
-                                    deformPathCore,
-                                    curveEntries,
-                                    selectedCurveIndex,
-                                    context.model(),
-                                    primaryMesh.mesh(),
-                                    editRef.get());
-                            if (!(rawRotations instanceof List<?> createdRotations)
-                                    || createdRotations.size() < MIN_CHAIN_SIZE) {
-                                throw new IllegalStateException(HOST_FAILURE);
-                            }
-                            final Object prepared = invoke(prepare, core, context.model(), createdRotations);
-                            for (final ResolvedMesh target : targetMeshes) {
-                                invoke(
-                                        applyMethod,
-                                        null,
-                                        core,
-                                        context.model(),
-                                        target.mesh(),
-                                        prepared,
-                                        options,
-                                        editRef.get());
-                            }
-                            final List<String> createdRotationIds = ids(createdRotations);
-                            final List<String> createdGlues = ids(list(context.source(), ALL_GLUES)).stream()
-                                    .filter(value -> !beforeGlues.contains(value))
-                                    .toList();
-                            final Map<Object, String> guidToId = buildGuidToIdMap(createdRotations);
-                            final Optional<SkinningService.RotationCurveExtension> curveExtension =
-                                    readCurveExtensionFromDeformer(context, createdRotations.get(0), guidToId);
-                            createdRotationsRef.set(createdRotationIds);
-                            createdGluesRef.set(createdGlues);
-                            curveExtRef.set(curveExtension);
-                        } catch (ReflectiveOperationException | LinkageError failure) {
-                            throw new IllegalStateException(HOST_FAILURE, failure);
-                        }
-                    })
-                    .verifyApplied(() -> !createdRotationsRef.get().isEmpty()
-                            && !createdGluesRef.get().isEmpty())
-                    .restored(() -> gluesRestored(context.source(), createdGluesRef.get())
-                            && deformersRestored(context.source(), createdRotationsRef.get())
-                            && authoringCoordinator.ambientGroupUndoApplied())
-                    .refresh(SKINNING_REFRESH)
-                    .build());
-
-            publishCreatedObjects(ModelObjectKind.ROTATION_DEFORMER, createdRotationsRef.get());
-            publishCreatedObjects(ModelObjectKind.GLUE, createdGluesRef.get());
-            return new SkinningService.DeformPathSkinningResult(
-                    request.artMeshId(), createdRotationsRef.get(), createdGluesRef.get(), curveExtRef.get());
+            return runWithModelObjectLifecycle(
+                    modelObjectLifecycle,
+                    ModelObjectKind.ROTATION_DEFORMER,
+                    "skinning:create",
+                    () -> {
+                        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID_DEFORM_PATH, LABEL_DEFORM_PATH)
+                                .subject("art-mesh:" + request.artMeshId())
+                                .refusalLabel(REFUSAL_LABEL_DEFORM_PATH)
+                                .admit((edit, transactionLabel) -> {
+                                    if (edit == null) {
+                                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                                    }
+                                    editRef.set(edit);
+                                })
+                                .mutate(() -> {
+                                    try {
+                                        final Object rawRotations = invoke(
+                                                dpHandles.createRotationsMethod(),
+                                                deformPathCore,
+                                                curveEntries,
+                                                selectedCurveIndex,
+                                                context.model(),
+                                                primaryMesh.mesh(),
+                                                editRef.get());
+                                        if (!(rawRotations instanceof List<?> createdRotations)
+                                                || createdRotations.size() < MIN_CHAIN_SIZE) {
+                                            throw new IllegalStateException(HOST_FAILURE);
+                                        }
+                                        final Object prepared =
+                                                invoke(prepare, core, context.model(), createdRotations);
+                                        for (final ResolvedMesh target : targetMeshes) {
+                                            invoke(
+                                                    applyMethod,
+                                                    null,
+                                                    core,
+                                                    context.model(),
+                                                    target.mesh(),
+                                                    prepared,
+                                                    options,
+                                                    editRef.get());
+                                        }
+                                        final List<String> createdRotationIds = ids(createdRotations);
+                                        final List<String> createdGlues =
+                                                ids(list(context.source(), ALL_GLUES)).stream()
+                                                        .filter(value -> !beforeGlues.contains(value))
+                                                        .toList();
+                                        final Map<Object, String> guidToId = buildGuidToIdMap(createdRotations);
+                                        final Optional<SkinningService.RotationCurveExtension> curveExtension =
+                                                readCurveExtensionFromDeformer(
+                                                        context, createdRotations.get(0), guidToId);
+                                        createdRotationsRef.set(createdRotationIds);
+                                        createdGluesRef.set(createdGlues);
+                                        curveExtRef.set(curveExtension);
+                                    } catch (ReflectiveOperationException | LinkageError failure) {
+                                        throw new IllegalStateException(HOST_FAILURE, failure);
+                                    }
+                                })
+                                .verifyApplied(() -> !createdRotationsRef.get().isEmpty()
+                                        && !createdGluesRef.get().isEmpty())
+                                .restored(() -> gluesRestored(context.source(), createdGluesRef.get())
+                                        && deformersRestored(context.source(), createdRotationsRef.get())
+                                        && authoringCoordinator.ambientGroupUndoApplied())
+                                .refresh(SKINNING_REFRESH)
+                                .build());
+                        return new SkinningService.DeformPathSkinningResult(
+                                request.artMeshId(),
+                                createdRotationsRef.get(),
+                                createdGluesRef.get(),
+                                curveExtRef.get());
+                    },
+                    result -> combineRefs(result.createdRotationDeformerIds(), result.createdGlueIds()));
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
@@ -398,52 +472,59 @@ public final class NativeSkinningBridge implements SkinningService {
             final AtomicReference<Map<String, List<String>>> perMeshRef = new AtomicReference<>(Map.of());
             final AtomicReference<List<String>> allCreatedRef = new AtomicReference<>(List.of());
 
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID_MULTI, LABEL_MULTI)
-                    .subject("art-meshes:" + String.join(",", request.artMeshIds()))
-                    .refusalLabel(REFUSAL_LABEL_MULTI)
-                    .admit((edit, transactionLabel) -> {
-                        if (edit == null) {
-                            throw new IllegalStateException("Editor authoring edit group is unavailable.");
-                        }
-                        editRef.set(edit);
-                    })
-                    .mutate(() -> {
-                        try {
-                            final LinkedHashMap<String, List<String>> perMesh = new LinkedHashMap<>();
-                            final ArrayList<String> allCreated = new ArrayList<>();
-                            for (final ResolvedMesh target : targets) {
-                                final Set<String> beforeMesh = new HashSet<>(ids(list(context.source(), ALL_GLUES)));
-                                invoke(
-                                        applyMethod,
-                                        null,
-                                        core,
-                                        context.model(),
-                                        target.mesh(),
-                                        prepared,
-                                        options,
-                                        editRef.get());
-                                final List<String> createdForMesh = ids(list(context.source(), ALL_GLUES)).stream()
-                                        .filter(value -> !beforeMesh.contains(value))
-                                        .toList();
-                                perMesh.put(target.id(), createdForMesh);
-                                allCreated.addAll(createdForMesh);
-                            }
-                            perMeshRef.set(Collections.unmodifiableMap(perMesh));
-                            allCreatedRef.set(List.copyOf(allCreated));
-                        } catch (ReflectiveOperationException | LinkageError failure) {
-                            throw new IllegalStateException(HOST_FAILURE, failure);
-                        }
-                    })
-                    .verifyApplied(() -> !allCreatedRef.get().isEmpty()
-                            && perMeshRef.get().size() == targets.size()
-                            && perMeshRef.get().values().stream().noneMatch(List::isEmpty))
-                    .restored(() -> gluesRestored(context.source(), allCreatedRef.get())
-                            && authoringCoordinator.ambientGroupUndoApplied())
-                    .refresh(SKINNING_REFRESH)
-                    .build());
-
-            publishCreatedObjects(ModelObjectKind.GLUE, allCreatedRef.get());
-            return new SkinningService.MultiApplyResult(perMeshRef.get(), allCreatedRef.get());
+            return runWithModelObjectLifecycle(
+                    modelObjectLifecycle,
+                    ModelObjectKind.GLUE,
+                    "skinning:create",
+                    () -> {
+                        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID_MULTI, LABEL_MULTI)
+                                .subject("art-meshes:" + String.join(",", request.artMeshIds()))
+                                .refusalLabel(REFUSAL_LABEL_MULTI)
+                                .admit((edit, transactionLabel) -> {
+                                    if (edit == null) {
+                                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                                    }
+                                    editRef.set(edit);
+                                })
+                                .mutate(() -> {
+                                    try {
+                                        final LinkedHashMap<String, List<String>> perMesh = new LinkedHashMap<>();
+                                        final ArrayList<String> allCreated = new ArrayList<>();
+                                        for (final ResolvedMesh target : targets) {
+                                            final Set<String> beforeMesh =
+                                                    new HashSet<>(ids(list(context.source(), ALL_GLUES)));
+                                            invoke(
+                                                    applyMethod,
+                                                    null,
+                                                    core,
+                                                    context.model(),
+                                                    target.mesh(),
+                                                    prepared,
+                                                    options,
+                                                    editRef.get());
+                                            final List<String> createdForMesh =
+                                                    ids(list(context.source(), ALL_GLUES)).stream()
+                                                            .filter(value -> !beforeMesh.contains(value))
+                                                            .toList();
+                                            perMesh.put(target.id(), createdForMesh);
+                                            allCreated.addAll(createdForMesh);
+                                        }
+                                        perMeshRef.set(Collections.unmodifiableMap(perMesh));
+                                        allCreatedRef.set(List.copyOf(allCreated));
+                                    } catch (ReflectiveOperationException | LinkageError failure) {
+                                        throw new IllegalStateException(HOST_FAILURE, failure);
+                                    }
+                                })
+                                .verifyApplied(() -> !allCreatedRef.get().isEmpty()
+                                        && perMeshRef.get().size() == targets.size()
+                                        && perMeshRef.get().values().stream().noneMatch(List::isEmpty))
+                                .restored(() -> gluesRestored(context.source(), allCreatedRef.get())
+                                        && authoringCoordinator.ambientGroupUndoApplied())
+                                .refresh(SKINNING_REFRESH)
+                                .build());
+                        return new SkinningService.MultiApplyResult(perMeshRef.get(), allCreatedRef.get());
+                    },
+                    result -> toRefs(ModelObjectKind.GLUE, result.allCreatedGlueIds()));
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
@@ -491,34 +572,47 @@ public final class NativeSkinningBridge implements SkinningService {
             final AtomicReference<Object> editRef = new AtomicReference<>();
             final AtomicReference<List<String>> createdRef = new AtomicReference<>(List.of());
 
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, LABEL)
-                    .subject("art-mesh:" + artMeshId)
-                    .refusalLabel(REFUSAL_LABEL)
-                    .admit((edit, transactionLabel) -> {
-                        if (edit == null) {
-                            throw new IllegalStateException("Editor authoring edit group is unavailable.");
-                        }
-                        editRef.set(edit);
-                    })
-                    .mutate(() -> {
-                        try {
-                            invoke(applyMethod, null, core, context.model(), mesh, prepared, options, editRef.get());
-                            final List<String> created = ids(list(context.source(), ALL_GLUES)).stream()
-                                    .filter(value -> !before.contains(value))
-                                    .toList();
-                            createdRef.set(created);
-                        } catch (ReflectiveOperationException | LinkageError failure) {
-                            throw new IllegalStateException(HOST_FAILURE, failure);
-                        }
-                    })
-                    .verifyApplied(() -> !createdRef.get().isEmpty())
-                    .restored(() -> gluesRestored(context.source(), createdRef.get())
-                            && authoringCoordinator.ambientGroupUndoApplied())
-                    .refresh(SKINNING_REFRESH)
-                    .build());
-
-            publishCreatedObjects(ModelObjectKind.GLUE, createdRef.get());
-            return createdRef.get();
+            return runWithModelObjectLifecycle(
+                    modelObjectLifecycle,
+                    ModelObjectKind.GLUE,
+                    "skinning:create",
+                    () -> {
+                        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, LABEL)
+                                .subject("art-mesh:" + artMeshId)
+                                .refusalLabel(REFUSAL_LABEL)
+                                .admit((edit, transactionLabel) -> {
+                                    if (edit == null) {
+                                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                                    }
+                                    editRef.set(edit);
+                                })
+                                .mutate(() -> {
+                                    try {
+                                        invoke(
+                                                applyMethod,
+                                                null,
+                                                core,
+                                                context.model(),
+                                                mesh,
+                                                prepared,
+                                                options,
+                                                editRef.get());
+                                        final List<String> created = ids(list(context.source(), ALL_GLUES)).stream()
+                                                .filter(value -> !before.contains(value))
+                                                .toList();
+                                        createdRef.set(created);
+                                    } catch (ReflectiveOperationException | LinkageError failure) {
+                                        throw new IllegalStateException(HOST_FAILURE, failure);
+                                    }
+                                })
+                                .verifyApplied(() -> !createdRef.get().isEmpty())
+                                .restored(() -> gluesRestored(context.source(), createdRef.get())
+                                        && authoringCoordinator.ambientGroupUndoApplied())
+                                .refresh(SKINNING_REFRESH)
+                                .build());
+                        return createdRef.get();
+                    },
+                    created -> toRefs(ModelObjectKind.GLUE, created));
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }

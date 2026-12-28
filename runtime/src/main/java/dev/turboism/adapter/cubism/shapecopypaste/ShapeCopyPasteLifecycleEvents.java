@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.shapecopypaste;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,7 +14,8 @@ import java.util.Optional;
  */
 public final class ShapeCopyPasteLifecycleEvents {
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Shape copy/paste lifecycle events");
 
     /**
      * Attaches the session broker used for runtime-owned shape copy/paste observations and vetoes.
@@ -22,13 +23,14 @@ public final class ShapeCopyPasteLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("Shape copy/paste lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -42,30 +44,21 @@ public final class ShapeCopyPasteLifecycleEvents {
             final ShapeCopyPasteLifecycleEvent.Operation operation, final Optional<String> detail) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(detail, "detail");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(ShapeCopyPasteLifecycleEvent.BeforeVeto.class, () -> {
-                final ShapeCopyPasteLifecycleEvent.BeforeVeto.Callback callback =
-                        ShapeCopyPasteLifecycleEvent.BeforeVeto.openCallback(operation, detail);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public ShapeCopyPasteLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(ShapeCopyPasteLifecycleEvent.BeforeVeto.class, () -> {
+            final ShapeCopyPasteLifecycleEvent.BeforeVeto.Callback callback =
+                    ShapeCopyPasteLifecycleEvent.BeforeVeto.openCallback(operation, detail);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public ShapeCopyPasteLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -75,7 +68,7 @@ public final class ShapeCopyPasteLifecycleEvents {
      * @param detail optional operation detail
      */
     public void before(final ShapeCopyPasteLifecycleEvent.Operation operation, final Optional<String> detail) {
-        publishSync(new ShapeCopyPasteLifecycleEvent.Before(
+        publisher.publishSync(new ShapeCopyPasteLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(detail, "detail")));
     }
 
@@ -86,7 +79,7 @@ public final class ShapeCopyPasteLifecycleEvents {
      * @param detail optional operation detail
      */
     public void on(final ShapeCopyPasteLifecycleEvent.Operation operation, final Optional<String> detail) {
-        publish(new ShapeCopyPasteLifecycleEvent.On(
+        publisher.publish(new ShapeCopyPasteLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(detail, "detail")));
     }
 
@@ -101,7 +94,7 @@ public final class ShapeCopyPasteLifecycleEvents {
             final ShapeCopyPasteLifecycleEvent.Operation operation,
             final Optional<String> detail,
             final boolean succeeded) {
-        publish(new ShapeCopyPasteLifecycleEvent.After(
+        publisher.publish(new ShapeCopyPasteLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(detail, "detail"), succeeded));
     }
 
@@ -113,30 +106,6 @@ public final class ShapeCopyPasteLifecycleEvents {
      * @return non-blank optional value
      */
     static Optional<String> nonBlankOptional(final String value) {
-        return value == null || value.isBlank() ? Optional.empty() : Optional.of(value);
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
+        return RuntimeLifecycleEventPublisher.nonBlankOptional(value);
     }
 }

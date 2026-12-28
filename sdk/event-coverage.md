@@ -114,7 +114,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
   writes (`BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`,
-  `UPDATE_PASTE_BLEND_SETTINGS`); the observation phases require
+  `UPDATE_BLEND_SETTINGS`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.shape-copy-paste.intercept`.
 - `sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent` — animation
@@ -295,7 +295,7 @@ synchronous subtypes.
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
   and `MOVE_PARAMETER`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
   `BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`, and
-  `UPDATE_PASTE_BLEND_SETTINGS`; and
+  `UPDATE_BLEND_SETTINGS`; and
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,
   `RENAME_LABEL`, `UPDATE_LABEL_PARAMETERS`, `UPDATE_LABEL_POSITION`,
   `DELETE_LABEL`, `MOVE_LABEL`, `MOVE_CARRIER_TRACK`, and `COPY_LABELS`.

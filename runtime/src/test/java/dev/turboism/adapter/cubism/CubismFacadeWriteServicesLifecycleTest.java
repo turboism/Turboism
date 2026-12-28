@@ -225,6 +225,157 @@ final class CubismFacadeWriteServicesLifecycleTest {
         }
     }
 
+    @Test
+    void vetoedVetoGuardedWritesEmitZeroSemanticLifecycleEvents() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.facade.veto.zero.semantic");
+            owner.activate();
+
+            final List<CubismOperationLifecycleEvent> semanticEvents = new CopyOnWriteArrayList<>();
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, semanticEvents::add);
+
+            final SemanticOperationLifecycleCoordinator semanticCoordinator =
+                    new SemanticOperationLifecycleCoordinator();
+            semanticCoordinator.attachEventBroker(broker);
+            final EditorObjectLifecycleCoordinator objectLifecycle = new EditorObjectLifecycleCoordinator(
+                    new DrawableLifecycleCoordinator(), new DeformerLifecycleCoordinator(), semanticCoordinator);
+
+            final ShapeCopyPasteService vetoedShape = vetoGuardedStub(ShapeCopyPasteService.class, (method, args) -> {
+                if (method.getName().equals("blendPaste")) {
+                    // Vetoed before entering DeferredSemanticLifecycleScope: returns INVALID_STATE directly.
+                    return new ShapeCopyPasteService.ShapeCopyPasteResult(
+                            ShapeCopyPasteService.Status.INVALID_STATE, List.of(), 0.5f, true, "Paste", "vetoed");
+                }
+                if (method.getName().equals("updatePasteBlendSettings")) {
+                    throw new dev.turboism.core.event.LifecycleOperationVetoedException(
+                            "UPDATE_BLEND_SETTINGS", "blocked");
+                }
+                return null;
+            });
+
+            final AnimationParameterBookmarkService vetoedBookmark =
+                    vetoGuardedStub(AnimationParameterBookmarkService.class, (method, args) -> {
+                        if (method.getName().equals("createLabel")) {
+                            throw new dev.turboism.core.event.LifecycleOperationVetoedException(
+                                    "CREATE_LABEL", "blocked");
+                        }
+                        return null;
+                    });
+
+            final CubismEditorBridgePort bridgePort = stubInterface(CubismEditorBridgePort.class, (method, args) -> {
+                if (method.getName().equals("animationParameterBookmarks")) {
+                    return vetoedBookmark;
+                }
+                return null;
+            });
+
+            final CubismPermissionGate gate = new CubismPermissionGate(
+                    "test.plugin",
+                    List.of(
+                            permission(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            permission(PermissionIds.TURBOISM_CUBISM_EDIT)),
+                    event -> {},
+                    FIXED_CLOCK);
+
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(sampleSource(), gate)
+                    .editorObjectLifecycle(objectLifecycle)
+                    .shapeCopyPaste(vetoedShape)
+                    .editorBridgeServices(bridgePort)
+                    .build();
+
+            final var blendResult = facade.shapeCopyPaste()
+                    .blendPaste(new ShapeCopyPasteService.ShapeBlendPasteRequest("s1", List.of("MeshB"), 0.5f, true));
+            assertFalse(blendResult.executed());
+
+            assertThrows(
+                    dev.turboism.core.event.LifecycleOperationVetoedException.class,
+                    () -> facade.shapeCopyPaste().updatePasteBlendSettings(true, 0.5f));
+
+            assertThrows(
+                    dev.turboism.core.event.LifecycleOperationVetoedException.class,
+                    () -> facade.animationParameterBookmarks()
+                            .createLabel(new AnimationParameterBookmarkService.ParameterBookmarkCreateRequest(
+                                    "Scene1",
+                                    "track-1",
+                                    "Head",
+                                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                                    new AnimationParameterBookmarkService.ParameterBookmarkPosition(
+                                            new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                                            new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                                            new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                                            0,
+                                            0))));
+
+            assertTrue(
+                    semanticEvents.isEmpty(),
+                    "Vetoed operations must emit zero CubismOperationLifecycleEvent phases, got: " + semanticEvents);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void postAdmissionHostExceptionEmitsPairedBeforeAndAfterFalseWithoutOn() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.facade.post.admission.failure");
+            owner.activate();
+
+            final List<CubismOperationLifecycleEvent> semanticEvents = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterLatch = new CountDownLatch(1);
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, e -> {
+                semanticEvents.add(e);
+                if (e instanceof CubismOperationLifecycleEvent.After) {
+                    afterLatch.countDown();
+                }
+            });
+
+            final SemanticOperationLifecycleCoordinator semanticCoordinator =
+                    new SemanticOperationLifecycleCoordinator();
+            semanticCoordinator.attachEventBroker(broker);
+            final EditorObjectLifecycleCoordinator objectLifecycle = new EditorObjectLifecycleCoordinator(
+                    new DrawableLifecycleCoordinator(), new DeformerLifecycleCoordinator(), semanticCoordinator);
+
+            final ShapeCopyPasteService failingShape = vetoGuardedStub(ShapeCopyPasteService.class, (method, args) -> {
+                if (method.getName().equals("updatePasteBlendSettings")) {
+                    return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                            () -> {
+                                throw new IllegalStateException("simulated host failure");
+                            },
+                            java.util.Objects::nonNull);
+                }
+                return null;
+            });
+
+            final CubismPermissionGate gate = new CubismPermissionGate(
+                    "test.plugin",
+                    List.of(
+                            permission(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            permission(PermissionIds.TURBOISM_CUBISM_EDIT)),
+                    event -> {},
+                    FIXED_CLOCK);
+
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(sampleSource(), gate)
+                    .editorObjectLifecycle(objectLifecycle)
+                    .shapeCopyPaste(failingShape)
+                    .build();
+
+            final IllegalStateException thrown = assertThrows(
+                    IllegalStateException.class, () -> facade.shapeCopyPaste().updatePasteBlendSettings(true, 0.25f));
+            assertEquals("simulated host failure", thrown.getMessage());
+
+            assertTrue(afterLatch.await(3, TimeUnit.SECONDS));
+            assertSemanticConfirmed(semanticEvents, CubismOperation.UPDATE_SHAPE_PASTE_BLEND_SETTINGS, false);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static void assertSemanticConfirmed(
             final List<CubismOperationLifecycleEvent> events,
             final CubismOperation expectedOp,
@@ -257,5 +408,12 @@ final class CubismFacadeWriteServicesLifecycleTest {
     private static <T> T stubInterface(final Class<T> iface, final StubHandler handler) {
         return (T) Proxy.newProxyInstance(
                 iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> handler.invoke(method, args));
+    }
+
+    private static <T> T vetoGuardedStub(final Class<T> iface, final StubHandler handler) {
+        return iface.cast(Proxy.newProxyInstance(
+                iface.getClassLoader(),
+                new Class<?>[] {iface, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded.class},
+                (proxy, method, args) -> handler.invoke(method, args)));
     }
 }

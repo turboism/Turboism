@@ -147,7 +147,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        skinningService,
                         CubismOperation.CREATE_SKINNING,
                         artMeshId,
                         () -> skinningService.apply(artMeshId, chain),
@@ -160,7 +161,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        skinningService,
                         CubismOperation.CREATE_SKINNING,
                         request == null ? null : request.artMeshId(),
                         () -> skinningService.apply(request),
@@ -173,7 +175,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        skinningService,
                         CubismOperation.CREATE_SKINNING,
                         request == null ? null : request.artMeshId(),
                         () -> skinningService.applyFromDeformPath(request),
@@ -189,7 +192,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 final String subject = request != null && !request.artMeshIds().isEmpty()
                         ? request.artMeshIds().get(0)
                         : null;
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        skinningService,
                         CubismOperation.CREATE_SKINNING,
                         subject,
                         () -> skinningService.applyMulti(request),
@@ -233,7 +237,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(CREATE_OP);
                 permissionGate.require(EDIT_PERMISSION, CREATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        deformPathService,
                         CubismOperation.CREATE_DEFORM_PATH,
                         request == null ? null : request.artMeshId(),
                         () -> deformPathService.create(request),
@@ -249,7 +254,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 final String subject = request == null || request.target() == null
                         ? null
                         : request.target().id();
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        deformPathService,
                         CubismOperation.CREATE_DEFORM_PATH,
                         subject,
                         () -> deformPathService.createTarget(request),
@@ -291,7 +297,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(REMOVE_OP);
                 permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        deformPathService,
                         CubismOperation.DELETE_DEFORM_PATH,
                         artMeshId,
                         () -> deformPathService.remove(artMeshId, curveId),
@@ -304,7 +311,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(REMOVE_OP);
                 permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        deformPathService,
                         CubismOperation.DELETE_DEFORM_PATH,
                         target == null ? null : target.id(),
                         () -> deformPathService.removeTarget(target, curveId),
@@ -1143,7 +1151,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         request != null && !request.targetObjectIds().isEmpty()
                                 ? request.targetObjectIds().get(0)
                                 : null;
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.BLEND_PASTE_SHAPE,
                         subject,
                         () -> live.blendPaste(request),
@@ -1157,7 +1166,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 final String subject = request != null && !request.mappings().isEmpty()
                         ? request.mappings().get(0).targetObjectId()
                         : null;
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.MAPPED_PASTE_SHAPE,
                         subject,
                         () -> live.mappedPaste(request),
@@ -1169,7 +1179,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!source.isHostPresent()) return unavailable.constraintPaste(request);
                 final String subject = request == null ? null : request.sourceObjectId();
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.CONSTRAINT_PASTE_SHAPE,
                         subject,
                         () -> live.constraintPaste(request),
@@ -1190,7 +1201,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 if (!source.isHostPresent()) {
                     return unavailable.updatePasteBlendSettings(overwriteKeyform, blendWeight);
                 }
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.UPDATE_SHAPE_PASTE_BLEND_SETTINGS,
                         null,
                         () -> live.updatePasteBlendSettings(overwriteKeyform, blendWeight),
@@ -1427,7 +1439,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 Objects.requireNonNull(request, "request");
                 if (!source.isHostPresent()) return unavailable.createLabel(request);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
                         request.trackGuid(),
                         () -> live.createLabel(request),
@@ -1439,7 +1452,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int labelIndex, final String title) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.renameLabel(sceneName, trackGuid, labelIndex, title);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK,
                         trackGuid,
                         () -> live.renameLabel(sceneName, trackGuid, labelIndex, title),
@@ -1455,7 +1469,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent())
                     return unavailable.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS,
                         trackGuid,
                         () -> live.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds),
@@ -1471,7 +1486,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent())
                     return unavailable.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION,
                         trackGuid,
                         () -> live.updateLabelPosition(sceneName, trackGuid, labelIndex, position),
@@ -1483,7 +1499,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int labelIndex) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.deleteLabel(sceneName, trackGuid, labelIndex);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
                         trackGuid,
                         () -> live.deleteLabel(sceneName, trackGuid, labelIndex),
@@ -1495,7 +1512,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK,
                         trackGuid,
                         () -> live.moveLabel(sceneName, trackGuid, fromIndex, toIndex),
@@ -1507,7 +1525,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int toIndex) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.moveCarrierTrack(sceneName, trackGuid, toIndex);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
                         trackGuid,
                         () -> live.moveCarrierTrack(sceneName, trackGuid, toIndex),
@@ -1519,7 +1538,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 Objects.requireNonNull(request, "request");
                 if (!source.isHostPresent()) return unavailable.copyLabels(request);
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        live,
                         CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
                         request.sourceTrackGuid(),
                         () -> live.copyLabels(request),
@@ -2698,7 +2718,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 final String subject = request == null || request.target() == null
                         ? null
                         : request.target().value();
-                return runSemanticWithOutcome(
+                return runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MIRROR_WARP_DEFORMER,
                         subject,
                         () -> delegate.apply(request),
@@ -2935,6 +2956,27 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     return Boolean.TRUE;
                 },
                 Boolean::booleanValue);
+    }
+
+    <T> T runVetoGuardedSemantic(
+            final Object delegate,
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<T> invocation,
+            final Predicate<T> confirmedPredicate) {
+        if (delegate instanceof dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded) {
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    action -> editorObjectLifecycle
+                            .semantic()
+                            .runWithOutcome(
+                                    operation,
+                                    CubismOperationOrigin.TURBOISM_API,
+                                    optionalSubjectId(subjectId),
+                                    action::getAsBoolean,
+                                    Boolean::booleanValue),
+                    invocation);
+        }
+        return runSemanticWithOutcome(operation, subjectId, invocation, confirmedPredicate);
     }
 
     <T> T runSemanticWithOutcome(

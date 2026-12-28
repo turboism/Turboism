@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,7 +15,8 @@ import java.util.Optional;
  */
 public final class AnimationParameterBookmarkLifecycleEvents {
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Animation parameter bookmark lifecycle events");
 
     /**
      * Attaches the session broker used for runtime-owned animation parameter bookmark observations
@@ -24,14 +25,14 @@ public final class AnimationParameterBookmarkLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException(
-                        "Animation parameter bookmark lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -45,31 +46,21 @@ public final class AnimationParameterBookmarkLifecycleEvents {
             final AnimationParameterBookmarkLifecycleEvent.Operation operation, final Optional<String> targetId) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(targetId, "targetId");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(
-                    AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class, () -> {
-                        final AnimationParameterBookmarkLifecycleEvent.BeforeVeto.Callback callback =
-                                AnimationParameterBookmarkLifecycleEvent.BeforeVeto.openCallback(operation, targetId);
-                        return new RuntimeEventBroker.CancellableCallback() {
-                            @Override
-                            public AnimationParameterBookmarkLifecycleEvent.BeforeVeto event() {
-                                return callback.event();
-                            }
+        return publisher.veto(AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class, () -> {
+            final AnimationParameterBookmarkLifecycleEvent.BeforeVeto.Callback callback =
+                    AnimationParameterBookmarkLifecycleEvent.BeforeVeto.openCallback(operation, targetId);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public AnimationParameterBookmarkLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                            @Override
-                            public void close() {
-                                callback.close();
-                            }
-                        };
-                    });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -80,7 +71,7 @@ public final class AnimationParameterBookmarkLifecycleEvents {
      */
     public void before(
             final AnimationParameterBookmarkLifecycleEvent.Operation operation, final Optional<String> targetId) {
-        publishSync(new AnimationParameterBookmarkLifecycleEvent.Before(
+        publisher.publishSync(new AnimationParameterBookmarkLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(targetId, "targetId")));
     }
 
@@ -92,7 +83,7 @@ public final class AnimationParameterBookmarkLifecycleEvents {
      */
     public void on(
             final AnimationParameterBookmarkLifecycleEvent.Operation operation, final Optional<String> targetId) {
-        publish(new AnimationParameterBookmarkLifecycleEvent.On(
+        publisher.publish(new AnimationParameterBookmarkLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(targetId, "targetId")));
     }
 
@@ -107,7 +98,7 @@ public final class AnimationParameterBookmarkLifecycleEvents {
             final AnimationParameterBookmarkLifecycleEvent.Operation operation,
             final Optional<String> targetId,
             final boolean succeeded) {
-        publish(new AnimationParameterBookmarkLifecycleEvent.After(
+        publisher.publish(new AnimationParameterBookmarkLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(targetId, "targetId"),
                 succeeded));
@@ -121,30 +112,6 @@ public final class AnimationParameterBookmarkLifecycleEvents {
      * @return non-blank optional value
      */
     static Optional<String> nonBlankOptional(final String value) {
-        return value == null || value.isBlank() ? Optional.empty() : Optional.of(value);
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
+        return RuntimeLifecycleEventPublisher.nonBlankOptional(value);
     }
 }

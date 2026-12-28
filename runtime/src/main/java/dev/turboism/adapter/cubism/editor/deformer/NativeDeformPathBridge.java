@@ -7,7 +7,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
-import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -48,7 +49,7 @@ import org.objectweb.asm.Opcodes;
  * create, keyform curve update/deformation, and remove operations through
  * {@link EditorAuthoringWriter} and {@link EditorAuthoringTransactionCoordinator}.
  */
-public final class NativeDeformPathBridge implements DeformPathService {
+public final class NativeDeformPathBridge implements DeformPathService, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private static final String CONTRACT_ID = "deform-path-bridge";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -197,7 +198,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
-    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+    private volatile ModelObjectLifecyclePort modelObjectLifecycle = ModelObjectLifecyclePort.noOp();
     private volatile LoaderHandles cachedHandles;
 
     /**
@@ -218,27 +219,55 @@ public final class NativeDeformPathBridge implements DeformPathService {
     }
 
     /**
-     * Binds the session model-object lifecycle event publisher for post-commit deform-path
-     * lifecycle events.
+     * Binds the session model-object lifecycle port for four-phase deform-path lifecycle events.
      *
-     * @param events the session-owned model-object lifecycle event publisher
+     * @param port the session-owned model-object lifecycle port
      */
-    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
-        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    public void bindModelObjectLifecycle(final ModelObjectLifecyclePort port) {
+        this.modelObjectLifecycle = Objects.requireNonNull(port, "port");
     }
 
-    private void publishDeformPathLifecycle(
-            final ModelObjectLifecycleEvent.Operation operation, final Target target, final String summary) {
-        if (target == null || target.id() == null || target.id().isBlank()) {
-            return;
-        }
+    static <T> T runWithModelObjectLifecycle(
+            final ModelObjectLifecyclePort port,
+            final ModelObjectLifecycleEvent.Operation operation,
+            final Target target,
+            final String beforeDetail,
+            final java.util.function.Supplier<T> writeAction,
+            final java.util.function.Predicate<T> mutatedPredicate,
+            final java.util.function.Function<T, String> afterDetailExtractor) {
         final ModelObjectKind kind =
                 target.type() == TargetType.WARP_DEFORMER ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ART_MESH;
         final Optional<ModelObjectReference> ref = Optional.of(new ModelObjectReference(kind, target.id()));
-        final Optional<String> detail = Optional.of(summary);
-        final ModelObjectLifecycleEvents events = modelObjectLifecycleEvents;
-        events.on(operation, kind, ref, Optional.empty(), Optional.empty(), detail);
-        events.after(operation, kind, ref, Optional.empty(), Optional.empty(), true, detail);
+        final Optional<String> beforeDetailOpt = Optional.of(beforeDetail);
+        if (port.isActiveOnCurrentThread()) {
+            return DeferredSemanticLifecycleScope.enterIfPresent(writeAction, mutatedPredicate);
+        }
+        final Optional<String> vetoReason =
+                port.veto(operation, kind, ref, Optional.empty(), Optional.empty(), beforeDetailOpt);
+        if (vetoReason.isPresent()) {
+            throw new LifecycleOperationVetoedException("deform-path", vetoReason.get());
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    port.before(operation, kind, ref, Optional.empty(), Optional.empty(), beforeDetailOpt);
+                    boolean succeeded = false;
+                    Optional<String> finalDetail = beforeDetailOpt;
+                    try {
+                        final T result = port.runWithinActiveScope(writeAction);
+                        succeeded = true;
+                        final String extracted = afterDetailExtractor.apply(result);
+                        if (extracted != null && !extracted.isBlank()) {
+                            finalDetail = Optional.of(extracted);
+                        }
+                        if (mutatedPredicate.test(result)) {
+                            port.on(operation, kind, ref, Optional.empty(), Optional.empty(), finalDetail);
+                        }
+                        return result;
+                    } finally {
+                        port.after(operation, kind, ref, Optional.empty(), Optional.empty(), succeeded, finalDetail);
+                    }
+                },
+                mutatedPredicate);
     }
 
     /** Inspects native Deform Path extensions on one ArtMesh or across all ArtMeshes. */
@@ -357,89 +386,98 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final AtomicReference<Object> editRef = new AtomicReference<>();
             final AtomicReference<TargetCreatedCurve> createdRef = new AtomicReference<>();
 
-            authoringWriter.apply(EditorAuthoringWrite.of(CREATE_OPERATION_ID, UNDO_LABEL)
-                    .subject(subjectId(request.target()))
-                    .refusalLabel(CREATE_REFUSAL_LABEL)
-                    .admit((edit, transactionLabel) -> {
-                        if (edit == null) {
-                            throw new IllegalStateException(UNDO_REJECTED);
-                        }
-                        editRef.set(edit);
-                        if (!createdExtension) {
-                            try {
-                                admitExtensionSnapshotUndo(context, edit, existing, transactionLabel);
-                            } catch (ReflectiveOperationException | LinkageError failure) {
-                                throw new IllegalStateException(HOST_FAILURE, failure);
-                            }
-                        }
-                    })
-                    .mutate(() -> {
-                        try {
-                            final Object extension =
-                                    createdExtension ? extCtor.newInstance(resolved.source()) : existing;
-                            invoke(setEditLevel, extension, request.editLevel());
-                            invoke(setBindMethod, extension, bindEnum);
-
-                            final Object curve = curveCtor.newInstance();
-                            invoke(setOpen, curve, request.open());
-                            invoke(setLineWidth, curve, request.lineWidth());
-                            invoke(setLineHardness, curve, request.lineHardnessPercent());
-
-                            // Reflective host getter returns the mutable control-point List<Object>.
-                            @SuppressWarnings("unchecked")
-                            final List<Object> allPoints = (List<Object>) call(extension, GET_CONTROL_POINTS);
-                            // Reflective host getter returns the mutable control-curve List<Object>.
-                            @SuppressWarnings("unchecked")
-                            final List<Object> allCurves = (List<Object>) call(extension, GET_CONTROL_CURVES);
-
-                            int index = 0;
-                            for (final Point2 pt : request.points()) {
-                                final Object ctrlPt = pointCtor.newInstance(extension);
-                                final Object vec = vecCtor.newInstance(pt.x(), pt.y());
-                                invoke(setPosDefault, ctrlPt, vec);
-                                invoke(setAssignedCurve, ctrlPt, curve);
-                                allPoints.add(ctrlPt);
-                                invoke(addPointAt, curve, ctrlPt, index++);
-                            }
-                            allCurves.add(curve);
-
-                            if (createdExtension) {
-                                final Object handler = call(resolved.source(), GET_HANDLER);
-                                final Method addExtension = context.handles()
-                                        .addExtensionMethod(handler.getClass(), createHandles.extensionBaseType());
-                                final Object addUndo = invoke(addExtension, handler, extension, 0);
-                                attachUndoRefreshListener(context, addUndo, extension);
-                                admitUndoEntry(context.handles(), editRef.get(), addUndo);
-                            }
-
-                            rebind(context, extension);
-
-                            final Curve snapshot = readCurve(context, curve, null);
-                            createdRef.set(new TargetCreatedCurve(request.target(), snapshot.id(), snapshot.points()));
-                        } catch (ReflectiveOperationException | LinkageError failure) {
-                            throw new IllegalStateException(HOST_FAILURE, failure);
-                        }
-                    })
-                    .verifyApplied(() -> {
-                        final TargetCreatedCurve created = createdRef.get();
-                        return created != null && curveExists(context, resolved.source(), created.curveId());
-                    })
-                    .restored(() -> {
-                        final TargetCreatedCurve created = createdRef.get();
-                        final boolean stateRestored = created == null
-                                ? !createdExtension || findExtensionSafe(resolved.source(), context.extType()) == null
-                                : !curveExists(context, resolved.source(), created.curveId());
-                        return stateRestored && authoringCoordinator.ambientGroupUndoApplied();
-                    })
-                    .refresh(DEFORM_PATH_REFRESH)
-                    .build());
-
-            final TargetCreatedCurve created = Objects.requireNonNull(createdRef.get(), "createdCurve");
-            publishDeformPathLifecycle(
+            return runWithModelObjectLifecycle(
+                    modelObjectLifecycle,
                     ModelObjectLifecycleEvent.Operation.CREATE,
-                    created.target(),
-                    "deform-path:create:" + created.curveId());
-            return created;
+                    request.target(),
+                    "deform-path:create",
+                    () -> {
+                        authoringWriter.apply(EditorAuthoringWrite.of(CREATE_OPERATION_ID, UNDO_LABEL)
+                                .subject(subjectId(request.target()))
+                                .refusalLabel(CREATE_REFUSAL_LABEL)
+                                .admit((edit, transactionLabel) -> {
+                                    if (edit == null) {
+                                        throw new IllegalStateException(UNDO_REJECTED);
+                                    }
+                                    editRef.set(edit);
+                                    if (!createdExtension) {
+                                        try {
+                                            admitExtensionSnapshotUndo(context, edit, existing, transactionLabel);
+                                        } catch (ReflectiveOperationException | LinkageError failure) {
+                                            throw new IllegalStateException(HOST_FAILURE, failure);
+                                        }
+                                    }
+                                })
+                                .mutate(() -> {
+                                    try {
+                                        final Object extension =
+                                                createdExtension ? extCtor.newInstance(resolved.source()) : existing;
+                                        invoke(setEditLevel, extension, request.editLevel());
+                                        invoke(setBindMethod, extension, bindEnum);
+
+                                        final Object curve = curveCtor.newInstance();
+                                        invoke(setOpen, curve, request.open());
+                                        invoke(setLineWidth, curve, request.lineWidth());
+                                        invoke(setLineHardness, curve, request.lineHardnessPercent());
+
+                                        // Reflective host getter returns the mutable control-point List<Object>.
+                                        @SuppressWarnings("unchecked")
+                                        final List<Object> allPoints =
+                                                (List<Object>) call(extension, GET_CONTROL_POINTS);
+                                        // Reflective host getter returns the mutable control-curve List<Object>.
+                                        @SuppressWarnings("unchecked")
+                                        final List<Object> allCurves =
+                                                (List<Object>) call(extension, GET_CONTROL_CURVES);
+
+                                        int index = 0;
+                                        for (final Point2 pt : request.points()) {
+                                            final Object ctrlPt = pointCtor.newInstance(extension);
+                                            final Object vec = vecCtor.newInstance(pt.x(), pt.y());
+                                            invoke(setPosDefault, ctrlPt, vec);
+                                            invoke(setAssignedCurve, ctrlPt, curve);
+                                            allPoints.add(ctrlPt);
+                                            invoke(addPointAt, curve, ctrlPt, index++);
+                                        }
+                                        allCurves.add(curve);
+
+                                        if (createdExtension) {
+                                            final Object handler = call(resolved.source(), GET_HANDLER);
+                                            final Method addExtension = context.handles()
+                                                    .addExtensionMethod(
+                                                            handler.getClass(), createHandles.extensionBaseType());
+                                            final Object addUndo = invoke(addExtension, handler, extension, 0);
+                                            attachUndoRefreshListener(context, addUndo, extension);
+                                            admitUndoEntry(context.handles(), editRef.get(), addUndo);
+                                        }
+
+                                        rebind(context, extension);
+
+                                        final Curve snapshot = readCurve(context, curve, null);
+                                        createdRef.set(new TargetCreatedCurve(
+                                                request.target(), snapshot.id(), snapshot.points()));
+                                    } catch (ReflectiveOperationException | LinkageError failure) {
+                                        throw new IllegalStateException(HOST_FAILURE, failure);
+                                    }
+                                })
+                                .verifyApplied(() -> {
+                                    final TargetCreatedCurve created = createdRef.get();
+                                    return created != null
+                                            && curveExists(context, resolved.source(), created.curveId());
+                                })
+                                .restored(() -> {
+                                    final TargetCreatedCurve created = createdRef.get();
+                                    final boolean stateRestored = created == null
+                                            ? !createdExtension
+                                                    || findExtensionSafe(resolved.source(), context.extType()) == null
+                                            : !curveExists(context, resolved.source(), created.curveId());
+                                    return stateRestored && authoringCoordinator.ambientGroupUndoApplied();
+                                })
+                                .refresh(DEFORM_PATH_REFRESH)
+                                .build());
+                        return Objects.requireNonNull(createdRef.get(), "createdCurve");
+                    },
+                    Objects::nonNull,
+                    created -> "deform-path:create:" + created.curveId());
         } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
             throw failure;
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -719,65 +757,66 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final AtomicReference<Object> editRef = new AtomicReference<>();
             final AtomicReference<TargetRemoveResult> resultRef = new AtomicReference<>();
 
-            authoringWriter.apply(EditorAuthoringWrite.of(REMOVE_OPERATION_ID, UNDO_LABEL)
-                    .subject(subjectId(target))
-                    .refusalLabel(REMOVE_REFUSAL_LABEL)
-                    .admit((edit, transactionLabel) -> {
-                        if (edit == null) {
-                            throw new IllegalStateException(UNDO_REJECTED);
-                        }
-                        editRef.set(edit);
-                        if (!removingExtension) {
-                            try {
-                                admitExtensionSnapshotUndo(context, edit, extension, transactionLabel);
-                            } catch (ReflectiveOperationException | LinkageError failure) {
-                                throw new IllegalStateException(HOST_FAILURE, failure);
-                            }
-                        }
-                    })
-                    .mutate(() -> {
-                        try {
-                            if (removingExtension) {
-                                final Object handler = call(resolved.source(), GET_HANDLER);
-                                final Method removeExtension =
-                                        context.handles().removeExtensionMethod(handler.getClass(), extensionBaseType);
-                                final Object removeUndo = invoke(removeExtension, handler, extension);
-                                attachUndoRefreshListener(context, removeUndo, extension);
-                                admitUndoEntry(context.handles(), editRef.get(), removeUndo);
-                                resultRef.set(new TargetRemoveResult(target, removedCount, true));
-                            } else {
-                                invoke(deleteCurve, extension, matchedCurve);
-                                rebind(context, extension);
-                                resultRef.set(new TargetRemoveResult(target, removedCount, false));
-                            }
-                        } catch (ReflectiveOperationException | LinkageError failure) {
-                            throw new IllegalStateException(HOST_FAILURE, failure);
-                        }
-                    })
-                    .verifyApplied(() -> {
-                        final Object currentExt = findExtensionSafe(resolved.source(), context.extType());
-                        if (removingExtension) {
-                            return currentExt == null;
-                        }
-                        return currentExt != null && curveCountSafe(currentExt) == beforeCurveCount - 1;
-                    })
-                    .restored(() -> {
-                        final Object currentExt = findExtensionSafe(resolved.source(), context.extType());
-                        return currentExt != null
-                                && curveCountSafe(currentExt) == beforeCurveCount
-                                && authoringCoordinator.ambientGroupUndoApplied();
-                    })
-                    .refresh(DEFORM_PATH_REFRESH)
-                    .build());
-
-            final TargetRemoveResult removed = Objects.requireNonNull(resultRef.get(), "removeResult");
-            if (removed.removedCurves() > 0 || removed.extensionRemoved()) {
-                publishDeformPathLifecycle(
-                        ModelObjectLifecycleEvent.Operation.DELETE,
-                        removed.target(),
-                        "deform-path:remove:" + removed.removedCurves());
-            }
-            return removed;
+            return runWithModelObjectLifecycle(
+                    modelObjectLifecycle,
+                    ModelObjectLifecycleEvent.Operation.DELETE,
+                    target,
+                    "deform-path:remove",
+                    () -> {
+                        authoringWriter.apply(EditorAuthoringWrite.of(REMOVE_OPERATION_ID, UNDO_LABEL)
+                                .subject(subjectId(target))
+                                .refusalLabel(REMOVE_REFUSAL_LABEL)
+                                .admit((edit, transactionLabel) -> {
+                                    if (edit == null) {
+                                        throw new IllegalStateException(UNDO_REJECTED);
+                                    }
+                                    editRef.set(edit);
+                                    if (!removingExtension) {
+                                        try {
+                                            admitExtensionSnapshotUndo(context, edit, extension, transactionLabel);
+                                        } catch (ReflectiveOperationException | LinkageError failure) {
+                                            throw new IllegalStateException(HOST_FAILURE, failure);
+                                        }
+                                    }
+                                })
+                                .mutate(() -> {
+                                    try {
+                                        if (removingExtension) {
+                                            final Object handler = call(resolved.source(), GET_HANDLER);
+                                            final Method removeExtension = context.handles()
+                                                    .removeExtensionMethod(handler.getClass(), extensionBaseType);
+                                            final Object removeUndo = invoke(removeExtension, handler, extension);
+                                            attachUndoRefreshListener(context, removeUndo, extension);
+                                            admitUndoEntry(context.handles(), editRef.get(), removeUndo);
+                                            resultRef.set(new TargetRemoveResult(target, removedCount, true));
+                                        } else {
+                                            invoke(deleteCurve, extension, matchedCurve);
+                                            rebind(context, extension);
+                                            resultRef.set(new TargetRemoveResult(target, removedCount, false));
+                                        }
+                                    } catch (ReflectiveOperationException | LinkageError failure) {
+                                        throw new IllegalStateException(HOST_FAILURE, failure);
+                                    }
+                                })
+                                .verifyApplied(() -> {
+                                    final Object currentExt = findExtensionSafe(resolved.source(), context.extType());
+                                    if (removingExtension) {
+                                        return currentExt == null;
+                                    }
+                                    return currentExt != null && curveCountSafe(currentExt) == beforeCurveCount - 1;
+                                })
+                                .restored(() -> {
+                                    final Object currentExt = findExtensionSafe(resolved.source(), context.extType());
+                                    return currentExt != null
+                                            && curveCountSafe(currentExt) == beforeCurveCount
+                                            && authoringCoordinator.ambientGroupUndoApplied();
+                                })
+                                .refresh(DEFORM_PATH_REFRESH)
+                                .build());
+                        return Objects.requireNonNull(resultRef.get(), "removeResult");
+                    },
+                    removed -> removed != null && (removed.removedCurves() > 0 || removed.extensionRemoved()),
+                    removed -> "deform-path:remove:" + removed.removedCurves());
         } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
             throw failure;
         } catch (ReflectiveOperationException | LinkageError failure) {
