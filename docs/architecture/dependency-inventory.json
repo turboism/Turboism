@@ -810,6 +810,13 @@
       "packages": [
         "dev.turboism.plugin.mcp",
         "dev.turboism.plugin.mcp.domain",
+        "dev.turboism.plugin.mcp.domain.animation",
+        "dev.turboism.plugin.mcp.domain.common",
+        "dev.turboism.plugin.mcp.domain.keyform",
+        "dev.turboism.plugin.mcp.domain.mesh",
+        "dev.turboism.plugin.mcp.domain.session",
+        "dev.turboism.plugin.mcp.domain.validation",
+        "dev.turboism.plugin.mcp.domain.visual",
         "dev.turboism.plugin.mcp.geometry",
         "dev.turboism.plugin.mcp.support",
         "dev.turboism.plugin.mcp.transport",

@@ -229,6 +229,59 @@ final class PluginAtomicFilesTest {
         assertEquals("gif-bytes", Files.readString(expectedTarget, StandardCharsets.UTF_8));
     }
 
+    @Test
+    void withTempFileWritesContentReturnsResultAndCleansUp() throws IOException {
+        final byte[] payload = "staged-audio-bytes".getBytes(StandardCharsets.UTF_8);
+        final AtomicReference<Path> stagedRef = new AtomicReference<>();
+
+        final String result = PluginAtomicFiles.withTempFile("turboism-test-", ".wav", payload, staged -> {
+            stagedRef.set(staged);
+            assertTrue(Files.exists(staged));
+            assertTrue(staged.getFileName().toString().startsWith("turboism-test-"));
+            assertTrue(staged.getFileName().toString().endsWith(".wav"));
+            assertEquals("staged-audio-bytes", Files.readString(staged, StandardCharsets.UTF_8));
+            return "ok:" + Files.size(staged);
+        });
+
+        assertEquals("ok:" + payload.length, result);
+        assertFalse(Files.exists(stagedRef.get()), "Temporary file must be deleted after normal completion");
+    }
+
+    @Test
+    void withTempFileCleansUpWhenActionThrowsIOException() {
+        final AtomicReference<Path> stagedRef = new AtomicReference<>();
+
+        final IOException thrown = assertThrows(
+                IOException.class,
+                () -> PluginAtomicFiles.withTempFile(
+                        "turboism-ioerr-", ".json", "{}".getBytes(StandardCharsets.UTF_8), staged -> {
+                            stagedRef.set(staged);
+                            assertTrue(Files.exists(staged));
+                            throw new IOException("simulated read failure");
+                        }));
+
+        assertEquals("simulated read failure", thrown.getMessage());
+        assertFalse(Files.exists(stagedRef.get()), "Temporary file must be deleted when action throws IOException");
+    }
+
+    @Test
+    void withTempFileCleansUpWhenActionThrowsRuntimeException() {
+        final AtomicReference<Path> stagedRef = new AtomicReference<>();
+
+        final IllegalStateException thrown = assertThrows(
+                IllegalStateException.class,
+                () -> PluginAtomicFiles.withTempFile(
+                        "turboism-rterr-", ".wav", "data".getBytes(StandardCharsets.UTF_8), staged -> {
+                            stagedRef.set(staged);
+                            assertTrue(Files.exists(staged));
+                            throw new IllegalStateException("simulated host failure");
+                        }));
+
+        assertEquals("simulated host failure", thrown.getMessage());
+        assertFalse(
+                Files.exists(stagedRef.get()), "Temporary file must be deleted when action throws RuntimeException");
+    }
+
     private static void assertNoTempFilesRemaining(final Path directory, final Path expectedTarget) throws IOException {
         try (Stream<Path> entries = Files.list(directory)) {
             final List<Path> others =

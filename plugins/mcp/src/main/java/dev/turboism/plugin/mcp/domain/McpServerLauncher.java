@@ -1,5 +1,79 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.domain.animation.McpAnimationDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpAnimationExportDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpAnimationFrameDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpExpressionPoseTools;
+import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain;
+import dev.turboism.plugin.mcp.domain.animation.McpOwDiagnosticsTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwHitAreaTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwModelSettingsTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwMotionTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwPreviewTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwProjectTools;
+import dev.turboism.plugin.mcp.domain.animation.McpOwUserDataTools;
+import dev.turboism.plugin.mcp.domain.animation.McpPhysicsDomain;
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
+import dev.turboism.plugin.mcp.domain.common.McpGuideResources;
+import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
+import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpServerLauncherDefaults;
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpBlendShapeDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain;
+import dev.turboism.plugin.mcp.domain.keyform.McpRotationChainDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpArtMeshGeometryDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpArtPathDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAutoFaceDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAutoMeshAlgorithmDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpAutoYureDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDeformPathDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDeformerLifecycleDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDrawableDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpGlueDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMaskDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMeshEditDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpMirrorDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpRotate3DDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpShapeCopyPasteTools;
+import dev.turboism.plugin.mcp.domain.mesh.McpSkinningDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpSourcePropertiesDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpTextureDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDiagnosticsDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDocumentLifecycleDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDraftDomain;
+import dev.turboism.plugin.mcp.domain.session.McpDraftStore;
+import dev.turboism.plugin.mcp.domain.session.McpEffectParameterGroupsDomain;
+import dev.turboism.plugin.mcp.domain.session.McpExportPreflightDomain;
+import dev.turboism.plugin.mcp.domain.session.McpExternalAppLinkDomain;
+import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.session.McpMocExportDomain;
+import dev.turboism.plugin.mcp.domain.session.McpModelTemplateDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterControllerDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterInterpolationDomain;
+import dev.turboism.plugin.mcp.domain.session.McpParameterStructureDomain;
+import dev.turboism.plugin.mcp.domain.session.McpPluginDevDomain;
+import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.session.McpPsdRoundTripDomain;
+import dev.turboism.plugin.mcp.domain.session.McpReferenceDomain;
+import dev.turboism.plugin.mcp.domain.session.McpReferenceTransfers;
+import dev.turboism.plugin.mcp.domain.session.McpRuntimeDiagnostics;
+import dev.turboism.plugin.mcp.domain.session.McpSpatialSummaryDomain;
+import dev.turboism.plugin.mcp.domain.session.McpTools;
+import dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDomain;
+import dev.turboism.plugin.mcp.domain.validation.McpValidationDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpCaptureStore;
+import dev.turboism.plugin.mcp.domain.visual.McpPoseGridDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain;
 import dev.turboism.plugin.mcp.support.McpLabelStyleSupport;
 import dev.turboism.plugin.mcp.support.McpPluginSettings;
 import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
@@ -29,7 +103,6 @@ import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
-import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -42,10 +115,8 @@ import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -54,12 +125,18 @@ import java.util.function.Consumer;
  */
 public final class McpServerLauncher {
 
-    static final String PORT_PROPERTY = "turboism.mcp.port";
-    static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
-    static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
-    static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
-    static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
-    static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
+    /** Constant or field for port property. */
+    public static final String PORT_PROPERTY = "turboism.mcp.port";
+    /** Constant or field for requests per minute property. */
+    public static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
+    /** Constant or field for require auth for read property. */
+    public static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
+    /** Constant or field for session idle timeout minutes property. */
+    public static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
+    /** Constant or field for auto port fallback property. */
+    public static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
+    /** Constant or field for max port probe count property. */
+    public static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
 
     private McpServerLauncher() {}
 
@@ -147,12 +224,12 @@ public final class McpServerLauncher {
             final Path stateDir = context.paths().stateDir();
             stage.enter("port property");
             final int defaultPort = settings != null ? settings.port() : McpHttpServer.DEFAULT_PORT;
-            final int port =
-                    integerProperty(PORT_PROPERTY, defaultPort, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT);
+            final int port = McpServerLauncherDefaults.integerProperty(
+                    PORT_PROPERTY, defaultPort, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT);
             stage.enter("requests-per-minute property");
             final int defaultRequestsPerMinute =
                     settings != null ? settings.requestsPerMinute() : McpHttpServer.DEFAULT_REQUESTS_PER_MINUTE;
-            final int requestsPerMinute = integerProperty(
+            final int requestsPerMinute = McpServerLauncherDefaults.integerProperty(
                     REQUESTS_PER_MINUTE_PROPERTY,
                     defaultRequestsPerMinute,
                     McpHttpServer.MIN_REQUESTS_PER_MINUTE,
@@ -160,12 +237,13 @@ public final class McpServerLauncher {
             stage.enter("require-auth-for-read property");
             final boolean defaultRequireAuth =
                     settings != null ? settings.requireAuthForRead() : McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
-            final boolean requireAuthForRead = booleanProperty(REQUIRE_AUTH_FOR_READ_PROPERTY, defaultRequireAuth);
+            final boolean requireAuthForRead =
+                    McpServerLauncherDefaults.booleanProperty(REQUIRE_AUTH_FOR_READ_PROPERTY, defaultRequireAuth);
             stage.enter("session-idle-timeout property");
             final int defaultIdleMinutes = settings != null
                     ? settings.sessionIdleTimeoutMinutes()
                     : McpHttpServer.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES;
-            final int sessionIdleTimeoutMinutes = integerProperty(
+            final int sessionIdleTimeoutMinutes = McpServerLauncherDefaults.integerProperty(
                     SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY,
                     defaultIdleMinutes,
                     McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
@@ -173,9 +251,10 @@ public final class McpServerLauncher {
             stage.enter("auto-port-fallback property");
             final boolean defaultAutoPortFallback =
                     settings != null ? settings.autoPortFallback() : McpHttpServer.DEFAULT_AUTO_PORT_FALLBACK;
-            final boolean autoPortFallback = booleanProperty(AUTO_PORT_FALLBACK_PROPERTY, defaultAutoPortFallback);
+            final boolean autoPortFallback =
+                    McpServerLauncherDefaults.booleanProperty(AUTO_PORT_FALLBACK_PROPERTY, defaultAutoPortFallback);
             stage.enter("max-port-probe-count property");
-            final int maxPortProbeCount = integerProperty(
+            final int maxPortProbeCount = McpServerLauncherDefaults.integerProperty(
                     MAX_PORT_PROBE_COUNT_PROPERTY,
                     McpHttpServer.DEFAULT_MAX_PORT_PROBE_COUNT,
                     McpHttpServer.MIN_MAX_PORT_PROBE_COUNT,
@@ -599,30 +678,6 @@ public final class McpServerLauncher {
             return bus != null ? bus : Dependencies.noopEventBus();
         } catch (RuntimeException unavailable) {
             return Dependencies.noopEventBus();
-        }
-    }
-
-    private static boolean booleanProperty(final String name, final boolean defaultValue) {
-        final String configured = System.getProperty(name);
-        if (configured == null || configured.isBlank()) return defaultValue;
-        final String normalized = configured.strip().toLowerCase(Locale.ROOT);
-        if ("true".equals(normalized)) return true;
-        if ("false".equals(normalized)) return false;
-        throw new IllegalArgumentException(name + " must be true or false");
-    }
-
-    private static int integerProperty(
-            final String name, final int defaultValue, final int minimum, final int maximum) {
-        final String configured = System.getProperty(name);
-        if (configured == null || configured.isBlank()) return defaultValue;
-        try {
-            final int value = Integer.parseInt(configured.strip());
-            if (value < minimum || value > maximum) {
-                throw new IllegalArgumentException(name + " must be between " + minimum + " and " + maximum);
-            }
-            return value;
-        } catch (NumberFormatException failure) {
-            throw new IllegalArgumentException(name + " must be an integer", failure);
         }
     }
 
@@ -1338,17 +1393,7 @@ public final class McpServerLauncher {
          * @return empty diagnostic report
          */
         public static DiagnosticReport emptyDiagnostics() {
-            return new DiagnosticReport() {
-                @Override
-                public Instant createdAt() {
-                    return null;
-                }
-
-                @Override
-                public List<Problem> problems() {
-                    return List.of();
-                }
-            };
+            return McpServerLauncherDefaults.emptyDiagnostics();
         }
 
         /**
@@ -1357,32 +1402,7 @@ public final class McpServerLauncher {
          * @return unavailable Cubism facade
          */
         public static CubismFacade unavailableCubism() {
-            return new CubismFacade() {
-                @Override
-                public dev.turboism.sdk.cubism.CubismRuntimeSnapshot runtime() {
-                    return null;
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.ProjectSnapshot> activeProject() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot> activeDocument() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.ModelSnapshot> activeModel() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public boolean isHostPresent() {
-                    return false;
-                }
-            };
+            return McpServerLauncherDefaults.unavailableCubism();
         }
 
         /**
@@ -1391,18 +1411,7 @@ public final class McpServerLauncher {
          * @return no-op event bus
          */
         public static EventBus noopEventBus() {
-            return new EventBus() {
-                @Override
-                public <T extends TurboismEvent> Registration subscribe(
-                        final Class<T> type, final Consumer<T> listener) {
-                    return () -> {};
-                }
-
-                @Override
-                public <T extends TurboismEvent> void publish(final T event) {
-                    // No-op when no host EventBus is supplied.
-                }
-            };
+            return McpServerLauncherDefaults.noopEventBus();
         }
 
         /**
