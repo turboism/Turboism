@@ -1256,7 +1256,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static boolean isScalarOnlyList(final List<?> list) {
         for (int i = 0, size = list.size(); i < size; i++) {
             final Object item = list.get(i);
-            if (item instanceof Map<?, ?> || item instanceof List<?>) {
+            if (!(item == null
+                    || item instanceof Boolean
+                    || item instanceof Number
+                    || item instanceof String
+                    || item instanceof byte[])) {
                 return false;
             }
         }

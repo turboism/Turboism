@@ -3589,7 +3589,10 @@ public final class PythonHostManager implements AutoCloseable {
         @Override
         public int read() throws IOException {
             singleReadByteBuf.clear();
-            final int n = channel.read(singleReadByteBuf);
+            int n;
+            do {
+                n = channel.read(singleReadByteBuf);
+            } while (n == 0);
             return n == -1 ? -1 : (singleReadBuf[0] & 0xFF);
         }
 
