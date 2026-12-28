@@ -232,6 +232,28 @@ public final class McpAnimationSceneSnapshot {
 
         /**
          * Backward-compatible constructor defaulting {@code guide} to {@code false}.
+         *
+         * @param guid track GUID
+         * @param name track display name
+         * @param kind track kind
+         * @param startFrame track start frame
+         * @param durationFrames track duration in frames
+         * @param internalOffset internal frame offset
+         * @param repeat whether track repeats
+         * @param visible whether track is visible
+         * @param muted whether track is muted
+         * @param soloSwitch whether track solo switch is enabled
+         * @param soloOrVisible effective solo-or-visible flag
+         * @param linkedModelGuid optional linked model GUID
+         * @param linkedSceneGuid optional linked scene GUID
+         * @param sceneTrackSettings optional nested scene track settings
+         * @param attributes track attributes
+         * @param formAnimation optional Form Animation snapshot
+         * @param eyeBlinkEffect optional EyeBlink effect metadata
+         * @param lipSyncEffect optional LipSync effect metadata
+         * @param paramCtrlGroupsEffect optional Parameter Controller groups snapshot
+         * @param motionSyncState optional MotionSync metadata
+         * @param children child tracks
          */
         public TrackSnapshot(
                 final String guid,
@@ -376,6 +398,12 @@ public final class McpAnimationSceneSnapshot {
 
         /**
          * Backward-compatible constructor defaulting {@code forceFixSmoothHandle} to {@link Optional#empty()}.
+         *
+         * @param frame timeline frame index
+         * @param value optional scalar value
+         * @param curveType optional curve type
+         * @param inHandle optional incoming Bezier handle
+         * @param outHandle optional outgoing Bezier handle
          */
         public KeyframeSnapshot(
                 final int frame,
