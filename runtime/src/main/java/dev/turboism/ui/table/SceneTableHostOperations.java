@@ -1,7 +1,13 @@
 package dev.turboism.ui.table;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.mapping.profile.CubismSceneTableProfile;
+import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
@@ -21,16 +27,23 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.CellRendererPane;
+import javax.swing.JPopupMenu;
 import javax.swing.JTable;
+import javax.swing.JToolTip;
 import javax.swing.SwingUtilities;
 import javax.swing.event.MouseInputAdapter;
+import javax.swing.plaf.basic.ComboPopup;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.JTableHeader;
 
@@ -46,6 +59,7 @@ public final class SceneTableHostOperations
     static final String VIEW_ONLY_MODE_PROPERTY = "dev.turboism.sceneTable.viewOnlyMode";
     static final String VIEW_ONLY_REASON_PROPERTY = "dev.turboism.sceneTable.viewOnlyReason";
     private static final String UNDO_LABEL_REORDER_SCENES = "Reorder Scenes";
+    private static final String DISCOVERY_EVENT_OWNER_ID = "turboism.runtime.scene-table-discovery";
 
     private final RuntimeSceneTableService service;
     private final ProfileLoader profileLoader;
@@ -74,6 +88,8 @@ public final class SceneTableHostOperations
     private boolean detaching;
     private AWTEventListener discoveryListener;
     private boolean pendingDiscoveryCheck;
+    private boolean pendingWindowDiscovery;
+    private final Set<Component> pendingDiscoveryCandidates = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public SceneTableHostOperations() {
         this(
@@ -171,43 +187,75 @@ public final class SceneTableHostOperations
         }
     }
 
+    /**
+     * Subscribes to document-lifecycle transitions so opening or switching to an Animation
+     * document triggers one bounded window-level Scene palette lookup when still connecting.
+     *
+     * @param broker runtime event broker to subscribe against
+     * @return registration that unsubscribes when closed
+     */
+    public Registration attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey owner = broker.pluginOwner(DISCOVERY_EVENT_OWNER_ID);
+        return broker.subscribeInternal(
+                owner, ProjectDocumentLifecycleEvent.After.class, EventPriority.NORMAL, this::onDocumentLifecycleAfter);
+    }
+
+    private void onDocumentLifecycleAfter(final ProjectDocumentLifecycleEvent.After event) {
+        if (event == null || !event.succeeded()) return;
+        final ProjectDocumentLifecycleEvent.Operation op = event.operation();
+        if (op != ProjectDocumentLifecycleEvent.Operation.OPEN
+                && op != ProjectDocumentLifecycleEvent.Operation.CREATE
+                && op != ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE) {
+            return;
+        }
+        if (event.kind().orElse(null) != DocumentKind.ANIMATION_SCENE) {
+            return;
+        }
+        triggerWindowDiscovery();
+    }
+
+    /** Schedules one coalesced full-window Scene palette lookup when currently {@link State#CONNECTING}. */
+    public void triggerWindowDiscovery() {
+        final long token = connectionToken.get();
+        if (state != State.CONNECTING) return;
+        onEdt(() -> {
+            if (token != connectionToken.get() || state != State.CONNECTING) return;
+            final SceneTableHostProfile.Bound bound = bindings;
+            if (bound == null) return;
+            pendingWindowDiscovery = true;
+            scheduleDiscoveryDrain(bound, token);
+        });
+    }
+
     private void installDiscoveryListener(final SceneTableHostProfile.Bound bound, final long token) {
         removeDiscoveryListener();
         final AWTEventListener listener = event -> {
-            if (token != connectionToken.get() || state != State.CONNECTING || pendingDiscoveryCheck) return;
+            if (token != connectionToken.get() || state != State.CONNECTING) return;
+            final int id = event.getID();
+            if (id == WindowEvent.WINDOW_OPENED) {
+                if (event instanceof WindowEvent windowEvent) {
+                    final Window window = windowEvent.getWindow();
+                    if (window != null && window.getType() == Window.Type.POPUP) return;
+                    if (window != null) pendingDiscoveryCandidates.add(window);
+                } else if (event.getSource() instanceof Component component) {
+                    pendingDiscoveryCandidates.add(component);
+                }
+                pendingWindowDiscovery = true;
+                scheduleDiscoveryDrain(bound, token);
+                return;
+            }
             final Component candidate =
-                    switch (event.getID()) {
+                    switch (id) {
                         case ContainerEvent.COMPONENT_ADDED ->
                             event instanceof ContainerEvent ce ? ce.getChild() : null;
-                        case ComponentEvent.COMPONENT_SHOWN, WindowEvent.WINDOW_OPENED ->
-                            event.getSource() instanceof Component c ? c : null;
+                        case ComponentEvent.COMPONENT_SHOWN -> event.getSource() instanceof Component c ? c : null;
                         default -> null;
                     };
-            if (candidate == null || (!candidate.isShowing() && !(candidate instanceof JTable))) return;
-            pendingDiscoveryCheck = true;
-            onEdt(() -> {
-                pendingDiscoveryCheck = false;
-                if (token != connectionToken.get() || state != State.CONNECTING) return;
-                Object found = findScenePalette(candidate, bound);
-                if (found == null) {
-                    try {
-                        found = paletteLocator.resolve(bound);
-                    } catch (RuntimeException | LinkageError failure) {
-                        failConnection(token);
-                        return;
-                    }
-                }
-                if (found != null) {
-                    try {
-                        if (attachNow(found, bound)) {
-                            removeDiscoveryListener();
-                            if (token == connectionToken.get()) state = State.CONNECTED;
-                        }
-                    } catch (RuntimeException | LinkageError failure) {
-                        failConnection(token);
-                    }
-                }
-            });
+            if (candidate == null || isTransientUiComponent(candidate)) return;
+            if (!candidate.isShowing() && !(candidate instanceof JTable)) return;
+            pendingDiscoveryCandidates.add(candidate);
+            scheduleDiscoveryDrain(bound, token);
         };
         try {
             Toolkit.getDefaultToolkit()
@@ -220,10 +268,56 @@ public final class SceneTableHostOperations
         }
     }
 
+    private void scheduleDiscoveryDrain(final SceneTableHostProfile.Bound bound, final long token) {
+        if (pendingDiscoveryCheck) return;
+        pendingDiscoveryCheck = true;
+        onEdt(() -> {
+            pendingDiscoveryCheck = false;
+            final List<Component> candidates =
+                    pendingDiscoveryCandidates.isEmpty() ? List.of() : new ArrayList<>(pendingDiscoveryCandidates);
+            pendingDiscoveryCandidates.clear();
+            final boolean allowWindowFallback = pendingWindowDiscovery;
+            pendingWindowDiscovery = false;
+            if (token != connectionToken.get() || state != State.CONNECTING) return;
+            Object found = null;
+            for (Component candidate : candidates) {
+                found = findScenePalette(candidate, bound);
+                if (found != null) break;
+            }
+            if (found == null && allowWindowFallback) {
+                try {
+                    found = paletteLocator.resolve(bound);
+                } catch (RuntimeException | LinkageError failure) {
+                    failConnection(token);
+                    return;
+                }
+            }
+            if (found != null) {
+                try {
+                    if (attachNow(found, bound)) {
+                        removeDiscoveryListener();
+                        if (token == connectionToken.get()) state = State.CONNECTED;
+                    }
+                } catch (RuntimeException | LinkageError failure) {
+                    failConnection(token);
+                }
+            }
+        });
+    }
+
+    private static boolean isTransientUiComponent(final Component component) {
+        return component instanceof JToolTip
+                || component instanceof JPopupMenu
+                || component instanceof CellRendererPane
+                || component instanceof ComboPopup;
+    }
+
     private void removeDiscoveryListener() {
         final AWTEventListener listener = discoveryListener;
         discoveryListener = null;
         pendingDiscoveryCheck = false;
+        pendingWindowDiscovery = false;
+        pendingDiscoveryCandidates.clear();
         if (listener == null) return;
         try {
             Toolkit.getDefaultToolkit().removeAWTEventListener(listener);

@@ -299,6 +299,67 @@ final class AnimationFormAndBindingContractsTest {
     }
 
     @Test
+    void formAnimationReadObjectSnapshotsDefaultDelegatesAndFilters() {
+        final AnimationFormKeyframe kf = new AnimationFormKeyframe(
+                10, List.of(new AnimationFormPoint(1.0, 2.0)), List.of(new AnimationFormPoint(0.0, 0.0)));
+        final AnimationFormObjectTrack globalTrack =
+                new AnimationFormObjectTrack("guid-global", "MeshGlobal", AnimationFormScope.GLOBAL, List.of(kf));
+        final AnimationFormObjectTrack localTrack =
+                new AnimationFormObjectTrack("guid-local", "MeshLocal", AnimationFormScope.LOCAL, List.of(kf));
+        final AnimationFormState sampledState = AnimationFormState.ofPoints(List.of(new AnimationFormPoint(0.5, 1.0)));
+
+        final List<String> calls = new ArrayList<>();
+        final AnimationFormAnimation formAnim = new AnimationFormAnimation() {
+            @Override
+            public List<AnimationFormObjectTrack> tracks() {
+                calls.add("tracks");
+                return List.of(globalTrack, localTrack);
+            }
+
+            @Override
+            public Optional<List<AnimationFormPoint>> interpolatedForm(
+                    final String objectGuid, final AnimationFormScope scope, final int frame) {
+                calls.add("interpolatedForm:" + objectGuid);
+                throw new AssertionError("readObjectSnapshots must not call interpolatedForm directly");
+            }
+
+            @Override
+            public Optional<AnimationFormState> interpolatedFormState(
+                    final String objectGuid, final AnimationFormScope scope, final int frame) {
+                calls.add("interpolatedFormState:" + objectGuid + ":" + scope + ":" + frame);
+                return Optional.of(sampledState);
+            }
+        };
+
+        final List<AnimationFormObjectSnapshot> allWithSample =
+                formAnim.readObjectSnapshots(Optional.empty(), Optional.empty(), Optional.of(5));
+        assertEquals(2, allWithSample.size());
+        assertEquals(globalTrack, allWithSample.get(0).track());
+        assertTrue(allWithSample.get(0).timeRemappingAttribute().isEmpty());
+        assertEquals(Optional.of(sampledState), allWithSample.get(0).interpolatedFormState());
+        assertEquals(localTrack, allWithSample.get(1).track());
+        assertEquals(Optional.of(sampledState), allWithSample.get(1).interpolatedFormState());
+        assertTrue(calls.contains("interpolatedFormState:guid-global:GLOBAL:5"));
+        assertTrue(calls.contains("interpolatedFormState:guid-local:LOCAL:5"));
+        assertFalse(calls.stream().anyMatch(c -> c.startsWith("interpolatedForm:")));
+
+        calls.clear();
+        final List<AnimationFormObjectSnapshot> filtered = formAnim.readObjectSnapshots(
+                Optional.of(AnimationFormScope.LOCAL), Optional.of("guid-local"), Optional.empty());
+        assertEquals(1, filtered.size());
+        assertEquals(localTrack, filtered.get(0).track());
+        assertTrue(filtered.get(0).interpolatedFormState().isEmpty());
+        assertFalse(calls.stream().anyMatch(c -> c.startsWith("interpolatedFormState:")));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> formAnim.readObjectSnapshots(Optional.empty(), Optional.of("  "), Optional.empty()));
+        assertThrows(
+                NullPointerException.class,
+                () -> new AnimationFormObjectSnapshot(null, Optional.empty(), Optional.empty()));
+    }
+
+    @Test
     void trackAssetBindingFactoriesValidateVariants() {
         final UserFileHandle readHandle = new FakeFileHandle("g-1", "bgm.wav", UserFileMode.READ);
         final AnimationTrackAssetBinding.FileAsset fileAsset = AnimationTrackAssetBinding.ofFile(readHandle);

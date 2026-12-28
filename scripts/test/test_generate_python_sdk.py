@@ -6485,6 +6485,446 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self.assertIn("from turboism.plugin import *", py_code)
         self.assertIn("import turboism.plugin as plugin", py_code)
 
+    def test_collect_record_promoted_properties_direct_transitive_and_guardrails(self) -> None:
+        grandparent = _make_class(
+            "dev/turboism/sdk/demo/RootContract",
+            super_name=None,
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(ACC_PUBLIC, "id", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(ACC_PUBLIC, "nonColliding", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(
+                    ACC_PUBLIC, "withParam", "(Ljava/lang/String;)Ljava/lang/String;", Attributes()
+                ),
+                MethodInfo(ACC_PUBLIC, "sideEffect", "()V", Attributes()),
+                MethodInfo(
+                    ACC_PUBLIC | ACC_STATIC,
+                    "factory",
+                    "(Ljava/lang/String;)Ldev/turboism/sdk/demo/RootContract;",
+                    Attributes(),
+                ),
+            ],
+        )
+        parent = _make_class(
+            "dev/turboism/sdk/demo/ChildContract",
+            super_name=None,
+            interfaces=[grandparent.name],
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(ACC_PUBLIC, "kind", "()Ljava/lang/String;", Attributes()),
+            ],
+        )
+        rec = _make_class(
+            "dev/turboism/sdk/demo/Before",
+            interfaces=[parent.name],
+            access=ACC_PUBLIC | ACC_FINAL,
+            is_record=True,
+            record_components=[
+                ("id", "Ljava/lang/String;"),
+                ("kind", "Ljava/lang/String;"),
+                ("withParam", "Ljava/lang/String;"),
+                ("sideEffect", "Ljava/lang/String;"),
+                ("factory", "Ljava/lang/String;"),
+            ],
+        )
+        proxy = _make_class(
+            "dev/turboism/sdk/demo/BeforeVeto",
+            interfaces=[parent.name],
+            access=ACC_PUBLIC | ACC_FINAL,
+            methods=[
+                MethodInfo(ACC_PUBLIC, "id", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(ACC_PUBLIC, "kind", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(ACC_PUBLIC, "veto", "(Ljava/lang/String;)V", Attributes()),
+            ],
+        )
+        rec_override = _make_class(
+            "dev/turboism/sdk/demo/After",
+            interfaces=[parent.name],
+            access=ACC_PUBLIC | ACC_FINAL,
+            is_record=True,
+            record_components=[("id", "Ljava/lang/String;")],
+            methods=[
+                MethodInfo(ACC_PUBLIC, "kind", "()Ljava/lang/String;", Attributes()),
+            ],
+        )
+
+        classes = [grandparent, parent, rec, proxy, rec_override]
+        admitted_by_name = {c.name: c for c in classes}
+        kinds = gen._classify_admitted_classes(classes)
+        members_by_owner: dict[str, list[gen.AdmittedMember]] = {}
+        mid = 1
+        for c in classes:
+            owner_members: list[gen.AdmittedMember] = []
+            for m in c.methods:
+                if m.name == "<init>":
+                    continue
+                params, ret = gen.parse_method_descriptor(m.descriptor)
+                owner_binary = c.name.replace("/", ".")
+                owner_members.append(
+                    gen.AdmittedMember(
+                        method_id=mid,
+                        owner_internal=c.name,
+                        owner_binary=owner_binary,
+                        owner_java=owner_binary.replace("$", "."),
+                        owner_is_interface=bool(c.access & ACC_INTERFACE),
+                        name=m.name,
+                        snake_name=gen.to_snake_case(m.name),
+                        descriptor=m.descriptor,
+                        is_static=bool(m.access & ACC_STATIC),
+                        is_constructor=False,
+                        params=params,
+                        param_names=tuple(f"arg_{i}" for i in range(len(params))),
+                        return_type=ret,
+                        requires_ui_thread=False,
+                        param_type_descriptors=tuple(p.descriptor for p in params),
+                    )
+                )
+                mid += 1
+            members_by_owner[c.name] = owner_members
+
+        promoted = gen.collect_record_promoted_properties(
+            classes, admitted_by_name, kinds, members_by_owner
+        )
+        self.assertEqual(promoted.get(grandparent.name), {"id"})
+        self.assertEqual(promoted.get(parent.name), {"kind"})
+        self.assertEqual(promoted.get(proxy.name), {"id", "kind"})
+        self.assertEqual(promoted.get(rec_override.name), {"kind"})
+        self.assertNotIn(rec.name, promoted)
+
+    def test_zero_record_interface_collisions_and_no_override_ignores_contract_guard(self) -> None:
+        from sdk_api_compat_python import (
+            extract_python_package_surface,
+            find_record_interface_method_collisions,
+        )
+
+        committed_surface = json.loads(
+            (ROOT / "sdk/api-contracts/python-current.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            find_record_interface_method_collisions(committed_surface),
+            [],
+            "Committed sdk/api-contracts/python-current.json must have zero record-field vs "
+            "ancestor interface-method collisions",
+        )
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+            generated_root = pkg_out / "turboism"
+
+            generated_surface = extract_python_package_surface(generated_root)
+            self.assertEqual(
+                find_record_interface_method_collisions(generated_surface),
+                [],
+                "Generated Python SDK must have zero record-field vs ancestor interface-method collisions",
+            )
+
+            offending_files: list[str] = []
+            for path in sorted(generated_root.rglob("*")):
+                if path.suffix in (".py", ".pyi"):
+                    text = path.read_text(encoding="utf-8")
+                    if "reportIncompatibleMethodOverride" in text:
+                        offending_files.append(str(path.relative_to(generated_root)))
+            self.assertEqual(
+                offending_files,
+                [],
+                f"Generated SDK files must not contain reportIncompatibleMethodOverride: {offending_files}",
+            )
+
+    def test_polymorphic_lifecycle_events_and_model_object_snapshot_runtime_and_mypy(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pkg_out = tmp_path / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+
+            # 1. Runtime polymorphism across 3 lifecycle event families (Before/BeforeVeto/On/After)
+            #    plus ModelObjectSnapshot, verifying RPC dispatch and read-only enforcement.
+            runtime_check = tmp_path / "poly_runtime_check.py"
+            runtime_check.write_text(
+                """
+import dataclasses
+import sys
+from unittest import mock
+
+from turboism import SdkObject
+from turboism.action import ActionRegistry
+from turboism.cubism import ArtMeshSnapshot, ModelObjectSnapshot
+from turboism.cubism.event import (
+    AuthoringTransactionLifecycleEvent,
+    EditSessionLifecycleEvent,
+    ModelObjectLifecycleEvent,
+)
+from turboism.cubism.model import Canvas
+
+
+class _StubConn:
+    def enqueue_release(self, _handle_id: int) -> None:
+        pass
+
+
+_STUB_CONN = _StubConn()
+
+
+def _make_proxy(cls, handle_id: int):
+    obj = cls.__new__(cls)
+    SdkObject.__init__(obj, handle_id, connection=_STUB_CONN)
+    return obj
+
+
+def read_edit_session(event: EditSessionLifecycleEvent) -> tuple[object, object, str]:
+    return (event.kind, event.document, event.plugin_id)
+
+
+def read_authoring_tx(event: AuthoringTransactionLifecycleEvent) -> tuple[object, str, str]:
+    return (event.kind, event.label, event.plugin_id)
+
+
+def read_model_obj(event: ModelObjectLifecycleEvent) -> tuple[object, object, object]:
+    return (event.operation, event.kind, event.target)
+
+
+def read_snapshot(item: ModelObjectSnapshot) -> tuple[str, str]:
+    return (item.id, item.name)
+
+
+# --- 1. EditSessionLifecycleEvent (Before, BeforeVeto, On, After) ---
+es_before = EditSessionLifecycleEvent.Before(
+    kind="BEGIN", document="doc-1", plugin_id="plug.es"
+)
+es_on = EditSessionLifecycleEvent.On(
+    kind="BEGIN", document="doc-1", plugin_id="plug.es"
+)
+es_after = EditSessionLifecycleEvent.After(
+    kind="BEGIN", document="doc-1", plugin_id="plug.es", succeeded=True
+)
+es_veto = _make_proxy(EditSessionLifecycleEvent.BeforeVeto, 101)
+es_calls = []
+def _es_invoke(method_id, args, *, read_only=False, return_type=""):
+    es_calls.append((method_id, args, read_only))
+    return ["BEGIN", "doc-1", "plug.es"][(len(es_calls) - 1) % 3]
+
+with mock.patch.object(es_veto, "_invoke", side_effect=_es_invoke):
+    assert read_edit_session(es_before) == ("BEGIN", "doc-1", "plug.es")
+    assert read_edit_session(es_veto) == ("BEGIN", "doc-1", "plug.es")
+    assert read_edit_session(es_on) == ("BEGIN", "doc-1", "plug.es")
+    assert read_edit_session(es_after) == ("BEGIN", "doc-1", "plug.es")
+    # Second read must hit RPC again (no stale caching)
+    assert read_edit_session(es_veto) == ("BEGIN", "doc-1", "plug.es")
+    assert len(es_calls) == 6
+    assert all(args == () for _, args, _ in es_calls)
+
+# --- 2. AuthoringTransactionLifecycleEvent (Before, BeforeVeto, On, After) ---
+tx_before = AuthoringTransactionLifecycleEvent.Before(
+    kind="EXECUTE", plugin_id="plug.tx", label="Move", transaction_id="tx-1"
+)
+tx_on = AuthoringTransactionLifecycleEvent.On(
+    kind="EXECUTE", plugin_id="plug.tx", label="Move", transaction_id="tx-1", outcome="COMMITTED"
+)
+tx_after = AuthoringTransactionLifecycleEvent.After(
+    kind="EXECUTE", plugin_id="plug.tx", label="Move", transaction_id="tx-1",
+    succeeded=True, outcome="COMMITTED",
+)
+tx_veto = _make_proxy(AuthoringTransactionLifecycleEvent.BeforeVeto, 102)
+tx_calls = []
+def _tx_invoke(method_id, args, *, read_only=False, return_type=""):
+    tx_calls.append((method_id, args, read_only))
+    return ["EXECUTE", "Move", "plug.tx"][len(tx_calls) - 1]
+
+with mock.patch.object(tx_veto, "_invoke", side_effect=_tx_invoke):
+    assert read_authoring_tx(tx_before) == ("EXECUTE", "Move", "plug.tx")
+    assert read_authoring_tx(tx_veto) == ("EXECUTE", "Move", "plug.tx")
+    assert read_authoring_tx(tx_on) == ("EXECUTE", "Move", "plug.tx")
+    assert read_authoring_tx(tx_after) == ("EXECUTE", "Move", "plug.tx")
+    assert len(tx_calls) == 3
+
+# --- 3. ModelObjectLifecycleEvent (Before, BeforeVeto, On, After) ---
+mo_before = ModelObjectLifecycleEvent.Before(
+    operation="CREATE", kind="ART_MESH", target="mesh-1", parent="part-1", delete_policy=None
+)
+mo_on = ModelObjectLifecycleEvent.On(
+    operation="CREATE", kind="ART_MESH", target="mesh-1", parent="part-1", delete_policy=None
+)
+mo_after = ModelObjectLifecycleEvent.After(
+    operation="CREATE", kind="ART_MESH", target="mesh-1", parent="part-1", delete_policy=None,
+    succeeded=True,
+)
+mo_veto = _make_proxy(ModelObjectLifecycleEvent.BeforeVeto, 103)
+mo_calls = []
+def _mo_invoke(method_id, args, *, read_only=False, return_type=""):
+    mo_calls.append((method_id, args, read_only))
+    return ["CREATE", "ART_MESH", "mesh-1"][len(mo_calls) - 1]
+
+with mock.patch.object(mo_veto, "_invoke", side_effect=_mo_invoke):
+    assert read_model_obj(mo_before) == ("CREATE", "ART_MESH", "mesh-1")
+    assert read_model_obj(mo_veto) == ("CREATE", "ART_MESH", "mesh-1")
+    assert read_model_obj(mo_on) == ("CREATE", "ART_MESH", "mesh-1")
+    assert read_model_obj(mo_after) == ("CREATE", "ART_MESH", "mesh-1")
+    assert len(mo_calls) == 3
+
+# --- 4. ModelObjectSnapshot (record + remote proxy) ---
+snap_rec = ArtMeshSnapshot(id="m-1", name="Hair")
+snap_proxy = _make_proxy(ModelObjectSnapshot, 104)
+snap_calls = []
+def _snap_invoke(method_id, args, *, read_only=False, return_type=""):
+    snap_calls.append((method_id, args, read_only))
+    return ["m-2", "Face"][len(snap_calls) - 1]
+
+with mock.patch.object(snap_proxy, "_invoke", side_effect=_snap_invoke):
+    assert read_snapshot(snap_rec) == ("m-1", "Hair")
+    assert read_snapshot(snap_proxy) == ("m-2", "Face")
+    assert len(snap_calls) == 2
+
+# --- 5. Read-only contract on both records and proxies ---
+for obj, attr in ((es_before, "kind"), (es_veto, "kind"), (snap_rec, "id"), (snap_proxy, "id")):
+    try:
+        setattr(obj, attr, "mutated")
+    except (AttributeError, dataclasses.FrozenInstanceError):
+        pass
+    else:
+        raise AssertionError(f"Expected read-only failure setting {attr} on {type(obj)}")
+
+# --- 6. Parameterized/side-effect methods remain methods ---
+assert callable(es_veto.cancel)
+assert isinstance(ActionRegistry.Action.id, property)
+assert isinstance(Canvas.width_pixels, property)
+print("POLY_RUNTIME_OK")
+""",
+                encoding="utf-8",
+            )
+            env = dict(sys.modules["os"].environ, PYTHONPATH=str(pkg_out))
+            proc = subprocess.run(
+                [sys.executable, str(runtime_check)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"Polymorphic runtime check failed:\nstdout={proc.stdout}\nstderr={proc.stderr}",
+            )
+            self.assertIn("POLY_RUNTIME_OK", proc.stdout)
+
+            # 2. Static type-checking under mypy --strict when mypy is installed
+            import shutil
+
+            mypy_bin = shutil.which("mypy")
+            if mypy_bin:
+                mypy_check = tmp_path / "poly_mypy_check.py"
+                mypy_check.write_text(
+                    """
+from turboism.action import ActionRegistry
+from turboism.cubism import ArtMeshSnapshot, ModelObjectSnapshot
+from turboism.cubism.event import (
+    AuthoringTransactionLifecycleEvent,
+    EditSessionLifecycleEvent,
+    ModelObjectLifecycleEvent,
+)
+from turboism.cubism.model import Canvas
+
+
+def handle_edit(event: EditSessionLifecycleEvent) -> tuple[object, object, str]:
+    return (event.kind, event.document, event.plugin_id)
+
+
+def handle_tx(event: AuthoringTransactionLifecycleEvent) -> tuple[object, str, str]:
+    return (event.kind, event.label, event.plugin_id)
+
+
+def handle_model_obj(event: ModelObjectLifecycleEvent) -> tuple[object, object, object]:
+    return (event.operation, event.kind, event.target)
+
+
+def handle_snapshot(item: ModelObjectSnapshot) -> tuple[str, str]:
+    return (item.id, item.name)
+
+
+def handle_action(action: ActionRegistry.Action) -> tuple[str, str]:
+    return (action.id, action.label)
+
+
+def handle_canvas(canvas: Canvas) -> tuple[float, float]:
+    return (canvas.width_pixels, canvas.height_pixels)
+
+
+def verify_all(
+    es_b: EditSessionLifecycleEvent.Before,
+    es_v: EditSessionLifecycleEvent.BeforeVeto,
+    es_o: EditSessionLifecycleEvent.On,
+    es_a: EditSessionLifecycleEvent.After,
+    tx_b: AuthoringTransactionLifecycleEvent.Before,
+    tx_v: AuthoringTransactionLifecycleEvent.BeforeVeto,
+    tx_o: AuthoringTransactionLifecycleEvent.On,
+    tx_a: AuthoringTransactionLifecycleEvent.After,
+    mo_b: ModelObjectLifecycleEvent.Before,
+    mo_v: ModelObjectLifecycleEvent.BeforeVeto,
+    mo_o: ModelObjectLifecycleEvent.On,
+    mo_a: ModelObjectLifecycleEvent.After,
+    snap_r: ArtMeshSnapshot,
+    snap_p: ModelObjectSnapshot,
+) -> None:
+    handle_edit(es_b)
+    handle_edit(es_v)
+    handle_edit(es_o)
+    handle_edit(es_a)
+    handle_tx(tx_b)
+    handle_tx(tx_v)
+    handle_tx(tx_o)
+    handle_tx(tx_a)
+    handle_model_obj(mo_b)
+    handle_model_obj(mo_v)
+    handle_model_obj(mo_o)
+    handle_model_obj(mo_a)
+    handle_snapshot(snap_r)
+    handle_snapshot(snap_p)
+""",
+                    encoding="utf-8",
+                )
+                mypy_env = dict(sys.modules["os"].environ, MYPYPATH=str(pkg_out))
+                mypy_proc = subprocess.run(
+                    [
+                        mypy_bin,
+                        "--strict",
+                        "--follow-imports=silent",
+                        "--cache-dir",
+                        str(tmp_path / ".mypy_cache"),
+                        str(mypy_check),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=mypy_env,
+                    check=False,
+                )
+                error_lines = [line for line in mypy_proc.stdout.splitlines() if ": error:" in line]
+                consumer_errors = [line for line in error_lines if str(mypy_check) in line]
+                event_stub_errors = [
+                    line
+                    for line in error_lines
+                    if "turboism/cubism/event/__init__.pyi" in line or "ModelObjectSnapshot" in line
+                ]
+                self.assertEqual(
+                    consumer_errors,
+                    [],
+                    "mypy --strict failed on polymorphic handlers:\n" + "\n".join(consumer_errors),
+                )
+                self.assertEqual(
+                    event_stub_errors,
+                    [],
+                    "mypy --strict failed on lifecycle event / snapshot stubs:\n"
+                    + "\n".join(event_stub_errors),
+                )
+
     def test_overload_kwargs_binding_mixed_errors_disambiguation_and_bake_motion_sync_alignment(
         self,
     ) -> None:

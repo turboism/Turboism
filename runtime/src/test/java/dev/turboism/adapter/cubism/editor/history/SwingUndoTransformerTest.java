@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -215,6 +216,18 @@ final class SwingUndoTransformerTest {
         assertNull(System.getProperties().get(VerifiedSwingUndoHookInstaller.CALLBACK_KEY), "close must clear slot");
         assertEquals(2, retransformCalls.get(), "close must retransform target class to restore bytecode");
         assertSame(originalBytes, currentBytes.get(), "original bytecode must be restored on close");
+
+        // Re-install and verify close skips restoreOrDefer when no modifiable classes remain
+        installer.install(SwingUndoBridge.ingress());
+        assertTrue(installer.isInstalled());
+        try (BatchRetransform.RestoreBatch batch = BatchRetransform.beginRestoreBatch(inst -> inst)) {
+            batch.beginOwner("swing-undo");
+            installer.close();
+            assertTrue(batch.endOwner(), "modifiable class must enqueue restoration into active restore batch");
+            batch.flush(null, null);
+        }
+        assertFalse(installer.isInstalled());
+        assertEquals(4, retransformCalls.get());
     }
 
     @Test

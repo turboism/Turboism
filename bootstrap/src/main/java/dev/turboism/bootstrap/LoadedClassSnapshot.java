@@ -68,12 +68,17 @@ final class LoadedClassSnapshot {
     }
 
     /**
-     * Drops the sample only when it cannot answer for every class in {@code types}.
+     * Drops the active snapshot when any class in {@code types} is not yet present in it, so the
+     * next reader performs a full {@link Instrumentation#getAllLoadedClasses()} enumeration and
+     * observes all newly loaded target and dependency classes. When every class in {@code types} is
+     * already present, the existing snapshot is retained.
      *
      * @param types the classes the calling hook defined or loaded
      */
     synchronized void invalidateUnlessContains(final Iterable<Class<?>> types) {
-        if (captured == null) return;
+        if (!active || captured == null || types == null) {
+            return;
+        }
         for (final Class<?> type : types) {
             if (type != null && !captured.containsName(type.getName(), type.getClassLoader())) {
                 captured = null;

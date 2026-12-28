@@ -334,6 +334,7 @@ final class McpAnimationSchemas {
         input.put("scope", Map.of("enum", FORM_SCOPES));
         input.put("objectGuid", text(256));
         input.put("sampleFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("includeLegacyPoints", Map.of("type", "boolean"));
         var success = new LinkedHashMap<String, Object>();
         success.put("ok", Map.of("const", true));
         success.put("sceneGuid", text(256));
@@ -346,7 +347,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Read Form Animation tracks, effect, and diagnostics",
                 "description",
-                "Reads Form Animation effect settings, object tracks, keyframes (target/original points plus full targetState and originalState covering drawOrder, opacity, multiplyColor, screenColor, rotation, and artPathPoints), time-remapping easing curves, parent deformer GUIDs, topology compatibility, and optional interpolatedForm and interpolatedFormState at sampleFrame.",
+                "Reads Form Animation effect settings, object tracks, keyframes (targetState and originalState covering points, drawOrder, opacity, multiplyColor, screenColor, rotation, and artPathPoints), time-remapping easing curves, parent deformer GUIDs, topology compatibility, and optional interpolatedFormState at sampleFrame. Set includeLegacyPoints=true to also include legacy top-level points, originalPoints, and interpolatedForm arrays.",
                 "inputSchema",
                 object(input, List.of("trackGuid")),
                 "outputSchema",
@@ -454,7 +455,7 @@ final class McpAnimationSchemas {
         props.put("originalPoints", Map.of("type", "array", "items", formPointSchema()));
         props.put("targetState", formStateSchema());
         props.put("originalState", formStateSchema());
-        return object(props, List.of("frame", "points", "originalPoints"));
+        return object(props, List.of("frame"));
     }
 
     private static Map<String, Object> formObjectTrackSchema() {

@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -115,9 +116,14 @@ final class VerifiedHookInstallerSupport {
 
     /** Reads the official class bytes for {@code type} from its reviewed artifact. */
     static byte[] readReferenceBytes(final JarFile jar, final Class<?> type) throws Exception {
+        final String entryName = type.getName().replace('.', '/') + ".class";
         final long startedAt = System.nanoTime();
-        try (var input = jar.getInputStream(jar.getJarEntry(type.getName().replace('.', '/') + ".class"))) {
-            return input.readAllBytes();
+        try {
+            final byte[] bytes = ArtifactJarSession.readClassBytes(jar, entryName);
+            if (bytes == null) {
+                throw new NullPointerException("missing jar entry: " + entryName);
+            }
+            return bytes;
         } finally {
             HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
         }
@@ -129,13 +135,14 @@ final class VerifiedHookInstallerSupport {
      */
     static byte[] readReferenceBytes(final JarFile jar, final Class<?> type, final String missingMessage)
             throws Exception {
-        final var entry = jar.getJarEntry(type.getName().replace('.', '/') + ".class");
-        if (entry == null) {
-            throw new IllegalArgumentException(missingMessage);
-        }
+        final String entryName = type.getName().replace('.', '/') + ".class";
         final long startedAt = System.nanoTime();
-        try (var input = jar.getInputStream(entry)) {
-            return input.readAllBytes();
+        try {
+            final byte[] bytes = ArtifactJarSession.readClassBytes(jar, entryName);
+            if (bytes == null) {
+                throw new IllegalArgumentException(missingMessage);
+            }
+            return bytes;
         } finally {
             HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
         }
