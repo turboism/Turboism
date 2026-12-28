@@ -12,6 +12,7 @@ import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -264,6 +265,9 @@ public final class McpTransactionDomain {
                     || !allowedEffects.contains(descriptor.effect())) {
                 throw rejectedRequest("mcp.transaction.tool_not_eligible");
             }
+            if (!isPermittedByPolicy(tool, descriptor)) {
+                throw rejectedRequest("mcp.transaction.scope_denied");
+            }
             requireDepth(childArguments);
             validateReferences(childArguments, descriptor.inputSchema(), priorDescriptors, id);
             if (!containsReference(childArguments)
@@ -313,6 +317,11 @@ public final class McpTransactionDomain {
         }
     }
 
+    static boolean isPermittedByPolicy(final String toolName, final ToolDescriptor descriptor) {
+        return McpRequestRegistry.currentToolPolicyGuard()
+                .permits(McpRegisteredTool.domainOf(toolName), descriptor.effect());
+    }
+
     private static List<Map<String, Object>> runStepsInternal(
             final ToolSource tools,
             final List<StepPlan> plans,
@@ -321,6 +330,14 @@ public final class McpTransactionDomain {
             throws Exception {
         final Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
         for (StepPlan plan : plans) {
+            if (!isPermittedByPolicy(plan.tool(), plan.descriptor())) {
+                final Map<String, Object> output = immutableMap(
+                        entry("ok", false),
+                        entry("code", "SCOPE_DENIED"),
+                        entry("message", "Child tool '" + plan.tool() + "' is denied by active session tool policy"));
+                executed.add(stepOutput(plan, output, "mcp.transaction.scope_denied"));
+                throw new StepFailed(plan.id(), null);
+            }
             final Map<String, Object> resolved = stringKeyedMap(requiredMap(resolveValue(plan.arguments(), outputs)));
             if (!plan.descriptor().inputSchema().isEmpty()
                     && !McpJsonSchema.validates(resolved, plan.descriptor().inputSchema())) {
