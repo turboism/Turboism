@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: analysis
 tags: texture-atlas, metrics, inspection
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -36,7 +36,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.4,)`。
+- **SDK API 範囲:** `[0.70.20,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れています。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** 宣言されていません。

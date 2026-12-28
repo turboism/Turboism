@@ -4,6 +4,7 @@ import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
+import dev.turboism.plugin.mcp.geometry.McpTexelDensityProjection;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
 import dev.turboism.plugin.mcp.support.McpDigests;
@@ -1070,7 +1071,9 @@ public final class McpVisualInspectDomain {
                             ov.targetOnly(),
                             ov.weightHeatmap(),
                             ov.weightPies(),
-                            rawWeightConfig.withDeformerIds(List.copyOf(expandedWeightDeformers))));
+                            rawWeightConfig.withDeformerIds(List.copyOf(expandedWeightDeformers)),
+                            ov.texelDensity(),
+                            ov.texelDensityReference()));
                 }
                 weightSnapshot = snapshotWeights(model, allDrawables);
             }
@@ -1159,7 +1162,8 @@ public final class McpVisualInspectDomain {
                         || ov.isolate()
                         || ov.dimBackground()
                         || ov.targetOnly()
-                        || ov.hasWeightOverlays();
+                        || ov.hasWeightOverlays()
+                        || ov.texelDensity();
                 captureRetained = captureStore.put(
                         request.sessionId(),
                         McpCaptureStore.ofCleanArgb(
@@ -1203,6 +1207,8 @@ public final class McpVisualInspectDomain {
                     result.weightSummary() == null
                             ? null
                             : result.weightSummary().toMap());
+            output.put("texelDensitySummary", McpTexelDensityProjection.summaryToMap(result.texelDensitySummary()));
+            output.put("texelDensityByMesh", McpTexelDensityProjection.meshDensityList(result.texelDensitySummary()));
             output.put(
                     "meshes",
                     result.meshes().stream()
@@ -1690,7 +1696,9 @@ public final class McpVisualInspectDomain {
                         "targetOnly",
                         "weightHeatmap",
                         "weightPies",
-                        "weights"));
+                        "weights",
+                        "texelDensity",
+                        "texelDensityReference"));
         final boolean wireframe = McpToolArgParsers.optionalBoolean(map, "wireframe", false);
         final boolean strain = McpToolArgParsers.optionalBoolean(map, "strain", false);
         final boolean deformers = McpToolArgParsers.optionalBoolean(map, "deformers", false);
@@ -1710,6 +1718,9 @@ public final class McpVisualInspectDomain {
         final boolean weightHeatmap = McpToolArgParsers.optionalBoolean(map, "weightHeatmap", false);
         final boolean weightPies = McpToolArgParsers.optionalBoolean(map, "weightPies", false);
         final McpWeightOverlayRenderer.WeightOverlayConfig weights = parseWeightOverlayConfig(map.get("weights"));
+        final boolean texelDensity = McpToolArgParsers.optionalBoolean(map, "texelDensity", false);
+        final McpTexelDensityProjection.ReferenceOption texelDensityReference =
+                McpTexelDensityProjection.parseReference(map.get("texelDensityReference"));
         return new McpMeshRasterizer.InspectOverlays(
                 wireframe,
                 strain,
@@ -1721,7 +1732,9 @@ public final class McpVisualInspectDomain {
                 targetOnly,
                 weightHeatmap,
                 weightPies,
-                weights);
+                weights,
+                texelDensity,
+                texelDensityReference);
     }
 
     private static McpWeightOverlayRenderer.WeightOverlayConfig parseWeightOverlayConfig(final Object raw) {

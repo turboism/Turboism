@@ -26,6 +26,17 @@ public final class McpAtlasLayout {
      * @return the result
      */
     public static Map<String, Object> project(TextureAtlasLayoutSnapshot snapshot) {
+        return project(snapshot, null);
+    }
+
+    /**
+     * Projects a complete-atlas layout snapshot, optionally attaching texel density metrics.
+     *
+     * @param snapshot the snapshot
+     * @param densitySummary optional texel density summary
+     * @return the projected wire map
+     */
+    public static Map<String, Object> project(TextureAtlasLayoutSnapshot snapshot, TexelDensitySummary densitySummary) {
         var c = snapshot.constraints();
         if (c.singlePageOptions() != null) {
             throw new UnsupportedOperationException();
@@ -35,6 +46,7 @@ public final class McpAtlasLayout {
                 || c.maxPages() > MAX_PAGES
                 || snapshot.items().size() > MAX_ITEMS) throw new Budget();
         var itemsById = new HashMap<String, TextureAtlasLayoutItem>();
+        var densityByImage = McpTexelDensityProjection.byModelImage(densitySummary);
         var rows = new ArrayList<Map<String, Object>>();
         int vertices = 0;
         for (var item : snapshot.items()) {
@@ -62,6 +74,12 @@ public final class McpAtlasLayout {
             }
             row.put("outlineHash", outlineHash);
             row.put("outlineVertexCount", count);
+            var itemDensity = densityByImage.get(item.textureId());
+            if (itemDensity != null) {
+                row.put("texelsPerCanvasUnit", itemDensity.texelsPerCanvasUnit());
+                row.put("heat", itemDensity.heat());
+                row.put("densityStatus", itemDensity.densityStatus().name());
+            }
             rows.add(Collections.unmodifiableMap(row));
         }
         var currentPlan = project(snapshot.currentPlan(), itemsById);
@@ -83,6 +101,9 @@ public final class McpAtlasLayout {
         result.put("currentPlan", currentPlan);
         result.put("pageMetrics", occupancy.get("pages"));
         result.put("occupancySummary", occupancy.get("summary"));
+        if (densitySummary != null) {
+            result.put("texelDensitySummary", McpTexelDensityProjection.summaryToMap(densitySummary));
+        }
         var immutable = Collections.unmodifiableMap(result);
         budget(immutable);
         return immutable;
