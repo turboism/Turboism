@@ -591,7 +591,9 @@ class CubismHistoryContractTest {
                                 Optional.of("1.0"),
                                 Optional.of("0.5"),
                                 new HistoryEditContext(
-                                        HistoryEditContext.Kind.MORPH_KEYFORM, Optional.of("morph-form-1"), List.of()))));
+                                        HistoryEditContext.Kind.MORPH_KEYFORM,
+                                        Optional.of("morph-form-1"),
+                                        List.of()))));
     }
 
     private static HistoryEntryDetail fullDetail(final HistoryTarget target, final HistoryChange change) {

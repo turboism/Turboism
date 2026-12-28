@@ -740,8 +740,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 && sameBoolean(handles.rotationFormReflectY, left, right);
     }
 
-    private static boolean sameFiniteFloat(
-            final VerifiedMethodCallSite site, final Object left, final Object right) {
+    private static boolean sameFiniteFloat(final VerifiedMethodCallSite site, final Object left, final Object right) {
         if (site == null) {
             return false;
         }
