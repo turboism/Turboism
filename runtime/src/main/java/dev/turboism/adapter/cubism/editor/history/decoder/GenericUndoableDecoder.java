@@ -264,25 +264,29 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
     private static boolean isLambda(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.LAMBDA_UNDO_REQUIRED_ALIASES)
-                && resolver.isExactInstance(LAMBDA_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(LAMBDA_CLASS, entry));
     }
 
     private static boolean isLocalSimple(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.LOCAL_SIMPLE_UNDO_REQUIRED_ALIASES)
-                && resolver.isExactInstance(LOCAL_SIMPLE_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(LOCAL_SIMPLE_CLASS, entry));
     }
 
     private static boolean isCustomEmpty(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES)
-                && resolver.isExactInstance(CUSTOM_EMPTY_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(CUSTOM_EMPTY_CLASS, entry));
     }
 
     private static boolean isGenericUndoable(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.GENERIC_UNDOABLE_REQUIRED_ALIASES)
-                && resolver.isInstance(UNDOABLE_BASE_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isInstance(UNDOABLE_BASE_CLASS, entry));
     }
 
     private static Optional<List<?>> selectionList(
@@ -326,7 +330,7 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
 
     private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
         try {
-            return resolver.invoke(alias, receiver);
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }

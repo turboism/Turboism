@@ -76,6 +76,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             authoringCoordinator;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
     private final Supplier<EditorTimelineCallSites> sharedHandles;
+    private final ThreadLocal<EditorTimelineCallSites> undoCallbackHandles = new ThreadLocal<>();
     private volatile EditorTimelineCallSites callSites;
     private volatile boolean closed;
 
@@ -130,6 +131,10 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     EditorTimelineCallSites handles() {
+        final EditorTimelineCallSites callbackHandles = undoCallbackHandles.get();
+        if (callbackHandles != null) {
+            return callbackHandles;
+        }
         if (closed) {
             throw new IllegalStateException("EditorTimelineAccessCore is closed.");
         }
@@ -502,6 +507,26 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         throw unavailable("Editor animation file has no open scene document.");
     }
 
+    private void runUndoCallback(final Runnable action) {
+        if (!closed) {
+            action.run();
+            return;
+        }
+        try (EditorTimelineCallSites temporary = EditorTimelineCallSites.bind(resolver)) {
+            final EditorTimelineCallSites previous = undoCallbackHandles.get();
+            undoCallbackHandles.set(temporary);
+            try {
+                action.run();
+            } finally {
+                if (previous == null) {
+                    undoCallbackHandles.remove();
+                } else {
+                    undoCallbackHandles.set(previous);
+                }
+            }
+        }
+    }
+
     /**
      * Runs {@code mutation} inside one native {@code ACEditMode} undo step backed by {@code LambdaUndo}.
      */
@@ -519,15 +544,15 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 () -> {
                     final Object undoFn =
                             resolver.createFunctionalConstructorArgumentProxy(LAMBDA_UNDO_CREATE, 2, ignored -> {
-                                undoAction.run();
+                                runUndoCallback(undoAction);
                                 return null;
                             });
                     final Object redoFn =
                             resolver.createFunctionalConstructorArgumentProxy(LAMBDA_UNDO_CREATE, 3, ignored -> {
-                                redoAction.run();
+                                runUndoCallback(redoAction);
                                 return null;
                             });
-                    return resolver.construct(LAMBDA_UNDO_CREATE, label, targetData, undoFn, redoFn, null);
+                    return handles().construct(LAMBDA_UNDO_CREATE, label, targetData, undoFn, redoFn, null);
                 },
                 mutation,
                 verifyApplied);
@@ -551,7 +576,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 label,
                 () -> handles()
                         .sceneHandlerBasicUndo()
-                        .invoke(resolver.construct("cubism.editor-model.scene-handler.create", sceneSource), label),
+                        .invoke(handles().construct("cubism.editor-model.scene-handler.create", sceneSource), label),
                 mutation,
                 verifyApplied);
     }
@@ -565,7 +590,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         write(
                 sceneDocument,
                 label,
-                () -> resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null),
+                () -> handles().construct("cubism.editor-model.simple-undo.create", label, undoTarget, null),
                 mutation,
                 verifyApplied);
     }
@@ -598,8 +623,10 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             }
             undoAdmitted = true;
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                handles().completePackUpdateProject().invoke(completePack);
-                handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                runUndoCallback(() -> {
+                    handles().completePackUpdateProject().invoke(completePack);
+                    handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                });
                 return null;
             });
             handles().undoAddListener().invoke(undo, listener);
@@ -654,8 +681,10 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         Throwable primaryFailure = null;
         try {
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                handles().completePackUpdateProject().invoke(completePack);
-                handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                runUndoCallback(() -> {
+                    handles().completePackUpdateProject().invoke(completePack);
+                    handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                });
                 return null;
             });
             final Object listenerAccepted = handles().undoAddListener().invoke(edit, listener);
@@ -665,7 +694,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             for (final Object undoTarget : undoTargets) {
                 Objects.requireNonNull(undoTarget, "undoTarget");
                 final Object undo =
-                        resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
+                        handles().construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
                 final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
@@ -722,8 +751,10 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         Throwable primaryFailure = null;
         try {
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                handles().completePackUpdateProject().invoke(completePack);
-                handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                runUndoCallback(() -> {
+                    handles().completePackUpdateProject().invoke(completePack);
+                    handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                });
                 return null;
             });
             final Object listenerAccepted = handles().undoAddListener().invoke(edit, listener);
@@ -850,7 +881,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Object vector2(final Point2 point) {
         Objects.requireNonNull(point, "point");
-        return resolver.construct("cubism.editor-model.vector2.create", point.x(), point.y());
+        return handles().construct("cubism.editor-model.vector2.create", point.x(), point.y());
     }
 
     float[] pointValueOf(final Object attribute, final int frame) {

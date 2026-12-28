@@ -36,7 +36,7 @@ public final class VerifiedMemberResolver {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, FieldWriteBinding> fieldWriters =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentMap<String, ConstructorCallSite> constructorCallSites =
+    private final java.util.concurrent.ConcurrentMap<String, VerifiedConstructorCallSite> constructorCallSites =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, Class<?>> ownerClasses =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -352,6 +352,20 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Binds a verified host constructor for repeated instantiation.
+     *
+     * @param alias the verified constructor selector alias
+     * @return a constructor call site bound to the resolved host constructor
+     * @throws VerifiedAccessException when the alias is unknown, is not a constructor, or fails
+     *     class/signature/access verification
+     */
+    public VerifiedConstructorCallSite bindConstructor(final String alias) {
+        final StaticSelector selector = constructorSelector(alias);
+        final Constructor<?> constructor = resolveConstructor(selector);
+        return new VerifiedConstructorCallSite(selector, constructor);
+    }
+
+    /**
      * Invokes a verified zero-argument static method once without allocating an argument array.
      *
      * @param alias the verified selector alias
@@ -470,18 +484,7 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
     public Object construct(final String alias) {
-        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        if (site.parameterCount() != 0) {
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-        try {
-            return site.handle().invokeExact();
-        } catch (InvocationTargetException exception) {
-            throw handleConstructorInvocationFailure(alias, exception);
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
+        return resolveConstructorCallSite(constructorSelector(alias)).construct();
     }
 
     /**
@@ -493,18 +496,7 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
     public Object construct(final String alias, final Object arg0) {
-        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        if (site.parameterCount() != 1) {
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-        try {
-            return site.handle().invokeExact(arg0);
-        } catch (InvocationTargetException exception) {
-            throw handleConstructorInvocationFailure(alias, exception);
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
+        return resolveConstructorCallSite(constructorSelector(alias)).construct(arg0);
     }
 
     /**
@@ -517,18 +509,7 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
     public Object construct(final String alias, final Object arg0, final Object arg1) {
-        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        if (site.parameterCount() != 2) {
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-        try {
-            return site.handle().invokeExact(arg0, arg1);
-        } catch (InvocationTargetException exception) {
-            throw handleConstructorInvocationFailure(alias, exception);
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
+        return resolveConstructorCallSite(constructorSelector(alias)).construct(arg0, arg1);
     }
 
     /**
@@ -542,18 +523,7 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
     public Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
-        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        if (site.parameterCount() != 3) {
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-        try {
-            return site.handle().invokeExact(arg0, arg1, arg2);
-        } catch (InvocationTargetException exception) {
-            throw handleConstructorInvocationFailure(alias, exception);
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
+        return resolveConstructorCallSite(constructorSelector(alias)).construct(arg0, arg1, arg2);
     }
 
     /**
@@ -569,18 +539,7 @@ public final class VerifiedMemberResolver {
      */
     public Object construct(
             final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
-        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        if (site.parameterCount() != 4) {
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-        try {
-            return site.handle().invokeExact(arg0, arg1, arg2, arg3);
-        } catch (InvocationTargetException exception) {
-            throw handleConstructorInvocationFailure(alias, exception);
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
+        return resolveConstructorCallSite(constructorSelector(alias)).construct(arg0, arg1, arg2, arg3);
     }
 
     /**
@@ -593,38 +552,7 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
     public Object construct(final String alias, final Object... arguments) {
-        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        return constructWithArray(site, alias, arguments);
-    }
-
-    private Object constructWithArray(final ConstructorCallSite site, final String alias, final Object[] arguments) {
-        final int count = arguments == null ? 0 : arguments.length;
-        if (count != site.parameterCount()) {
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-        final MethodHandle handle = site.handle();
-        try {
-            return switch (count) {
-                case 0 -> handle.invokeExact();
-                case 1 -> handle.invokeExact(arguments[0]);
-                case 2 -> handle.invokeExact(arguments[0], arguments[1]);
-                case 3 -> handle.invokeExact(arguments[0], arguments[1], arguments[2]);
-                case 4 -> handle.invokeExact(arguments[0], arguments[1], arguments[2], arguments[3]);
-                default -> handle.invokeExact(arguments);
-            };
-        } catch (InvocationTargetException exception) {
-            throw handleConstructorInvocationFailure(alias, exception);
-        } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
-        }
-    }
-
-    private static VerifiedAccessException handleConstructorInvocationFailure(
-            final String alias, final InvocationTargetException exception) {
-        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception.getCause());
-        return VerifiedAccessException.invocationFailure(
-                alias, "Verified host constructor execution failed safely.", exception.getCause());
+        return resolveConstructorCallSite(constructorSelector(alias)).construct(arguments);
     }
 
     /**
@@ -1314,16 +1242,17 @@ public final class VerifiedMemberResolver {
         }
     }
 
-    private ConstructorCallSite resolveConstructorCallSite(final StaticSelector selector) {
-        final ConstructorCallSite cached = constructorCallSites.get(selector.alias());
+    private VerifiedConstructorCallSite resolveConstructorCallSite(final StaticSelector selector) {
+        final VerifiedConstructorCallSite cached = constructorCallSites.get(selector.alias());
         if (cached != null) {
             return cached;
         }
         return constructorCallSites.computeIfAbsent(
-                selector.alias(), ignored -> resolveConstructorCallSiteUncached(selector));
+                selector.alias(),
+                ignored -> VerifiedConstructorCallSite.forResolver(selector, resolveConstructor(selector)));
     }
 
-    private ConstructorCallSite resolveConstructorCallSiteUncached(final StaticSelector selector) {
+    private Constructor<?> resolveConstructor(final StaticSelector selector) {
         try {
             final Class<?> owner = resolveOwnerClass(selector);
             final MethodType type = resolveDescriptor(selector.descriptor());
@@ -1346,44 +1275,17 @@ public final class VerifiedMemberResolver {
                     || !matchesAccess(constructor.getModifiers(), selector)) {
                 throw resolutionFailure(selector.alias(), "Verified host constructor no longer matches.");
             }
-            if (!constructor.canAccess(null)) {
-                final int constructorModifiers = constructor.getModifiers();
-                final boolean packagePrivateConstructor = !Modifier.isPublic(constructorModifiers)
-                        && !Modifier.isProtected(constructorModifiers)
-                        && !Modifier.isPrivate(constructorModifiers);
-                if (!packagePrivateConstructor || !constructor.trySetAccessible()) {
-                    throw resolutionFailure(selector.alias(), "Verified host constructor is not accessible.");
-                }
-            }
-            if (Modifier.isAbstract(owner.getModifiers())) {
-                throw resolutionFailure(selector.alias(), "Verified host constructor resolution failed safely.");
-            }
-            final MethodHandle unreflected = MethodHandles.lookup().unreflectConstructor(constructor);
-            final MethodHandle guarded = MethodHandles.catchException(
-                    unreflected,
-                    Throwable.class,
-                    VerifiedMethodCallSite.hostFailureWrapperFor(
-                            unreflected.type().returnType()));
-            final MethodHandle adapted;
-            if (expectedCount <= VerifiedMethodCallSite.SPECIALIZED_MAX_ARITY) {
-                adapted = guarded.asType(MethodType.genericMethodType(expectedCount));
-            } else {
-                adapted = guarded.asSpreader(Object[].class, expectedCount)
-                        .asType(MethodType.methodType(Object.class, Object[].class));
-            }
-            return new ConstructorCallSite(adapted, expectedCount);
+            return VerifiedConstructorCallSite.prepareAccessibleConstructor(
+                    selector.alias(),
+                    constructor,
+                    "Verified host constructor is not accessible.",
+                    "Verified host constructor resolution failed safely.");
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (NoSuchMethodException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | LinkageError
-                | SecurityException exception) {
+        } catch (NoSuchMethodException | IllegalArgumentException | LinkageError | SecurityException exception) {
             throw resolutionFailure(selector.alias(), "Verified host constructor resolution failed safely.");
         }
     }
-
-    private record ConstructorCallSite(MethodHandle handle, int parameterCount) {}
 
     private String ownerBinaryName(final StaticSelector selector) {
         return ownerBinaryNames.computeIfAbsent(selector.ownerInternalName(), name -> name.replace('/', '.'));

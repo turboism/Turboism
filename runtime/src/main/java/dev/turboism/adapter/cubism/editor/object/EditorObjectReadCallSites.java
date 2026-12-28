@@ -11,6 +11,7 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 final class EditorObjectReadCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
+    private final EditorObjectCallSites constructors;
     final VerifiedMethodCallSite appControllerCompletePack;
     final VerifiedMethodCallSite artMeshFormPositions;
     final VerifiedMethodCallSite artMeshHandlerPickLineCenter;
@@ -185,7 +186,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     final VerifiedClassCheck warpSourceClass;
     final VerifiedClassCheck warpClass;
 
-    private EditorObjectReadCallSites(final VerifiedCallSiteBundle bundle) {
+    private EditorObjectReadCallSites(final VerifiedCallSiteBundle bundle, final EditorObjectCallSites constructors) {
+        this.constructors = constructors;
         this.bundle = bundle;
         this.appControllerCompletePack = bundle.bindOptional("cubism.editor-model.app-controller.complete-pack");
         this.artMeshFormPositions = bundle.bindOptional("cubism.editor-model.art-mesh-form.positions");
@@ -407,7 +409,9 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     static EditorObjectReadCallSites bind(final VerifiedMemberResolver resolver) {
-        return VerifiedCallSiteBundle.build(resolver, EditorObjectReadCallSites::new);
+        return VerifiedCallSiteBundle.build(
+                resolver,
+                bundle -> new EditorObjectReadCallSites(bundle, bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite appControllerCompletePack() {
@@ -1171,5 +1175,29 @@ final class EditorObjectReadCallSites implements AutoCloseable {
                     null);
         }
         return handle;
+    }
+
+    Object construct(final String alias) {
+        return constructors.construct(alias);
+    }
+
+    Object construct(final String alias, final Object arg0) {
+        return constructors.construct(alias, arg0);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1) {
+        return constructors.construct(alias, arg0, arg1);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return constructors.construct(alias, arg0, arg1, arg2);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return constructors.construct(alias, arg0, arg1, arg2, arg3);
+    }
+
+    Object construct(final String alias, final Object... arguments) {
+        return constructors.construct(alias, arguments);
     }
 }

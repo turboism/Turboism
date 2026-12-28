@@ -1,0 +1,13 @@
+id: no-hot-path-resolver-bind
+valid:
+  - 'class A { void f() { handles().modelSourceGuid().invoke(modelSource); } }'
+  - 'class A { void f() { resolver.authorizesFeature("slice", "cap", aliases); } }'
+invalid:
+  - 'class A { void f() { resolver.bind("cubism.editor-model.foo"); } }'
+  - 'class A { void f() { core.resolver.bind("cubism.editor-model.foo"); } }'
+  - 'class A { void f() { resolver.bindConstructor("cubism.editor-model.foo.create"); } }'
+  - 'class A { void f() { core.resolver.bindConstructorOptional("cubism.editor-model.foo.create"); } }'
+  - 'class A { void f() { resolver.bindStatic("cubism.editor-model.foo"); } }'
+  - 'class A { void f() { resolver.bindField("cubism.editor-model.foo"); } }'
+  - 'class A { void f() { resolver.bindStaticField("cubism.editor-model.foo"); } }'
+  - 'class A { void f() { resolver.bindClass("cubism.editor-model.foo"); } }'

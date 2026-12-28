@@ -46,12 +46,12 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
                 BRUSH_CLASS,
                 EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeBrush(context.resolver(), entry, context.boundedLabel(label)));
+                        decodeBrush(context.handles(), entry, context.boundedLabel(label)));
         registrar.register(
                 EXT_CLASS,
                 EditorHistorySemanticSelectorContract.EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeExtension(context.resolver(), entry, context.boundedLabel(label)));
+                        decodeExtension(context.handles(), entry, context.boundedLabel(label)));
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
@@ -68,21 +68,21 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final String boundedLabel = context.boundedLabel(label);
         if (isBrush(resolver, entry)) {
-            return decodeBrush(resolver, entry, boundedLabel);
+            return decodeBrush(context.handles(), entry, boundedLabel);
         }
-        return decodeExtension(resolver, entry, boundedLabel);
+        return decodeExtension(context.handles(), entry, boundedLabel);
     }
 
     private static NativeHistoryDecodeResult decodeBrush(
-            final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawAdd = resolver.invoke(BRUSH_IS_ADD, entry);
+            final HistoryDecoderCallSites handles, final Object entry, final String label) {
+        final Object rawAdd = handles.invoke(BRUSH_IS_ADD, entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.brush-add-remove-shape-invalid");
         }
-        final Object brush = resolver.invoke(BRUSH_ITEM, entry);
-        final String id = brush == null ? "" : readGuid(resolver, brush, BRUSH_GUID);
+        final Object brush = handles.invoke(BRUSH_ITEM, entry);
+        final String id = brush == null ? "" : readGuid(handles, brush, BRUSH_GUID);
         final String name =
-                brush == null ? "" : ModelTargetProjection.semanticString(safeInvoke(resolver, BRUSH_NAME, brush));
+                brush == null ? "" : ModelTargetProjection.semanticString(safeInvoke(handles, BRUSH_NAME, brush));
         return buildAddOrRemove(
                 label,
                 isAdd,
@@ -92,13 +92,13 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static NativeHistoryDecodeResult decodeExtension(
-            final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawAdd = resolver.invoke(EXT_IS_ADD, entry);
+            final HistoryDecoderCallSites handles, final Object entry, final String label) {
+        final Object rawAdd = handles.invoke(EXT_IS_ADD, entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.extension-add-remove-shape-invalid");
         }
-        final Object extension = resolver.invoke(EXT_ITEM, entry);
-        final String id = extension == null ? "" : readGuid(resolver, extension, EXT_GUID);
+        final Object extension = handles.invoke(EXT_ITEM, entry);
+        final String id = extension == null ? "" : readGuid(handles, extension, EXT_GUID);
         return buildAddOrRemove(
                 label, isAdd, "EXTENSION", id.isEmpty() ? Optional.empty() : Optional.of(id), Optional.empty());
     }
@@ -131,26 +131,27 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
     private static boolean isBrush(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES)
-                && resolver.isExactInstance(BRUSH_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(
+                        resolver, handles -> handles.isExactInstance(BRUSH_CLASS, entry));
     }
 
     private static boolean isExtension(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES)
-                && resolver.isExactInstance(EXT_CLASS, entry);
+                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactInstance(EXT_CLASS, entry));
     }
 
-    private static String readGuid(final VerifiedMemberResolver resolver, final Object owner, final String guidAlias) {
-        final Object rawGuid = safeInvoke(resolver, guidAlias, owner);
+    private static String readGuid(final HistoryDecoderCallSites handles, final Object owner, final String guidAlias) {
+        final Object rawGuid = safeInvoke(handles, guidAlias, owner);
         if (rawGuid == null) {
             return "";
         }
-        return ModelTargetProjection.semanticString(safeInvoke(resolver, GUID_VALUE, rawGuid));
+        return ModelTargetProjection.semanticString(safeInvoke(handles, GUID_VALUE, rawGuid));
     }
 
-    private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
+    private static Object safeInvoke(final HistoryDecoderCallSites handles, final String alias, final Object receiver) {
         try {
-            return resolver.invoke(alias, receiver);
+            return handles.invoke(alias, receiver);
         } catch (RuntimeException unavailable) {
             return null;
         }

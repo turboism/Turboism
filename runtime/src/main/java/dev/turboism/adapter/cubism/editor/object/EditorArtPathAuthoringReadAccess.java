@@ -21,6 +21,7 @@ import java.util.Optional;
 /** Read-only decoder for stored Cubism 5.0+ ArtPath authoring snapshots. Caller must validate on the Editor thread. */
 public final class EditorArtPathAuthoringReadAccess {
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final EditorAuthoringGridReader gridReader;
 
     /**
@@ -30,6 +31,7 @@ public final class EditorArtPathAuthoringReadAccess {
      */
     public EditorArtPathAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.gridReader = new EditorAuthoringGridReader(this.resolver);
     }
 
@@ -51,10 +53,10 @@ public final class EditorArtPathAuthoringReadAccess {
                 gridReader.guid(gridReader.invoke("cubism.editor-model.art-mesh-source.guid", source));
         final boolean closed =
                 Boolean.TRUE.equals(gridReader.invoke("cubism.editor-model.art-path-source.closed", source));
-        final Optional<String> brushGuid = optionalGuid(resolver.invoke(
+        final Optional<String> brushGuid = optionalGuid(callSites.invoke(
                 "cubism.editor-model.art-path-source.brush-guid", Objects.requireNonNull(source, "source")));
         final Optional<String> curveType =
-                optionalEnumName(resolver.invoke("cubism.editor-model.art-path-source.line-algorithm", source));
+                optionalEnumName(callSites.invoke("cubism.editor-model.art-path-source.line-algorithm", source));
 
         final var parsedGrid = gridReader.readGrid(source, Axis::new, "duplicate native grid binding");
         final boolean opacityReadable = gridReader.isOpacityReadable(
@@ -108,10 +110,10 @@ public final class EditorArtPathAuthoringReadAccess {
                 gridReader.list(gridReader.invoke("cubism.editor-model.art-path-form.positions", form));
         final var result = new ArrayList<ArtPathPoint>(rawPoints.size());
         for (final Object point : rawPoints) {
-            if (!resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
+            if (!callSites.isInstance("cubism.editor-model.art-path-point.class", point)) {
                 throw new IllegalStateException("stored ArtPath control point type is invalid");
             }
-            final Object rawPointId = resolver.invoke("cubism.editor-model.art-path-point.id", point);
+            final Object rawPointId = callSites.invoke("cubism.editor-model.art-path-point.id", point);
             final Optional<String> pointId = (rawPointId instanceof String value && !value.isBlank())
                     ? Optional.of(value.trim())
                     : Optional.empty();
@@ -139,7 +141,7 @@ public final class EditorArtPathAuthoringReadAccess {
         if (value == null) {
             return Optional.empty();
         }
-        final Object raw = resolver.invoke("cubism.editor-model.guid.value", value);
+        final Object raw = callSites.invoke("cubism.editor-model.guid.value", value);
         if (!(raw instanceof String text) || text.isBlank()) {
             return Optional.empty();
         }

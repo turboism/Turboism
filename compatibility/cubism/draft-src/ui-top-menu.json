@@ -274,7 +274,7 @@
     ],
     "cubism.editor-command.file.open-model": [
       {
-        "versions": "5.3.03",
+        "versions": "5.3.03-5.3.05",
         "template": 1
       }
     ],

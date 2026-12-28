@@ -129,7 +129,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
     String readExportJsonForTrack(final VerifiedMemberResolver resolver, final Object track) {
         Objects.requireNonNull(track, "track");
         final Object groupSet = requireGroupSet(resolver, track);
-        final Object serializer = resolver.construct(ALIAS_PC_JSON_CREATE);
+        final Object serializer = handles().paramCtrlJsonSerializerCreate().construct();
         final Object raw = handles().paramCtrlJsonSerializerExport().invoke(serializer, groupSet);
         if (!(raw instanceof String json)) {
             throw new IllegalStateException("Editor parameter controller JSON serializer returned a non-string value.");

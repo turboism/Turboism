@@ -8,7 +8,8 @@ import java.util.function.Function;
 
 /**
  * Lifecycle container for prebound host handles ({@link VerifiedMethodCallSite},
- * {@link VerifiedFieldHandle}, {@link VerifiedClassCheck}, or nested {@link AutoCloseable} tables).
+ * {@link VerifiedConstructorCallSite}, {@link VerifiedFieldHandle}, {@link VerifiedClassCheck},
+ * or nested {@link AutoCloseable} tables).
  *
  * <p>Handles are tracked in registration order and closed in reverse order when the bundle is
  * closed or when construction fails midway, ensuring deterministic release of host classloader
@@ -135,6 +136,16 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
     }
 
     /**
+     * Binds and tracks a verified constructor call site.
+     *
+     * @param alias verified selector alias
+     * @return prebound constructor call site
+     */
+    public VerifiedConstructorCallSite bindConstructor(final String alias) {
+        return register(requireResolver().bindConstructor(alias));
+    }
+
+    /**
      * Binds and tracks an instance method call site when {@code alias} resolves as an instance
      * method, or returns {@code null}.
      *
@@ -243,6 +254,25 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindClass(alias));
+        } catch (final VerifiedAccessException unavailable) {
+            return null;
+        }
+    }
+
+    /**
+     * Binds and tracks a constructor call site when {@code alias} resolves as a constructor, or
+     * returns {@code null}.
+     *
+     * @param alias verified selector alias
+     * @return prebound constructor call site, or {@code null} when unavailable
+     */
+    public VerifiedConstructorCallSite bindConstructorOptional(final String alias) {
+        final VerifiedMemberResolver target = requireResolver();
+        if (!target.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return register(target.bindConstructor(alias));
         } catch (final VerifiedAccessException unavailable) {
             return null;
         }

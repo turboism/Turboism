@@ -66,8 +66,8 @@ final class ProjectedTrackMotionSyncSupport {
                     sceneDocument,
                     label,
                     List.of(
-                            () -> core.resolver.construct(
-                                    "cubism.editor-model.simple-undo.create", label, temporaryMap, null),
+                            () -> core.handles()
+                                    .construct("cubism.editor-model.simple-undo.create", label, temporaryMap, null),
                             () -> core.handles()
                                     .tempMotionSyncMapTempoInfoListUndo()
                                     .invoke(temporaryMap)),
@@ -115,8 +115,8 @@ final class ProjectedTrackMotionSyncSupport {
                     sceneDocument,
                     label,
                     List.of(
-                            () -> core.resolver.construct(
-                                    "cubism.editor-model.simple-undo.create", label, temporaryMap, null),
+                            () -> core.handles()
+                                    .construct("cubism.editor-model.simple-undo.create", label, temporaryMap, null),
                             () -> core.handles()
                                     .tempMotionSyncMapTempoInfoListUndo()
                                     .invoke(temporaryMap)),
@@ -167,8 +167,8 @@ final class ProjectedTrackMotionSyncSupport {
                     sceneDocument,
                     label,
                     List.of(
-                            () -> core.resolver.construct(
-                                    "cubism.editor-model.simple-undo.create", label, temporaryMap, null),
+                            () -> core.handles()
+                                    .construct("cubism.editor-model.simple-undo.create", label, temporaryMap, null),
                             () -> core.handles()
                                     .tempMotionSyncMapTempoInfoListUndo()
                                     .invoke(temporaryMap)),

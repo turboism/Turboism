@@ -3,31 +3,19 @@ package dev.turboism.automesh.host;
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.MaterializedVerificationRecords;
 import dev.turboism.mapping.verification.StaticSelector;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
- * Exact reviewed Auto Mesh Generate funnel selectors for every supported Cubism artifact.
+ * Exact reviewed Auto Mesh Generate funnel selectors loaded from materialized {@code automesh}
+ * static verification records.
  *
- * <p>The four funnel members pin {@code AutoMeshUtil.updateMeshFromInspector_inModelingMode} and
- * {@code AutoMeshUtil_InMeshEditor.updateMeshFromInspector_inMeshEditorMode}. The guard refuses any
- * host whose funnel mismatches its tuple, and the transformer fails closed on unexpected method
- * cardinality.</p>
- *
- * <p>The funnel package and both method names stay identical across all reviewed builds. Builds
- * that predate the undo-group funnel pass the extension list only; later builds also pass
- * {@code GroupUndo} and {@code Function0}. Each artifact keeps its own mapping identities.</p>
- *
- * <p>Three container constructor selectors anchor each profile because every reviewed build
- * declares one public {@code (CECompletePack)V} constructor per container, whereas private panel
- * fields changed generic ownership between 5.2.03 and 5.3.00.</p>
+ * <p>All funnel owners, descriptors, and container constructor selectors are externalized in
+ * {@code compatibility/cubism/verification-src/automesh.json} and statically verified against
+ * every reviewed Cubism Editor jar.</p>
  */
 public record AutoMeshHostProfile(
         String hostVersion,
@@ -38,6 +26,9 @@ public record AutoMeshHostProfile(
         StaticSelector modelingDialogPanelConstructor,
         StaticSelector modelingPopupDialogConstructor,
         StaticSelector meshEditorPopupDialogConstructor) {
+
+    /** Verification family name backing this profile. */
+    private static final String VERIFICATION_FAMILY = "automesh";
 
     /** Alias of the modeling-mode funnel owner class selector. */
     public static final String MODELING_FUNNEL_OWNER_ALIAS = "cubism.automesh.funnel.modeling-mode.owner";
@@ -62,66 +53,6 @@ public record AutoMeshHostProfile(
     /** Alias of the mesh-editor popup dialog constructor selector. */
     public static final String MESH_EDITOR_POPUP_DIALOG_CONSTRUCTOR_ALIAS =
             "cubism.automesh.container.mesh-editor-popup-dialog.constructor";
-
-    private static final int ACCESS_PUBLIC = StaticSelector.ACCESS_PUBLIC;
-
-    /** Reviewed table that scopes the funnel and container owners of every build. */
-    private static final String FUNNEL_TABLE = "automesh-funnel";
-
-    /** Table value naming the modeling-mode funnel owner. */
-    private static final String FUNNEL_OWNER_ID = "funnelOwner";
-
-    /** Table value naming the modeling-mode funnel member. */
-    private static final String MODELING_FUNNEL_NAME_ID = "modelingFunnelName";
-
-    /** Table value naming the mesh-editor funnel owner. */
-    private static final String MESH_EDITOR_FUNNEL_OWNER_ID = "meshEditorFunnelOwner";
-
-    /** Table value naming the mesh-editor funnel member. */
-    private static final String MESH_EDITOR_FUNNEL_NAME_ID = "meshEditorFunnelName";
-
-    /** Table value naming the pack parameter type shared by every funnel. */
-    private static final String COMPLETE_PACK_TYPE_ID = "completePackType";
-
-    /** Table value naming the UI event parameter type shared by every funnel. */
-    private static final String EVENT_TYPE_ID = "eventType";
-
-    /** Table value naming the mesh-target list parameter type shared by every funnel. */
-    private static final String MESH_LIST_TYPE_ID = "meshListType";
-
-    /** Table value naming the undo-group parameter type of the grouped modeling funnel. */
-    private static final String UNDO_GROUP_TYPE_ID = "undoGroupType";
-
-    /** Table value naming the completion-callback parameter type of the grouped funnel. */
-    private static final String COMPLETION_CALLBACK_TYPE_ID = "completionCallbackType";
-
-    /** Table value naming the top-toolbar dialog panel owner. */
-    private static final String MODELING_DIALOG_PANEL_ID = "modelingDialogPanelOwner";
-
-    /** Table value naming the modeling-mode popup dialog owner. */
-    private static final String MODELING_POPUP_DIALOG_ID = "modelingPopupDialogOwner";
-
-    /** Table value naming the mesh-editor popup dialog owner. */
-    private static final String MESH_EDITOR_POPUP_DIALOG_ID = "meshEditorPopupDialogOwner";
-
-    /** Table value naming the only container constructor every build declares. */
-    private static final String CONTAINER_CONSTRUCTOR_DESCRIPTOR_ID = "containerConstructorDescriptor";
-
-    /** Table flag stating the funnel takes the undo group and completion callback. */
-    private static final String UNDO_GROUP_FLAG = "includesUndoGroup";
-
-    /** Reviewed versions the funnel table declares. */
-    private static final Set<String> REVIEWED_VERSIONS =
-            ReviewedResourceTable.load(FUNNEL_TABLE).keySet();
-
-    /** Opening token of a JVM method descriptor. */
-    private static final String DESCRIPTOR_PREFIX = "(";
-
-    /** Closing token of a JVM method descriptor, stating the void return. */
-    private static final String DESCRIPTOR_SUFFIX = ")V";
-
-    /** Exact artifact-to-profile table derived from {@link ReviewedHostArtifacts#all()}. */
-    private static final Map<HostArtifactDigest, AutoMeshHostProfile> BY_ARTIFACT = buildProfilesByArtifact();
 
     public AutoMeshHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
@@ -169,7 +100,8 @@ public record AutoMeshHostProfile(
     }
 
     /**
-     * Resolves the reviewed funnel selectors for a host artifact.
+     * Resolves the reviewed funnel selectors for a host artifact from its materialized static
+     * verification record.
      *
      * @param artifact digest of the host jar actually loaded
      * @return the matching profile, or empty when the artifact is not a reviewed build
@@ -177,11 +109,13 @@ public record AutoMeshHostProfile(
      */
     public static Optional<AutoMeshHostProfile> forArtifact(final HostArtifactDigest artifact) {
         Objects.requireNonNull(artifact, "artifact");
-        return Optional.ofNullable(BY_ARTIFACT.get(artifact));
+        return MaterializedVerificationRecords.loadForArtifact(VERIFICATION_FAMILY, artifact)
+                .map(AutoMeshHostProfile::fromRecord);
     }
 
     /**
-     * Resolves the reviewed funnel selectors for a reviewed Cubism version.
+     * Resolves the reviewed funnel selectors for a reviewed Cubism version from its materialized
+     * static verification record.
      *
      * @param hostVersion exact reviewed Cubism version string
      * @return the matching profile, or empty when the version is not reviewed
@@ -189,114 +123,19 @@ public record AutoMeshHostProfile(
      */
     public static Optional<AutoMeshHostProfile> forReviewedVersion(final String hostVersion) {
         Objects.requireNonNull(hostVersion, "hostVersion");
-        if (!REVIEWED_VERSIONS.contains(hostVersion)) return Optional.empty();
-        return Optional.of(
-                reviewedProfile(hostVersion, "cubism.mapping.v" + hostVersion.replace('.', '_') + ".automesh."));
+        return MaterializedVerificationRecords.loadForVersion(VERIFICATION_FAMILY, hostVersion)
+                .map(AutoMeshHostProfile::fromRecord);
     }
 
-    /**
-     * Builds the modeling-mode funnel descriptor the table declares for one version.
-     *
-     * <p>The {@code includesUndoGroup} flag decides whether the caller also passes the undo group
-     * it began and the completion callback it runs after the mesh update.</p>
-     */
-    private static String modelingFunnelDescriptor(final String hostVersion) {
-        final String parameters = value(hostVersion, COMPLETE_PACK_TYPE_ID)
-                + value(hostVersion, EVENT_TYPE_ID)
-                + value(hostVersion, MESH_LIST_TYPE_ID);
-        final String grouped = ReviewedResourceTable.flag(FUNNEL_TABLE, hostVersion, UNDO_GROUP_FLAG)
-                ? value(hostVersion, UNDO_GROUP_TYPE_ID) + value(hostVersion, COMPLETION_CALLBACK_TYPE_ID)
-                : "";
-        return DESCRIPTOR_PREFIX + parameters + grouped + DESCRIPTOR_SUFFIX;
-    }
-
-    private static String value(final String hostVersion, final String id) {
-        return ReviewedResourceTable.value(FUNNEL_TABLE, hostVersion, id);
-    }
-
-    /**
-     * Builds the mesh-editor funnel descriptor: pack, event and the mesh targets, and nothing else.
-     */
-    private static String meshEditorFunnelDescriptor(final String hostVersion) {
-        return DESCRIPTOR_PREFIX
-                + value(hostVersion, COMPLETE_PACK_TYPE_ID)
-                + value(hostVersion, EVENT_TYPE_ID)
-                + value(hostVersion, MESH_LIST_TYPE_ID)
-                + DESCRIPTOR_SUFFIX;
-    }
-
-    private static Map<HostArtifactDigest, AutoMeshHostProfile> buildProfilesByArtifact() {
-        final Map<HostArtifactDigest, AutoMeshHostProfile> profiles = new LinkedHashMap<>();
-        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
-            final String version = ReviewedHostArtifacts.cubismVersionOf(artifact)
-                    .orElseThrow(() -> new IllegalStateException("Missing Cubism version for reviewed artifact"));
-            final AutoMeshHostProfile profile = forReviewedVersion(version)
-                    .orElseThrow(() -> new IllegalStateException("Unsupported reviewed AutoMesh version: " + version));
-            profiles.put(artifact, profile);
-        }
-        return Map.copyOf(profiles);
-    }
-
-    private static AutoMeshHostProfile reviewedProfile(final String hostVersion, final String mappingIdPrefix) {
-        final String funnelOwner = value(hostVersion, FUNNEL_OWNER_ID);
-        final String modelingFunnelName = value(hostVersion, MODELING_FUNNEL_NAME_ID);
-        final String meshEditorFunnelOwner = value(hostVersion, MESH_EDITOR_FUNNEL_OWNER_ID);
-        final String meshEditorFunnelName = value(hostVersion, MESH_EDITOR_FUNNEL_NAME_ID);
+    private static AutoMeshHostProfile fromRecord(final MaterializedVerificationRecords.Loaded record) {
         return new AutoMeshHostProfile(
-                hostVersion,
-                StaticSelector.classSelector(
-                        mappingIdPrefix + "modeling_mode_owner", MODELING_FUNNEL_OWNER_ALIAS, funnelOwner),
-                StaticSelector.method(
-                        mappingIdPrefix + "modeling_mode_funnel",
-                        MODELING_FUNNEL_ALIAS,
-                        funnelOwner,
-                        modelingFunnelName,
-                        modelingFunnelDescriptor(hostVersion),
-                        ACCESS_PUBLIC),
-                StaticSelector.classSelector(
-                        mappingIdPrefix + "mesh_editor_mode_owner",
-                        MESH_EDITOR_FUNNEL_OWNER_ALIAS,
-                        meshEditorFunnelOwner),
-                StaticSelector.method(
-                        mappingIdPrefix + "mesh_editor_mode_funnel",
-                        MESH_EDITOR_FUNNEL_ALIAS,
-                        meshEditorFunnelOwner,
-                        meshEditorFunnelName,
-                        meshEditorFunnelDescriptor(hostVersion),
-                        ACCESS_PUBLIC),
-                containerConstructor(
-                        mappingIdPrefix + "modeling_dialog_panel_constructor",
-                        MODELING_DIALOG_PANEL_CONSTRUCTOR_ALIAS,
-                        hostVersion,
-                        MODELING_DIALOG_PANEL_ID),
-                containerConstructor(
-                        mappingIdPrefix + "modeling_popup_dialog_constructor",
-                        MODELING_POPUP_DIALOG_CONSTRUCTOR_ALIAS,
-                        hostVersion,
-                        MODELING_POPUP_DIALOG_ID),
-                containerConstructor(
-                        mappingIdPrefix + "mesh_editor_popup_dialog_constructor",
-                        MESH_EDITOR_POPUP_DIALOG_CONSTRUCTOR_ALIAS,
-                        hostVersion,
-                        MESH_EDITOR_POPUP_DIALOG_ID));
-    }
-
-    /**
-     * Builds the constructor selector of one container.
-     *
-     * <p>The constructor every reviewed build declares takes the complete pack and nothing else,
-     * so the table states that single descriptor once per row.</p>
-     */
-    private static StaticSelector containerConstructor(
-            final String mappingId, final String alias, final String hostVersion, final String ownerId) {
-        return new StaticSelector(
-                mappingId,
-                alias,
-                StaticSelector.Kind.CONSTRUCTOR,
-                value(hostVersion, ownerId),
-                "<init>",
-                value(hostVersion, CONTAINER_CONSTRUCTOR_DESCRIPTOR_ID),
-                ACCESS_PUBLIC,
-                StaticSelector.ACCESS_STATIC);
+                record.cubismVersion(),
+                record.requireSelector(MODELING_FUNNEL_OWNER_ALIAS),
+                record.requireSelector(MODELING_FUNNEL_ALIAS),
+                record.requireSelector(MESH_EDITOR_FUNNEL_OWNER_ALIAS),
+                record.requireSelector(MESH_EDITOR_FUNNEL_ALIAS),
+                record.requireSelector(MODELING_DIALOG_PANEL_CONSTRUCTOR_ALIAS),
+                record.requireSelector(MODELING_POPUP_DIALOG_CONSTRUCTOR_ALIAS),
+                record.requireSelector(MESH_EDITOR_POPUP_DIALOG_CONSTRUCTOR_ALIAS));
     }
 }
