@@ -28,6 +28,7 @@ public final class MappingUpdateCandidateValidator extends AbstractJsonValidator
     private static final Set<String> SELECTED = Set.of("owner", "name", "descriptor");
     private static final Set<String> STATE = Set.of("kind", "runtime");
 
+    /** Creates a validator for exact-byte mapping-update candidate documents. */
     public MappingUpdateCandidateValidator() {
         super("turboism.mapping.update.candidate", "MAPPING_UPDATE_CANDIDATE", 1, TOP);
     }

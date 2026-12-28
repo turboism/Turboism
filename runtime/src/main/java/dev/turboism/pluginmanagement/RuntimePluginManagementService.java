@@ -985,46 +985,99 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         synchronized (PluginUpdateGate.rootLock(home)) {
             synchronized (mutationLock) {
                 if (pending.recoveryRequired()) return pendingRecoveryRequired();
-                final List<Path> archives = installedPaths(pluginId);
-                if (archives.isEmpty()) {
-                    return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
-                }
-                final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
-                if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
-                    final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
-                    if (hotResult.succeeded()) {
-                        final Path installedPath = archives.get(0);
-                        try {
-                            if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
-                                if (PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId)
-                                        && !Files.exists(installedPath, LinkOption.NOFOLLOW_LINKS)) {
-                                    hotReloadCoordinator.clearCrashFault(pluginId);
-                                    installedSummaryCache.clear();
-                                    return OperationResult.accepted(
-                                            "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
-                                }
-                            } else {
-                                Files.deleteIfExists(installedPath);
-                                hotReloadCoordinator.clearCrashFault(pluginId);
-                                installedSummaryCache.remove(installedPath);
-                                return OperationResult.accepted(
-                                        "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
-                            }
-                        } catch (IOException locked) {
-                            // File or directory locked; fall back to staging
-                        }
-                    }
-                }
-                final PendingPluginOperations.StagedUninstall result = pending.stageUninstall(pluginId);
-                if (result.accepted()) {
-                    return OperationResult.accepted(
-                            result.code(), "Plugin uninstall is pending; restart Cubism to apply it.");
-                }
-                return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
-                        ? pendingRecoveryRequired()
-                        : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
+                return uninstallSingleLocked(pluginId);
             }
         }
+    }
+
+    @Override
+    public OperationResult uninstallBatch(final java.util.Collection<String> pluginIds) {
+        final BatchTargets targets = collectNonCoreTargets(pluginIds);
+        if (targets.ids().isEmpty()) {
+            return targets.sawCore()
+                    ? OperationResult.rejected(
+                            "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be uninstalled.")
+                    : OperationResult.rejected("PLUGIN_BATCH_EMPTY", "No plugins were selected.");
+        }
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            synchronized (mutationLock) {
+                if (pending.recoveryRequired()) return pendingRecoveryRequired();
+                int appliedCount = 0;
+                int pendingCount = 0;
+                int failedCount = 0;
+                for (final String pluginId : targets.ids()) {
+                    final OperationResult item = uninstallSingleLocked(pluginId);
+                    if (!item.accepted()) {
+                        if ("PLUGIN_PENDING_RECOVERY_REQUIRED".equals(item.code())) {
+                            return item;
+                        }
+                        failedCount++;
+                    } else if ("PLUGIN_HOT_APPLIED".equals(item.code())) {
+                        appliedCount++;
+                    } else {
+                        pendingCount++;
+                    }
+                }
+                final String summary = formatBatchSummary("Uninstall", appliedCount, pendingCount, failedCount);
+                if (appliedCount == 0 && pendingCount == 0) {
+                    return OperationResult.rejected("PLUGIN_BATCH_UNINSTALL_FAILED", summary);
+                }
+                if (failedCount > 0) {
+                    return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_PARTIAL", summary);
+                }
+                if (pendingCount == 0) {
+                    return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_APPLIED", summary);
+                }
+                return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_PENDING", summary);
+            }
+        }
+    }
+
+    private OperationResult uninstallSingleLocked(final String pluginId) {
+        final List<Path> archives = installedPaths(pluginId);
+        if (archives.isEmpty()) {
+            return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
+        }
+        final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
+        if (hotEligible && hotReloadCoordinator != null) {
+            boolean hotUnloaded = false;
+            try {
+                if (hotReloadCoordinator.isLoaded(pluginId)) {
+                    hotUnloaded = hotReloadCoordinator.hotUnload(pluginId).succeeded();
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to staging uninstall for restart.
+            }
+            if (hotUnloaded) {
+                final Path installedPath = archives.get(0);
+                try {
+                    if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
+                        if (PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId)
+                                && !Files.exists(installedPath, LinkOption.NOFOLLOW_LINKS)) {
+                            clearCrashFaultQuietly(pluginId);
+                            installedSummaryCache.clear();
+                            return OperationResult.accepted(
+                                    "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
+                        }
+                    } else {
+                        Files.deleteIfExists(installedPath);
+                        clearCrashFaultQuietly(pluginId);
+                        installedSummaryCache.remove(installedPath);
+                        return OperationResult.accepted(
+                                "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
+                    }
+                } catch (IOException | RuntimeException locked) {
+                    // File or directory locked; fall back to staging
+                }
+            }
+        }
+        final PendingPluginOperations.StagedUninstall result = pending.stageUninstall(pluginId);
+        if (result.accepted()) {
+            return OperationResult.accepted(result.code(), "Plugin uninstall is pending; restart Cubism to apply it.");
+        }
+        return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
+                ? pendingRecoveryRequired()
+                : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
     }
 
     @Override
@@ -1115,6 +1168,130 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             } catch (RuntimeException failure) {
                 return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
             }
+        }
+    }
+
+    @Override
+    public OperationResult setEnabledBatch(final java.util.Collection<String> pluginIds, final boolean enabled) {
+        final BatchTargets targets = collectNonCoreTargets(pluginIds);
+        if (targets.ids().isEmpty()) {
+            return targets.sawCore()
+                    ? OperationResult.rejected(
+                            "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be disabled.")
+                    : OperationResult.rejected("PLUGIN_BATCH_EMPTY", "No plugins were selected.");
+        }
+        synchronized (mutationLock) {
+            if (pending.recoveryRequired()) return pendingRecoveryRequired();
+            final java.util.LinkedHashMap<String, Path> installedTargets = new java.util.LinkedHashMap<>();
+            int failedCount = 0;
+            for (final String pluginId : targets.ids()) {
+                final Optional<Path> archive = installedArchive(pluginId);
+                if (archive.isPresent()) {
+                    installedTargets.put(pluginId, archive.get());
+                } else {
+                    failedCount++;
+                }
+            }
+            if (installedTargets.isEmpty()) {
+                return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "No selected plugins are installed.");
+            }
+            try {
+                config.setPluginsEnabled(installedTargets.keySet(), enabled);
+            } catch (RuntimeException failure) {
+                return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
+            }
+            int appliedCount = 0;
+            int pendingCount = 0;
+            for (final var entry : installedTargets.entrySet()) {
+                final String pluginId = entry.getKey();
+                final Path archive = entry.getValue();
+                if (hotReloadCoordinator != null) {
+                    try {
+                        if (!enabled) {
+                            if (!hotReloadCoordinator.isLoaded(pluginId)) {
+                                appliedCount++;
+                            } else if (hotReloadCoordinator.hotUnload(pluginId).succeeded()) {
+                                appliedCount++;
+                            } else {
+                                pendingCount++;
+                            }
+                        } else {
+                            if (hotReloadCoordinator.isLoaded(pluginId)) {
+                                appliedCount++;
+                            } else if (hotReloadCoordinator.hotLoad(archive).succeeded()) {
+                                appliedCount++;
+                            } else {
+                                pendingCount++;
+                            }
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Config change already succeeded; fall back to pending restart for this plugin.
+                        pendingCount++;
+                    }
+                } else {
+                    pendingCount++;
+                }
+            }
+            final String summary =
+                    formatBatchSummary(enabled ? "Enable" : "Disable", appliedCount, pendingCount, failedCount);
+            if (failedCount > 0) {
+                return OperationResult.accepted(
+                        enabled ? "PLUGIN_BATCH_ENABLE_PARTIAL" : "PLUGIN_BATCH_DISABLE_PARTIAL", summary);
+            }
+            if (pendingCount == 0) {
+                return OperationResult.accepted(
+                        enabled ? "PLUGIN_BATCH_ENABLE_APPLIED" : "PLUGIN_BATCH_DISABLE_APPLIED", summary);
+            }
+            return OperationResult.accepted(
+                    enabled ? "PLUGIN_BATCH_ENABLE_PENDING" : "PLUGIN_BATCH_DISABLE_PENDING", summary);
+        }
+    }
+
+    private record BatchTargets(Set<String> ids, boolean sawCore) {}
+
+    private static BatchTargets collectNonCoreTargets(final java.util.Collection<String> pluginIds) {
+        if (pluginIds == null || pluginIds.isEmpty()) {
+            return new BatchTargets(Set.of(), false);
+        }
+        final java.util.LinkedHashSet<String> targetIds = new java.util.LinkedHashSet<>();
+        boolean sawCore = false;
+        for (final String pluginId : pluginIds) {
+            if (pluginId == null || pluginId.isBlank()) {
+                continue;
+            }
+            if (CORE_PLUGIN_ID.equals(pluginId)) {
+                sawCore = true;
+                continue;
+            }
+            targetIds.add(pluginId);
+        }
+        return new BatchTargets(targetIds, sawCore);
+    }
+
+    private static String formatBatchSummary(
+            final String verb, final int appliedCount, final int pendingCount, final int failedCount) {
+        final List<String> parts = new ArrayList<>();
+        if (appliedCount > 0) {
+            parts.add(appliedCount + " applied immediately");
+        }
+        if (pendingCount > 0) {
+            parts.add(pendingCount + " pending restart");
+        }
+        if (failedCount > 0) {
+            parts.add(failedCount + " failed");
+        }
+        return verb + " batch completed: " + String.join(", ", parts) + ".";
+    }
+
+    private void clearCrashFaultQuietly(final String pluginId) {
+        final dev.turboism.core.plugin.PluginHotReloadPort coordinator = hotReloadCoordinator;
+        if (coordinator == null) {
+            return;
+        }
+        try {
+            coordinator.clearCrashFault(pluginId);
+        } catch (RuntimeException ignored) {
+            // Best-effort cleanup after plugin archive removal.
         }
     }
 

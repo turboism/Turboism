@@ -1,5 +1,6 @@
 package dev.turboism.internal.core;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -108,6 +109,18 @@ public interface CorePluginManagement extends AutoCloseable {
     OperationResult uninstall(String pluginId);
 
     /**
+     * Stages or hot-applies the removal of multiple installed non-core plugins.
+     *
+     * @param pluginIds the plugin IDs to remove; core plugin IDs are ignored when mixed with
+     *     third-party plugins
+     * @return the aggregated accepted/rejected outcome summarizing immediately applied, pending
+     *     restart, and failed items
+     */
+    default OperationResult uninstallBatch(final Collection<String> pluginIds) {
+        return OperationResult.rejected("PLUGIN_OPERATION_UNAVAILABLE", "Bulk plugin uninstall is unavailable.");
+    }
+
+    /**
      * Records the desired enabled state of an installed plugin.
      *
      * @param pluginId the plugin to enable or disable
@@ -116,6 +129,20 @@ public interface CorePluginManagement extends AutoCloseable {
      *         launch, not immediately
      */
     OperationResult setEnabled(String pluginId, boolean enabled);
+
+    /**
+     * Records the desired enabled state for multiple installed non-core plugins in one atomic
+     * configuration update and hot-loads or hot-unloads plugins where supported.
+     *
+     * @param pluginIds the plugin IDs to enable or disable; core plugin IDs are ignored when
+     *     mixed with third-party plugins
+     * @param enabled the desired enabled state for all specified non-core plugins
+     * @return the aggregated accepted/rejected outcome summarizing immediately applied, pending
+     *     restart, and failed items
+     */
+    default OperationResult setEnabledBatch(final Collection<String> pluginIds, final boolean enabled) {
+        return OperationResult.rejected("PLUGIN_OPERATION_UNAVAILABLE", "Bulk plugin state update is unavailable.");
+    }
 
     /**
      * Disables every installed non-core plugin in one atomic configuration update and hot-unloads
