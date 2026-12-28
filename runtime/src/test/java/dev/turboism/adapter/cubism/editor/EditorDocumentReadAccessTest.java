@@ -2493,6 +2493,219 @@ class EditorDocumentReadAccessTest {
         assertThrows(IllegalStateException.class, () -> modelTrack.setTextStyle(updatedStyle));
     }
 
+    @Test
+    void readsAndWritesTrackGuideAndBezierForceFixSmoothHandleWithUndoAndPreservation() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneDocument sceneDoc = sceneDocument(fixture, 0);
+
+        // 1. Track guide read / write / Undo
+        final var modelTrack = scene.tracks().get(0);
+        assertFalse(modelTrack.guide());
+        final int undoBeforeGuide = sceneDoc.editMode.began;
+        modelTrack.setGuide(true);
+        assertEquals(undoBeforeGuide + 1, sceneDoc.editMode.began);
+        assertTrue(model.animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .guide());
+
+        sceneDoc.currentEditMode().lastCommitted.undo();
+        assertFalse(model.animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .guide());
+
+        // 2. Keyframe forceFixSmoothHandle read / write / Undo
+        final AnimationAttribute floatAttr = modelTrack.attributes().stream()
+                .filter(a -> a.kind() == AnimationAttributeKind.FLOAT)
+                .findFirst()
+                .orElseThrow();
+        final int targetFrame = 30;
+        assertEquals(
+                java.util.Optional.of(false),
+                floatAttr.keyframes().stream()
+                        .filter(k -> k.frame() == targetFrame)
+                        .findFirst()
+                        .orElseThrow()
+                        .forceFixSmoothHandle());
+
+        final int undoBeforeLock = sceneDoc.editMode.began;
+        floatAttr.setForceFixSmoothHandle(targetFrame, true);
+        assertEquals(undoBeforeLock + 1, sceneDoc.editMode.began);
+        final AnimationAttribute refreshedAfterLock =
+                model.animationDocuments().get(0).scenes().get(0).tracks().get(0).attributes().stream()
+                        .filter(a -> a.guid().equals(floatAttr.guid()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(
+                java.util.Optional.of(true),
+                refreshedAfterLock.keyframes().stream()
+                        .filter(k -> k.frame() == targetFrame)
+                        .findFirst()
+                        .orElseThrow()
+                        .forceFixSmoothHandle());
+
+        sceneDoc.currentEditMode().lastCommitted.undo();
+        final AnimationAttribute refreshedAfterUndo =
+                model.animationDocuments().get(0).scenes().get(0).tracks().get(0).attributes().stream()
+                        .filter(a -> a.guid().equals(floatAttr.guid()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(
+                java.util.Optional.of(false),
+                refreshedAfterUndo.keyframes().stream()
+                        .filter(k -> k.frame() == targetFrame)
+                        .findFirst()
+                        .orElseThrow()
+                        .forceFixSmoothHandle());
+
+        // 3. Error cases: missing frame, non-FLOAT attribute, read-only attribute
+        assertThrows(IllegalArgumentException.class, () -> floatAttr.setForceFixSmoothHandle(9999, true));
+
+        final AnimationAttribute nonFloatAttr = modelTrack.attributes().stream()
+                .filter(a -> a.kind() != AnimationAttributeKind.FLOAT)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(nonFloatAttr.keyframes().get(0).forceFixSmoothHandle().isEmpty());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> nonFloatAttr.setForceFixSmoothHandle(
+                        nonFloatAttr.keyframes().get(0).frame(), true));
+
+        floatAttr.setEditable(false);
+        try {
+            assertThrows(IllegalStateException.class, () -> floatAttr.setForceFixSmoothHandle(targetFrame, true));
+        } finally {
+            floatAttr.setEditable(true);
+        }
+
+        // 4. Preservation of forceFixSmoothHandle=true on a handle-less keyframe across transforms & template
+        // Create a fresh keyframe at frame 10 with no handles, then set forceFixSmoothHandle=true
+        floatAttr.setKeyframe(10, 0.25, AnimationCurveType.SMOOTH);
+        floatAttr.setForceFixSmoothHandle(10, true);
+        final AnimationKeyframe key10 = model
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .attributes()
+                .stream()
+                .filter(a -> a.guid().equals(floatAttr.guid()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .filter(k -> k.frame() == 10)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(true), key10.forceFixSmoothHandle());
+
+        // offsetKeyframes: 10 -> 15
+        floatAttr.offsetKeyframes(5);
+        final AnimationKeyframe key15 = model
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .attributes()
+                .stream()
+                .filter(a -> a.guid().equals(floatAttr.guid()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .filter(k -> k.frame() == 15)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(true), key15.forceFixSmoothHandle());
+
+        // scaleKeyframeTimes: 15 -> 20 (origin=10, factor=2.0)
+        floatAttr.scaleKeyframeTimes(2.0, 10);
+        final AnimationKeyframe key20 = model
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .attributes()
+                .stream()
+                .filter(a -> a.guid().equals(floatAttr.guid()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .filter(k -> k.frame() == 20)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(true), key20.forceFixSmoothHandle());
+
+        // quantizeKeyframes: 20 -> 24 (step=8)
+        floatAttr.quantizeKeyframes(8);
+        final AnimationKeyframe key24 = model
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .attributes()
+                .stream()
+                .filter(a -> a.guid().equals(floatAttr.guid()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .filter(k -> k.frame() == 24)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(true), key24.forceFixSmoothHandle());
+
+        // captureTemplate / applyTemplate
+        final var template = scene.captureTemplate(modelTrack.guid(), 24, 24);
+        assertEquals(
+                java.util.Optional.of(true),
+                template.rows().stream()
+                        .filter(r -> r.attributeId().equals(floatAttr.id()))
+                        .findFirst()
+                        .orElseThrow()
+                        .keyframes()
+                        .get(0)
+                        .forceFixSmoothHandle());
+        scene.applyTemplate(template, modelTrack.guid(), 40, false);
+        final AnimationKeyframe key40 = model
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0)
+                .attributes()
+                .stream()
+                .filter(a -> a.guid().equals(floatAttr.guid()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .filter(k -> k.frame() == 40)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(true), key40.forceFixSmoothHandle());
+    }
+
     private static TrackSource findChildByGuid(final GroupTrack root, final String guid) {
         return root.childTracks().stream()
                 .filter(t -> t.guid().value().equals(guid))
@@ -3173,6 +3386,7 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.track-source.visible", TrackSource.class, "visible", "()Z"));
         values.add(method("cubism.editor-model.track-source.mute", TrackSource.class, "mute", "()Z"));
         values.add(method("cubism.editor-model.track-source.repeat", TrackSource.class, "repeat", "()Z"));
+        values.add(method("cubism.editor-model.track-source.guide", TrackSource.class, "guide", "()Z"));
         values.add(method("cubism.editor-model.track-source.key-frames", TrackSource.class, "keyFrames", "()[I"));
         values.add(method(
                 "cubism.editor-model.track-source.effect-manager",
@@ -3308,6 +3522,11 @@ class EditorDocumentReadAccessTest {
                 "cubism.editor-model.bezier-point.prev", BezierPt.class, "prev", "()L" + internal(CtrlPt.class) + ";"));
         values.add(method(
                 "cubism.editor-model.bezier-point.next", BezierPt.class, "next", "()L" + internal(CtrlPt.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.bezier-point.force-fix-smooth-handle",
+                BezierPt.class,
+                "forceFixSmoothHandle",
+                "()Z"));
         values.add(StaticSelector.classSelector("cubism.editor-model.bezier-ctrl-point.class", internal(CtrlPt.class)));
         values.add(method("cubism.editor-model.bezier-ctrl-point.pos", CtrlPt.class, "posF", "()F"));
         values.add(method("cubism.editor-model.bezier-ctrl-point.value", CtrlPt.class, "doubleValue", "()D"));
@@ -3558,6 +3777,11 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.bezier-ctrl-point.set-pos", CtrlPt.class, "setPos", "(F)V"));
         values.add(method("cubism.editor-model.bezier-ctrl-point.set-value", CtrlPt.class, "setValue", "(D)V"));
         values.add(method("cubism.editor-model.bezier-ctrl-point.set-corner", CtrlPt.class, "setCorner", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.bezier-point.set-force-fix-smooth-handle",
+                BezierPt.class,
+                "setForceFixSmoothHandle",
+                "(Z)V"));
         values.add(method(
                 "cubism.editor-model.mutable-sequence.force-update", MutableSequence.class, "forceUpdate", "()V"));
         values.add(method(
@@ -3893,6 +4117,7 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.track-source.set-start", TrackSource.class, "setStart", "(I)V"));
         values.add(method("cubism.editor-model.track-source.set-duration", TrackSource.class, "setDuration", "(I)V"));
         values.add(method("cubism.editor-model.track-source.set-visible", TrackSource.class, "setVisible", "(Z)V"));
+        values.add(method("cubism.editor-model.track-source.set-guide", TrackSource.class, "setGuide", "(Z)V"));
         values.add(method("cubism.editor-model.track-source.set-editable", TrackSource.class, "setEditable", "(Z)V"));
         values.add(method("cubism.editor-model.track-source.set-mute", TrackSource.class, "setMute", "(Z)V"));
         values.add(method("cubism.editor-model.track-source.set-repeat", TrackSource.class, "setRepeat", "(Z)V"));

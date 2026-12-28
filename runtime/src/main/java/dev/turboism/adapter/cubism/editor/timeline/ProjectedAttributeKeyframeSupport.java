@@ -230,6 +230,19 @@ final class ProjectedAttributeKeyframeSupport {
         return true;
     }
 
+    boolean matchesForceFixSmoothHandle(final Object sequence, final int frame, final boolean expected) {
+        final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
+        if (point == null) {
+            return false;
+        }
+        core.requireInstance(
+                "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
+        return core.flag(
+                        core.handles().bezierPointForceFixSmoothHandle().invoke(point),
+                        "Editor animation bezier force-fix smooth handle")
+                == expected;
+    }
+
     private static boolean matchesHandle(final HandleData actual, final AnimationBezierHandle expected) {
         return actual != null
                 && Float.compare(actual.frame(), expected.frame()) == 0
@@ -247,12 +260,12 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     private void insertKeys(final List<KeyData> keys) {
-        final boolean handles =
-                kind == AnimationAttributeKind.FLOAT && keys.stream().anyMatch(KeyData::hasHandles);
+        final boolean bezierState =
+                kind == AnimationAttributeKind.FLOAT && keys.stream().anyMatch(KeyData::hasBezierState);
         for (KeyData key : keys) {
             insertKey(key);
         }
-        if (handles) {
+        if (bezierState) {
             restoreHandles(keys);
             core.handles().mutableSequenceForceUpdate().invoke(core.mutableSequence(attribute));
         }
@@ -276,14 +289,14 @@ final class ProjectedAttributeKeyframeSupport {
         }
     }
 
-    /** Re-applies stored bezier handles onto the freshly inserted keys. */
+    /** Re-applies stored bezier handles and smooth-handle lock onto the freshly inserted keys. */
     void restoreHandles(final List<KeyData> keys) {
         final Object sequence = core.mutableSequence(attribute);
         if (sequence == null) {
             return;
         }
         for (KeyData key : keys) {
-            if (!key.hasHandles()) {
+            if (!key.hasBezierState()) {
                 continue;
             }
             final Object point = core.handles().mutableSequencePoint().invoke(sequence, key.frame());
@@ -294,6 +307,9 @@ final class ProjectedAttributeKeyframeSupport {
                     "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
             restoreHandle(core.handles().bezierPointPrev().invoke(point), key.inHandle());
             restoreHandle(core.handles().bezierPointNext().invoke(point), key.outHandle());
+            if (key.forceFixSmoothHandle() != null) {
+                core.handles().bezierPointSetForceFixSmoothHandle().invoke(point, key.forceFixSmoothHandle());
+            }
         }
     }
 
@@ -327,6 +343,7 @@ final class ProjectedAttributeKeyframeSupport {
             final AnimationCurveType curveType;
             final HandleData inHandle;
             final HandleData outHandle;
+            final Boolean forceFixSmoothHandle;
             if (sequence != null) {
                 curveType =
                         core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, frame));
@@ -334,6 +351,7 @@ final class ProjectedAttributeKeyframeSupport {
                 if (bezier == null) {
                     inHandle = null;
                     outHandle = null;
+                    forceFixSmoothHandle = null;
                 } else {
                     core.requireInstance(
                             "cubism.editor-model.bezier-point.class",
@@ -342,11 +360,15 @@ final class ProjectedAttributeKeyframeSupport {
                     inHandle = handleData(core, core.handles().bezierPointPrev().invoke(bezier));
                     outHandle =
                             handleData(core, core.handles().bezierPointNext().invoke(bezier));
+                    forceFixSmoothHandle = core.flag(
+                            core.handles().bezierPointForceFixSmoothHandle().invoke(bezier),
+                            "Editor animation bezier force-fix smooth handle");
                 }
             } else {
                 curveType = null;
                 inHandle = null;
                 outHandle = null;
+                forceFixSmoothHandle = null;
             }
             keys.add(new KeyData(
                     frame,
@@ -355,7 +377,8 @@ final class ProjectedAttributeKeyframeSupport {
                     point == null ? 0.0F : point[1],
                     curveType,
                     inHandle,
-                    outHandle));
+                    outHandle,
+                    forceFixSmoothHandle));
         }
         return keys;
     }

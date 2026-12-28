@@ -3,7 +3,7 @@
   "description": "Monotonic package-level upper-bound ratchet for remaining per-call string-alias dispatches (direct VerifiedMemberResolver and lazy-map *CallSites wrappers) in runtime/src/main/java. Migrate packages to genuinely prebound VerifiedCallSiteBundle handle tables and tighten or remove entries as counts drop.",
   "packages": {
     "dev.turboism.adapter.cubism.backup": 29,
-    "dev.turboism.adapter.cubism.command": 609,
+    "dev.turboism.adapter.cubism.command": 599,
     "dev.turboism.adapter.cubism.core": 17,
     "dev.turboism.adapter.cubism.edit": 27,
     "dev.turboism.adapter.cubism.editor": 404,
