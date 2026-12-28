@@ -4,28 +4,32 @@ import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOpera
 
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot;
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoRenderStaging;
+import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VolumeEnvelopePoint;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
-/**
- * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
- * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
- * validates active document state, and resolves verified native selectors before mutating or writing.
- * import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
- *
- * /** Package-private executor for PNG sequence, animated GIF, video, and sound-scene commands. */
+/** Package-private executor for PNG sequence, animated GIF, video, and sound-scene commands. */
 final class VerifiedMediaExportCommandExecutor {
 
     private final VerifiedEditorFileCommandOperations ops;
@@ -97,11 +101,25 @@ final class VerifiedMediaExportCommandExecutor {
         try {
             final Object frameTime = ops.resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
             final String format = "%s_%0" + options.zeroPadDigits() + "d.png";
+            final int outputFrameCount =
+                    computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
             Path firstFrame = null;
-            for (int frame = bounds.startFrame(); frame <= bounds.endFrame(); frame++) {
-                ops.resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, frame);
-                final Path frameFile = outputDir.resolve(String.format(Locale.ROOT, format, baseName, frame));
-                renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
+            int lastSceneFrame = Integer.MIN_VALUE;
+            Path lastFrameFile = null;
+            for (int outputIndex = 0; outputIndex < outputFrameCount; outputIndex++) {
+                final int sceneFrame = mapOutputFrameToSceneFrame(
+                        outputIndex, bounds.startFrame(), bounds.endFrame(), bounds.sceneFps(), bounds.outputFps());
+                final int fileNumber = bounds.startFrame() + outputIndex;
+                final Path frameFile = outputDir.resolve(String.format(Locale.ROOT, format, baseName, fileNumber));
+                if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
+                    Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } else {
+                    ops.resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, sceneFrame);
+                    renderAndWriteFramePngWithQuality(
+                            renderCtx, frameTime, imageUnpremultiply, frameFile, options.quality());
+                    lastSceneFrame = sceneFrame;
+                    lastFrameFile = frameFile;
+                }
                 if (firstFrame == null) {
                     firstFrame = frameFile;
                 }
@@ -117,7 +135,7 @@ final class VerifiedMediaExportCommandExecutor {
                 }
             }
             return executed(command);
-        } catch (RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             return failed(command);
         } finally {
             ops.resolver.invoke(MEDIA_RENDER_CTX_DISPOSE, renderCtx);
@@ -192,7 +210,7 @@ final class VerifiedMediaExportCommandExecutor {
             gifArgs[gifContract.canvasArgIndex()] = canvas;
             gifArgs[gifContract.widthArgIndex()] = bounds.width();
             gifArgs[gifContract.heightArgIndex()] = bounds.height();
-            gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.fps()));
+            gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.outputFps()));
             gifArgs[gifContract.outputFileArgIndex()] = outputPath.toFile();
             gifArgs[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
             gifArgs[gifContract.qualityArgIndex()] = options.quality();
@@ -200,7 +218,7 @@ final class VerifiedMediaExportCommandExecutor {
                 gifArgs[falseFlagIndex] = Boolean.FALSE;
             }
             gifArgs[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
-            gifArgs[gifContract.fpsArgIndex()] = bounds.fps();
+            gifArgs[gifContract.fpsArgIndex()] = bounds.outputFps();
             gifArgs[gifContract.progressMonitorArgIndex()] = progressMonitor;
             gifArgs[gifContract.firstListArgIndex()] = list1;
             gifArgs[gifContract.secondListArgIndex()] = list2;
@@ -214,7 +232,23 @@ final class VerifiedMediaExportCommandExecutor {
     private static final long VIDEO_ENCODE_TIMEOUT_SECONDS = 300L;
     private static final double MIN_AUDIO_VOLUME_DB = -96.0;
     private static final double MAX_AUDIO_VOLUME_DB = 24.0;
+    private static final double VOLUME_CONSTANT_EPSILON_DB = 1e-4;
+    private static final double VOLUME_ENVELOPE_EPSILON_DB = 1e-3;
+    private static final double FPS_EQUALITY_EPSILON = 1e-9;
+    static final int FILTER_COMPLEX_SCRIPT_THRESHOLD = 4096;
     private static final int ALOOP_MAX_SIZE_SAMPLES = Integer.MAX_VALUE;
+    private static final String PNG_FORMAT_NAME = "png";
+    private static final int PNG_QUALITY_MIN = 1;
+    private static final int PNG_QUALITY_MAX = 100;
+    private static final float IMAGEIO_MIN_COMPRESSION_QUALITY = 0.0f;
+    private static final float IMAGEIO_MAX_COMPRESSION_QUALITY = 1.0f;
+    private static final String FILTER_COMPLEX_SCRIPT_FILE_NAME = "filter_complex.txt";
+    private static final String DECIMAL_3_FORMAT = "%.3f";
+    private static final String DECIMAL_6_FORMAT = "%.6f";
+    private static final String VOLUME_DB_FORMAT = "%.3fdB";
+    private static final int DB_AMPLITUDE_DIVISOR = 20;
+    private static final String UNITY_LINEAR_GAIN_EXPRESSION = "1.0";
+    private static final double MILLIS_PER_SECOND = 1000.0;
 
     /** Immutable snapshot of an active unmuted sound track captured on the Cubism UI thread. */
     EditorCommandResult exportSceneAsVideo(final ResolvedEditorFileCommand command) {
@@ -295,19 +329,31 @@ final class VerifiedMediaExportCommandExecutor {
                     mediaProfile.renderContext());
             if (renderCtx == null) return VideoRenderStaging.immediate(failed(command));
             final Object frameTime = ops.resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
-            int frameIndex = 0;
-            for (int frame = bounds.startFrame(); frame <= bounds.endFrame(); frame++) {
-                ops.resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, frame);
-                final Path frameFile = tempDir.resolve(String.format(Locale.ROOT, "frame_%06d.png", frameIndex++));
-                renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
+            final int outputFrameCount =
+                    computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
+            int lastSceneFrame = Integer.MIN_VALUE;
+            Path lastFrameFile = null;
+            for (int outputIndex = 0; outputIndex < outputFrameCount; outputIndex++) {
+                final int sceneFrame = mapOutputFrameToSceneFrame(
+                        outputIndex, bounds.startFrame(), bounds.endFrame(), bounds.sceneFps(), bounds.outputFps());
+                final Path frameFile = tempDir.resolve(String.format(Locale.ROOT, "frame_%06d.png", outputIndex));
+                if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
+                    Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } else {
+                    ops.resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, sceneFrame);
+                    renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
+                    lastSceneFrame = sceneFrame;
+                    lastFrameFile = frameFile;
+                }
             }
             staged = true;
             return new VideoRenderStaging(
                     null,
                     tempDir,
-                    bounds.fps(),
+                    bounds.sceneFps(),
+                    bounds.outputFps(),
                     bounds.startFrame(),
-                    bounds.endFrame() - bounds.startFrame() + 1,
+                    bounds.sceneTotalFrames(),
                     options,
                     audioTracks);
         } catch (IOException | RuntimeException failure) {
@@ -326,8 +372,11 @@ final class VerifiedMediaExportCommandExecutor {
         return ops.hasAll(
                 SCENE_ANIMATION,
                 ANIMATION_CURRENT_SCENE,
-                SCENE_ALL_TRACKS,
+                SCENE_ALL_SOUND_TRACKS,
                 MEDIA_SOUND_TRACK,
+                MEDIA_SOUND_TRACK_ENTRY_TRACK,
+                MEDIA_SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK,
+                MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME,
                 MEDIA_SOUND_TRACK_DEFAULT_VOLUME,
                 MEDIA_SOUND_TRACK_START_FRAME,
                 MEDIA_TRACK_IS_SOUND_TRACK,
@@ -342,11 +391,13 @@ final class VerifiedMediaExportCommandExecutor {
                 MEDIA_LINKED_TRACK_RESOURCE_REF,
                 MEDIA_RESOURCE_REF_SRC_FILE,
                 MEDIA_SOUND_EFFECT_ATTR_VOLUME,
-                MEDIA_ATTR_VOLUME_DOUBLE_VALUE);
+                MEDIA_ATTR_VOLUME_DOUBLE_VALUE,
+                MEDIA_ATTR_VOLUME_KEY_FRAMES);
     }
 
     /**
-     * Collects active, unmuted, hierarchy-visible sound tracks overlapping {@code [bounds.startFrame(), bounds.endFrame()]}.
+     * Collects active, unmuted, hierarchy-visible top-level and nested sound tracks overlapping
+     * {@code [bounds.startFrame(), bounds.endFrame()]}.
      * Returns {@code null} to fail closed when an active overlapping sound track references a missing or unreadable file.
      */
     private List<VideoAudioTrackSnapshot> collectActiveAudioTracksOnEdt(
@@ -355,14 +406,15 @@ final class VerifiedMediaExportCommandExecutor {
         if (animation == null) return List.of();
         final Object scene = ops.resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
         if (scene == null) return List.of();
-        final Object rawTracks = ops.resolver.invoke(SCENE_ALL_TRACKS, scene);
-        if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
+        final Object rawEntries = ops.resolver.invoke(SCENE_ALL_SOUND_TRACKS, scene);
+        if (!(rawEntries instanceof List<?> entries) || entries.isEmpty()) {
             return List.of();
         }
         final List<VideoAudioTrackSnapshot> snapshots = new ArrayList<>();
-        for (Object track : tracks) {
-            if (track == null) continue;
-            if (!ops.resolver.isInstance(MEDIA_SOUND_TRACK, track)) continue;
+        for (Object entry : entries) {
+            if (entry == null) continue;
+            final Object track = ops.resolver.invoke(MEDIA_SOUND_TRACK_ENTRY_TRACK, entry);
+            if (track == null || !ops.resolver.isInstance(MEDIA_SOUND_TRACK, track)) continue;
             if (!Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_IS_SOUND_TRACK, track))) continue;
             if (Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_MUTE, track))) continue;
             final boolean visibleInHierarchy =
@@ -370,12 +422,26 @@ final class VerifiedMediaExportCommandExecutor {
             final boolean soloOrVisible = Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_SOLO_OR_VISIBLE, track));
             if (!visibleInHierarchy || !soloOrVisible) continue;
 
+            final Object parentSceneTrack = ops.resolver.invoke(MEDIA_SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK, entry);
+            if (parentSceneTrack != null) {
+                if (Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_MUTE, parentSceneTrack))) continue;
+                final boolean parentVisible =
+                        Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_VISIBLE_IN_HIERARCHY, parentSceneTrack));
+                final boolean parentSoloOrVisible =
+                        Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_SOLO_OR_VISIBLE, parentSceneTrack));
+                if (!parentVisible || !parentSoloOrVisible) continue;
+            }
+
             final int durationFrames = asInt(ops.resolver.invoke(MEDIA_TRACK_DURATION, track), 0);
             if (durationFrames <= 0) continue;
 
-            final int rawStart = asInt(ops.resolver.invoke(MEDIA_TRACK_START, track), 0);
             final int trackStartFrame =
-                    rawStart != 0 ? rawStart : asInt(ops.resolver.invoke(MEDIA_SOUND_TRACK_START_FRAME, track), 0);
+                    asInt(ops.resolver.invoke(MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME, entry), 0);
+            final int rawLocalStart = asInt(ops.resolver.invoke(MEDIA_TRACK_START, track), 0);
+            final int trackLocalStart = rawLocalStart != 0
+                    ? rawLocalStart
+                    : asInt(ops.resolver.invoke(MEDIA_SOUND_TRACK_START_FRAME, track), 0);
+            final int nestedFrameShift = trackStartFrame - trackLocalStart;
             final int internalOffsetFrames =
                     Math.max(0, asInt(ops.resolver.invoke(MEDIA_TRACK_INTERNAL_OFFSET, track), 0));
             final boolean repeat = Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_IS_REPEAT, track));
@@ -394,35 +460,111 @@ final class VerifiedMediaExportCommandExecutor {
                 return null;
             }
 
-            final double volumeDb = resolveTrackVolumeDb(track, Math.max(bounds.startFrame(), trackStartFrame));
+            final int activeStartFrame = Math.max(bounds.startFrame(), trackStartFrame);
+            final int activeEndFrame = repeat
+                    ? bounds.endFrame()
+                    : (int) Math.min(bounds.endFrame(), (long) trackStartFrame + durationFrames - 1L);
+            final TrackVolumeResolution volume =
+                    resolveTrackVolume(track, activeStartFrame, activeEndFrame, nestedFrameShift, bounds.sceneFps());
             snapshots.add(new VideoAudioTrackSnapshot(
-                    normalizedFile, trackStartFrame, internalOffsetFrames, durationFrames, repeat, volumeDb));
+                    normalizedFile,
+                    trackStartFrame,
+                    internalOffsetFrames,
+                    durationFrames,
+                    repeat,
+                    volume.constantDb(),
+                    volume.envelope()));
         }
         return List.copyOf(snapshots);
     }
 
-    private double resolveTrackVolumeDb(final Object track, final int evalFrame) {
-        double volumeDb = 0.0;
+    private record TrackVolumeResolution(double constantDb, List<VolumeEnvelopePoint> envelope) {}
+
+    private TrackVolumeResolution resolveTrackVolume(
+            final Object track,
+            final int activeStartFrame,
+            final int activeEndFrame,
+            final int nestedFrameShift,
+            final double sceneFps) {
+        double defaultVolumeDb = 0.0;
         final Object rawDefault = ops.resolver.invoke(MEDIA_SOUND_TRACK_DEFAULT_VOLUME, track);
         if (rawDefault instanceof Number num && Double.isFinite(num.doubleValue())) {
-            volumeDb += num.doubleValue();
+            defaultVolumeDb = num.doubleValue();
         }
         final Object soundEffect = ops.resolver.invoke(MEDIA_TRACK_SOUND_EFFECT, track);
         if (soundEffect != null) {
             try {
                 final Object attrVolume = ops.resolver.invoke(MEDIA_SOUND_EFFECT_ATTR_VOLUME, soundEffect);
                 if (attrVolume != null) {
-                    final Object rawAttrValue =
-                            ops.resolver.invoke(MEDIA_ATTR_VOLUME_DOUBLE_VALUE, attrVolume, evalFrame);
-                    if (rawAttrValue instanceof Number num && Double.isFinite(num.doubleValue())) {
-                        volumeDb += num.doubleValue();
+                    final Object rawKeyFrames = ops.resolver.invoke(MEDIA_ATTR_VOLUME_KEY_FRAMES, attrVolume);
+                    if (rawKeyFrames instanceof int[] keyFrames
+                            && keyFrames.length > 1
+                            && activeEndFrame > activeStartFrame) {
+                        final int sampleCount = activeEndFrame - activeStartFrame + 1;
+                        final double[] samples = new double[sampleCount];
+                        double minDb = Double.POSITIVE_INFINITY;
+                        double maxDb = Double.NEGATIVE_INFINITY;
+                        for (int offset = 0; offset < sampleCount; offset++) {
+                            final int evalFrame = (activeStartFrame + offset) - nestedFrameShift;
+                            final double value = evaluateAttrVolumeDb(defaultVolumeDb, attrVolume, evalFrame);
+                            samples[offset] = value;
+                            if (value < minDb) minDb = value;
+                            if (value > maxDb) maxDb = value;
+                        }
+                        if (maxDb - minDb > VOLUME_CONSTANT_EPSILON_DB) {
+                            return new TrackVolumeResolution(samples[0], compressCollinearEnvelope(samples, sceneFps));
+                        }
+                        return new TrackVolumeResolution(samples[0], List.of());
                     }
+                    final double constantDb =
+                            evaluateAttrVolumeDb(defaultVolumeDb, attrVolume, activeStartFrame - nestedFrameShift);
+                    return new TrackVolumeResolution(constantDb, List.of());
                 }
             } catch (RuntimeException ignored) {
                 // Fall back to default volume when the sound effect volume attribute is uninitialized.
             }
         }
+        return new TrackVolumeResolution(clampVolumeDb(defaultVolumeDb), List.of());
+    }
+
+    private double evaluateAttrVolumeDb(final double defaultVolumeDb, final Object attrVolume, final int evalFrame) {
+        double volumeDb = defaultVolumeDb;
+        final Object rawAttrValue = ops.resolver.invoke(MEDIA_ATTR_VOLUME_DOUBLE_VALUE, attrVolume, evalFrame);
+        if (rawAttrValue instanceof Number num && Double.isFinite(num.doubleValue())) {
+            volumeDb += num.doubleValue();
+        }
+        return clampVolumeDb(volumeDb);
+    }
+
+    private static double clampVolumeDb(final double volumeDb) {
         return Math.max(MIN_AUDIO_VOLUME_DB, Math.min(MAX_AUDIO_VOLUME_DB, volumeDb));
+    }
+
+    static List<VolumeEnvelopePoint> compressCollinearEnvelope(final double[] samples, final double sceneFps) {
+        if (samples.length == 0) {
+            return List.of();
+        }
+        if (samples.length == 1) {
+            return List.of(new VolumeEnvelopePoint(0.0, samples[0]));
+        }
+        final List<Integer> keptIndices = new ArrayList<>();
+        keptIndices.add(0);
+        int anchorIndex = 0;
+        for (int i = 1; i < samples.length - 1; i++) {
+            final double y0 = samples[anchorIndex];
+            final double yNext = samples[i + 1];
+            final double expected = y0 + (yNext - y0) * ((double) (i - anchorIndex) / (double) ((i + 1) - anchorIndex));
+            if (Math.abs(samples[i] - expected) > VOLUME_ENVELOPE_EPSILON_DB) {
+                keptIndices.add(i);
+                anchorIndex = i;
+            }
+        }
+        keptIndices.add(samples.length - 1);
+        final List<VolumeEnvelopePoint> points = new ArrayList<>(keptIndices.size());
+        for (final int index : keptIndices) {
+            points.add(new VolumeEnvelopePoint(index / sceneFps, samples[index]));
+        }
+        return List.copyOf(points);
     }
 
     private static int asInt(final Object raw, final int fallback) {
@@ -437,9 +579,10 @@ final class VerifiedMediaExportCommandExecutor {
             final List<String> ffmpegCmd = buildVideoEncodeCommand(
                     tempDir,
                     command.file(),
-                    staging.fps(),
+                    staging.outputFps(),
+                    staging.sceneFps(),
                     staging.startFrame(),
-                    staging.totalFrames(),
+                    staging.sceneTotalFrames(),
                     staging.options(),
                     staging.audioTracks());
             final Process process;
@@ -579,6 +722,92 @@ final class VerifiedMediaExportCommandExecutor {
         ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_WRITE_IMAGE, writableImage, frameFile.toFile());
     }
 
+    private void renderAndWriteFramePngWithQuality(
+            final Object renderCtx,
+            final Object frameTime,
+            final Object imageUnpremultiply,
+            final Path frameFile,
+            final int quality) {
+        final Object writableImage = ops.resolver.invoke(MEDIA_RENDER_CTX_RENDER_FRAME, renderCtx, frameTime);
+        if (writableImage == null) {
+            throw new IllegalStateException("Rendered frame image is null");
+        }
+        final Object bufferedImage = ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE, writableImage);
+        if (bufferedImage == null) {
+            throw new IllegalStateException("Rendered frame BufferedImage is null");
+        }
+        ops.resolver.invoke(MEDIA_IMAGE_UNPREMULTIPLY_APPLY, imageUnpremultiply, bufferedImage);
+        if (bufferedImage instanceof BufferedImage image) {
+            writePngWithQuality(image, frameFile, quality);
+        } else {
+            ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_WRITE_IMAGE, writableImage, frameFile.toFile());
+        }
+    }
+
+    /**
+     * Writes an ARGB {@link BufferedImage} as lossless PNG using {@code quality} in {@code [1, 100]}
+     * where {@code 100} (the default) requests maximum deflate compression (smallest output file,
+     * JDK {@code PNGImageWriter} {@code compressionQuality = 0.0f}) and {@code 1} requests minimum
+     * deflate compression (fastest encode, {@code compressionQuality = 1.0f}).
+     */
+    static void writePngWithQuality(final BufferedImage image, final Path frameFile, final int quality) {
+        final Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName(PNG_FORMAT_NAME);
+        if (!writers.hasNext()) {
+            throw new IllegalStateException("No PNG ImageWriter available");
+        }
+        final ImageWriter writer = writers.next();
+        try {
+            final ImageWriteParam param = writer.getDefaultWriteParam();
+            if (param.canWriteCompressed()) {
+                param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                final float compressionQuality = Math.max(
+                        IMAGEIO_MIN_COMPRESSION_QUALITY,
+                        Math.min(
+                                IMAGEIO_MAX_COMPRESSION_QUALITY,
+                                (PNG_QUALITY_MAX - quality) / (float) (PNG_QUALITY_MAX - PNG_QUALITY_MIN)));
+                param.setCompressionQuality(compressionQuality);
+            }
+            try (ImageOutputStream ios = ImageIO.createImageOutputStream(frameFile.toFile())) {
+                if (ios == null) {
+                    throw new IOException("Could not open PNG output stream for " + frameFile);
+                }
+                writer.setOutput(ios);
+                writer.write(null, new IIOImage(image, null, null), param);
+            }
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        } finally {
+            writer.dispose();
+        }
+    }
+
+    private static boolean isSameFps(final double sceneFps, final double outputFps) {
+        return Math.abs(outputFps - sceneFps) < FPS_EQUALITY_EPSILON;
+    }
+
+    static int computeOutputFrameCount(final int sceneTotalFrames, final double sceneFps, final double outputFps) {
+        final int clampedSceneFrames = Math.max(1, sceneTotalFrames);
+        if (isSameFps(sceneFps, outputFps)) {
+            return clampedSceneFrames;
+        }
+        final double durationSec = clampedSceneFrames / sceneFps;
+        return Math.max(1, (int) Math.ceil(durationSec * outputFps - FPS_EQUALITY_EPSILON));
+    }
+
+    static int mapOutputFrameToSceneFrame(
+            final int outputIndex,
+            final int startFrame,
+            final int endFrame,
+            final double sceneFps,
+            final double outputFps) {
+        if (isSameFps(sceneFps, outputFps)) {
+            return Math.min(endFrame, startFrame + Math.max(0, outputIndex));
+        }
+        final double timestampSec = Math.max(0, outputIndex) / outputFps;
+        final int offset = Math.max(0, (int) Math.floor(timestampSec * sceneFps + FPS_EQUALITY_EPSILON));
+        return Math.min(endFrame, startFrame + offset);
+    }
+
     private SceneExportBounds resolveSceneExportBounds(
             final Object sceneDoc,
             final int requestedWidth,
@@ -604,13 +833,13 @@ final class VerifiedMediaExportCommandExecutor {
                         && fNum.doubleValue() > 0.0
                 ? fNum.doubleValue()
                 : 30.0;
-        final double fps = requestedFps > 0.0 ? requestedFps : sceneFps;
+        final double outputFps = requestedFps > 0.0 ? requestedFps : sceneFps;
         final int startFrame = Math.max(0, requestedStartFrame);
         final int endFrame = requestedEndFrame > 0 ? requestedEndFrame : Math.max(startFrame, duration - 1);
         if (startFrame > endFrame) {
             return null;
         }
-        return new SceneExportBounds(width, height, fps, startFrame, endFrame);
+        return new SceneExportBounds(width, height, sceneFps, outputFps, startFrame, endFrame);
     }
 
     static List<String> buildVideoEncodeCommand(
@@ -621,11 +850,23 @@ final class VerifiedMediaExportCommandExecutor {
             final int totalFrames,
             final EditorVideoExportOptions options,
             final List<VideoAudioTrackSnapshot> audioTracks) {
+        return buildVideoEncodeCommand(tempDir, outputFile, fps, fps, startFrame, totalFrames, options, audioTracks);
+    }
+
+    static List<String> buildVideoEncodeCommand(
+            final Path tempDir,
+            final Path outputFile,
+            final double outputFps,
+            final double sceneFps,
+            final int startFrame,
+            final int sceneTotalFrames,
+            final EditorVideoExportOptions options,
+            final List<VideoAudioTrackSnapshot> audioTracks) {
         final List<String> cmd = new ArrayList<>();
         cmd.add("ffmpeg");
         cmd.add("-y");
         cmd.add("-framerate");
-        cmd.add(String.format(Locale.ROOT, "%.3f", fps));
+        cmd.add(String.format(Locale.ROOT, DECIMAL_3_FORMAT, outputFps));
         cmd.add("-i");
         cmd.add(tempDir.resolve("frame_%06d.png").toString());
 
@@ -635,8 +876,24 @@ final class VerifiedMediaExportCommandExecutor {
                 cmd.add("-i");
                 cmd.add(track.sourceFile().toAbsolutePath().normalize().toString());
             }
-            cmd.add("-filter_complex");
-            cmd.add(buildAudioFilterComplex(audioTracks, fps, startFrame, totalFrames));
+            final int outputFrameCount = computeOutputFrameCount(sceneTotalFrames, sceneFps, outputFps);
+            final double outputDurationSec = outputFrameCount / outputFps;
+            final String filterGraph =
+                    buildAudioFilterComplex(audioTracks, sceneFps, startFrame, sceneTotalFrames, outputDurationSec);
+            if (filterGraph.length() > FILTER_COMPLEX_SCRIPT_THRESHOLD) {
+                final Path scriptFile = tempDir.resolve(FILTER_COMPLEX_SCRIPT_FILE_NAME);
+                try {
+                    Files.createDirectories(tempDir);
+                    Files.writeString(scriptFile, filterGraph, StandardCharsets.UTF_8);
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+                cmd.add("-filter_complex_script");
+                cmd.add(scriptFile.toString());
+            } else {
+                cmd.add("-filter_complex");
+                cmd.add(filterGraph);
+            }
             cmd.add("-map");
             cmd.add("0:v");
             cmd.add("-map");
@@ -697,8 +954,16 @@ final class VerifiedMediaExportCommandExecutor {
             final double fps,
             final int exportStartFrame,
             final int totalFrames) {
-        final double totalDurationSec = Math.max(1, totalFrames) / fps;
-        final String totalDurationFormatted = formatSeconds(totalDurationSec);
+        return buildAudioFilterComplex(audioTracks, fps, exportStartFrame, totalFrames, Math.max(1, totalFrames) / fps);
+    }
+
+    static String buildAudioFilterComplex(
+            final List<VideoAudioTrackSnapshot> audioTracks,
+            final double fps,
+            final int exportStartFrame,
+            final int totalFrames,
+            final double outputDurationSec) {
+        final String totalDurationFormatted = formatSeconds(outputDurationSec);
         final StringBuilder graph = new StringBuilder();
         for (int i = 0; i < audioTracks.size(); i++) {
             final VideoAudioTrackSnapshot track = audioTracks.get(i);
@@ -706,7 +971,7 @@ final class VerifiedMediaExportCommandExecutor {
             final int offsetFrames = Math.max(0, track.internalOffsetFrames());
             final int clipFrames = Math.max(1, track.durationFrames());
             final int relStartFrames = track.startFrame() - exportStartFrame;
-            final long delayMs = relStartFrames > 0 ? Math.round((relStartFrames / fps) * 1000.0) : 0L;
+            final long delayMs = relStartFrames > 0 ? Math.round((relStartFrames / fps) * MILLIS_PER_SECOND) : 0L;
 
             graph.append('[').append(inputIdx).append(":a]");
             if (track.repeat()) {
@@ -745,7 +1010,13 @@ final class VerifiedMediaExportCommandExecutor {
                         .append(formatSeconds(trimDurationSec))
                         .append(",asetpts=PTS-STARTPTS");
             }
-            graph.append(",volume=").append(String.format(Locale.ROOT, "%.3fdB", track.volumeDb()));
+            if (track.volumeEnvelope().size() >= 2) {
+                graph.append(",volume=eval=frame:volume='")
+                        .append(buildPiecewiseVolumeExpression(track.volumeEnvelope()))
+                        .append('\'');
+            } else {
+                graph.append(",volume=").append(String.format(Locale.ROOT, VOLUME_DB_FORMAT, track.volumeDb()));
+            }
             if (delayMs > 0L) {
                 graph.append(",adelay=").append(delayMs).append(":all=1");
             }
@@ -772,8 +1043,47 @@ final class VerifiedMediaExportCommandExecutor {
         return graph.toString();
     }
 
+    static String buildPiecewiseVolumeExpression(final List<VolumeEnvelopePoint> points) {
+        if (points.isEmpty()) {
+            return UNITY_LINEAR_GAIN_EXPRESSION;
+        }
+        if (points.size() == 1) {
+            return "pow(10,("
+                    + String.format(Locale.ROOT, DECIMAL_3_FORMAT, points.get(0).volumeDb()) + ")/"
+                    + DB_AMPLITUDE_DIVISOR + ")";
+        }
+        final StringBuilder dbExpr = new StringBuilder();
+        final int segmentCount = points.size() - 1;
+        for (int i = 0; i < segmentCount; i++) {
+            final VolumeEnvelopePoint p0 = points.get(i);
+            final VolumeEnvelopePoint p1 = points.get(i + 1);
+            dbExpr.append("if(lt(t,").append(formatSeconds(p1.timeSec())).append("),");
+            final double dt = p1.timeSec() - p0.timeSec();
+            final double dDb = p1.volumeDb() - p0.volumeDb();
+            if (dt <= 0.0 || Math.abs(dDb) <= VOLUME_CONSTANT_EPSILON_DB) {
+                dbExpr.append(String.format(Locale.ROOT, DECIMAL_3_FORMAT, p0.volumeDb()));
+            } else {
+                final double slope = dDb / dt;
+                dbExpr.append(String.format(Locale.ROOT, DECIMAL_3_FORMAT, p0.volumeDb()));
+                if (slope >= 0.0) {
+                    dbExpr.append('+').append(String.format(Locale.ROOT, DECIMAL_6_FORMAT, slope));
+                } else {
+                    dbExpr.append(String.format(Locale.ROOT, DECIMAL_6_FORMAT, slope));
+                }
+                dbExpr.append("*(t-").append(formatSeconds(p0.timeSec())).append(')');
+            }
+            dbExpr.append(',');
+        }
+        dbExpr.append(String.format(
+                Locale.ROOT, DECIMAL_3_FORMAT, points.get(points.size() - 1).volumeDb()));
+        for (int i = 0; i < segmentCount; i++) {
+            dbExpr.append(')');
+        }
+        return "pow(10,(" + dbExpr + ")/" + DB_AMPLITUDE_DIVISOR + ")";
+    }
+
     private static String formatSeconds(final double seconds) {
-        return String.format(Locale.ROOT, "%.6f", Math.max(0.0, seconds));
+        return String.format(Locale.ROOT, DECIMAL_6_FORMAT, Math.max(0.0, seconds));
     }
 
     private static String stripExtension(final String fileName) {
@@ -795,5 +1105,10 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
-    private record SceneExportBounds(int width, int height, double fps, int startFrame, int endFrame) {}
+    private record SceneExportBounds(
+            int width, int height, double sceneFps, double outputFps, int startFrame, int endFrame) {
+        int sceneTotalFrames() {
+            return endFrame - startFrame + 1;
+        }
+    }
 }

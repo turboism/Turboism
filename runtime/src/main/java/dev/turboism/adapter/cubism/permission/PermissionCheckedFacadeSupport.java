@@ -12,8 +12,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * Facade-scoped permission, semantic-lifecycle, and service bridge used by the {@code
- * PermissionChecked*} wrapper family.
+ * Internal runtime bridge providing facade-scoped permission, semantic-lifecycle, and service
+ * support for the {@code PermissionChecked*} wrapper family across {@code adapter.cubism} and
+ * {@code adapter.cubism.permission}. Not part of the public SDK contract.
  */
 public interface PermissionCheckedFacadeSupport {
 

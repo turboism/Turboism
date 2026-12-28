@@ -230,6 +230,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.media.attr-volume.key-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.media.canvas-create": [
       {
         "versions": "5.0.00-5.3.05",
@@ -324,6 +330,24 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track-entry.effective-start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track-entry.parent-scene-track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track-entry.track": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track.default-volume": [
@@ -1001,6 +1025,12 @@
     "cubism.editor-command.file.scene-source.deep-copy": [
       {
         "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene.all-sound-tracks": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],

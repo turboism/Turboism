@@ -95,6 +95,7 @@ final class VerifiedEditorFileCommandOperations {
     static final String RESOURCE_LINKED_SOUND_CREATE = "cubism.editor-command.file.resource.linked-sound-create";
     static final String RESOURCE_GROUP_ADD = "cubism.editor-command.file.resource-group.add";
     static final String SCENE_ALL_TRACKS = "cubism.editor-command.file.scene.all-tracks";
+    static final String SCENE_ALL_SOUND_TRACKS = "cubism.editor-command.file.scene.all-sound-tracks";
     static final String TRACK_LIVE2D_MODEL = "cubism.editor-command.file.track.live2d-model";
     static final String TRACK_MOTION_EXPORTABLE = "cubism.editor-command.file.track.motion-exportable";
     static final String TRACK_RESET_MODEL = "cubism.editor-command.file.track.reset-model";
@@ -190,6 +191,14 @@ final class VerifiedEditorFileCommandOperations {
     static final String MEDIA_RESOURCE_REF_SRC_FILE = "cubism.editor-command.file.media.resource-ref.src-file";
     static final String MEDIA_SOUND_EFFECT_ATTR_VOLUME = "cubism.editor-command.file.media.sound-effect.attr-volume";
     static final String MEDIA_ATTR_VOLUME_DOUBLE_VALUE = "cubism.editor-command.file.media.attr-volume.double-value";
+    static final String MEDIA_ATTR_VOLUME_KEY_FRAMES = "cubism.editor-command.file.media.attr-volume.key-frames";
+    static final String MEDIA_SOUND_TRACK_ENTRY_TRACK = "cubism.editor-command.file.media.sound-track-entry.track";
+    static final String MEDIA_SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK =
+            "cubism.editor-command.file.media.sound-track-entry.parent-scene-track";
+    static final String MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME =
+            "cubism.editor-command.file.media.sound-track-entry.effective-start-frame";
+    static final int FILTER_COMPLEX_SCRIPT_THRESHOLD =
+            VerifiedMediaExportCommandExecutor.FILTER_COMPLEX_SCRIPT_THRESHOLD;
     static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
     static final String MOVIE_INFO_FPS = "cubism.editor-command.file.movie-info.fps";
     static final String MOVIE_INFO_DURATION = "cubism.editor-command.file.movie-info.duration";
@@ -514,6 +523,28 @@ final class VerifiedEditorFileCommandOperations {
         return mediaExports.createSceneFromSounds(soundFiles, targetSceneName);
     }
 
+    static int computeOutputFrameCount(final int sceneTotalFrames, final double sceneFps, final double outputFps) {
+        return VerifiedMediaExportCommandExecutor.computeOutputFrameCount(sceneTotalFrames, sceneFps, outputFps);
+    }
+
+    static int mapOutputFrameToSceneFrame(
+            final int outputIndex,
+            final int startFrame,
+            final int endFrame,
+            final double sceneFps,
+            final double outputFps) {
+        return VerifiedMediaExportCommandExecutor.mapOutputFrameToSceneFrame(
+                outputIndex, startFrame, endFrame, sceneFps, outputFps);
+    }
+
+    static List<VolumeEnvelopePoint> compressCollinearEnvelope(final double[] samples, final double sceneFps) {
+        return VerifiedMediaExportCommandExecutor.compressCollinearEnvelope(samples, sceneFps);
+    }
+
+    static String buildPiecewiseVolumeExpression(final List<VolumeEnvelopePoint> points) {
+        return VerifiedMediaExportCommandExecutor.buildPiecewiseVolumeExpression(points);
+    }
+
     static List<String> buildVideoEncodeCommand(
             final Path tempDir,
             final Path outputFile,
@@ -526,6 +557,19 @@ final class VerifiedEditorFileCommandOperations {
                 tempDir, outputFile, fps, startFrame, totalFrames, options, audioTracks);
     }
 
+    static List<String> buildVideoEncodeCommand(
+            final Path tempDir,
+            final Path outputFile,
+            final double outputFps,
+            final double sceneFps,
+            final int startFrame,
+            final int sceneTotalFrames,
+            final EditorVideoExportOptions options,
+            final List<VideoAudioTrackSnapshot> audioTracks) {
+        return VerifiedMediaExportCommandExecutor.buildVideoEncodeCommand(
+                tempDir, outputFile, outputFps, sceneFps, startFrame, sceneTotalFrames, options, audioTracks);
+    }
+
     static String buildAudioFilterComplex(
             final List<VideoAudioTrackSnapshot> audioTracks,
             final double fps,
@@ -533,6 +577,16 @@ final class VerifiedEditorFileCommandOperations {
             final int totalFrames) {
         return VerifiedMediaExportCommandExecutor.buildAudioFilterComplex(
                 audioTracks, fps, exportStartFrame, totalFrames);
+    }
+
+    static String buildAudioFilterComplex(
+            final List<VideoAudioTrackSnapshot> audioTracks,
+            final double fps,
+            final int exportStartFrame,
+            final int totalFrames,
+            final double outputDurationSec) {
+        return VerifiedMediaExportCommandExecutor.buildAudioFilterComplex(
+                audioTracks, fps, exportStartFrame, totalFrames, outputDurationSec);
     }
 
     interface MotionImportIo {
@@ -600,20 +654,40 @@ final class VerifiedEditorFileCommandOperations {
         void discardTemporaryMotion(Path temporary);
     }
 
+    /** Breakpoint on a track's piecewise-linear volume envelope relative to the trimmed audio start. */
+    record VolumeEnvelopePoint(double timeSec, double volumeDb) {}
+
+    /** Immutable snapshot of an active unmuted sound track captured on the Cubism UI thread. */
     record VideoAudioTrackSnapshot(
             Path sourceFile,
             int startFrame,
             int internalOffsetFrames,
             int durationFrames,
             boolean repeat,
-            double volumeDb) {}
+            double volumeDb,
+            List<VolumeEnvelopePoint> volumeEnvelope) {
+        VideoAudioTrackSnapshot {
+            volumeEnvelope = volumeEnvelope == null ? List.of() : List.copyOf(volumeEnvelope);
+        }
+
+        VideoAudioTrackSnapshot(
+                final Path sourceFile,
+                final int startFrame,
+                final int internalOffsetFrames,
+                final int durationFrames,
+                final boolean repeat,
+                final double volumeDb) {
+            this(sourceFile, startFrame, internalOffsetFrames, durationFrames, repeat, volumeDb, List.of());
+        }
+    }
 
     record VideoRenderStaging(
             EditorCommandResult immediateResult,
             Path tempDir,
-            double fps,
+            double sceneFps,
+            double outputFps,
             int startFrame,
-            int totalFrames,
+            int sceneTotalFrames,
             EditorVideoExportOptions options,
             List<VideoAudioTrackSnapshot> audioTracks) {
         VideoRenderStaging {
@@ -621,7 +695,7 @@ final class VerifiedEditorFileCommandOperations {
         }
 
         static VideoRenderStaging immediate(final EditorCommandResult result) {
-            return new VideoRenderStaging(result, null, 0.0, 0, 0, null, List.of());
+            return new VideoRenderStaging(result, null, 0.0, 0.0, 0, 0, null, List.of());
         }
     }
 

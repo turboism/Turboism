@@ -4,7 +4,10 @@ import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.CubismModel;
 
-/** Factory methods for constructing permission-checked Cubism runtime handle wrappers. */
+/**
+ * Internal runtime bridge factory for constructing permission-checked Cubism handle wrappers from
+ * {@code adapter.cubism}. Not part of the public SDK contract.
+ */
 public final class PermissionCheckedWrappers {
 
     private PermissionCheckedWrappers() {}

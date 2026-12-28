@@ -46,7 +46,7 @@ dev.turboism.bootstrap.HookRoutingArchitectureTest.staticMultiVersionVerificatio
 # a visible X11 desktop. Under Wayland the capture blocks on the screen-share portal
 # and hangs the suite, so the case skips there instead of failing. The real-host
 # rerun owns that evidence; on an X11 desktop the test still executes.
-dev.turboism.adapter.cubism.ScreenshotCaptureHostOperationsTest.capturesCurrentProjectWithDebounceAndPopupSuppression() # requires a visible X11 desktop (java.awt.Robot screen capture); a Wayland session blocks on the screen-share portal.
+dev.turboism.adapter.cubism.workspace.ScreenshotCaptureHostOperationsTest.capturesCurrentProjectWithDebounceAndPopupSuppression() # requires a visible X11 desktop (java.awt.Robot screen capture); a Wayland session blocks on the screen-share portal.
 # Runtime/integration evidence cases that need licensed Cubism bytecode the offline
 # gates do not ship. Each one names an explicit, separately reviewed opt-in lane.
 dev.turboism.adapter.cubism.warpalt.WarpAltMirrorActionContextTest.configuredHostHasPinnedReadOnlyActionView() # requires a locally supplied licensed Cubism JAR (-Dturboism.cubismHostJar).

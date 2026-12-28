@@ -334,7 +334,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 canUndo = eventState != null ? eventState.canUndo() : standardManager.canUndo();
                 canRedo = eventState != null ? eventState.canRedo() : standardManager.canRedo();
                 final int limit = eventState != null ? eventState.limit() : standardManager.getLimit();
-                final HistoryShadowUndoStack.ShadowSummary shadow =
+                final HistorySwingManagerTracker.ShadowSummary shadow =
                         swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, pruneDead);
                 entryCount = shadow.entryCount();
                 position = shadow.position();
@@ -803,7 +803,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             canRedo = standardManager.canRedo();
             final int limit = standardManager.getLimit();
             groupActive = false;
-            final HistoryShadowUndoStack.ShadowSummary summary =
+            final HistorySwingManagerTracker.ShadowSummary summary =
                     swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, true);
             final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
                     swingUndoManager,
@@ -817,7 +817,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             if (cached != null) {
                 return cached;
             }
-            final HistoryShadowUndoStack.ShadowSnapshot shadow =
+            final HistorySwingManagerTracker.ShadowSnapshot shadow =
                     swingManagers.shadowSnapshot(standardManager, canUndo, canRedo, limit, true);
             values = shadow.edits();
             resolvedPosition = shadow.position();

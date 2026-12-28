@@ -11,8 +11,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.undo.UndoManager;
+import javax.swing.undo.UndoableEdit;
 
 final class HistorySwingManagerTracker {
+    record ShadowSummary(int entryCount, int position, Object tip) {}
+
+    record ShadowSnapshot(List<Object> edits, int position) {}
+
     private final Object lock = new Object();
     private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
     private final Map<SwingUndoShadowStack.IdentityWeakKey, TrackedSwingManager> managers = new LinkedHashMap<>();
@@ -141,7 +146,21 @@ final class HistorySwingManagerTracker {
             pruneCollectedLocked();
             final TrackedSwingManager tracked = findOrAddLocked(manager);
             tracked.dirty = true;
-            tracked.shadowStack().onAddEdit(edit, limit, eventState);
+            final SwingUndoShadowStack stack = tracked.shadowStack();
+            stack.pruneExpiredIfNeeded();
+            if (limit == 0) {
+                stack.clear();
+                return;
+            }
+            // Evaluate external liveness before mutating the redo tail or cursor so hostile edits
+            // cannot leave the shadow stack in a partially mutated state.
+            final Object tail = stack.peekTail();
+            final Boolean incomingAlive = resolveIncomingAlive(edit, eventState);
+            final Boolean tailAlive =
+                    (edit instanceof UndoableEdit && tail instanceof UndoableEdit last && last != edit)
+                            ? resolveTailAlive(last, eventState)
+                            : null;
+            stack.applyAddEdit(edit, tail, incomingAlive, tailAlive, limit);
         }
     }
 
@@ -188,7 +207,7 @@ final class HistorySwingManagerTracker {
             pruneCollectedLocked();
             final TrackedSwingManager tracked = findOrAddLocked(manager);
             tracked.dirty = true;
-            tracked.shadowStack().onDiscardAll();
+            tracked.shadowStack().clear();
         }
     }
 
@@ -200,13 +219,13 @@ final class HistorySwingManagerTracker {
                 tracked.dirty = true;
                 tracked.lastSnapshot = null;
                 if (tracked.shadowStack != null) {
-                    tracked.shadowStack.onDiscardAll();
+                    tracked.shadowStack.clear();
                 }
             }
         }
     }
 
-    HistoryShadowUndoStack.ShadowSummary shadowSummary(
+    ShadowSummary shadowSummary(
             final Object manager,
             final boolean canUndo,
             final boolean canRedo,
@@ -216,13 +235,22 @@ final class HistorySwingManagerTracker {
             pruneCollectedLocked();
             final TrackedSwingManager tracked = findLocked(manager);
             if (tracked == null || tracked.shadowStack == null) {
-                return new HistoryShadowUndoStack.ShadowSummary(0, 0, null);
+                return new ShadowSummary(0, 0, null);
             }
-            return tracked.shadowStack.summary(canUndo, canRedo, limit, pruneDead);
+            final SwingUndoShadowStack stack = tracked.shadowStack;
+            stack.pruneExpiredIfNeeded();
+            if (pruneDead) {
+                stack.pruneDeadPreviouslyAliveEntries();
+            }
+            stack.trimForLimit(limit);
+            final int size = stack.size();
+            final int pos = stack.reconcileCursor(canUndo, canRedo);
+            final Object tip = pos > 0 && pos <= size ? stack.editAt(pos - 1) : null;
+            return new ShadowSummary(size, pos, tip);
         }
     }
 
-    HistoryShadowUndoStack.ShadowSnapshot shadowSnapshot(
+    ShadowSnapshot shadowSnapshot(
             final Object manager,
             final boolean canUndo,
             final boolean canRedo,
@@ -232,9 +260,18 @@ final class HistorySwingManagerTracker {
             pruneCollectedLocked();
             final TrackedSwingManager tracked = findLocked(manager);
             if (tracked == null || tracked.shadowStack == null) {
-                return new HistoryShadowUndoStack.ShadowSnapshot(List.of(), 0);
+                return new ShadowSnapshot(List.of(), 0);
             }
-            return tracked.shadowStack.snapshot(canUndo, canRedo, limit, pruneDead);
+            final SwingUndoShadowStack stack = tracked.shadowStack;
+            stack.drainQueueAndPruneExpired();
+            if (pruneDead) {
+                stack.pruneDeadPreviouslyAliveEntries();
+            }
+            stack.trimForLimit(limit);
+            final List<Object> live = stack.liveEdits();
+            final int pos = reconcileLivePosition(live, stack.cursor(), canUndo, canRedo);
+            stack.setCursor(pos);
+            return new ShadowSnapshot(List.copyOf(live), pos);
         }
     }
 
@@ -266,6 +303,63 @@ final class HistorySwingManagerTracker {
         }
     }
 
+    private static int reconcileLivePosition(
+            final List<Object> live, final int currentCursor, final boolean canUndo, final boolean canRedo) {
+        final int size = live.size();
+        if (size == 0) {
+            return 0;
+        }
+        final int pos = Math.max(0, Math.min(currentCursor, size));
+        if (!canUndo) {
+            return findLiveSignificantIndexBefore(live, pos) < 0 ? pos : 0;
+        }
+        if (!canRedo) {
+            return findLiveSignificantIndexAtOrAfter(live, pos) < 0 ? pos : size;
+        }
+        if (findLiveSignificantIndexBefore(live, pos) < 0) {
+            final int firstSignificant = findLiveSignificantIndexAtOrAfter(live, 0);
+            return firstSignificant >= 0 ? firstSignificant + 1 : pos;
+        }
+        if (findLiveSignificantIndexAtOrAfter(live, pos) < 0) {
+            final int lastSignificant = findLiveSignificantIndexBefore(live, size);
+            return lastSignificant >= 0 ? lastSignificant : pos;
+        }
+        return pos;
+    }
+
+    private static int findLiveSignificantIndexBefore(final List<Object> live, final int position) {
+        for (int i = Math.min(position, live.size()) - 1; i >= 0; i--) {
+            if (SwingUndoShadowStack.isSignificantEdit(live.get(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int findLiveSignificantIndexAtOrAfter(final List<Object> live, final int position) {
+        final int size = live.size();
+        for (int i = Math.max(0, position); i < size; i++) {
+            if (SwingUndoShadowStack.isSignificantEdit(live.get(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static Boolean resolveIncomingAlive(final Object edit, final SwingUndoBridge.EventState eventState) {
+        if (eventState != null) {
+            return eventState.editAlive();
+        }
+        return edit instanceof UndoableEdit incoming ? SwingUndoShadowStack.safeIsAlive(incoming) : null;
+    }
+
+    private static Boolean resolveTailAlive(final UndoableEdit tail, final SwingUndoBridge.EventState eventState) {
+        if (eventState != null && eventState.peer() == tail) {
+            return eventState.peerAlive();
+        }
+        return SwingUndoShadowStack.safeIsAlive(tail);
+    }
+
     private static final class TrackedSwingManager {
         private long revisionGeneration = -1;
         private long revision;
@@ -273,12 +367,12 @@ final class HistorySwingManagerTracker {
         private boolean dirty = true;
         private WeakReference<VerifiedMemberResolver> lastResolver = new WeakReference<>(null);
         private WeakReference<Object> lastTip = new WeakReference<>(null);
-        private HistoryShadowUndoStack shadowStack;
+        private SwingUndoShadowStack shadowStack;
         private HistoryDecodedDetailMemo decodedDetails;
 
-        private HistoryShadowUndoStack shadowStack() {
+        private SwingUndoShadowStack shadowStack() {
             if (shadowStack == null) {
-                shadowStack = new HistoryShadowUndoStack();
+                shadowStack = new SwingUndoShadowStack(true);
             }
             return shadowStack;
         }

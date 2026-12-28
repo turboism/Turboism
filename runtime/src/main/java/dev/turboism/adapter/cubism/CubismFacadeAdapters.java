@@ -642,7 +642,7 @@ final class CubismFacadeAdapters {
                 pluginId, () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
         if (resolved == null) {
             throw new IllegalArgumentException(
-                    "Target file grant is invalid, revoked, wrong mode, or not a writable file.");
+                    "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
         }
         return resolved;
     }
