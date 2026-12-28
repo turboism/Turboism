@@ -192,10 +192,12 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             final Map<Class<?>, byte[]> referenceBytesByType = new LinkedHashMap<>(requirementsByType.size() + 2);
             for (final var entry : requirementsByType.entrySet()) {
                 final Class<?> requiredType = entry.getKey();
-                final byte[] referenceBytes = VerifiedHookInstallerSupport.readReferenceBytes(
-                        jar, requiredType, "matrix reference class missing: " + requiredType.getName());
-                referenceBytesByType.put(requiredType, referenceBytes);
-                requireAll(requiredType, referenceBytes, entry.getValue(), captured.get(requiredType));
+                final byte[] actual = captured.get(requiredType);
+                if (actual == null) {
+                    throw new IllegalStateException("matrix class capture missing: " + requiredType.getName());
+                }
+                final byte[] referenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, requiredType);
+                requireAll(requiredType, referenceBytes, entry.getValue(), actual);
             }
             transformer = new MatrixScratchTransformer(
                     loader, source, readReferenceBytesOnce(jar, referenceBytesByType, target));
@@ -413,21 +415,26 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             throw new IllegalStateException("matrix class capture missing: " + type.getName());
         }
         final String owner = WeaveTarget.internalName(type);
+        final ReviewedMethodShape.ClassShapes referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
+        final ReviewedMethodShape.ClassShapes actualShapes = ReviewedMethodShape.inspectClass(actual, owner);
         final List<Body> bodies = new ArrayList<>(typeRequirements.size());
         for (final Requirement requirement : typeRequirements) {
-            final List<String> expected =
-                    ReviewedMethodShape.read(referenceBytes, owner, requirement.name(), requirement.descriptor());
+            final List<String> expected = referenceShapes.read(requirement.name(), requirement.descriptor());
+            if (expected == null || !expected.equals(actualShapes.read(requirement.name(), requirement.descriptor()))) {
+                throw new IllegalStateException(
+                        "matrix dependency body mismatch: " + owner + "." + requirement.name() + requirement.descriptor());
+            }
             bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
         }
         verifyBodies(type, actual, bodies);
         dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).addAll(bodies);
     }
 
-    private static void verifyBodies(Class<?> type, byte[] actual, List<Body> bodies) {
-        String owner = type.getName().replace('.', '/');
-        for (Body body : bodies) {
-            if (body.shape() == null
-                    || !body.shape().equals(ReviewedMethodShape.read(actual, owner, body.name(), body.descriptor()))) {
+    private static void verifyBodies(final Class<?> type, final byte[] actual, final List<Body> bodies) {
+        final String owner = type.getName().replace('.', '/');
+        final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+        for (final Body body : bodies) {
+            if (body.shape() == null || !body.shape().equals(observedShapes.read(body.name(), body.descriptor()))) {
                 throw new IllegalStateException(
                         "matrix dependency body mismatch: " + owner + "." + body.name() + body.descriptor());
             }

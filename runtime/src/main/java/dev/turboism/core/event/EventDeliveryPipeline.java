@@ -303,11 +303,16 @@ final class EventDeliveryPipeline {
     }
 
     private boolean scheduleEdtDelivery(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery delivery) {
+        final EventOwnerGenerations.PendingEdtDelivery pending =
+                generations.registerEdtDelivery(owner, () -> deliverOnEdt(owner, delivery));
         try {
-            SwingUtilities.invokeLater(() -> deliverOnEdt(owner, delivery));
+            SwingUtilities.invokeLater(pending::runIfUnclaimed);
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            if (!pending.cancelIfUnclaimed()) {
+                return true;
+            }
             owner.deliveryFinished();
             diagnostics.report(
                     owner.key(),

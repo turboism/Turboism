@@ -5,7 +5,6 @@ import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
-import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
@@ -36,10 +35,9 @@ final class McpEvaluatedMeshDomain {
 
     McpToolCatalog tools() {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
+        return McpToolCatalog.of(List.of(McpRegisteredTool.typedUiSnapshot(
                 McpEvaluatedMeshSchemas.definition(),
                 McpOperationEffect.READ,
-                McpExecutionAffinity.UI_THREAD,
                 true,
                 McpVersionSupport.exact(
                         "cubism.editor-model.objects.read",
@@ -53,80 +51,111 @@ final class McpEvaluatedMeshDomain {
                                         versions,
                                         "Native calculated-form observation only; exact-host and rendering-configuration admission remains authoritative. No forced update, Core substitution or freshness/success proof."))),
                 execution,
-                this::read)));
+                this::prepareRead,
+                this::snapshotRead,
+                this::computeRead)));
     }
 
-    private Map<String, Object> read(Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<PreparedRead> prepareRead(Map<String, Object> args) {
         try {
             if (!Set.of("documentId", "modelId", "objectId", "authoringSnapshotId", "snapshotId", "offset", "limit")
                     .containsAll(args.keySet())) throw new IllegalArgumentException();
-            String id = text(args.get("objectId")),
+            String documentId = text(args.get("documentId")),
+                    modelId = text(args.get("modelId")),
+                    id = text(args.get("objectId")),
                     session = McpRequestRegistry.currentSessionId(),
                     authoringId = text(args.get("authoringSnapshotId"));
-            var initial = context.get();
-            if (!text(args.get("documentId")).equals(initial.binding().get("documentId"))
-                    || !text(args.get("modelId")).equals(initial.binding().get("modelId")))
-                throw new McpDomainSupport.Stale();
-            var authoring = snapshots.get(authoringId, session);
-            if (!authoring.kind().equals("art_mesh")
-                    || !authoring.objectId().equals(id)
-                    || !authoring.binding().equals(initial.binding())
-                    || !(authoring.nativeSnapshot() instanceof ArtMeshAuthoringSnapshot stored))
-                throw new McpDomainSupport.Stale();
             int offset = index(args.getOrDefault("offset", 0), Integer.MAX_VALUE),
                     limit = index(args.getOrDefault("limit", 128), 512);
             if (limit < 1) throw new IllegalArgumentException();
-            McpStoredSnapshotVerification.verify(authoring, initial, context);
-            McpAuthoringSnapshotStore.Entry sampled;
+            var authoring = snapshots.get(authoringId, session);
+            if (!authoring.kind().equals("art_mesh")
+                    || !authoring.objectId().equals(id)
+                    || !(authoring.nativeSnapshot() instanceof ArtMeshAuthoringSnapshot stored))
+                throw new McpDomainSupport.Stale();
+            McpAuthoringSnapshotStore.Entry sampled = null;
             if (args.containsKey("snapshotId")) {
                 sampled = snapshots.get(text(args.get("snapshotId")), session);
                 if (!sampled.kind().equals("art_mesh_evaluated")
                         || !sampled.objectId().equals(id)
                         || !sampled.sourceGuid().equals(authoring.sourceGuid())
-                        || !sampled.binding().equals(initial.binding())
-                        || !authoringId.equals(sampled.rows().get(0).get("authoringSnapshotId")))
+                        || sampled.rows().isEmpty()
+                        || !authoringId.equals(sampled.rows().get(0).get("authoringSnapshotId"))
+                        || !(sampled.nativeSnapshot() instanceof ArtMeshEvaluationSnapshot))
                     throw new McpDomainSupport.Stale();
+            } else if (offset != 0) {
+                throw new IllegalArgumentException();
+            }
+            return new McpRegisteredTool.PrepareResult.Ready<>(new PreparedRead(
+                    documentId, modelId, id, session, authoringId, authoring, stored, sampled, offset, limit));
+        } catch (RuntimeException e) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failureResponse(e));
+        }
+    }
+
+    private SnapshotRead snapshotRead(PreparedRead request) {
+        try {
+            var initial = context.get();
+            if (!request.documentId().equals(initial.binding().get("documentId"))
+                    || !request.modelId().equals(initial.binding().get("modelId"))
+                    || !request.authoring().binding().equals(initial.binding())) throw new McpDomainSupport.Stale();
+            if (request.sampled() != null && !request.sampled().binding().equals(initial.binding()))
+                throw new McpDomainSupport.Stale();
+            McpStoredSnapshotVerification.verify(request.authoring(), initial, context);
+            var liveSample = initial.model()
+                    .drawables()
+                    .find(new ArtMeshId(request.objectId()))
+                    .evaluationSnapshot();
+            if (request.sampled() != null) {
+                // Each page is from one immutable sample; a changed native sample/pose rejects further pages.
+                if (!request.sampled().nativeSnapshot().equals(liveSample)) throw new McpDomainSupport.Stale();
+                return SnapshotRead.cached(request, request.sampled());
+            }
+            return SnapshotRead.captured(request, initial.binding(), liveSample);
+        } catch (RuntimeException e) {
+            return SnapshotRead.failed(request, e);
+        }
+    }
+
+    private Map<String, Object> computeRead(SnapshotRead captured) {
+        if (captured.failure() != null) return failureResponse(captured.failure());
+        try {
+            var request = captured.request();
+            final McpAuthoringSnapshotStore.Entry sampled;
+            if (captured.sampled() != null) {
+                sampled = captured.sampled();
+                if (!(sampled.nativeSnapshot() instanceof ArtMeshEvaluationSnapshot nativeSample))
+                    throw new McpDomainSupport.Stale();
+                validate(nativeSample, request.objectId(), request.stored());
             } else {
-                if (offset != 0) throw new IllegalArgumentException();
-                var nativeSample =
-                        initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot();
-                validate(nativeSample, id, stored);
-                var rows = project(nativeSample, authoringId);
-                if (!nativeSample.equals(
-                        initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot()))
-                    throw new McpDomainSupport.Stale();
-                McpStoredSnapshotVerification.verify(authoring, initial, context);
+                var nativeSample = captured.liveSample();
+                validate(nativeSample, request.objectId(), request.stored());
+                var rows = project(nativeSample, request.authoringId());
                 int bytes = Json.stringify(rows).getBytes(StandardCharsets.UTF_8).length;
                 if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new McpDomainSupport.Budget();
                 sampled = snapshots.put(
-                        session,
-                        initial.binding(),
+                        request.sessionId(),
+                        captured.binding(),
                         "art_mesh_evaluated",
-                        id,
+                        request.objectId(),
                         nativeSample.sourceGuid(),
                         nativeSample,
                         rows,
                         bytes,
-                        authoringId);
+                        request.authoringId());
             }
-            if (!(sampled.nativeSnapshot() instanceof ArtMeshEvaluationSnapshot nativeSample))
-                throw new McpDomainSupport.Stale();
-            validate(nativeSample, id, stored);
-            // Each page is from one immutable sample; a changed native sample/pose rejects further pages.
-            if (!nativeSample.equals(
-                    initial.model().drawables().find(new ArtMeshId(id)).evaluationSnapshot()))
-                throw new McpDomainSupport.Stale();
-            McpStoredSnapshotVerification.verify(authoring, initial, context);
+            int offset = request.offset();
+            int limit = request.limit();
             if (offset > sampled.rows().size()) throw new IllegalArgumentException();
             int end = offset + Math.min(limit, sampled.rows().size() - offset);
             Map<String, Object> output;
             while (true) {
                 var value = new LinkedHashMap<String, Object>();
                 value.put("ok", true);
-                value.put("objectId", id);
+                value.put("objectId", request.objectId());
                 value.put("sourceGuid", sampled.sourceGuid());
                 value.put("snapshotId", sampled.snapshotId());
-                value.put("authoringSnapshotId", authoringId);
+                value.put("authoringSnapshotId", request.authoringId());
                 value.put("state", sampled.binding());
                 value.put("freshness", "UNPROVEN");
                 value.put(
@@ -143,16 +172,52 @@ final class McpEvaluatedMeshDomain {
             }
             return envelope(output);
         } catch (RuntimeException e) {
-            return envelope(
-                    Map.of(
-                            "ok",
-                            false,
-                            "error",
-                            Map.of(
-                                    "code",
-                                    code(e),
-                                    "message",
-                                    "Calculated observation unavailable or changed; no geometry substitution or freshness verdict returned")));
+            return failureResponse(e);
+        }
+    }
+
+    private static Map<String, Object> failureResponse(RuntimeException e) {
+        return envelope(
+                Map.of(
+                        "ok",
+                        false,
+                        "error",
+                        Map.of(
+                                "code",
+                                code(e),
+                                "message",
+                                "Calculated observation unavailable or changed; no geometry substitution or freshness verdict returned")));
+    }
+
+    private record PreparedRead(
+            String documentId,
+            String modelId,
+            String objectId,
+            String sessionId,
+            String authoringId,
+            McpAuthoringSnapshotStore.Entry authoring,
+            ArtMeshAuthoringSnapshot stored,
+            McpAuthoringSnapshotStore.Entry sampled,
+            int offset,
+            int limit) {}
+
+    private record SnapshotRead(
+            PreparedRead request,
+            McpAuthoringSnapshotStore.Entry sampled,
+            Map<String, Object> binding,
+            ArtMeshEvaluationSnapshot liveSample,
+            RuntimeException failure) {
+        static SnapshotRead cached(PreparedRead request, McpAuthoringSnapshotStore.Entry sampled) {
+            return new SnapshotRead(request, sampled, null, null, null);
+        }
+
+        static SnapshotRead captured(
+                PreparedRead request, Map<String, Object> binding, ArtMeshEvaluationSnapshot liveSample) {
+            return new SnapshotRead(request, null, binding, liveSample, null);
+        }
+
+        static SnapshotRead failed(PreparedRead request, RuntimeException failure) {
+            return new SnapshotRead(request, null, null, null, failure);
         }
     }
 

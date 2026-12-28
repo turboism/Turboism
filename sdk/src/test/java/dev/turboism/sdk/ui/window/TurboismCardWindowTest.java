@@ -6,9 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.GraphicsEnvironment;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Window;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -80,5 +85,51 @@ final class TurboismCardWindowTest {
             SwingUtilities.invokeAndWait(window::dispose);
         }
         assertEquals(1, dismissals.get(), "dispose must not record a user dismissal");
+    }
+
+    @Test
+    void showOnAlreadyVisibleCardPreservesPageAndLocation() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "showing the card requires an AWT display");
+        final String uniqueTitle = "Guide-Preserve-" + System.nanoTime();
+        final AtomicReference<TurboismCardWindow> created = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> created.set(new TurboismCardWindow(
+                null,
+                uniqueTitle,
+                LABELS,
+                ignored -> List.of(
+                        TurboismCardPageView.plain("One", List.of("First")),
+                        TurboismCardPageView.plain("Two", List.of("Second"))),
+                () -> {})));
+        final TurboismCardWindow window = created.get();
+        try {
+            SwingUtilities.invokeAndWait(window::show);
+            assertTrue(window.isShowing());
+            assertEquals(0, window.pageIndex());
+
+            final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+            final AtomicReference<Point> movedTo = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> {
+                window.next();
+                final JDialog dialog = Arrays.stream(Window.getWindows())
+                        .filter(JDialog.class::isInstance)
+                        .map(JDialog.class::cast)
+                        .filter(candidate -> uniqueTitle.equals(candidate.getTitle()))
+                        .findFirst()
+                        .orElseThrow();
+                dialogRef.set(dialog);
+                final Rectangle usable = TurboismWindowBounds.usableBounds(dialog);
+                final Point target = new Point(usable.x + 48, usable.y + 42);
+                dialog.setLocation(target);
+                movedTo.set(dialog.getLocation());
+            });
+
+            SwingUtilities.invokeAndWait(window::show);
+            assertEquals(1, window.pageIndex(), "show() on already-visible card must not reset page");
+            final AtomicReference<Point> afterShow = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> afterShow.set(dialogRef.get().getLocation()));
+            assertEquals(movedTo.get(), afterShow.get(), "show() on already-visible card must not recenter");
+        } finally {
+            SwingUtilities.invokeAndWait(window::dispose);
+        }
     }
 }
