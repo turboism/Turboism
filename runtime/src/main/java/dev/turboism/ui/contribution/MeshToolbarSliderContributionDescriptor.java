@@ -18,6 +18,19 @@ public final class MeshToolbarSliderContributionDescriptor {
     private final int order;
     private final IntConsumer onChanged;
 
+    /**
+     * Creates a new {@code MeshToolbarSliderContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param controlId the control id
+     * @param label the label
+     * @param minimum the minimum
+     * @param maximum the maximum
+     * @param currentValue the current value
+     * @param order the order
+     * @param onChanged the on changed
+     */
     public MeshToolbarSliderContributionDescriptor(
             String pluginId,
             long pluginGeneration,
@@ -44,53 +57,95 @@ public final class MeshToolbarSliderContributionDescriptor {
         this.onChanged = Objects.requireNonNull(onChanged, "onChanged");
     }
 
-    /** Returns the owning plugin ID. */
+    /**
+     * Returns the owning plugin ID.
+     *
+     * @return the plugin id
+     */
     public String pluginId() {
         return pluginId;
     }
 
-    /** Returns the exact owning plugin generation. */
+    /**
+     * Returns the exact owning plugin generation.
+     *
+     * @return the plugin generation
+     */
     public long pluginGeneration() {
         return pluginGeneration;
     }
 
-    /** Returns the slider ID within its plugin generation. */
+    /**
+     * Returns the slider ID within its plugin generation.
+     *
+     * @return the control id
+     */
     public String controlId() {
         return controlId;
     }
 
-    /** Returns the localized slider label. */
+    /**
+     * Returns the localized slider label.
+     *
+     * @return the label
+     */
     public String label() {
         return label;
     }
 
-    /** Returns the inclusive lower bound. */
+    /**
+     * Returns the inclusive lower bound.
+     *
+     * @return the minimum
+     */
     public int minimum() {
         return minimum;
     }
 
-    /** Returns the inclusive upper bound. */
+    /**
+     * Returns the inclusive upper bound.
+     *
+     * @return the maximum
+     */
     public int maximum() {
         return maximum;
     }
 
-    /** Reads runtime-owned state without calling the plugin during toolbar reconciliation. */
+    /**
+     * Reads runtime-owned state without calling the plugin during toolbar reconciliation.
+     *
+     * @return the current value
+     */
     public int currentValue() {
         return currentValue.get();
     }
 
-    /** Returns the toolbar ordering priority. */
+    /**
+     * Returns the toolbar ordering priority.
+     *
+     * @return the order
+     */
     public int order() {
         return order;
     }
 
-    /** Builds the generation-qualified contribution identity for a slider. */
+    /**
+     * Builds the generation-qualified contribution identity for a slider.
+     *
+     * @param generation the generation
+     * @param controlId the control id
+     * @return the contribution id
+     */
     public static String contributionId(final long generation, final String controlId) {
         if (generation < 0) throw new IllegalArgumentException("generation must not be negative");
         return generation + ":slider:" + Requirements.text(controlId, "controlId");
     }
 
-    /** Remembers a validated value before the plugin callback can synchronously rebuild the toolbar. */
+    /**
+     * Remembers a validated value before the plugin callback can synchronously rebuild the toolbar.
+     *
+     * @param value the value
+     */
     public void changed(final int value) {
         if (value < minimum || value > maximum) {
             throw new IllegalArgumentException("slider value must be within the declared range");
@@ -99,7 +154,11 @@ public final class MeshToolbarSliderContributionDescriptor {
         onChanged.accept(value);
     }
 
-    /** Wraps this descriptor as an editor UI contribution. */
+    /**
+     * Wraps this descriptor as an editor UI contribution.
+     *
+     * @return the contribution
+     */
     public EditorUiContribution<MeshToolbarSliderContributionDescriptor> contribution() {
         return new EditorUiContribution<>(
                 new EditorUiContributionIdentity(
@@ -108,7 +167,12 @@ public final class MeshToolbarSliderContributionDescriptor {
                 this);
     }
 
-    /** Validates and extracts a mesh-toolbar slider contribution. */
+    /**
+     * Validates and extracts a mesh-toolbar slider contribution.
+     *
+     * @param contribution the contribution
+     * @return the resulting mesh toolbar slider contribution descriptor
+     */
     public static MeshToolbarSliderContributionDescriptor from(final EditorUiContribution<?> contribution) {
         Objects.requireNonNull(contribution, "contribution");
         if (contribution.identity().family() != EditorUiFamily.MESH_TOOLBAR

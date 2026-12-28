@@ -12,6 +12,13 @@ import java.util.Objects;
  */
 public record FrameItem(int index, String name, BufferedImage image) implements FrameSource {
 
+    /**
+     * Creates a new {@code FrameItem} instance.
+     *
+     * @param index the index
+     * @param name the name
+     * @param image the image
+     */
     public FrameItem {
         if (index < 0) {
             throw new IllegalArgumentException("index must be non-negative: " + index);

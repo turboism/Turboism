@@ -15,6 +15,9 @@ import java.util.Optional;
  * indices dirty. Deformation updates only change positions, so the colors and indices
  * uploads are redundant. The transformer rewrites the method entry with a guarded
  * consult that can replace those three marks with content-aware marks.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record LineRendererUploadSplitTarget(HostArtifactDigest digest, String version) {
 
@@ -44,12 +47,23 @@ public record LineRendererUploadSplitTarget(HostArtifactDigest digest, String ve
             new Dep(OWNER, "getIndices", "()[I"),
             new Dep(BUFFER_BASE_OWNER, DIRTY_METHOD, DIRTY_DESCRIPTOR));
 
+    /**
+     * Creates a new {@code LineRendererUploadSplitTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public LineRendererUploadSplitTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<LineRendererUploadSplitTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -76,8 +90,21 @@ public record LineRendererUploadSplitTarget(HostArtifactDigest digest, String ve
         return ReviewedHostArtifacts.allReviewed(LineRendererUploadSplitTarget::of);
     }
 
-    /** A reviewed dependency method the rewrite relies on. */
+    /**
+     * A reviewed dependency method the rewrite relies on.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code Dep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

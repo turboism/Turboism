@@ -15,7 +15,11 @@ public final class PerformanceFpsHookRegistry {
 
     private PerformanceFpsHookRegistry() {}
 
-    /** Publishes the agent-owned hook. Rejects a second publisher. */
+    /**
+     * Publishes the agent-owned hook. Rejects a second publisher.
+     *
+     * @param hook the hook
+     */
     public static void publish(final PerformanceFpsHook hook) {
         Objects.requireNonNull(hook, "hook");
         if (!PUBLISHED.compareAndSet(null, hook)) {
@@ -23,12 +27,20 @@ public final class PerformanceFpsHookRegistry {
         }
     }
 
-    /** The published hook, or empty when no host is attached. */
+    /**
+     * The published hook, or empty when no host is attached.
+     *
+     * @return the installed
+     */
     public static Optional<PerformanceFpsHook> installed() {
         return Optional.ofNullable(PUBLISHED.get());
     }
 
-    /** Clears the published handle; only the publisher may clear it. */
+    /**
+     * Clears the published handle; only the publisher may clear it.
+     *
+     * @param hook the hook
+     */
     public static void clear(final PerformanceFpsHook hook) {
         PUBLISHED.compareAndSet(Objects.requireNonNull(hook, "hook"), null);
     }

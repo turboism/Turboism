@@ -448,11 +448,22 @@ public final class PluginTableSupport {
         /** Total number of columns in the installed-plugins table. */
         public static final int COLUMN_COUNT = 8;
 
+        /** Localization helper for column headers and cell labels. */
         private final PluginLocalization i18n;
+
+        /** Supplier returning {@code true} while operations are in progress. */
         private final BooleanSupplier busySupplier;
+
+        /** Callback invoked when the user toggles a plugin's enabled checkbox. */
         private final BiConsumer<CorePluginManagement.PluginInfo, Boolean> enabledToggleHandler;
+
+        /** Current table rows backing the installed-plugins view. */
         private List<CorePluginManagement.PluginInfo> rows = List.of();
+
+        /** Whether restricted mode is currently active. */
         private boolean restrictedModeActive;
+
+        /** Localized column header labels. */
         private final String[] columns;
 
         /**

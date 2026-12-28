@@ -98,12 +98,20 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
         return Set.of(ownerInternalName);
     }
 
-    /** Latest observed outcome; {@code NONE} until the owner class has been offered. */
+    /**
+     * Latest observed outcome; {@code NONE} until the owner class has been offered.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
 
-    /** Human-readable detail for a non-clean outcome, or the empty string. */
+    /**
+     * Human-readable detail for a non-clean outcome, or the empty string.
+     *
+     * @return the diagnostic
+     */
     public String diagnostic() {
         return outcome.diagnostic();
     }

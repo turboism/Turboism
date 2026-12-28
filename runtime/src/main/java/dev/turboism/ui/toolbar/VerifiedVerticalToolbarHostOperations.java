@@ -98,11 +98,24 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private final ProjectFileCompletionSource projectFileLifecycle;
     private final Set<JComponent> installedHosts = ConcurrentHashMap.newKeySet();
 
+    /**
+     * Creates a new {@code VerifiedVerticalToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     */
     public VerifiedVerticalToolbarHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiPluginResourceRegistry resources) {
         this(resolver, resources, (reference, disabled) -> Optional.empty(), null);
     }
 
+    /**
+     * Creates a new {@code VerifiedVerticalToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     * @param nativeIconResolver the native icon resolver
+     */
     public VerifiedVerticalToolbarHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,
@@ -110,6 +123,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         this(resolver, resources, nativeIconResolver, null);
     }
 
+    /**
+     * Creates a new {@code VerifiedVerticalToolbarHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param resources the resources
+     * @param nativeIconResolver the native icon resolver
+     * @param projectFileLifecycle the project file lifecycle
+     */
     public VerifiedVerticalToolbarHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,
@@ -485,7 +506,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return RightDockPanel.DEFAULT_GROUP_ID;
     }
 
-    /** Resolves the live button for a toolbar-owned floating panel. */
+    /**
+     * Resolves the live button for a toolbar-owned floating panel.
+     *
+     * @param pluginId the plugin id
+     * @param toolbar the toolbar
+     * @param button the button
+     * @return the flyout anchor
+     */
     public static Optional<FlyoutAnchor> flyoutAnchor(
             final String pluginId, final String toolbar, final String button) {
         final String name = "turboism:" + pluginId + ":" + toolbar + "." + button;
@@ -525,7 +553,12 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return Optional.empty();
     }
 
-    /** Carries the anchor position and preferred side of its flyout. */
+    /**
+     * Carries the anchor position and preferred side of its flyout.
+     *
+     * @param component the component
+     * @param opensLeft whether opens left is enabled
+     */
     public record FlyoutAnchor(JComponent component, boolean opensLeft) {}
 
     static JComponent canvasContainer(final JComponent root) {

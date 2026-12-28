@@ -51,6 +51,13 @@ public final class RuntimeScheduler {
     private final Object lifecycleLock = new Object();
     private int pluginTaskSchedulerLeases;
 
+    /**
+     * Creates a new {@code RuntimeScheduler} instance.
+     *
+     * @param policy the policy
+     * @param executorRegistry the executor registry
+     * @param diagnosticSink the diagnostic sink
+     */
     public RuntimeScheduler(
             WorkBudgetPolicy policy,
             PluginWorkExecutorRegistry executorRegistry,
@@ -58,7 +65,14 @@ public final class RuntimeScheduler {
         this(policy, executorRegistry, diagnosticSink, createTimer());
     }
 
-    /** Creates a scheduler that owns and shuts down the supplied delayed-callback timer. */
+    /**
+     * Creates a scheduler that owns and shuts down the supplied delayed-callback timer.
+     *
+     * @param policy the policy
+     * @param executorRegistry the executor registry
+     * @param diagnosticSink the diagnostic sink
+     * @param timer the timer
+     */
     public RuntimeScheduler(
             WorkBudgetPolicy policy,
             PluginWorkExecutorRegistry executorRegistry,

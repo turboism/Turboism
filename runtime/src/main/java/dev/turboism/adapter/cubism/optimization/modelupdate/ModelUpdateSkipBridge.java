@@ -210,6 +210,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * <p>Each dependency binds by the exact descriptor its reviewed table declares — the same one the
      * verified installer checks against the official artifact — through {@link HostHandleBinder}.</p>
      *
+     * @param target the target
+     * @param loader the loader
      * @throws ReflectiveOperationException when any reviewed getter is absent or mistyped
      */
     public ModelUpdateSkipBridge(final ModelUpdateSkipTarget target, final ClassLoader loader)
@@ -380,7 +382,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         }
     }
 
-    /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset. */
+    /**
+     * Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
         refreshFlags();
@@ -409,7 +415,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         }
     }
 
-    /** Reuse requires an explicit property or persisted opt-in. */
+    /**
+     * Reuse requires an explicit property or persisted opt-in.
+     *
+     * @return {@code true} if flag enabled succeeds
+     */
     public static boolean flagEnabled() {
         return enableCached;
     }
@@ -1115,7 +1125,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 failures::increment);
     }
 
-    /** Work counts only; no interaction benefit is inferred from them. */
+    /**
+     * Work counts only; no interaction benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> result = new java.util.LinkedHashMap<>();
         result.put("active", active.get() ? 1L : 0L);

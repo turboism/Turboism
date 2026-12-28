@@ -146,6 +146,12 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private final Function<Object, Object> scopeExit = this::onScopeExit;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
 
+    /**
+     * Creates a new {@code ExtendedInterpolationSetupBridge} instance.
+     *
+     * @param loader the loader
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public ExtendedInterpolationSetupBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);

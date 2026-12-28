@@ -69,8 +69,19 @@ import javax.swing.event.DocumentListener;
  */
 public final class WebDavBackupWindow {
 
-    /** Result of an inline connection probe. */
+    /**
+     * Result of an inline connection probe.
+     *
+     * @param success whether success is enabled
+     * @param message the message
+     */
     public record ProbeResult(boolean success, String message) {
+        /**
+         * Creates a new {@code ProbeResult} instance.
+         *
+         * @param success whether success is enabled
+         * @param message the message
+         */
         public ProbeResult {
             message = message == null ? "" : message;
         }
@@ -155,10 +166,27 @@ public final class WebDavBackupWindow {
 
     /** Host operations invoked by {@link WebDavBackupWindow}. */
     public interface HostActions {
-        /** Loads the current persisted WebDAV configuration asynchronously. */
+        /**
+         * Loads the current persisted WebDAV configuration asynchronously.
+         *
+         * @param onLoaded the on loaded
+         */
         void loadConfig(Consumer<WebDavConfig> onLoaded);
 
-        /** Persists updated WebDAV configuration values asynchronously and delivers whether saving succeeded. */
+        /**
+         * Persists updated WebDAV configuration values asynchronously and delivers whether saving succeeded.
+         *
+         * @param enabled whether enabled is enabled
+         * @param url the url
+         * @param username the username
+         * @param passwordUpdate the password update
+         * @param newPassword the new password
+         * @param remotePath the remote path
+         * @param verifyTls whether verify tls is enabled
+         * @param remoteTrigger the remote trigger
+         * @param timeoutSeconds the timeout seconds
+         * @param onResult the on result
+         */
         void saveConfig(
                 boolean enabled,
                 String url,
@@ -171,10 +199,19 @@ public final class WebDavBackupWindow {
                 int timeoutSeconds,
                 Consumer<Boolean> onResult);
 
-        /** Tests connectivity against the given candidate configuration and delivers the result asynchronously. */
+        /**
+         * Tests connectivity against the given candidate configuration and delivers the result asynchronously.
+         *
+         * @param candidate the candidate
+         * @param onResult the on result
+         */
         void testConnection(WebDavConfig candidate, Consumer<ProbeResult> onResult);
 
-        /** Retries uploading the failed sync event identified by {@code eventId}. */
+        /**
+         * Retries uploading the failed sync event identified by {@code eventId}.
+         *
+         * @param eventId the event id
+         */
         void retryEvent(long eventId);
 
         /** Retries all currently failed sync events. */
@@ -324,6 +361,14 @@ public final class WebDavBackupWindow {
     private boolean testInFlight;
     private WebDavConfig lastLoadedConfig;
 
+    /**
+     * Creates a new {@code WebDavBackupWindow} instance.
+     *
+     * @param localization the localization
+     * @param history the history
+     * @param actions the actions
+     * @param uiScheduler the ui scheduler
+     */
     public WebDavBackupWindow(
             final PluginLocalization localization,
             final WebDavSyncHistory history,
@@ -475,12 +520,20 @@ public final class WebDavBackupWindow {
         dialog.dispose();
     }
 
-    /** Package-private/test accessor for the underlying Swing dialog. */
+    /**
+     * Package-private/test accessor for the underlying Swing dialog.
+     *
+     * @return the dialog for tests
+     */
     public JDialog dialogForTests() {
         return dialog;
     }
 
-    /** Exposes banner visibility/text for verification in tests. */
+    /**
+     * Exposes banner visibility/text for verification in tests.
+     *
+     * @return the status banner text for tests
+     */
     public String statusBannerTextForTests() {
         return statusBanner.isVisible() ? statusBannerText.getText() : "";
     }

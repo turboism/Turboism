@@ -12,7 +12,11 @@ import java.util.Objects;
  */
 public interface StatusToolbarAdapter {
 
-    /** Returns an adapter without a live host; every call returns {@code ADAPTER_UNAVAILABLE}. */
+    /**
+     * Returns an adapter without a live host; every call returns {@code ADAPTER_UNAVAILABLE}.
+     *
+     * @return the safe mode
+     */
     static StatusToolbarAdapter safeMode() {
         return new StatusToolbarAdapter() {
             @Override
@@ -55,7 +59,9 @@ public interface StatusToolbarAdapter {
 
     /** The host capabilities this adapter can be gated by. */
     enum Capability {
+        /** Status notify. */
         STATUS_NOTIFY("ui.status.notify"),
+        /** Canvas hint. */
         CANVAS_HINT("ui.canvas.hint");
 
         private final String id;

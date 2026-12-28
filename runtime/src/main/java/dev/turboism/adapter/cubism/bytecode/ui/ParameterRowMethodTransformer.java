@@ -23,6 +23,14 @@ public final class ParameterRowMethodTransformer implements ClassFileTransformer
     private final String callback;
     private final ClassLoader loader;
 
+    /**
+     * Creates a new {@code ParameterRowMethodTransformer} instance.
+     *
+     * @param owner the owner
+     * @param methods the methods
+     * @param folder whether folder is enabled
+     * @param loader the loader
+     */
     public ParameterRowMethodTransformer(
             final String owner, final Set<MethodSelector> methods, final boolean folder, final ClassLoader loader) {
         this.owner = Requirements.text(owner, "owner");
@@ -92,6 +100,12 @@ public final class ParameterRowMethodTransformer implements ClassFileTransformer
      * @param descriptor the method's JVM descriptor; must not be {@code null} or blank
      */
     public record MethodSelector(String name, String descriptor) {
+        /**
+         * Creates a new {@code MethodSelector} instance.
+         *
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodSelector {
             Requirements.text(name, "name");
             Requirements.text(descriptor, "descriptor");

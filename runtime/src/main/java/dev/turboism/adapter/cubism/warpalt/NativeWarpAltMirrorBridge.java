@@ -121,7 +121,11 @@ public final class NativeWarpAltMirrorBridge {
 
     private NativeWarpAltMirrorBridge() {}
 
-    /** Routes bridge markers into the installer log; resets to a no-op on uninstall. */
+    /**
+     * Routes bridge markers into the installer log; resets to a no-op on uninstall.
+     *
+     * @param sink the sink
+     */
     public static void diagnostics(final Consumer<String> sink) {
         DIAGNOSTIC.set(sink == null ? DEFAULT_DIAGNOSTIC : sink);
     }
@@ -131,12 +135,21 @@ public final class NativeWarpAltMirrorBridge {
         install(true);
     }
 
-    /** Installs a bridge with an explicit enabled-state policy. */
+    /**
+     * Installs a bridge with an explicit enabled-state policy.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void install(final boolean enabled) {
         install(enabled, WarpAltMirrorHostProfile.reviewed5302And5303());
     }
 
-    /** Binds view access to the same contract admitted by the host transformer. */
+    /**
+     * Binds view access to the same contract admitted by the host transformer.
+     *
+     * @param enabled whether enabled is enabled
+     * @param profile the profile
+     */
     public static void install(final boolean enabled, final WarpAltMirrorHostProfile profile) {
         if (!INSTALLED.compareAndSet(
                 null, new Binding(enabled, new WarpAltMirrorActionContext(profile), profile.greenDeltaMethod()))) {
@@ -220,6 +233,8 @@ public final class NativeWarpAltMirrorBridge {
      * mirrored across the armed grid axis regardless of keyboard modifiers — the
      * native editor consumes Alt+drag before control-point drags start, so the
      * axis cannot depend on live modifiers.
+     *
+     * @param axis the axis
      */
     public static void setArmedAxis(final int axis) {
         if (axis < 0 || axis > 2) {
@@ -246,6 +261,10 @@ public final class NativeWarpAltMirrorBridge {
      * displacement onto the axis counterpart of the moving point by writing the
      * same positions array, so the mirrored motion lands inside the gesture's own
      * undo envelope with a live preview and no second history entry.
+     *
+     * @param ref the ref
+     * @param target the target
+     * @param weight the weight
      */
     public static void mirrorPointMove(final Object ref, final Object target, final float weight) {
         try {
@@ -360,6 +379,10 @@ public final class NativeWarpAltMirrorBridge {
      * Weight-set entry injected at the head of
      * {@code PointSelector.setWeight(IPointRef, float)}. Unlike {@code add} this
      * path only touches the weight map, so the mirrored write does the same.
+     *
+     * @param selector the selector
+     * @param ref the ref
+     * @param weight the weight
      */
     public static void mirrorWeightSet(final Object selector, final Object ref, final float weight) {
         mirrorWeightWrite(selector, ref, weight, false, true);
@@ -709,6 +732,8 @@ public final class NativeWarpAltMirrorBridge {
      * Route diagnostics: injected at the modeling bbox/selection action heads. These
      * answer where an Alt+drag disappears: press hit-test, drag dispatch, the
      * selected-point move, or the doc-level point write.
+     *
+     * @param event the event
      */
     public static void diagPressHit(final Object event) {
         if (!traceEnabled()) return;
@@ -717,7 +742,11 @@ public final class NativeWarpAltMirrorBridge {
         }
     }
 
-    /** Route diagnostics: reports the drag dispatch once, then throttled ticks. */
+    /**
+     * Route diagnostics: reports the drag dispatch once, then throttled ticks.
+     *
+     * @param event the event
+     */
     public static void diagDragDispatch(final Object event) {
         if (!traceEnabled()) return;
         if (REPORTED_SKIPS.add("route:dragDispatch")) {
@@ -726,7 +755,11 @@ public final class NativeWarpAltMirrorBridge {
         diagEventModifiersThrottled(event, "DRAG_DISPATCH_TICK");
     }
 
-    /** Route diagnostics: reports the selected-point move entry. */
+    /**
+     * Route diagnostics: reports the selected-point move entry.
+     *
+     * @param event the event
+     */
     public static void diagMoveSelected(final Object event) {
         if (!traceEnabled()) return;
         diagEventModifiers(event, "MOVE_SELECTED");
@@ -736,6 +769,8 @@ public final class NativeWarpAltMirrorBridge {
      * Injected at the head of the strip's mount routine with the strip instance;
      * hands it to the tool-strip registry so contributed buttons mount through
      * the strip's own R() mounting loop.
+     *
+     * @param strip the strip
      */
     public static void mountViewContextMenu(final Object strip) {
         try {
@@ -752,6 +787,8 @@ public final class NativeWarpAltMirrorBridge {
      * flow layout already seats it and the registry target does no work; the
      * method stays because the injected call must resolve or every strip
      * dispatch throws NoSuchMethodError.
+     *
+     * @param strip the strip
      */
     public static void positionStripButton(final Object strip) {
         try {
@@ -762,7 +799,11 @@ public final class NativeWarpAltMirrorBridge {
         }
     }
 
-    /** Strip (view context menu) diagnostics, prefixed for log filtering. */
+    /**
+     * Strip (view context menu) diagnostics, prefixed for log filtering.
+     *
+     * @param stage the stage
+     */
     public static void diagStrip(final String stage) {
         if (!traceEnabled()) return;
         try {
@@ -777,6 +818,9 @@ public final class NativeWarpAltMirrorBridge {
      * Diagnostic entry injected at the head of {@code CEActionManager.mouseAction(N)}:
      * refreshes ArtMesh tick state and identifies events without invoking event
      * pack methods. Action ownership is reported separately by {@link #diagSetAction}.
+     *
+     * @param manager the manager
+     * @param event the event
      */
     public static void diagMouseAction(final Object manager, final Object event) {
         NativeWarpPointGesture.resetTickCallerState();
@@ -805,6 +849,9 @@ public final class NativeWarpAltMirrorBridge {
      * the single ingress for every canvas input event — proves which event kinds
      * actually reach the view-context dispatch during a bezier-handle drag.
      * Consecutive events of the same kind are coalesced into a run count.
+     *
+     * @param viewContext the view context
+     * @param event the event
      */
     public static void diagInputEvent(final Object viewContext, final Object event) {
         if (!traceEnabled()) return;
@@ -839,6 +886,9 @@ public final class NativeWarpAltMirrorBridge {
     /**
      * Diagnostic entry injected at the head of {@code CEActionManager.setCurrentAction(a, N)}:
      * reports exactly which action object claims each gesture event.
+     *
+     * @param action the action
+     * @param event the event
      */
     public static void diagSetAction(final Object action, final Object event) {
         if (!traceEnabled()) return;
@@ -874,6 +924,9 @@ public final class NativeWarpAltMirrorBridge {
      * CONTROL_N/CONTROL_S swap); the horizontal mirror moves it horizontally
      * (mirror across the vertical line: col flips, dx negated, dy follows,
      * CONTROL_W/E swap).</p>
+     *
+     * @param action the action
+     * @param event the event
      */
     public static void mirrorGreenTick(final Object action, final Object event) {
         try {
@@ -1166,7 +1219,13 @@ public final class NativeWarpAltMirrorBridge {
         return NativeWarpAltReflectionOps.currentWarpEditType(loader);
     }
 
-    /** Locates the shared Inspector preference owner for the active host loader. */
+    /**
+     * Locates the shared Inspector preference owner for the active host loader.
+     *
+     * @param loader the loader
+     * @return the warp settings
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public static Object warpSettings(final ClassLoader loader) throws ReflectiveOperationException {
         return NativeWarpAltReflectionOps.warpSettings(loader);
     }
@@ -1192,7 +1251,12 @@ public final class NativeWarpAltMirrorBridge {
         };
     }
 
-    /** Route stage marker with the event's modifier snapshot. */
+    /**
+     * Route stage marker with the event's modifier snapshot.
+     *
+     * @param stage the stage
+     * @param event the event
+     */
     public static void diagRoute(final Object stage, final Object event) {
         if (!traceEnabled()) return;
         try {
@@ -1203,7 +1267,11 @@ public final class NativeWarpAltMirrorBridge {
         }
     }
 
-    /** Route diagnostics: reports the doc-level point write with index and position when resolvable. */
+    /**
+     * Route diagnostics: reports the doc-level point write with index and position when resolvable.
+     *
+     * @param ref the ref
+     */
     public static void diagPointMove(final Object ref) {
         if (!traceEnabled()) return;
         try {
@@ -1222,13 +1290,26 @@ public final class NativeWarpAltMirrorBridge {
         }
     }
 
-    /** Records the native press without consuming normal selection input. */
+    /**
+     * Records the native press without consuming normal selection input.
+     *
+     * @param view the view
+     * @param event the event
+     * @return {@code true} if filter input succeeds
+     */
     public static boolean filterInput(final Object view, final Object event) {
         NativeWarpPointGesture.input(view, event, active() && PARTICIPATION.hasParticipants() && ARMED_AXIS.get() != 0);
         return NativeArtMeshSymmetryBridge.input(view, event);
     }
 
-    /** The native writer skips only synthetic counterpart writes from this gesture. */
+    /**
+     * The native writer skips only synthetic counterpart writes from this gesture.
+     *
+     * @param ref the ref
+     * @param target the target
+     * @param weight the weight
+     * @return {@code true} if handle point move succeeds
+     */
     public static boolean handlePointMove(final Object ref, final Object target, final float weight) {
         final int axis = ARMED_AXIS.get();
         if (!active()

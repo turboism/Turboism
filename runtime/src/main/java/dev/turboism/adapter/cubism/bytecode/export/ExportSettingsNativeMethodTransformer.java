@@ -74,6 +74,21 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
     private final String jdialogMethodDescriptor;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code ExportSettingsNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param attachMethodName the attach method name
+     * @param attachMethodDescriptor the attach method descriptor
+     * @param gateMethodName the gate method name
+     * @param gateMethodDescriptor the gate method descriptor
+     * @param windowFieldName the window field name
+     * @param windowFieldDescriptor the window field descriptor
+     * @param jdialogMethodOwner the jdialog method owner
+     * @param jdialogMethodName the jdialog method name
+     * @param jdialogMethodDescriptor the jdialog method descriptor
+     * @param expectedClassLoader the expected class loader
+     */
     public ExportSettingsNativeMethodTransformer(
             final String ownerInternalName,
             final String attachMethodName,

@@ -40,11 +40,17 @@ import java.util.Set;
  */
 public final class PsdClipMaskImportService implements AutoCloseable {
 
+    /** Action id. */
     public static final String ACTION_ID = "psd-clip-mask-import.import";
+    /** Preview dialog id. */
     public static final String PREVIEW_DIALOG_ID = "psd-clip-mask-import.preview";
+    /** Turboism panel id. */
     public static final String TURBOISM_PANEL_ID = "turboism.panel.main";
+    /** Section id. */
     public static final String SECTION_ID = "clipping-mask.section";
+    /** Section order. */
     public static final int SECTION_ORDER = 110;
+
     private static final int MAX_NO_WRITE_SKIP_ROWS = 10;
 
     private final CubismModelAccess models;
@@ -53,6 +59,13 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     private final PsdClipMaskPlanner planner = new PsdClipMaskPlanner();
     private final PsdClipMaskImportRunner runner;
 
+    /**
+     * Creates a new {@code PsdClipMaskImportService} instance.
+     *
+     * @param models the models
+     * @param context the context
+     * @param uiHost the ui host
+     */
     public PsdClipMaskImportService(
             final CubismModelAccess models, final PluginContext context, final UiHostCapabilityService uiHost) {
         this.models = Objects.requireNonNull(models, "models");
@@ -444,13 +457,24 @@ public final class PsdClipMaskImportService implements AutoCloseable {
 
     /** Outcome of one import invocation. */
     public enum ImportOutcome {
+        /** Applied. */
         APPLIED,
+        /** Cancelled. */
         CANCELLED,
+        /** No write. */
         NO_WRITE,
+        /** Failed. */
         FAILED
     }
 
-    /** Stable typed result with applied/skipped/failure counts. */
+    /**
+     * Stable typed result with applied/skipped/failure counts.
+     *
+     * @param outcome the outcome
+     * @param applied the applied
+     * @param skipped the skipped
+     * @param failures the failures
+     */
     public record ImportResult(ImportOutcome outcome, int applied, int skipped, int failures) {}
 
     /** The previewed plan plus the active document/model identity it was built from. */

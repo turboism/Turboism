@@ -109,9 +109,13 @@ public class PaletteFilterHostOperations
 
     /** Palette kind names understood by this host. */
     public enum PaletteKind {
+        /** Parameter. */
         PARAMETER("palette.parameter"),
+        /** Deformer. */
         DEFORMER("palette.deformer"),
+        /** Scene. */
         SCENE("palette.scene"),
+        /** Log. */
         LOG("palette.log");
 
         final String classHint;
@@ -130,7 +134,11 @@ public class PaletteFilterHostOperations
     volatile java.util.function.BiFunction<dev.turboism.sdk.ui.resource.UiIconRef, Boolean, Optional<javax.swing.Icon>>
             nativeIconResolver = (reference, disabled) -> Optional.empty();
 
-    /** Binds cached native icons for the current verified host connection. */
+    /**
+     * Binds cached native icons for the current verified host connection.
+     *
+     * @param resolver the resolver
+     */
     public void bindNativeIconResolver(
             final java.util.function.BiFunction<
                             dev.turboism.sdk.ui.resource.UiIconRef, Boolean, Optional<javax.swing.Icon>>
@@ -198,10 +206,16 @@ public class PaletteFilterHostOperations
         void setSceneFilter(String keyword);
     }
 
+    /** Creates a new {@code PaletteFilterHostOperations} instance. */
     public PaletteFilterHostOperations() {
         this(null, null);
     }
 
+    /**
+     * Creates a new {@code PaletteFilterHostOperations} instance.
+     *
+     * @param resources the resources
+     */
     public PaletteFilterHostOperations(final EditorUiPluginResourceRegistry resources) {
         this(resources, null);
     }
@@ -782,25 +796,41 @@ public class PaletteFilterHostOperations
         }
     }
 
-    /** Binds the scene table host as the single owner of scene row filtering. */
+    /**
+     * Binds the scene table host as the single owner of scene row filtering.
+     *
+     * @param sink the sink
+     */
     public void bindSceneFilterSink(final SceneFilterSink sink) {
         this.sceneFilterSink = Objects.requireNonNull(sink, "sink");
         bumpContributionVersion(PaletteKind.SCENE);
     }
 
-    /** Binds the framework Cubism log service so log filtering drives pre-render filtering. */
+    /**
+     * Binds the framework Cubism log service so log filtering drives pre-render filtering.
+     *
+     * @param service the service
+     */
     public void bindCubismLogService(final dev.turboism.sdk.runtime.CubismLogService service) {
         this.cubismLogService = Objects.requireNonNull(service, "service");
         bumpContributionVersion(PaletteKind.LOG);
     }
 
-    /** Binds the exact native parameter-row catalog populated by the verified row hook. */
+    /**
+     * Binds the exact native parameter-row catalog populated by the verified row hook.
+     *
+     * @param source the source
+     */
     public void bindParameterRows(final dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator source) {
         this.parameterRows = Objects.requireNonNull(source, "source");
         bumpContributionVersion(PaletteKind.PARAMETER);
     }
 
-    /** Binds the exact Editor-model resolver used to enumerate rows created before hook installation. */
+    /**
+     * Binds the exact Editor-model resolver used to enumerate rows created before hook installation.
+     *
+     * @param resolver the resolver
+     */
     public void bindParameterRowsResolver(final VerifiedMemberResolver resolver) {
         this.parameterRowsResolver = Objects.requireNonNull(resolver, "resolver");
         bumpContributionVersion(PaletteKind.PARAMETER);
@@ -819,6 +849,8 @@ public class PaletteFilterHostOperations
      *
      * <p>The resolver answers the version-specific member name from its record, so this UI layer
      * never restates which release exposes which accessor.</p>
+     *
+     * @param resolver the resolver
      */
     public void bindControlAppearanceResolver(final VerifiedMemberResolver resolver) {
         this.controlAppearanceResolver = Objects.requireNonNull(resolver, "resolver");
@@ -837,6 +869,8 @@ public class PaletteFilterHostOperations
      * <p>Nothing polls for the palette afterwards: a palette that does not exist yet is
      * discovered by the container/hierarchy/window events {@link #watchStructure} observes, and
      * a look-and-feel change re-arms the same path.
+     *
+     * @param hostClassLoader the host class loader
      */
     public void connect(final ClassLoader hostClassLoader) {
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
@@ -1346,7 +1380,11 @@ public class PaletteFilterHostOperations
         requestReconcile();
     }
 
-    /** Replaces the authority-owned filter snapshot for the shared Palette surface. */
+    /**
+     * Replaces the authority-owned filter snapshot for the shared Palette surface.
+     *
+     * @param contributions the contributions
+     */
     public void setFilterContributions(final List<PaletteFilterRegistry.PaletteFilterContribution> contributions) {
         final List<PaletteFilterRegistry.PaletteFilterContribution> requested =
                 List.copyOf(Objects.requireNonNull(contributions, "contributions"));
@@ -1521,7 +1559,11 @@ public class PaletteFilterHostOperations
         });
     }
 
-    /** Structured attach status for diagnostics (kind -> outcome description). */
+    /**
+     * Structured attach status for diagnostics (kind -> outcome description).
+     *
+     * @return the attach status
+     */
     public Map<PaletteKind, String> attachStatus() {
         return Map.copyOf(lastAttachStatus);
     }

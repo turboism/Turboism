@@ -88,6 +88,12 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 AutoCloseable {
     private final EditorParameterDefinitionWriteAccess parameterDefinitionWriteAccess;
 
+    /**
+     * Creates a new {@code EditorBackedCubismModelAccess} instance.
+     *
+     * @param resolver the resolver
+     * @param sessionIdentity the session identity
+     */
     public EditorBackedCubismModelAccess(final VerifiedMemberResolver resolver, final String sessionIdentity) {
         this(resolver, sessionIdentity, null);
     }
@@ -97,6 +103,13 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         closeOwnedResources();
     }
 
+    /**
+     * Creates a new {@code EditorBackedCubismModelAccess} instance.
+     *
+     * @param resolver the resolver
+     * @param sessionIdentity the session identity
+     * @param evaluatedJoin the evaluated join
+     */
     public EditorBackedCubismModelAccess(
             final VerifiedMemberResolver resolver,
             final String sessionIdentity,
@@ -348,7 +361,11 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
         this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
     }
-    /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
+    /**
+     * Returns the authoring runtime shared with host-scoped physics simulator mutations.
+     *
+     * @return the physics authoring runtime
+     */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;
     }
@@ -371,6 +388,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     /**
      * Returns the connection's authoring write envelope so verified adapters outside this package
      * (such as the texture-atlas layout provider) can join an active ambient authoring transaction.
+     *
+     * @return the authoring writer
      */
     public EditorAuthoringWriter authoringWriter() {
         return authoringWriter;
@@ -380,6 +399,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
      * Whether this connection's verified evidence admits the live selection read.
      * When false the snapshot seam reports an honest empty selection instead of
      * reflecting into the Editor.
+     *
+     * @return {@code true} if selection read authorized succeeds
      */
     public boolean selectionReadAuthorized() {
         return selectionReadAccess.authorized();
@@ -389,6 +410,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
      * Reads the live Editor object selection for the session snapshot seam. Runs on the
      * Editor host thread; failures propagate rather than masquerading as an empty
      * selection.
+     *
+     * @return the read host selection
      */
     public dev.turboism.adapter.cubism.HostSnapshotSource.HostSelection readHostSelection() {
         if (!selectionReadAuthorized()) {
@@ -467,6 +490,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
      * runtime consumers that must correlate a captured selection with the executing live
      * binding. Fails when no verified modeling document and model are active; not a
      * plugin-facing API.
+     *
+     * @return the current binding identity
      */
     public String currentBindingIdentity() {
         return modelGeneration.mint().identity();

@@ -221,21 +221,36 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
      * uniform-location lifecycle transform for the given owner — computed by
      * the installer from the attested reference bytes. Anything else still
      * fails the official-shape check.
+     *
+     * @param owner the owner
+     * @param shape the shape
      */
     public void acceptComposedShape(final String owner, final List<String> shape) {
         composedShapes.put(Objects.requireNonNull(owner, "owner"), List.copyOf(shape));
     }
 
-    /** Registers a fail-closed action before installing this transformer. */
+    /**
+     * Registers a fail-closed action before installing this transformer.
+     *
+     * @param action the action
+     */
     public void onRejection(final Runnable action) {
         onRejection = Objects.requireNonNull(action);
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns successful class rewrites across both owners. */
+    /**
+     * Returns successful class rewrites across both owners.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

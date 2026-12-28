@@ -310,7 +310,11 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
         }
     }
 
-    /** Returns the monotonic mutation counter mixed into Parts palette reuse fingerprints. */
+    /**
+     * Returns the monotonic mutation counter mixed into Parts palette reuse fingerprints.
+     *
+     * @return the revision
+     */
     public long revision() {
         return revision.get();
     }

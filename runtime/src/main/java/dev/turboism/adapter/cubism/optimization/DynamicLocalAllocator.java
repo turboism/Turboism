@@ -46,49 +46,88 @@ public final class DynamicLocalAllocator {
         this.nextSlot = this.startSlot;
     }
 
-    /** Creates an allocator bounded by a contract's {@link BytecodeContractTable.ScratchSlotSpec}. */
+    /**
+     * Creates an allocator bounded by a contract's {@link BytecodeContractTable.ScratchSlotSpec}.
+     *
+     * @param hostMaxLocals the host max locals
+     * @param spec the spec
+     * @return the above
+     */
     public static DynamicLocalAllocator above(
             final int hostMaxLocals, final BytecodeContractTable.ScratchSlotSpec spec) {
         Objects.requireNonNull(spec, "spec");
         return new DynamicLocalAllocator(hostMaxLocals, spec.safetyMargin(), spec.budget());
     }
 
-    /** Allocates a single-slot local variable ({@code int}, {@code boolean}, {@code float}, or reference). */
+    /**
+     * Allocates a single-slot local variable ({@code int}, {@code boolean}, {@code float}, or reference).
+     *
+     * @return the allocate single
+     */
     public int allocateSingle() {
         return allocate(1);
     }
 
-    /** Allocates a single-slot {@code int}/{@code boolean} local variable. */
+    /**
+     * Allocates a single-slot {@code int}/{@code boolean} local variable.
+     *
+     * @return the allocate int
+     */
     public int allocateInt() {
         return allocate(1);
     }
 
-    /** Allocates a single-slot {@code float} local variable. */
+    /**
+     * Allocates a single-slot {@code float} local variable.
+     *
+     * @return the allocate float
+     */
     public int allocateFloat() {
         return allocate(1);
     }
 
-    /** Allocates a single-slot reference local variable. */
+    /**
+     * Allocates a single-slot reference local variable.
+     *
+     * @return the allocate ref
+     */
     public int allocateRef() {
         return allocate(1);
     }
 
-    /** Allocates a 2-slot wide local variable ({@code double} or {@code long}). */
+    /**
+     * Allocates a 2-slot wide local variable ({@code double} or {@code long}).
+     *
+     * @return the allocate wide
+     */
     public int allocateWide() {
         return allocate(2);
     }
 
-    /** Allocates a 2-slot {@code double} local variable. */
+    /**
+     * Allocates a 2-slot {@code double} local variable.
+     *
+     * @return the allocate double
+     */
     public int allocateDouble() {
         return allocate(2);
     }
 
-    /** Allocates a 2-slot {@code long} local variable. */
+    /**
+     * Allocates a 2-slot {@code long} local variable.
+     *
+     * @return the allocate long
+     */
     public int allocateLong() {
         return allocate(2);
     }
 
-    /** Allocates {@code size} contiguous JVM local-variable slots (1 or 2). */
+    /**
+     * Allocates {@code size} contiguous JVM local-variable slots (1 or 2).
+     *
+     * @param size the size
+     * @return the allocate
+     */
     public int allocate(final int size) {
         if (size != 1 && size != 2) {
             throw new IllegalArgumentException("JVM local slot size must be 1 or 2: " + size);
@@ -103,17 +142,29 @@ public final class DynamicLocalAllocator {
         return slot;
     }
 
-    /** Returns the first scratch slot index allocated by this allocator. */
+    /**
+     * Returns the first scratch slot index allocated by this allocator.
+     *
+     * @return the start slot
+     */
     public int startSlot() {
         return startSlot;
     }
 
-    /** Returns the total number of scratch slots allocated so far. */
+    /**
+     * Returns the total number of scratch slots allocated so far.
+     *
+     * @return the allocated slots
+     */
     public int allocatedSlots() {
         return allocatedSlots;
     }
 
-    /** Returns the minimum {@code maxLocals} value covering both host and allocated scratch locals. */
+    /**
+     * Returns the minimum {@code maxLocals} value covering both host and allocated scratch locals.
+     *
+     * @return the max locals
+     */
     public int maxLocals() {
         return Math.max(baseMaxLocals, nextSlot);
     }
@@ -177,7 +228,13 @@ public final class DynamicLocalAllocator {
         return result[0];
     }
 
-    /** Computes the JVM local-variable slot count occupied by parameters (and {@code this} if non-static). */
+    /**
+     * Computes the JVM local-variable slot count occupied by parameters (and {@code this} if non-static).
+     *
+     * @param access the access
+     * @param descriptor the descriptor
+     * @return the parameter slots
+     */
     public static int parameterSlots(final int access, final String descriptor) {
         int slots = (access & Opcodes.ACC_STATIC) == 0 ? 1 : 0;
         for (final Type arg : Type.getArgumentTypes(descriptor)) {

@@ -31,6 +31,17 @@ public final class TextureAtlasDataModelTransformer implements TargetedClassFile
     private final String dataModelGetterDescriptor;
     private final String captureKey;
 
+    /**
+     * Creates a new {@code TextureAtlasDataModelTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param dataModelGetterName the data model getter name
+     * @param dataModelGetterDescriptor the data model getter descriptor
+     * @param captureKey the capture key
+     */
     public TextureAtlasDataModelTransformer(
             final String ownerInternalName,
             final String methodName,

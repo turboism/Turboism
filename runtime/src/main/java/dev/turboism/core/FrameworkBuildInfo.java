@@ -8,7 +8,16 @@ import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.Properties;
 
-/** Immutable identity of the installed framework. Never consults an update server or environment. */
+/**
+ * Immutable identity of the installed framework. Never consults an update server or environment.
+ *
+ * @param version the version
+ * @param channel the channel
+ * @param buildNumber the build number
+ * @param sourceRevision the source revision
+ * @param buildKind the build kind
+ * @param dirty whether dirty is enabled
+ */
 public record FrameworkBuildInfo(
         String version,
         Channel channel,
@@ -21,11 +30,19 @@ public record FrameworkBuildInfo(
 
     /** The release channel the installed package was built for. */
     public enum Channel {
+        /** Stable. */
         STABLE,
+        /** Beta. */
         BETA,
+        /** Nightly. */
         NIGHTLY,
+        /** Unknown. */
         UNKNOWN;
-        /** Lower-case wire/feed value used in properties and reports. */
+        /**
+         * Lower-case wire/feed value used in properties and reports.
+         *
+         * @return the wire name
+         */
         public String wireName() {
             return name().toLowerCase(Locale.ROOT);
         }
@@ -39,6 +56,16 @@ public record FrameworkBuildInfo(
         }
     }
 
+    /**
+     * Creates a new {@code FrameworkBuildInfo} instance.
+     *
+     * @param version the version
+     * @param channel the channel
+     * @param buildNumber the build number
+     * @param sourceRevision the source revision
+     * @param buildKind the build kind
+     * @param dirty whether dirty is enabled
+     */
     public FrameworkBuildInfo {
         Objects.requireNonNull(version, "version");
         Objects.requireNonNull(channel, "channel");
@@ -51,17 +78,28 @@ public record FrameworkBuildInfo(
         private static final FrameworkBuildInfo VALUE = load();
     }
 
-    /** Package identity, not the user's independently selected future update channel. */
+    /**
+     * Package identity, not the user's independently selected future update channel.
+     *
+     * @return the current
+     */
     public static FrameworkBuildInfo current() {
         return Loaded.VALUE;
     }
-    /** Plugin API is the framework base version, independent of release channel or local suffixes. */
+    /**
+     * Plugin API is the framework base version, independent of release channel or local suffixes.
+     *
+     * @return the api version
+     */
     public PluginVersion apiVersion() {
         return parseApiVersion(version);
     }
 
     /**
      * Parses the framework API version from a framework version string by stripping pre-release suffixes.
+     *
+     * @param frameworkVersion the framework version
+     * @return the parse api version
      */
     public static PluginVersion parseApiVersion(final String frameworkVersion) {
         Objects.requireNonNull(frameworkVersion, "frameworkVersion");
@@ -72,11 +110,19 @@ public record FrameworkBuildInfo(
         return PluginVersion.parse(trimmed.split("-", 2)[0]);
     }
 
-    /** True only for an unnumbered local development build. */
+    /**
+     * True only for an unnumbered local development build.
+     *
+     * @return {@code true} if is local build
+     */
     public boolean isLocalBuild() {
         return buildKind.equals("local");
     }
-    /** Human-readable identity: version with channel and recorded number, local build or provenance. */
+    /**
+     * Human-readable identity: version with channel and recorded number, local build or provenance.
+     *
+     * @return the display version
+     */
     public String displayVersion() {
         if (channel == Channel.UNKNOWN) return version;
         String identity = buildNumber.isPresent()
@@ -85,7 +131,12 @@ public record FrameworkBuildInfo(
         return version + " (" + channel.wireName() + ", " + identity + (dirty ? ", dirty" : "") + ")";
     }
 
-    /** Parses and validates one embedded properties resource into an immutable build identity. */
+    /**
+     * Parses and validates one embedded properties resource into an immutable build identity.
+     *
+     * @param p the p value
+     * @return the from properties
+     */
     public static FrameworkBuildInfo fromProperties(Properties p) {
         Objects.requireNonNull(p, "properties");
         String version = p.getProperty("version", "").trim();

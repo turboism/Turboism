@@ -27,6 +27,10 @@ public record ReviewedSliceRecord(
     /**
      * Validates that a reviewed record is fully specified.
      *
+     * @param artifact the artifact
+     * @param verificationId the verification id
+     * @param cubismVersion the cubism version
+     * @param profileId the profile id
      * @throws NullPointerException when any component is null
      * @throws IllegalArgumentException when the artifact is not a reviewed Cubism artifact
      */

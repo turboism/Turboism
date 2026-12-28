@@ -431,12 +431,19 @@ public final class SemanticHistoryOperationCatalog {
 
     /** The kind of value an admitted channel carries. */
     public enum ValueKind {
+        /** Text. */
         TEXT,
+        /** Number. */
         NUMBER,
+        /** Integer. */
         INTEGER,
+        /** Boolean. */
         BOOLEAN,
+        /** Color. */
         COLOR,
+        /** Target id. */
         TARGET_ID,
+        /** Bounded collection. */
         BOUNDED_COLLECTION
     }
 

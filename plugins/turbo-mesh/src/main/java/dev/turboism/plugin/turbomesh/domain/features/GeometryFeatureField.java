@@ -13,6 +13,12 @@ public final class GeometryFeatureField implements FeatureField {
     private final MeshFeatureAnalyzer.Analysis analysis;
     private final List<ConstraintSegment> hardEdges;
 
+    /**
+     * Creates a new {@code GeometryFeatureField} instance.
+     *
+     * @param analysis the analysis
+     * @param hardEdges the hard edges
+     */
     public GeometryFeatureField(final MeshFeatureAnalyzer.Analysis analysis, final List<ConstraintSegment> hardEdges) {
         this.analysis = analysis;
         this.hardEdges = List.copyOf(hardEdges);

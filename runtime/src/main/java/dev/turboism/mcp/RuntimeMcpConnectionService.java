@@ -16,6 +16,13 @@ public final class RuntimeMcpConnectionService implements McpConnectionService {
     private final PermissionChecker permissions;
     private final McpConnectionRegistry registry;
 
+    /**
+     * Creates a new {@code RuntimeMcpConnectionService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissions the permissions
+     * @param registry the registry
+     */
     public RuntimeMcpConnectionService(
             final String pluginId, final PermissionChecker permissions, final McpConnectionRegistry registry) {
         this.pluginId = requireText(pluginId, "pluginId");

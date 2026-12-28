@@ -10,10 +10,21 @@ package dev.turboism.exportsettings;
  */
 public final class ExportSettingsAttachException extends RuntimeException {
 
+    /**
+     * Creates a new {@code ExportSettingsAttachException} instance.
+     *
+     * @param message the message
+     */
     public ExportSettingsAttachException(final String message) {
         super(message);
     }
 
+    /**
+     * Creates a new {@code ExportSettingsAttachException} instance.
+     *
+     * @param message the message
+     * @param cause the cause
+     */
     public ExportSettingsAttachException(final String message, final Throwable cause) {
         super(message, cause);
     }

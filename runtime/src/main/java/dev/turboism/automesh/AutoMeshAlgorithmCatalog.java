@@ -41,6 +41,7 @@ public final class AutoMeshAlgorithmCatalog implements AutoMeshSessionAlgorithms
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private String selectedAlgorithmId;
 
+    /** Creates a new {@code AutoMeshAlgorithmCatalog} instance. */
     public AutoMeshAlgorithmCatalog() {
         this.nativeAlgorithm = new AutoMeshAlgorithm(
                 AutoMeshAlgorithm.NATIVE_ALGORITHM_ID,
@@ -78,7 +79,11 @@ public final class AutoMeshAlgorithmCatalog implements AutoMeshSessionAlgorithms
         return new CatalogRegistration(entry);
     }
 
-    /** Lists the Editor's own generator first, then the live registrations in registration order. */
+    /**
+     * Lists the Editor's own generator first, then the live registrations in registration order.
+     *
+     * @return the algorithms
+     */
     public synchronized List<AutoMeshAlgorithm> algorithms() {
         final List<AutoMeshAlgorithm> available = new ArrayList<>();
         available.add(nativeAlgorithm);
@@ -123,7 +128,12 @@ public final class AutoMeshAlgorithmCatalog implements AutoMeshSessionAlgorithms
         return find(stored).map(AutoMeshAlgorithm::id);
     }
 
-    /** Drops every registration a generation left behind, including ones its registry lost track of. */
+    /**
+     * Drops every registration a generation left behind, including ones its registry lost track of.
+     *
+     * @param ownerId the owner id
+     * @param ownerGeneration the owner generation
+     */
     public synchronized void revokeAll(final String ownerId, final long ownerGeneration) {
         Objects.requireNonNull(ownerId, "ownerId");
         for (final Entry entry : new ArrayList<>(entries.values())) {

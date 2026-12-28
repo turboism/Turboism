@@ -16,6 +16,12 @@ import java.util.Optional;
  * <p>Replaces boxed {@code kotlin.ranges.IntRange} iteration, {@code CArrayList} iterator objects,
  * linear parameter scans, and temporary {@code GVector2} allocations inside pendulum evaluation
  * loops while preserving exact IEEE-754 float order.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param evaluatorOwner the evaluator owner
+ * @param mathUtilsOwner the math utils owner
+ * @param targetClasses the target classes
  */
 public record PhysicsAccelerationTarget(
         HostArtifactDigest digest,

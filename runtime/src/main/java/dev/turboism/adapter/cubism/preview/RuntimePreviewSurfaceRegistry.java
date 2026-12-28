@@ -572,6 +572,13 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      */
     public record Surface(String surfaceId, Object panel, JComponent component) {
 
+        /**
+         * Creates a new {@code Surface} instance.
+         *
+         * @param surfaceId the surface id
+         * @param panel the panel
+         * @param component the component
+         */
         public Surface {
             Objects.requireNonNull(surfaceId, "surfaceId");
             Objects.requireNonNull(panel, "panel");

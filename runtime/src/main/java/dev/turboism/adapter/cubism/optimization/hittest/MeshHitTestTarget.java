@@ -16,6 +16,9 @@ import java.util.Set;
  * which allocates one {@code GBounds} and two {@code GVector3} instances per call even when the
  * point lies outside the mesh bounding box. Admitted hosts evaluate the 2D bounds check directly
  * over the vertex array without heap allocations.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
 
@@ -115,12 +118,23 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     /** Reviewed default bounds tolerance returned by {@code K.f()} / {@code L.f()}. */
     public static final float REVIEWED_BOUNDS_MARGIN = 1.0E-6f;
 
+    /**
+     * Creates a new {@code MeshHitTestTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public MeshHitTestTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<MeshHitTestTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -148,7 +162,11 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
         return ReviewedHostArtifacts.allReviewed(MeshHitTestTarget::of);
     }
 
-    /** Returns host methods verified before arming the weave. */
+    /**
+     * Returns host methods verified before arming the weave.
+     *
+     * @return the method dependencies
+     */
     public List<MethodDep> methodDependencies() {
         return List.of(
                 new MethodDep(OWNER, CONTAINS_METHOD, CONTAINS_DESCRIPTOR),
@@ -162,8 +180,21 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
                 new MethodDep(BOUNDS_OWNER, BOUNDS_CONTAINS_METHOD, BOUNDS_CONTAINS_DESCRIPTOR));
     }
 
-    /** Identifies one reviewed method dependency verified before retransformation. */
+    /**
+     * Identifies one reviewed method dependency verified before retransformation.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record MethodDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code MethodDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

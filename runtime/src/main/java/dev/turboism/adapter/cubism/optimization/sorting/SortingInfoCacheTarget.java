@@ -25,6 +25,9 @@ import java.util.Optional;
  * <p>Targets are admitted only through exact reviewed artifact digests. The actual
  * method shapes are compared against the reference bytes by each transformer, so an
  * artifact with a different method shape fails closed even if it is otherwise reviewed.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record SortingInfoCacheTarget(HostArtifactDigest digest, String version) {
 
@@ -53,12 +56,23 @@ public record SortingInfoCacheTarget(HostArtifactDigest digest, String version) 
     /** Mesh container component owner. */
     public static final String MESH_CONTAINER_OWNER = "com/live2d/graphics3d/component/GMeshContainer";
 
+    /**
+     * Creates a new {@code SortingInfoCacheTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public SortingInfoCacheTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<SortingInfoCacheTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -88,6 +102,8 @@ public record SortingInfoCacheTarget(HostArtifactDigest digest, String version) 
     /**
      * Host members the mesh-container rewrite depends on. Installers can verify these
      * against the admitted artifact before arming the transformer.
+     *
+     * @return the dependencies
      */
     public List<Dep> dependencies() {
         return List.of(
@@ -95,8 +111,21 @@ public record SortingInfoCacheTarget(HostArtifactDigest digest, String version) 
                 new Dep(COMPONENTS_OWNER, COMPONENTS_LIST_METHOD, COMPONENTS_LIST_DESCRIPTOR));
     }
 
-    /** A reviewed dependency method the rewrite relies on. */
+    /**
+     * A reviewed dependency method the rewrite relies on.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code Dep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

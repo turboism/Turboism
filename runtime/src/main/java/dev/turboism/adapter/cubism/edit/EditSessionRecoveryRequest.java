@@ -21,6 +21,14 @@ public record EditSessionRecoveryRequest(
         HistorySnapshot historyBefore,
         Consumer<String> diagnostics) {
 
+    /**
+     * Creates a new {@code EditSessionRecoveryRequest} instance.
+     *
+     * @param binding the binding
+     * @param editToken the edit token
+     * @param historyBefore the history before
+     * @param diagnostics the diagnostics
+     */
     public EditSessionRecoveryRequest {
         binding = Objects.requireNonNull(binding, "binding");
         editToken = Objects.requireNonNull(editToken, "editToken");

@@ -12,8 +12,11 @@ import java.util.function.Consumer;
 
 /** Atomic persistence for the independent Turboism automatic-update preference. */
 public final class UpdatePreferencesStore {
+    /** Schema version. */
     public static final int SCHEMA_VERSION = 1;
+    /** File name. */
     public static final String FILE_NAME = "update-preferences.json";
+
     private static final String FIELD_SCHEMA_VERSION = "schemaVersion";
     private static final String FIELD_AUTOMATIC_CHECKS_ENABLED = "automaticChecksEnabled";
     private static final String FIELD_AUTOMATIC_PLUGIN_UPDATES_ENABLED = "automaticPluginUpdatesEnabled";
@@ -26,10 +29,21 @@ public final class UpdatePreferencesStore {
     private final Object lock;
     private final Consumer<String> diagnostic;
 
+    /**
+     * Creates a new {@code UpdatePreferencesStore} instance.
+     *
+     * @param home the home
+     */
     public UpdatePreferencesStore(final Path home) {
         this(home, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code UpdatePreferencesStore} instance.
+     *
+     * @param home the home
+     * @param diagnostic the diagnostic
+     */
     public UpdatePreferencesStore(final Path home, final Consumer<String> diagnostic) {
         this.home = UpdateFileSupport.normalizeHome(home);
         this.path = this.home.resolve(FILE_NAME).normalize();
@@ -38,12 +52,20 @@ public final class UpdatePreferencesStore {
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
     }
 
-    /** Returns the isolated preference file path. */
+    /**
+     * Returns the isolated preference file path.
+     *
+     * @return the path
+     */
     public Path path() {
         return path;
     }
 
-    /** Reads the preference, defaulting safely to enabled and stable when invalid or absent. */
+    /**
+     * Reads the preference, defaulting safely to enabled and stable when invalid or absent.
+     *
+     * @return the read
+     */
     public CoreUpdateService.Preferences read() {
         return read(CoreUpdateService.CHANNEL_STABLE);
     }
@@ -133,19 +155,32 @@ public final class UpdatePreferencesStore {
         throw new IllegalArgumentException("unsupported selectable update channel: " + channel);
     }
 
-    /** Reads both framework and official-plugin automatic update preferences, defaulting safely to enabled. */
+    /**
+     * Reads both framework and official-plugin automatic update preferences, defaulting safely to enabled.
+     *
+     * @return the read all
+     */
     public StoredPreferences readAll() {
         synchronized (lock) {
             return readAllLocked(true);
         }
     }
 
-    /** Reads whether automatic official-plugin updates are enabled, defaulting safely to {@code true}. */
+    /**
+     * Reads whether automatic official-plugin updates are enabled, defaulting safely to {@code true}.
+     *
+     * @return {@code true} if automatic plugin updates enabled succeeds
+     */
     public boolean automaticPluginUpdatesEnabled() {
         return readAll().automaticPluginUpdatesEnabled();
     }
 
-    /** Atomically saves framework update preferences while preserving the plugin auto-update preference. */
+    /**
+     * Atomically saves framework update preferences while preserving the plugin auto-update preference.
+     *
+     * @param preferences the preferences
+     * @return the save
+     */
     public CoreUpdateService.PreferenceSaveResult save(final CoreUpdateService.Preferences preferences) {
         Objects.requireNonNull(preferences, "preferences");
         synchronized (lock) {
@@ -157,7 +192,12 @@ public final class UpdatePreferencesStore {
         }
     }
 
-    /** Atomically saves the official-plugin automatic update preference while preserving framework preferences. */
+    /**
+     * Atomically saves the official-plugin automatic update preference while preserving framework preferences.
+     *
+     * @param enabled whether enabled is enabled
+     * @return the save automatic plugin updates enabled
+     */
     public CoreUpdateService.PreferenceSaveResult saveAutomaticPluginUpdatesEnabled(final boolean enabled) {
         synchronized (lock) {
             final StoredPreferences current = readAllLocked(false);
@@ -166,7 +206,12 @@ public final class UpdatePreferencesStore {
         }
     }
 
-    /** Atomically saves both framework and official-plugin automatic update preferences. */
+    /**
+     * Atomically saves both framework and official-plugin automatic update preferences.
+     *
+     * @param preferences the preferences
+     * @return the save all
+     */
     public CoreUpdateService.PreferenceSaveResult saveAll(final StoredPreferences preferences) {
         Objects.requireNonNull(preferences, "preferences");
         synchronized (lock) {
@@ -240,13 +285,25 @@ public final class UpdatePreferencesStore {
         }
     }
 
-    /** Persisted update preferences for framework checks, official-plugin updates, and target channel. */
+    /**
+     * Persisted update preferences for framework checks, official-plugin updates, and target channel.
+     *
+     * @param automaticChecksEnabled whether automatic checks enabled is enabled
+     * @param automaticPluginUpdatesEnabled whether automatic plugin updates enabled is enabled
+     * @param updateChannel the update channel
+     */
     public record StoredPreferences(
             boolean automaticChecksEnabled, boolean automaticPluginUpdatesEnabled, Optional<String> updateChannel) {
         /** Default preferences: automatic checks and plugin updates enabled, channel unset. */
         public static final StoredPreferences DEFAULT = new StoredPreferences(true, true, Optional.empty());
 
-        /** Validates optional stored channel value. */
+        /**
+         * Validates optional stored channel value.
+         *
+         * @param automaticChecksEnabled whether automatic checks enabled is enabled
+         * @param automaticPluginUpdatesEnabled whether automatic plugin updates enabled is enabled
+         * @param updateChannel the update channel
+         */
         public StoredPreferences {
             updateChannel = Objects.requireNonNull(updateChannel, "updateChannel");
             if (updateChannel.isPresent() && !CoreUpdateService.isSelectableChannel(updateChannel.get())) {
@@ -254,7 +311,12 @@ public final class UpdatePreferencesStore {
             }
         }
 
-        /** Creates preferences without an explicit channel override. */
+        /**
+         * Creates preferences without an explicit channel override.
+         *
+         * @param automaticChecksEnabled whether automatic checks enabled is enabled
+         * @param automaticPluginUpdatesEnabled whether automatic plugin updates enabled is enabled
+         */
         public StoredPreferences(final boolean automaticChecksEnabled, final boolean automaticPluginUpdatesEnabled) {
             this(automaticChecksEnabled, automaticPluginUpdatesEnabled, Optional.empty());
         }

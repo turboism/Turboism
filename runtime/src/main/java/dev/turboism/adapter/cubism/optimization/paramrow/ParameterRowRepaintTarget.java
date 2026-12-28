@@ -14,6 +14,12 @@ import java.util.Set;
 /**
  * Defines reviewed host classes, fields, and method descriptors for incremental Parameter Palette
  * row synchronization and repaint elision.
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param controllerOwner the controller owner
+ * @param highlightField the highlight field
+ * @param showKeyformsMethod the show keyforms method
  */
 public record ParameterRowRepaintTarget(
         HostArtifactDigest digest,
@@ -22,18 +28,25 @@ public record ParameterRowRepaintTarget(
         String highlightField,
         String showKeyformsMethod) {
 
+    /** Row info base owner. */
     public static final String ROW_INFO_BASE_OWNER = OptimizationModelHostNames.ROW_INFO_BASE_OWNER;
+    /** Get keys list method. */
     public static final String GET_KEYS_LIST_METHOD = OptimizationModelHostNames.GET_KEYS_LIST_METHOD2;
+    /** Carray list getter descriptor. */
     public static final String CARRAY_LIST_GETTER_DESCRIPTOR = "()Lcom/live2d/type/CArrayList;";
 
+    /** Morph target set impl owner. */
     public static final String MORPH_TARGET_SET_IMPL_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet";
+    /** Morph target impl owner. */
     public static final String MORPH_TARGET_IMPL_OWNER = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget";
     /** JVM internal owner of {@code ExtendedKeyFormMorphTargetSet}. */
     public static final String EXT_MORPH_TARGET_SET_IMPL_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
 
+    /** Morph row info method. */
     public static final String MORPH_ROW_INFO_METHOD = OptimizationModelHostNames.MORPH_ROW_INFO_METHOD;
+    /** Morph row info descriptor. */
     public static final String MORPH_ROW_INFO_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/type/CParameterGuid;)V";
 
@@ -518,6 +531,15 @@ public record ParameterRowRepaintTarget(
     /** Undo stack list getter on {@code CUndoManager}. */
     public static final String GET_UNDO_LIST_METHOD = "getUndoList";
 
+    /**
+     * Creates a new {@code ParameterRowRepaintTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param controllerOwner the controller owner
+     * @param highlightField the highlight field
+     * @param showKeyformsMethod the show keyforms method
+     */
     public ParameterRowRepaintTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -526,7 +548,12 @@ public record ParameterRowRepaintTarget(
         Objects.requireNonNull(showKeyformsMethod, "showKeyformsMethod");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<ParameterRowRepaintTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -563,27 +590,47 @@ public record ParameterRowRepaintTarget(
                 TargetClassTable.value(TABLE, version, SHOW_KEYFORMS_METHOD_VALUE));
     }
 
-    /** Returns the descriptor of the highlight field on {@link #controllerOwner}. */
+    /**
+     * Returns the descriptor of the highlight field on {@link #controllerOwner}.
+     *
+     * @return the highlight field descriptor
+     */
     public String highlightFieldDescriptor() {
         return "L" + controllerOwner + HIGHLIGHT_INNER_SUFFIX + ";";
     }
 
-    /** Returns the internal class name of the highlight record inner class. */
+    /**
+     * Returns the internal class name of the highlight record inner class.
+     *
+     * @return the highlight inner owner
+     */
     public String highlightInnerOwner() {
         return controllerOwner + HIGHLIGHT_INNER_SUFFIX;
     }
 
-    /** Returns the version-specific {@code SingleParameterRowWidget$a$a} morph-target collector owner. */
+    /**
+     * Returns the version-specific {@code SingleParameterRowWidget$a$a} morph-target collector owner.
+     *
+     * @return the morph row info owner
+     */
     public String morphRowInfoOwner() {
         return TargetClassTable.value(TABLE, version, MORPH_ROW_INFO_OWNER_VALUE);
     }
 
-    /** Returns whether {@code KeyFormMorphTarget} uses legacy {@code bind(...)} instead of {@code setParameter*}. */
+    /**
+     * Returns whether {@code KeyFormMorphTarget} uses legacy {@code bind(...)} instead of {@code setParameter*}.
+     *
+     * @return {@code true} if uses legacy morph target bind succeeds
+     */
     public boolean usesLegacyMorphTargetBind() {
         return TargetClassTable.flag(TABLE, version, LEGACY_MORPH_BIND_FLAG);
     }
 
-    /** Returns the expected weave site count for {@link #MORPH_TARGET_IMPL_OWNER} on this host version. */
+    /**
+     * Returns the expected weave site count for {@link #MORPH_TARGET_IMPL_OWNER} on this host version.
+     *
+     * @return the morph target expected sites
+     */
     public int morphTargetExpectedSites() {
         return usesLegacyMorphTargetBind() ? MORPH_TARGET_LEGACY_SITES : MORPH_TARGET_MODERN_SITES;
     }
@@ -615,12 +662,20 @@ public record ParameterRowRepaintTarget(
         return EXT_MORPH_TARGET_SET_SITES;
     }
 
-    /** Returns all class owners rewritten by {@link ParameterRowRepaintTransformer} in stable order. */
+    /**
+     * Returns all class owners rewritten by {@link ParameterRowRepaintTransformer} in stable order.
+     *
+     * @return the rewritten owners
+     */
     public List<String> rewrittenOwners() {
         return TargetClassTable.classes(TABLE, version);
     }
 
-    /** Returns the total expected weave sites across all seven rewritten owners. */
+    /**
+     * Returns the total expected weave sites across all seven rewritten owners.
+     *
+     * @return the expected sites
+     */
     public int expectedSites() {
         return CONTROLLER_SITES
                 + MORPH_INFO_SITES
@@ -631,7 +686,11 @@ public record ParameterRowRepaintTarget(
                 + EXT_MORPH_TARGET_SET_SITES;
     }
 
-    /** Returns all host methods verified before arming the weave. */
+    /**
+     * Returns all host methods verified before arming the weave.
+     *
+     * @return the method dependencies
+     */
     public List<MethodDep> methodDependencies() {
         return List.of(
                 new MethodDep(controllerOwner, UPDATE_METHOD, UPDATE_DESCRIPTOR),
@@ -711,7 +770,11 @@ public record ParameterRowRepaintTarget(
                 new MethodDep(UNDO_MANAGER_OWNER, GET_UNDO_LIST_METHOD, LIST_GETTER_DESCRIPTOR));
     }
 
-    /** Returns all host fields verified before arming the weave. */
+    /**
+     * Returns all host fields verified before arming the weave.
+     *
+     * @return the field dependencies
+     */
     public List<FieldDep> fieldDependencies() {
         return List.of(
                 new FieldDep(controllerOwner, CHILDREN_BOX_FIELD, CHILDREN_BOX_DESCRIPTOR),
@@ -720,8 +783,21 @@ public record ParameterRowRepaintTarget(
                 new FieldDep(controllerOwner, highlightField, highlightFieldDescriptor()));
     }
 
-    /** Identifies one reviewed host method verified before arming the weave. */
+    /**
+     * Identifies one reviewed host method verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record MethodDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code MethodDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -729,8 +805,21 @@ public record ParameterRowRepaintTarget(
         }
     }
 
-    /** Identifies one reviewed host field verified before arming the weave. */
+    /**
+     * Identifies one reviewed host field verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record FieldDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code FieldDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public FieldDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

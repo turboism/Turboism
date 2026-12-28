@@ -150,6 +150,19 @@ public final class NativePartTreeAppearanceBridge {
             String idStringMethod,
             String childrenMethod,
             ClassLoader hostClassLoader) {
+        /**
+         * Creates a new {@code Selectors} instance.
+         *
+         * @param nodeOwner the node owner
+         * @param nodeSourceMethod the node source method
+         * @param partSourceOwner the part source owner
+         * @param deformerSourceOwner the deformer source owner
+         * @param artMeshSourceOwner the art mesh source owner
+         * @param partIdMethod the part id method
+         * @param idStringMethod the id string method
+         * @param childrenMethod the children method
+         * @param hostClassLoader the host class loader
+         */
         public Selectors {
             Requirements.text(nodeOwner, "nodeOwner");
             Requirements.text(nodeSourceMethod, "nodeSourceMethod");
@@ -164,8 +177,11 @@ public final class NativePartTreeAppearanceBridge {
 
         /** Row source kind: parts resolve the PART palette; deformers and art meshes share DEFORMER_PART. */
         public enum SourceKind {
+            /** Part. */
             PART,
+            /** Deformer. */
             DEFORMER,
+            /** Art mesh. */
             ART_MESH
         }
 

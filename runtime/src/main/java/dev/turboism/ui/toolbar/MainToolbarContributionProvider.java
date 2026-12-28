@@ -20,6 +20,13 @@ public final class MainToolbarContributionProvider implements EditorUiContributi
     private final MainToolbarHostOperations host;
     private final EditorUiActionRouter actionRouter;
 
+    /**
+     * Creates a new {@code MainToolbarContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     * @param actionRouter the action router
+     */
     public MainToolbarContributionProvider(
             final EditorUiProviderAdmission admission,
             final MainToolbarHostOperations host,

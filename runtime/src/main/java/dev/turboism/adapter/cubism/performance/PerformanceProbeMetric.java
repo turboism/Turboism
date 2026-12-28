@@ -9,17 +9,29 @@ package dev.turboism.adapter.cubism.performance;
  * ids the woven bytecode passes, so reordering constants changes instrumented code.</p>
  */
 public enum PerformanceProbeMetric {
+    /** Render scene. */
     RENDER_SCENE(1),
+    /** Modeling pre render update. */
     MODELING_PRE_RENDER_UPDATE(1),
+    /** Render system. */
     RENDER_SYSTEM(1),
+    /** Scene traversal. */
     SCENE_TRAVERSAL(16),
+    /** Renderer dispatch. */
     RENDERER_DISPATCH(64),
+    /** Update model instances. */
     UPDATE_MODEL_INSTANCES(1),
+    /** Reinit model instance exe. */
     REINIT_MODEL_INSTANCE_EXE(1),
+    /** Image decode. */
     IMAGE_DECODE(1),
+    /** Png encode. */
     PNG_ENCODE(1),
+    /** Image archive. */
     IMAGE_ARCHIVE(1),
+    /** Atlas rebuild. */
     ATLAS_REBUILD(1),
+    /** Texture redraw. */
     TEXTURE_REDRAW(1),
     /** Core workflow: opening a model project document. */
     WORKFLOW_OPEN_MODEL(1, "openModelProject"),

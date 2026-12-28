@@ -13,10 +13,12 @@ public final class NaturalOrderComparator implements Comparator<String>, Seriali
 
     private static final long serialVersionUID = 1L;
 
+    /** Instance. */
     public static final NaturalOrderComparator INSTANCE = new NaturalOrderComparator();
 
     private static final Pattern CHUNK_PATTERN = Pattern.compile("(\\d+)|(\\D+)");
 
+    /** File comparator. */
     public static final Comparator<File> FILE_COMPARATOR = (f1, f2) -> INSTANCE.compare(f1.getName(), f2.getName());
 
     @Override

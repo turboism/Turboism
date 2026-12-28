@@ -20,6 +20,9 @@ public interface OwnedModelParameterWriter {
      * responsible for invoking {@link OwnedModel#update()} afterwards to
      * re-evaluate model output.
      *
+     * @param model the model
+     * @param parameterId the parameter id
+     * @param value the value
      * @throws IllegalStateException when {@code model} is not owned by this
      *     runtime, is closed, or {@code parameterId} is absent
      */

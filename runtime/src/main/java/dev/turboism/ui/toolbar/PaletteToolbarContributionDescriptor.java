@@ -5,7 +5,19 @@ import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.ui.contribution.EditorUiContribution;
 import java.util.Objects;
 
-/** Normalized provider view over typed palette-toolbar contributions. */
+/**
+ * Normalized provider view over typed palette-toolbar contributions.
+ *
+ * @param pluginId the plugin id
+ * @param contributionId the contribution id
+ * @param actionId the action id
+ * @param label the label
+ * @param iconResourcePath the icon resource path
+ * @param paletteId the palette id
+ * @param anchor the anchor
+ * @param order the order
+ * @param nativeIcon the native icon
+ */
 public record PaletteToolbarContributionDescriptor(
         String pluginId,
         String contributionId,
@@ -16,6 +28,18 @@ public record PaletteToolbarContributionDescriptor(
         String anchor,
         int order,
         dev.turboism.sdk.ui.resource.UiIconRef nativeIcon) {
+    /**
+     * Creates a new {@code PaletteToolbarContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param iconResourcePath the icon resource path
+     * @param paletteId the palette id
+     * @param anchor the anchor
+     * @param order the order
+     */
     public PaletteToolbarContributionDescriptor(
             String pluginId,
             String contributionId,
@@ -28,6 +52,19 @@ public record PaletteToolbarContributionDescriptor(
         this(pluginId, contributionId, actionId, label, iconResourcePath, paletteId, anchor, order, null);
     }
 
+    /**
+     * Creates a new {@code PaletteToolbarContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param iconResourcePath the icon resource path
+     * @param paletteId the palette id
+     * @param anchor the anchor
+     * @param order the order
+     * @param nativeIcon the native icon
+     */
     public PaletteToolbarContributionDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         contributionId = Requirements.text(contributionId, "contributionId");

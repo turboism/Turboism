@@ -22,6 +22,13 @@ import java.util.Optional;
  * conditional and let unchanged ArtMeshes keep their previous {@code deformedForm}. The
  * method and call-site shapes below were reviewed against the official artifacts; a digest
  * outside {@link ReviewedHostArtifacts} is not a target and fails closed.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param updater the updater
+ * @param updateContext the update context
+ * @param contextParam the context param
+ * @param legacyUpdateArity whether legacy update arity is enabled
  */
 public record IncrementalUpdateTarget(
         HostArtifactDigest digest,
@@ -53,9 +60,21 @@ public record IncrementalUpdateTarget(
                 && Objects.equals(contextParam, other.contextParam);
     }
 
-    /** Reviewed dependency method identity, identical to the slice-A dep record. */
+    /**
+     * Reviewed dependency method identity, identical to the slice-A dep record.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
-        /** Canonical dependency method identity. */
+        /**
+         * Canonical dependency method identity.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -100,7 +119,12 @@ public record IncrementalUpdateTarget(
                     TargetClassTable.flag(TARGET_TABLE_NAME, row.version(), LEGACY_UPDATE_ARITY)))
             .toList();
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<IncrementalUpdateTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         for (final IncrementalUpdateTarget target : all()) {
@@ -109,7 +133,11 @@ public record IncrementalUpdateTarget(
         return Optional.empty();
     }
 
-    /** Every reviewed target, oldest supported version first. */
+    /**
+     * Every reviewed target, oldest supported version first.
+     *
+     * @return the all
+     */
     public static List<IncrementalUpdateTarget> all() {
         return TARGETS;
     }
@@ -130,6 +158,8 @@ public record IncrementalUpdateTarget(
      * touches, keyed by internal name, per reviewed generation. A repackaged or
      * differently-declared artifact binds only when exactly one generation's class
      * list matches every entry.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;
@@ -141,41 +171,69 @@ public record IncrementalUpdateTarget(
         return "L" + dotted.replace('.', '/') + ";";
     }
 
-    /** {@code a(CModel, List, UC, CEViewContext, bL|bK)V} — per-update frame boundary. */
+    /**
+     * {@code a(CModel, List, UC, CEViewContext, bL|bK)V} — per-update frame boundary.
+     *
+     * @return the core descriptor
+     */
     public String coreDescriptor() {
         return "(" + t(CM) + "Ljava/util/List;" + t(updateContext) + t(CX) + t(contextParam) + ")V";
     }
 
-    /** {@code a(CModel, CParameterSet, [List<ACDeformer>,] UC, CEViewContext, bL|bK)V}. */
+    /**
+     * {@code a(CModel, CParameterSet, [List<ACDeformer>,] UC, CEViewContext, bL|bK)V}.
+     *
+     * @return the deformer update descriptor
+     */
     public String deformerUpdateDescriptor() {
         return legacyUpdateArity
                 ? "(" + t(CM) + t(PS) + t(updateContext) + t(CX) + t(contextParam) + ")V"
                 : "(" + t(CM) + t(PS) + "Ljava/util/List;" + t(updateContext) + t(CX) + t(contextParam) + ")V";
     }
 
-    /** {@code a(CModel, [CParameterSet,] CArtMesh, UC, CEViewContext, bL|bK)V}. */
+    /**
+     * {@code a(CModel, [CParameterSet,] CArtMesh, UC, CEViewContext, bL|bK)V}.
+     *
+     * @return the art mesh update descriptor
+     */
     public String artMeshUpdateDescriptor() {
         return legacyUpdateArity
                 ? "(" + t(CM) + t(CAM) + t(updateContext) + t(CX) + t(contextParam) + ")V"
                 : "(" + t(CM) + t(PS) + t(CAM) + t(updateContext) + t(CX) + t(contextParam) + ")V";
     }
 
-    /** {@code ACDeformerForm.interpolate__testImpl(KeyformGridSource, CParameterSet, UC)V}. */
+    /**
+     * {@code ACDeformerForm.interpolate__testImpl(KeyformGridSource, CParameterSet, UC)V}.
+     *
+     * @return the deformer interpolate descriptor
+     */
     public String deformerInterpolateDescriptor() {
         return "(Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;" + t(PS) + t(updateContext) + ")V";
     }
 
-    /** {@code CArtMeshForm.interpolate__testImpl(UC, KeyformGridSource, CParameterSet)V}. */
+    /**
+     * {@code CArtMeshForm.interpolate__testImpl(UC, KeyformGridSource, CParameterSet)V}.
+     *
+     * @return the mesh interpolate descriptor
+     */
     public String meshInterpolateDescriptor() {
         return "(" + t(updateContext) + "Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;" + t(PS) + ")V";
     }
 
-    /** Binary {@code ACDeformer} name used to recognise the dirty-mark call site. */
+    /**
+     * Binary {@code ACDeformer} name used to recognise the dirty-mark call site.
+     *
+     * @return the deformer binary
+     */
     public String deformerBinary() {
         return ACD.replace('.', '/');
     }
 
-    /** Binary {@code CArtMeshForm} name used to recognise the deform call site. */
+    /**
+     * Binary {@code CArtMeshForm} name used to recognise the deform call site.
+     *
+     * @return the mesh form binary
+     */
     public String meshFormBinary() {
         return MF.replace('.', '/');
     }
@@ -184,6 +242,8 @@ public record IncrementalUpdateTarget(
      * The dependency methods the bridge resolves and the installer verifies against the
      * official artifact. Every entry must exist with this exact name and descriptor on the
      * admitted host or installation fails closed.
+     *
+     * @return the dependencies
      */
     public List<Dep> dependencies() {
         final String up = updater().replace('/', '.');

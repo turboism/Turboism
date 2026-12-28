@@ -20,12 +20,21 @@ public final class AppearanceCoordinator implements AutoCloseable {
     private AppearanceStatus status;
     private boolean closed;
 
+    /**
+     * Creates a new {@code AppearanceCoordinator} instance.
+     *
+     * @param provider the provider
+     */
     public AppearanceCoordinator(final AppearanceHostProvider provider) {
         this.provider = Objects.requireNonNull(provider, "provider");
         this.status = provider.readStatus();
     }
 
-    /** Attaches the session Broker used for Runtime-owned appearance observations. */
+    /**
+     * Attaches the session Broker used for Runtime-owned appearance observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (monitor) {

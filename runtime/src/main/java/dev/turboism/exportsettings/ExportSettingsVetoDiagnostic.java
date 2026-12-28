@@ -9,9 +9,18 @@ import java.util.Objects;
  * {@code protected-export.*} key, or the plugin's own rejection message key.
  * {@code detail} carries bounded context for display — a resolved plugin message, a
  * refusal gate name, or a session failure detail — and may be {@code null}.</p>
+ *
+ * @param key the key
+ * @param detail the detail
  */
 public record ExportSettingsVetoDiagnostic(String key, String detail) {
 
+    /**
+     * Creates a new {@code ExportSettingsVetoDiagnostic} instance.
+     *
+     * @param key the key
+     * @param detail the detail
+     */
     public ExportSettingsVetoDiagnostic {
         Objects.requireNonNull(key, "key");
         if (key.isBlank()) {
@@ -19,6 +28,11 @@ public record ExportSettingsVetoDiagnostic(String key, String detail) {
         }
     }
 
+    /**
+     * Creates a new {@code ExportSettingsVetoDiagnostic} instance.
+     *
+     * @param key the key
+     */
     public ExportSettingsVetoDiagnostic(final String key) {
         this(key, null);
     }

@@ -75,6 +75,7 @@ public final class InputPathElisionBridge implements AutoCloseable {
     /**
      * Resolves the reviewed dependency handles on the host loader.
      *
+     * @param loader the loader
      * @throws ReflectiveOperationException when any reviewed member is absent
      */
     public InputPathElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
@@ -88,6 +89,8 @@ public final class InputPathElisionBridge implements AutoCloseable {
      * The elided input path exists only under Wine/Proton, so an unset
      * property defaults to off on every platform; an explicit
      * {@code =true}/{@code =false} always wins.
+     *
+     * @return {@code true} if enabled by preference succeeds
      */
     public static boolean enabledByPreference() {
         final String explicit = System.getProperty(ENABLE_PROPERTY);
@@ -102,6 +105,8 @@ public final class InputPathElisionBridge implements AutoCloseable {
     /**
      * Occupies the slots; production installs arm the consult immediately while
      * validation installs stay disarmed until the workload's leg gate flips.
+     *
+     * @param production whether production is enabled
      */
     public synchronized void install(final boolean production) {
         if (active.get()) throw new IllegalStateException("input path elision already installed");
@@ -248,7 +253,11 @@ public final class InputPathElisionBridge implements AutoCloseable {
             }
     }
 
-    /** Work counts only; no interaction benefit is inferred from them. */
+    /**
+     * Work counts only; no interaction benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> result = new java.util.LinkedHashMap<>();
         result.put("calls", focusCalls + cursorCalls);

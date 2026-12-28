@@ -17,6 +17,12 @@ public final class MeshToolSessionResolver {
     private final SnapshotReader reader;
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code MeshToolSessionResolver} instance.
+     *
+     * @param resolver the resolver
+     * @param modelAccess the model access
+     */
     public MeshToolSessionResolver(final VerifiedMemberResolver resolver, final CubismModelAccess modelAccess) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(modelAccess, "modelAccess");
@@ -32,7 +38,13 @@ public final class MeshToolSessionResolver {
         this.reader = Objects.requireNonNull(reader, "reader");
     }
 
-    /** Resolves the exact current session at a verified lifecycle start. */
+    /**
+     * Resolves the exact current session at a verified lifecycle start.
+     *
+     * @param mode the mode
+     * @param startEntries the start entries
+     * @return the resolve
+     */
     public Optional<NativeMeshToolSession> resolve(final Object mode, final List<?> startEntries) {
         return open(mode, startEntries, 0L);
     }

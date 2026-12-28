@@ -1338,6 +1338,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
 
     /** Typed pre-write rejection mapped to {@link WarpMirrorResult#blocked}. */
     public static final class BlockedException extends RuntimeException {
+        /** Blocker. */
         private final WarpMirrorBlocker blocker;
 
         BlockedException(final WarpMirrorBlocker blocker) {

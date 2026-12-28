@@ -41,6 +41,7 @@ public final class AtlasCacheReuseTransformer implements ModuleClassFileTransfor
     private final java.util.Map<String, java.util.List<AtlasCacheReuseTarget>> targets;
     private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
 
+    /** Creates a new {@code AtlasCacheReuseTransformer} instance. */
     public AtlasCacheReuseTransformer() {
         this(java.util.Arrays.asList(AtlasCacheReuseTarget.REVIEWED));
     }
@@ -61,12 +62,20 @@ public final class AtlasCacheReuseTransformer implements ModuleClassFileTransfor
         this.targets = java.util.Map.copyOf(copy);
     }
 
-    /** Latest observed outcome; {@code NONE} until a target class has been defined. */
+    /**
+     * Latest observed outcome; {@code NONE} until a target class has been defined.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
 
-    /** Human-readable detail for a non-clean outcome, or the empty string. */
+    /**
+     * Human-readable detail for a non-clean outcome, or the empty string.
+     *
+     * @return the diagnostic
+     */
     public String diagnostic() {
         return outcome.diagnostic();
     }

@@ -24,9 +24,13 @@ public final class VerifiedTriangulationEdgeIndexInstaller {
 
     /** Lifecycle outcome of one installation attempt. */
     public enum Status {
+        /** Installed. */
         INSTALLED,
+        /** Target already loaded. */
         TARGET_ALREADY_LOADED,
+        /** Install failed. */
         INSTALL_FAILED,
+        /** Closed. */
         CLOSED
     }
 
@@ -38,24 +42,40 @@ public final class VerifiedTriangulationEdgeIndexInstaller {
             this.handle = handle;
         }
 
-        /** Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}. */
+        /**
+         * Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}.
+         *
+         * @return the status
+         */
         public Status status() {
             return mapStatus(handle.status());
         }
 
-        /** Outcome of the transform itself, which is only meaningful once the target was defined. */
+        /**
+         * Outcome of the transform itself, which is only meaningful once the target was defined.
+         *
+         * @return the transform outcome
+         */
         public TriangulationEdgeIndexTransformer.Outcome transformOutcome() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null ? TriangulationEdgeIndexTransformer.Outcome.NONE : transformer.outcome();
         }
 
-        /** Transformer diagnostic detail, or the empty string when none was installed. */
+        /**
+         * Transformer diagnostic detail, or the empty string when none was installed.
+         *
+         * @return the diagnostic
+         */
         public String diagnostic() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.diagnostic();
         }
 
-        /** Independent outcome for the reviewed contains/add caller. */
+        /**
+         * Independent outcome for the reviewed contains/add caller.
+         *
+         * @return the membership transform outcome
+         */
         public TriangulationEdgeIndexTransformer.Outcome membershipTransformOutcome() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null
@@ -63,13 +83,21 @@ public final class VerifiedTriangulationEdgeIndexInstaller {
                     : transformer.membershipOutcome();
         }
 
-        /** Membership rejection detail, or empty when this installation has none. */
+        /**
+         * Membership rejection detail, or empty when this installation has none.
+         *
+         * @return the membership diagnostic
+         */
         public String membershipDiagnostic() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.membershipDiagnostic();
         }
 
-        /** Independent outcome for fresh-edge failed-search elimination. */
+        /**
+         * Independent outcome for fresh-edge failed-search elimination.
+         *
+         * @return the fresh edge transform outcome
+         */
         public TriangulationEdgeIndexTransformer.Outcome freshEdgeTransformOutcome() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null
@@ -77,19 +105,31 @@ public final class VerifiedTriangulationEdgeIndexInstaller {
                     : transformer.freshEdgeOutcome();
         }
 
-        /** Fresh-edge rejection detail. */
+        /**
+         * Fresh-edge rejection detail.
+         *
+         * @return the fresh edge diagnostic
+         */
         public String freshEdgeDiagnostic() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.freshEdgeDiagnostic();
         }
 
-        /** Outcome for temporary-edge construction; it is separate from every earlier stage. */
+        /**
+         * Outcome for temporary-edge construction; it is separate from every earlier stage.
+         *
+         * @return the lazy edge transform outcome
+         */
         public TriangulationEdgeIndexTransformer.Outcome lazyEdgeTransformOutcome() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null ? TriangulationEdgeIndexTransformer.Outcome.NONE : transformer.lazyEdgeOutcome();
         }
 
-        /** Lazy construction rejection detail, or empty when that stage was not attempted. */
+        /**
+         * Lazy construction rejection detail, or empty when that stage was not attempted.
+         *
+         * @return the lazy edge diagnostic
+         */
         public String lazyEdgeDiagnostic() {
             final TriangulationEdgeIndexTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.lazyEdgeDiagnostic();
@@ -119,7 +159,13 @@ public final class VerifiedTriangulationEdgeIndexInstaller {
                 diagnostic));
     }
 
-    /** Exposes the transformer directly to tests without an {@link Instrumentation} instance. */
+    /**
+     * Exposes the transformer directly to tests without an {@link Instrumentation} instance.
+     *
+     * @param classFileBuffer the class file buffer
+     * @param domain the domain
+     * @return the transform for testing
+     */
     public static byte[] transformForTesting(final byte[] classFileBuffer, final ProtectionDomain domain) {
         return new TriangulationEdgeIndexTransformer()
                 .transform(null, TARGET_CLASS_NAME.replace('.', '/'), null, domain, classFileBuffer);

@@ -47,6 +47,13 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     private final RuntimeModelObjectCreateProvider createProvider;
     private final ModelObjectLifecycleEvents lifecycleEvents;
 
+    /**
+     * Creates a new {@code RuntimeModelObjectService} instance.
+     *
+     * @param modelAccess the model access
+     * @param permissions the permissions
+     * @param activeScope the active scope
+     */
     public RuntimeModelObjectService(
             final CubismModelAccess modelAccess,
             final PermissionChecker permissions,

@@ -30,6 +30,7 @@ public final class UtImagePngPatcher {
     private static final String CONTRACT_ID = "save-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
+    /** Target. */
     public static final String TARGET = OptimizationPersistenceHostNames.UT_IMAGE_PNG_TARGET;
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/save/ImageSaveFastPngSupport";

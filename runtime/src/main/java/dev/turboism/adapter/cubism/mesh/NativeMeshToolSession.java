@@ -33,7 +33,11 @@ public final class NativeMeshToolSession implements MeshToolCoordinator.Session,
         return hostGeneration;
     }
 
-    /** Returns the opaque exact native identity tuple. */
+    /**
+     * Returns the opaque exact native identity tuple.
+     *
+     * @return the identity
+     */
     public MeshEditSessionIdentity identity() {
         return identity;
     }

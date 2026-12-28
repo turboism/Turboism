@@ -78,6 +78,12 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private final InstalledPluginSummaryCache installedSummaryCache;
     volatile Runnable beforePythonZipInstall = () -> {};
 
+    /**
+     * Creates a new {@code RuntimePluginManagementService} instance.
+     *
+     * @param home the home
+     * @param runtimePlugins the runtime plugins
+     */
     public RuntimePluginManagementService(final Path home, final Supplier<List<PluginInfo>> runtimePlugins) {
         this(
                 home,
@@ -87,6 +93,13 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 () -> Locale.getDefault(Locale.Category.DISPLAY));
     }
 
+    /**
+     * Creates a new {@code RuntimePluginManagementService} instance.
+     *
+     * @param home the home
+     * @param packageChooser the package chooser
+     * @param runtimePlugins the runtime plugins
+     */
     public RuntimePluginManagementService(
             final Path home,
             final Supplier<Optional<Path>> packageChooser,
@@ -115,7 +128,15 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         return withMetadataLocale(home, runtimePlugins, metadataLocale, ignored -> {});
     }
 
-    /** Production factory: metadata i18n diagnostics reach the supplied runtime log sink. */
+    /**
+     * Production factory: metadata i18n diagnostics reach the supplied runtime log sink.
+     *
+     * @param home the home
+     * @param runtimePlugins the runtime plugins
+     * @param metadataLocale the metadata locale
+     * @param diagnostics the diagnostics
+     * @return the updated instance with metadata locale
+     */
     public static RuntimePluginManagementService withMetadataLocale(
             final Path home,
             final Supplier<List<PluginInfo>> runtimePlugins,
@@ -246,7 +267,11 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 diagnostic);
     }
 
-    /** Binds the hot-reload coordinator for immediate runtime lifecycle operations. */
+    /**
+     * Binds the hot-reload coordinator for immediate runtime lifecycle operations.
+     *
+     * @param coordinator the coordinator
+     */
     public void bindHotReloadCoordinator(final dev.turboism.core.plugin.PluginHotReloadPort coordinator) {
         this.hotReloadCoordinator = coordinator;
         if (marketService != null) {
@@ -267,7 +292,11 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         restrictedModeCoordinator.bindSessionSafeMode(active);
     }
 
-    /** Binds the host Cubism version provider. */
+    /**
+     * Binds the host Cubism version provider.
+     *
+     * @param versionSupplier the version supplier
+     */
     public void bindCubismVersion(final Supplier<Optional<String>> versionSupplier) {
         this.cubismVersion = Objects.requireNonNull(versionSupplier, "versionSupplier");
     }
@@ -281,22 +310,38 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         marketService.bindChannelSupplier(Objects.requireNonNull(channelSupplier, "channelSupplier"));
     }
 
-    /** Returns the installation home directory path. */
+    /**
+     * Returns the installation home directory path.
+     *
+     * @return the home directory
+     */
     public Path homeDirectory() {
         return home;
     }
 
-    /** Returns the pending operations journal for startup staging. */
+    /**
+     * Returns the pending operations journal for startup staging.
+     *
+     * @return the pending operations
+     */
     public PendingPluginOperations pendingOperations() {
         return pending;
     }
 
-    /** Returns the supplier of the current host Cubism version. */
+    /**
+     * Returns the supplier of the current host Cubism version.
+     *
+     * @return the cubism version supplier
+     */
     public Supplier<Optional<String>> cubismVersionSupplier() {
         return cubismVersion;
     }
 
-    /** Returns the market service for in-app catalog browsing and installs. */
+    /**
+     * Returns the market service for in-app catalog browsing and installs.
+     *
+     * @return the market service
+     */
     public PluginMarketService marketService() {
         return marketService;
     }
@@ -755,7 +800,11 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         return detail == null || detail.isBlank() ? Optional.empty() : Optional.of(detail);
     }
 
-    /** Binds the background official-plugin auto-updater owned by this management service. */
+    /**
+     * Binds the background official-plugin auto-updater owned by this management service.
+     *
+     * @param autoUpdater the auto updater
+     */
     public void bindAutoUpdater(final PluginAutoUpdateControl autoUpdater) {
         this.autoUpdater = Objects.requireNonNull(autoUpdater, "autoUpdater");
         if (autoUpdater instanceof RuntimePluginAutoUpdater rpau && hotReloadCoordinator != null) {

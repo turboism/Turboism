@@ -88,17 +88,29 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
         }
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten classes. */
+    /**
+     * Returns the number of rewritten classes.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the total number of injected consult sites. */
+    /**
+     * Returns the total number of injected consult sites.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }

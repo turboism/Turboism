@@ -15,6 +15,12 @@ public final class PermissionCheckedProjectWorkTimeService implements ProjectWor
     private final PermissionChecker permissionChecker;
     private volatile boolean closed;
 
+    /**
+     * Creates a new {@code PermissionCheckedProjectWorkTimeService} instance.
+     *
+     * @param delegate the delegate
+     * @param permissionChecker the permission checker
+     */
     public PermissionCheckedProjectWorkTimeService(
             final ProjectWorkTimeService delegate, final PermissionChecker permissionChecker) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
@@ -24,6 +30,10 @@ public final class PermissionCheckedProjectWorkTimeService implements ProjectWor
     /**
      * Binds a plugin-scoped view to a plugin lifecycle scope.
      *
+     * @param delegate the delegate
+     * @param permissionChecker the permission checker
+     * @param scope the scope
+     * @return the bind
      * @throws IllegalStateException when the scope is already closed; the wrapper is released
      */
     public static PermissionCheckedProjectWorkTimeService bind(

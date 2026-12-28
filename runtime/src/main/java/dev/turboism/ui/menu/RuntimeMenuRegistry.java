@@ -32,6 +32,13 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
     private final PermissionChecker permissionChecker;
     private final KeyedUiContributionStore<MenuContribution> contributionStore;
 
+    /**
+     * Creates a new {@code RuntimeMenuRegistry} instance.
+     *
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     * @param permissionChecker the permission checker
+     */
     public RuntimeMenuRegistry(
             final RuntimeScheduler scheduler, final String pluginId, final PermissionChecker permissionChecker) {
         this(
@@ -41,6 +48,14 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
                 new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimeMenuRegistry} instance.
+     *
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     * @param permissionChecker the permission checker
+     * @param contributionAuthority the contribution authority
+     */
     public RuntimeMenuRegistry(
             final RuntimeScheduler scheduler,
             final String pluginId,

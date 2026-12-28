@@ -44,6 +44,14 @@ public interface PluginAutoUpdateControl extends AutoCloseable {
      * @param reminder whether a new staged-update canvas hint should be shown
      */
     record Snapshot(Status status, Map<String, String> stagedUpdates, boolean userInitiated, boolean reminder) {
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param status the status
+         * @param stagedUpdates the staged updates
+         * @param userInitiated whether user initiated is enabled
+         * @param reminder whether reminder is enabled
+         */
         public Snapshot {
             status = Objects.requireNonNull(status, "status");
             stagedUpdates = Map.copyOf(Objects.requireNonNull(stagedUpdates, "stagedUpdates"));
@@ -52,37 +60,71 @@ public interface PluginAutoUpdateControl extends AutoCloseable {
             }
         }
 
-        /** Returns an idle snapshot with no staged updates. */
+        /**
+         * Returns an idle snapshot with no staged updates.
+         *
+         * @return the idle
+         */
         public static Snapshot idle() {
             return new Snapshot(Status.IDLE, Map.of(), false, false);
         }
     }
 
-    /** Returns whether a live plugin auto-update implementation is wired. */
+    /**
+     * Returns whether a live plugin auto-update implementation is wired.
+     *
+     * @return {@code true} if auto update available succeeds
+     */
     boolean autoUpdateAvailable();
 
-    /** Returns the current immutable plugin auto-update snapshot. */
+    /**
+     * Returns the current immutable plugin auto-update snapshot.
+     *
+     * @return the plugin update snapshot
+     */
     Snapshot pluginUpdateSnapshot();
 
-    /** Returns whether automatic official-plugin updates are enabled in preferences. */
+    /**
+     * Returns whether automatic official-plugin updates are enabled in preferences.
+     *
+     * @return {@code true} if automatic plugin updates enabled succeeds
+     */
     boolean automaticPluginUpdatesEnabled();
 
-    /** Persists the automatic official-plugin updates preference and applies it immediately. */
+    /**
+     * Persists the automatic official-plugin updates preference and applies it immediately.
+     *
+     * @param enabled whether enabled is enabled
+     * @return the save automatic plugin updates enabled
+     */
     CoreUpdateService.PreferenceSaveResult saveAutomaticPluginUpdatesEnabled(boolean enabled);
 
     /** Starts the delayed background auto-update schedule. */
     void startPluginAutoUpdater();
 
-    /** Starts or joins an explicit user-requested check for official plugin updates. */
+    /**
+     * Starts or joins an explicit user-requested check for official plugin updates.
+     *
+     * @return the check for plugin updates
+     */
     CompletionStage<Snapshot> checkForPluginUpdates();
 
-    /** Subscribes a listener to plugin auto-update snapshot changes. */
+    /**
+     * Subscribes a listener to plugin auto-update snapshot changes.
+     *
+     * @param listener the listener
+     * @return the subscribe plugin updates
+     */
     Registration subscribePluginUpdates(Consumer<Snapshot> listener);
 
     @Override
     default void close() {}
 
-    /** Returns an always-unavailable control implementation for headless or stub tests. */
+    /**
+     * Returns an always-unavailable control implementation for headless or stub tests.
+     *
+     * @return the unavailable
+     */
     static PluginAutoUpdateControl unavailable() {
         return Unavailable.INSTANCE;
     }

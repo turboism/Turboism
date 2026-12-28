@@ -34,6 +34,12 @@ public final class PluginLocaleResolver {
      * Explicit operator/config choices are limited to {@code en}, {@code ja}, {@code ko},
      * {@code zh-Hans} and {@code zh-Hant}; an arbitrary well-formed tag (for example
      * {@code fr}) is unsupported and emits a diagnostic before falling through.</p>
+     *
+     * @param configuredLocale the configured locale
+     * @param hostDisplayLocale the host display locale
+     * @param jvmDisplayLocale the jvm display locale
+     * @param diagnostics the diagnostics
+     * @return the resolved startup
      */
     public static Locale resolveStartup(
             final String configuredLocale,

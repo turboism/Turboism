@@ -30,7 +30,11 @@ public final class MeshTriangulationPreference {
                 .enabled();
     }
 
-    /** @return the value to persist for a proposed toggle state */
+    /**
+     * @return the value to persist for a proposed toggle state
+     *
+     * @param proposed the proposed
+     */
     public static boolean normalize(final Object proposed) {
         Objects.requireNonNull(proposed, "proposed");
         return proposed instanceof Boolean value ? value : DEFAULT_ENABLED;

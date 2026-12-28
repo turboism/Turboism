@@ -31,7 +31,22 @@ public final class DrawableFormDigest {
     private final MethodHandle vecX;
     private final MethodHandle vecY;
 
-    /** Binds form-geometry handles resolved once against the admitted host classloader. */
+    /**
+     * Binds form-geometry handles resolved once against the admitted host classloader.
+     *
+     * @param meshFormType the mesh form type
+     * @param pathFormType the path form type
+     * @param meshPositions the mesh positions
+     * @param pathPositions the path positions
+     * @param pointCurve the point curve
+     * @param pointWidth the point width
+     * @param pointOpacity the point opacity
+     * @param spPoint the sp point
+     * @param spStart the sp start
+     * @param spEnd the sp end
+     * @param vecX the vec x
+     * @param vecY the vec y
+     */
     public DrawableFormDigest(
             final Class<?> meshFormType,
             final Class<?> pathFormType,
@@ -59,19 +74,35 @@ public final class DrawableFormDigest {
         this.vecY = Objects.requireNonNull(vecY, "vecY");
     }
 
-    /** Allocates a little-endian scratch buffer sized for batched digest updates. */
+    /**
+     * Allocates a little-endian scratch buffer sized for batched digest updates.
+     *
+     * @return the new buffer
+     */
     public static ByteBuffer newBuffer() {
         return ByteBuffer.allocate(BUFFER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
     }
 
-    /** Flushes remaining buffered bytes into {@code md} and returns the final SHA-256 digest. */
+    /**
+     * Flushes remaining buffered bytes into {@code md} and returns the final SHA-256 digest.
+     *
+     * @param md the md
+     * @param buffer the buffer
+     * @return the finish
+     */
     public static byte[] finish(final MessageDigest md, final ByteBuffer buffer) {
         buffer.flip();
         md.update(buffer);
         return md.digest();
     }
 
-    /** Buffers one 32-bit integer, flushing to {@code md} when scratch space fills. */
+    /**
+     * Buffers one 32-bit integer, flushing to {@code md} when scratch space fills.
+     *
+     * @param md the md
+     * @param buffer the buffer
+     * @param value the value
+     */
     public static void putInt(final MessageDigest md, final ByteBuffer buffer, final int value) {
         if (buffer.remaining() < Integer.BYTES) {
             buffer.flip();
@@ -81,12 +112,24 @@ public final class DrawableFormDigest {
         buffer.putInt(value);
     }
 
-    /** Buffers raw IEEE-754 bits of {@code value} so NaN payloads remain distinct. */
+    /**
+     * Buffers raw IEEE-754 bits of {@code value} so NaN payloads remain distinct.
+     *
+     * @param md the md
+     * @param buffer the buffer
+     * @param value the value
+     */
     public static void putFloat(final MessageDigest md, final ByteBuffer buffer, final float value) {
         putInt(md, buffer, Float.floatToRawIntBits(value));
     }
 
-    /** Buffers one 64-bit integer in two big-endian 32-bit halves. */
+    /**
+     * Buffers one 64-bit integer in two big-endian 32-bit halves.
+     *
+     * @param md the md
+     * @param buffer the buffer
+     * @param value the value
+     */
     public static void putLong(final MessageDigest md, final ByteBuffer buffer, final long value) {
         putInt(md, buffer, (int) (value >>> 32));
         putInt(md, buffer, (int) value);
@@ -101,6 +144,7 @@ public final class DrawableFormDigest {
      * @param getAffectedForm optional handle returning a drawable's glue-affected form, or {@code null}
      * @param getDrawOrder handle returning a drawable's integer draw order
      * @return 32-byte SHA-256 digest of all drawable states
+     * @throws java.lang.Throwable if an error occurs
      */
     public byte[] digestDrawables(
             final Object model,
@@ -128,7 +172,14 @@ public final class DrawableFormDigest {
         return finish(md, buffer);
     }
 
-    /** Serializes one mesh or path form; {@code null} writes a distinct absent tag. */
+    /**
+     * Serializes one mesh or path form; {@code null} writes a distinct absent tag.
+     *
+     * @param md the md
+     * @param buffer the buffer
+     * @param form the form
+     * @throws java.lang.Throwable if an error occurs
+     */
     public void putForm(final MessageDigest md, final ByteBuffer buffer, final Object form) throws Throwable {
         if (form == null) {
             putInt(md, buffer, TAG_NULL_FORM);
@@ -177,7 +228,14 @@ public final class DrawableFormDigest {
         }
     }
 
-    /** Serializes a 2D vector, writing {@link #TAG_ABSENT} when absent. */
+    /**
+     * Serializes a 2D vector, writing {@link #TAG_ABSENT} when absent.
+     *
+     * @param md the md
+     * @param buffer the buffer
+     * @param vector the vector
+     * @throws java.lang.Throwable if an error occurs
+     */
     public void putVector(final MessageDigest md, final ByteBuffer buffer, final Object vector) throws Throwable {
         if (vector == null) {
             putInt(md, buffer, TAG_ABSENT);

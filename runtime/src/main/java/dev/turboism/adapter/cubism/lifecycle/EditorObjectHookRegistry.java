@@ -30,7 +30,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Discovers ArtMesh, Deformer, and shared semantic hooks from ordered plugin entrypoints. */
 public final class EditorObjectHookRegistry {
+    /** Observe permission. */
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
+    /** Intercept permission. */
     public static final String INTERCEPT_PERMISSION = ParameterHookRegistry.INTERCEPT_PERMISSION;
 
     /** Declaring classes whose callback counts as the inherited no-op, not an override. */
@@ -43,11 +45,20 @@ public final class EditorObjectHookRegistry {
     private final ConcurrentHashMap<PluginEventOwnerKey, List<Registration>> eventAdapters = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
 
+    /**
+     * Creates a new {@code EditorObjectHookRegistry} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public EditorObjectHookRegistry(final EditorObjectLifecycleCoordinator coordinator) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
     }
 
-    /** Returns the shared coordinator that owns editor-object lifecycle delivery. */
+    /**
+     * Returns the shared coordinator that owns editor-object lifecycle delivery.
+     *
+     * @return the coordinator
+     */
     public EditorObjectLifecycleCoordinator coordinator() {
         return coordinator;
     }
@@ -88,7 +99,16 @@ public final class EditorObjectHookRegistry {
         }
     }
 
-    /** Registers migrated editor-object overrides as exact-generation broker adapters. */
+    /**
+     * Registers migrated editor-object overrides as exact-generation broker adapters.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param scope the scope
+     * @param broker the broker
+     * @param owner the owner
+     */
     @SuppressWarnings("deprecation") // Adapts legacy editor-object *Hooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
@@ -626,7 +646,11 @@ public final class EditorObjectHookRegistry {
         coordinator.semantic().unregister(pluginId, token);
     }
 
-    /** Removes every editor-object event adapter owned by the plugin generation. */
+    /**
+     * Removes every editor-object event adapter owned by the plugin generation.
+     *
+     * @param owner the owner
+     */
     public void unregister(final PluginEventOwnerKey owner) {
         closeEventAdapters(Objects.requireNonNull(owner, "owner"));
     }

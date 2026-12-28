@@ -18,7 +18,14 @@ import java.util.Objects;
  */
 public record CubismEditorReleaseDeclaration(String product, String version, String date, int build) {
 
-    /** Validates that the release declaration is complete and has a positive build. */
+    /**
+     * Validates that the release declaration is complete and has a positive build.
+     *
+     * @param product the product
+     * @param version the version
+     * @param date the date
+     * @param build the build
+     */
     public CubismEditorReleaseDeclaration {
         Objects.requireNonNull(product, "product");
         Objects.requireNonNull(version, "version");

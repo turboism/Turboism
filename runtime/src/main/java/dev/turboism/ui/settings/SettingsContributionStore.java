@@ -22,7 +22,13 @@ public final class SettingsContributionStore implements SettingsContributionSour
 
     private final Map<String, Entry> entries = new LinkedHashMap<>();
 
-    /** Registers one runtime-validated contribution under its owning plugin. */
+    /**
+     * Registers one runtime-validated contribution under its owning plugin.
+     *
+     * @param pluginId the plugin id
+     * @param contribution the contribution
+     * @return the register
+     */
     public Registration register(final String pluginId, final SettingsContribution contribution) {
         final String owner = Requirements.text(pluginId, "pluginId");
         final SettingsContribution value = Objects.requireNonNull(contribution, "contribution");

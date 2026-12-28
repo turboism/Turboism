@@ -8,21 +8,43 @@ package dev.turboism.core.descriptor;
  */
 public final class DescriptorParseException extends Exception {
 
+    /** Code. */
     private final String code;
+    /** Path. */
     private final String path;
 
+    /**
+     * Creates a new {@code DescriptorParseException} instance.
+     *
+     * @param code the code
+     * @param message the message
+     */
     public DescriptorParseException(String code, String message) {
         super(message);
         this.code = code;
         this.path = "";
     }
 
+    /**
+     * Creates a new {@code DescriptorParseException} instance.
+     *
+     * @param code the code
+     * @param message the message
+     * @param cause the cause
+     */
     public DescriptorParseException(String code, String message, Throwable cause) {
         super(message, cause);
         this.code = code;
         this.path = "";
     }
 
+    /**
+     * Creates a new {@code DescriptorParseException} instance.
+     *
+     * @param code the code
+     * @param message the message
+     * @param path the path
+     */
     public DescriptorParseException(String code, String message, String path) {
         super(message);
         this.code = code;

@@ -15,6 +15,15 @@ import java.util.Objects;
  * {@code null} bindings and families. The family drives {@code apply} dispatch:
  * BLEND_SHAPE rows transfer through the owner's Morph Targets, KEYFORM_GRID
  * rows through the keyform batch transfer.</p>
+ *
+ * @param parameterId the parameter id
+ * @param name the name
+ * @param label the label
+ * @param markers the markers
+ * @param morph whether morph is enabled
+ * @param combined whether combined is enabled
+ * @param family the family
+ * @param binding the binding
  */
 public record BoundParameterSnapshot(
         ParameterId parameterId,
@@ -25,6 +34,18 @@ public record BoundParameterSnapshot(
         boolean combined,
         ParameterBindingFamily family,
         ParameterBinding binding) {
+    /**
+     * Creates a new {@code BoundParameterSnapshot} instance.
+     *
+     * @param parameterId the parameter id
+     * @param name the name
+     * @param label the label
+     * @param markers the markers
+     * @param morph whether morph is enabled
+     * @param combined whether combined is enabled
+     * @param family the family
+     * @param binding the binding
+     */
     public BoundParameterSnapshot {
         parameterId = Objects.requireNonNull(parameterId, "parameterId");
         if (label == null || label.isBlank()) {
@@ -33,7 +54,13 @@ public record BoundParameterSnapshot(
         markers = markers == null ? "" : markers;
     }
 
-    /** Builds a snapshot from a live parameter; {@code null} parameter yields id-only defaults. */
+    /**
+     * Builds a snapshot from a live parameter; {@code null} parameter yields id-only defaults.
+     *
+     * @param parameter the parameter
+     * @param binding the binding
+     * @return the resulting bound parameter snapshot
+     */
     public static BoundParameterSnapshot of(final Parameter parameter, final ParameterBinding binding) {
         if (parameter == null) {
             return new BoundParameterSnapshot(

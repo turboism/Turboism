@@ -8,7 +8,15 @@ import java.util.Objects;
 public final class NativeMeshControls {
     private NativeMeshControls() {}
 
-    /** Tests verified, enabled native controls at the supplied canvas-component position. */
+    /**
+     * Tests verified, enabled native controls at the supplied canvas-component position.
+     *
+     * @param resolver the resolver
+     * @param view the view
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     * @return {@code true} if contains
+     */
     public static boolean contains(final VerifiedMemberResolver resolver, final Object view, final int x, final int y) {
         final Object scene = Objects.requireNonNull(
                 resolver.invoke(MeshToolSessionSelectorContract.VIEW_SCENE_GRAPH, view), "native scene graph");

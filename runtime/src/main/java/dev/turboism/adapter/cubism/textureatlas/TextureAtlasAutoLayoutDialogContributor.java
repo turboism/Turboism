@@ -49,18 +49,30 @@ public final class TextureAtlasAutoLayoutDialogContributor {
     /** Shared bridge keys mirroring the runtime-owned selection for host-side observers. */
     public static final String ALGORITHM_KEY = "dev.turboism.texture-atlas.dialog.algorithm";
 
+    /** Parallel key. */
     public static final String PARALLEL_KEY = "dev.turboism.texture-atlas.dialog.parallel";
+    /** Quality key. */
     public static final String QUALITY_KEY = "dev.turboism.texture-atlas.dialog.quality";
+    /** Rotation key. */
     public static final String ROTATION_KEY = "dev.turboism.texture-atlas.dialog.rotation";
+    /** Lock preset key. */
     public static final String LOCK_PRESET_KEY = "dev.turboism.texture-atlas.dialog.lock-preset";
+    /** Auto scale key. */
     public static final String AUTO_SCALE_KEY = "dev.turboism.texture-atlas.dialog.auto-scale";
+    /** Fixed scale percent key. */
     public static final String FIXED_SCALE_PERCENT_KEY = "dev.turboism.texture-atlas.dialog.fixed-scale-percent";
+    /** Auto scale tolerance key. */
     public static final String AUTO_SCALE_TOLERANCE_KEY = "dev.turboism.texture-atlas.dialog.auto-scale-tolerance";
+    /** Auto scale max try key. */
     public static final String AUTO_SCALE_MAX_TRY_KEY = "dev.turboism.texture-atlas.dialog.auto-scale-max-try";
+    /** Kernel key. */
     public static final String KERNEL_KEY = "dev.turboism.texture-atlas.dialog.kernel";
+    /** Validation observer key. */
     public static final String VALIDATION_OBSERVER_KEY = "dev.turboism.texture-atlas.dialog.validation-observer";
+    /** Algo native. */
     public static final String ALGO_NATIVE =
             dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID;
+    /** Algo maxrects. */
     public static final String ALGO_MAXRECTS = "maxrects";
 
     /** Lock-preset names mirrored by the dalsoo plugin's PolygonLayoutLockPreset. */
@@ -80,6 +92,12 @@ public final class TextureAtlasAutoLayoutDialogContributor {
     private final TextureAtlasAutoLayoutSelection selection;
     private final ResourceBundle bundle;
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutDialogContributor} instance.
+     *
+     * @param registry the registry
+     * @param locale the locale
+     */
     public TextureAtlasAutoLayoutDialogContributor(
             final RuntimeTextureAtlasLayoutAlgorithmRegistry registry, final Locale locale) {
         this.registry = Objects.requireNonNull(registry, "registry");
@@ -88,7 +106,11 @@ public final class TextureAtlasAutoLayoutDialogContributor {
                 "dev.turboism.adapter.cubism.textureatlas.messages", locale == null ? Locale.getDefault() : locale);
     }
 
-    /** Loader-neutral ingress entry; fails open on any non-JDialog or UI failure. */
+    /**
+     * Loader-neutral ingress entry; fails open on any non-JDialog or UI failure.
+     *
+     * @return the ingress
+     */
     public java.util.function.Consumer<Object> ingress() {
         return this::contribute;
     }
@@ -479,7 +501,17 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         }
     }
 
-    /** Task-scoped exact-host observation of the injected semantic controls. */
+    /**
+     * Task-scoped exact-host observation of the injected semantic controls.
+     *
+     * @param center the center
+     * @param algorithmLabel the algorithm label
+     * @param algorithmCombo the algorithm combo
+     * @param parallelLabel the parallel label
+     * @param parallelCheck the parallel check
+     * @param algorithms the algorithms
+     * @param optionControls the option controls
+     */
     public record DialogObservation(
             JPanel center,
             JLabel algorithmLabel,

@@ -152,6 +152,18 @@ public final class NativeDeformerTreeAppearanceBridge {
             String artMeshIdMethod,
             String idStringMethod,
             ClassLoader hostClassLoader) {
+        /**
+         * Creates a new {@code Selectors} instance.
+         *
+         * @param rowSourceOwner the row source owner
+         * @param rowSourceMethod the row source method
+         * @param deformerSourceOwner the deformer source owner
+         * @param deformerIdMethod the deformer id method
+         * @param artMeshSourceOwner the art mesh source owner
+         * @param artMeshIdMethod the art mesh id method
+         * @param idStringMethod the id string method
+         * @param hostClassLoader the host class loader
+         */
         public Selectors {
             Requirements.text(rowSourceOwner, "rowSourceOwner");
             Requirements.text(rowSourceMethod, "rowSourceMethod");

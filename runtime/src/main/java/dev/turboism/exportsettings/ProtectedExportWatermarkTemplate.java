@@ -66,11 +66,29 @@ public final class ProtectedExportWatermarkTemplate {
 
     private ProtectedExportWatermarkTemplate() {}
 
-    /** Input metadata captured for one protected-export session. */
+    /**
+     * Input metadata captured for one protected-export session.
+     *
+     * @param exportedAt the exported at
+     * @param modelGuid the model guid
+     * @param modelName the model name
+     * @param author the author
+     * @param recipient the recipient
+     * @param note the note
+     */
     public record Context(
             Instant exportedAt, String modelGuid, String modelName, String author, String recipient, String note) {
 
-        /** Normalizes null inputs so template expansion stays deterministic. */
+        /**
+         * Normalizes null inputs so template expansion stays deterministic.
+         *
+         * @param exportedAt the exported at
+         * @param modelGuid the model guid
+         * @param modelName the model name
+         * @param author the author
+         * @param recipient the recipient
+         * @param note the note
+         */
         public Context {
             exportedAt = exportedAt == null ? Instant.now() : exportedAt;
             modelGuid = sanitize(modelGuid);
@@ -81,9 +99,23 @@ public final class ProtectedExportWatermarkTemplate {
         }
     }
 
-    /** Resolved watermark payload string and flag classification for embedding and ledger recording. */
+    /**
+     * Resolved watermark payload string and flag classification for embedding and ledger recording.
+     *
+     * @param template the template
+     * @param resolvedText the resolved text
+     * @param flags the flags
+     * @param exportedAtIso the exported at iso
+     */
     public record ResolvedPayload(String template, String resolvedText, int flags, String exportedAtIso) {
-        /** Validates required fields of a resolved watermark payload. */
+        /**
+         * Validates required fields of a resolved watermark payload.
+         *
+         * @param template the template
+         * @param resolvedText the resolved text
+         * @param flags the flags
+         * @param exportedAtIso the exported at iso
+         */
         public ResolvedPayload {
             template = Objects.requireNonNull(template, "template");
             resolvedText = Objects.requireNonNull(resolvedText, "resolvedText");
@@ -94,6 +126,10 @@ public final class ProtectedExportWatermarkTemplate {
     /**
      * Expands {@code rawTemplate} against {@code context} and appends any non-blank structured
      * fields not explicitly referenced by a placeholder.
+     *
+     * @param rawTemplate the raw template
+     * @param context the context
+     * @return the resolve
      */
     public static ResolvedPayload resolve(final String rawTemplate, final Context context) {
         Objects.requireNonNull(context, "context");
@@ -163,6 +199,11 @@ public final class ProtectedExportWatermarkTemplate {
     /**
      * Expands supported placeholders in {@code rawTemplate} without appending unreferenced
      * structured fields, keeping visible texture-watermark labels concise.
+     *
+     * @param rawTemplate the raw template
+     * @param context the context
+     * @param fallbackTemplate the fallback template
+     * @return the expand placeholders only
      */
     public static String expandPlaceholdersOnly(
             final String rawTemplate, final Context context, final String fallbackTemplate) {
@@ -204,7 +245,12 @@ public final class ProtectedExportWatermarkTemplate {
         return out.toString();
     }
 
-    /** Strips a trailing {@code .cmo3} extension from a filename for {@link #TOKEN_MODEL}. */
+    /**
+     * Strips a trailing {@code .cmo3} extension from a filename for {@link #TOKEN_MODEL}.
+     *
+     * @param fileName the file name
+     * @return the model stem
+     */
     public static String modelStem(final String fileName) {
         final String clean = sanitize(fileName);
         if (clean.toLowerCase(Locale.ROOT).endsWith(CMO3_EXTENSION)) {

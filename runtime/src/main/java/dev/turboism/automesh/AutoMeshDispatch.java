@@ -45,6 +45,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>The Undo precondition is checked once before the compute and once before the write. The host
  * binds it at the milestone that injects the native entry, so the framework never nests its own
  * envelope inside the host's open edit group.</p>
+ *
+ * @param <T> the element or value type
  */
 public final class AutoMeshDispatch<T extends AutoMeshTarget> {
 

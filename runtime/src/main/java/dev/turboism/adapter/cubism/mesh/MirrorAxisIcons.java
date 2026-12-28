@@ -12,6 +12,7 @@ import java.awt.image.BufferedImage;
 
 /** Builds supersampled icon badges for mirror axis controls. */
 public final class MirrorAxisIcons {
+    /** Icon size px. */
     public static final int ICON_SIZE_PX = 22;
 
     private static final int SUPERSAMPLE = 4;
@@ -70,7 +71,12 @@ public final class MirrorAxisIcons {
 
     private MirrorAxisIcons() {}
 
-    /** Renders the hollow circle center handle with transparent exterior and interior. */
+    /**
+     * Renders the hollow circle center handle with transparent exterior and interior.
+     *
+     * @param locked whether locked is enabled
+     * @return the center handle icon
+     */
     public static BufferedImage centerHandleIcon(boolean locked) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);
@@ -89,7 +95,12 @@ public final class MirrorAxisIcons {
         return downsample(hiRes);
     }
 
-    /** Renders the reset-axis circular badge in active or muted translucent colors. */
+    /**
+     * Renders the reset-axis circular badge in active or muted translucent colors.
+     *
+     * @param enabled whether enabled is enabled
+     * @return the reset icon
+     */
     public static BufferedImage resetIcon(boolean enabled) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);
@@ -122,7 +133,12 @@ public final class MirrorAxisIcons {
         return downsample(hiRes);
     }
 
-    /** Renders the padlock badge for the current mirror axis lock state. */
+    /**
+     * Renders the padlock badge for the current mirror axis lock state.
+     *
+     * @param locked whether locked is enabled
+     * @return the lock icon
+     */
     public static BufferedImage lockIcon(boolean locked) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);

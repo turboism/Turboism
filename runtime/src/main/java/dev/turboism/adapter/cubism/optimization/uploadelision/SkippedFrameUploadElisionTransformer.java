@@ -100,15 +100,27 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
         return SkippedFrameUploadElisionTarget.FLOAT_OWNER.equals(owner) ? "floatUpload" : "indexUpload";
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns the successful class transform count. */
+    /**
+     * Returns the successful class transform count.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
-    /** Returns the guarded upload call-site count so far. */
+    /**
+     * Returns the guarded upload call-site count so far.
+     *
+     * @return the guarded
+     */
     public int guarded() {
         return guarded;
     }

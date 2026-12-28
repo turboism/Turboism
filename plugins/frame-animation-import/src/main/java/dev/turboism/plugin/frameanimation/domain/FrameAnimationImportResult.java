@@ -8,10 +8,23 @@ import java.util.Objects;
 
 /**
  * Result of a completed frame animation import operation.
+ *
+ * @param partId the part id
+ * @param parameterId the parameter id
+ * @param createdMeshIds the created mesh ids
+ * @param frameCount the frame count
  */
 public record FrameAnimationImportResult(
         PartId partId, ParameterId parameterId, List<ArtMeshId> createdMeshIds, int frameCount) {
 
+    /**
+     * Creates a new {@code FrameAnimationImportResult} instance.
+     *
+     * @param partId the part id
+     * @param parameterId the parameter id
+     * @param createdMeshIds the created mesh ids
+     * @param frameCount the frame count
+     */
     public FrameAnimationImportResult {
         Objects.requireNonNull(partId, "partId");
         Objects.requireNonNull(parameterId, "parameterId");

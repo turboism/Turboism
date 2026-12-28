@@ -12,6 +12,10 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 public @interface HandlesException {
 
-    /** Returns the exception types the annotated method advises. */
+    /**
+     * Returns the exception types the annotated method advises.
+     *
+     * @return the value
+     */
     Class<? extends Throwable>[] value();
 }

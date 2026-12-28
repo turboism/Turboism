@@ -152,7 +152,13 @@ public final class UpdateFileSupport {
         RecoveryBackups.preserveUnreadable(home, path, MAX_FILE_BYTES, STATE_WRITE);
     }
 
-    /** Copies a file via a temporary sibling, preserving the source for recovery. */
+    /**
+     * Copies a file via a temporary sibling, preserving the source for recovery.
+     *
+     * @param source the source
+     * @param target the target
+     * @throws IOException if an error occurs
+     */
     public static void copyAtomic(final Path source, final Path target) throws IOException {
         try (InputStream input = Files.newInputStream(source)) {
             writeAtomic(target, input);
@@ -408,7 +414,13 @@ public final class UpdateFileSupport {
         return Sha256.hex(digest);
     }
 
-    /** Replaces a file from a stream via a temporary sibling; does not close the stream. */
+    /**
+     * Replaces a file from a stream via a temporary sibling; does not close the stream.
+     *
+     * @param target the target
+     * @param input the input
+     * @throws IOException if an error occurs
+     */
     public static void writeAtomic(final Path target, final InputStream input) throws IOException {
         DurableFile.at(target).withOptions(STATE_WRITE).replaceStreaming(out -> input.transferTo(out));
     }

@@ -10,6 +10,17 @@ import java.util.Objects;
  * <p>{@code verifyTls=false} disables server certificate validation; it exists
  * for private self-signed NAS endpoints and should stay {@code true} by
  * default.</p>
+ *
+ * @param enabled whether enabled is enabled
+ * @param url the url
+ * @param username the username
+ * @param password the password
+ * @param remotePath the remote path
+ * @param verifyTls whether verify tls is enabled
+ * @param retryMax the retry max
+ * @param retryBaseDelayMs the retry base delay ms
+ * @param timeoutSeconds the timeout seconds
+ * @param remoteTrigger the remote trigger
  */
 public record WebDavConfig(
         boolean enabled,
@@ -31,7 +42,19 @@ public record WebDavConfig(
         AUTO_BACKUP_SYNC
     }
 
-    /** Convenience constructor: {@link RemoteTrigger#SAVE_TRIGGERED} default. */
+    /**
+     * Convenience constructor: {@link RemoteTrigger#SAVE_TRIGGERED} default.
+     *
+     * @param enabled whether enabled is enabled
+     * @param url the url
+     * @param username the username
+     * @param password the password
+     * @param remotePath the remote path
+     * @param verifyTls whether verify tls is enabled
+     * @param retryMax the retry max
+     * @param retryBaseDelayMs the retry base delay ms
+     * @param timeoutSeconds the timeout seconds
+     */
     public WebDavConfig(
             final boolean enabled,
             final URI url,
@@ -55,6 +78,20 @@ public record WebDavConfig(
                 RemoteTrigger.SAVE_TRIGGERED);
     }
 
+    /**
+     * Creates a new {@code WebDavConfig} instance.
+     *
+     * @param enabled whether enabled is enabled
+     * @param url the url
+     * @param username the username
+     * @param password the password
+     * @param remotePath the remote path
+     * @param verifyTls whether verify tls is enabled
+     * @param retryMax the retry max
+     * @param retryBaseDelayMs the retry base delay ms
+     * @param timeoutSeconds the timeout seconds
+     * @param remoteTrigger the remote trigger
+     */
     public WebDavConfig {
         Objects.requireNonNull(url, "url");
         remoteTrigger = Objects.requireNonNull(remoteTrigger, "remoteTrigger");
@@ -82,6 +119,9 @@ public record WebDavConfig(
      * Normalizes a remote collection path: single leading slash, no trailing
      * slash (the empty root becomes "/"), collapsed dot segments, and no
      * parent-escape segments.
+     *
+     * @param raw the raw
+     * @return the normalize path
      */
     public static String normalizePath(final String raw) {
         String value = Objects.requireNonNull(raw, "raw").replace('\\', '/');

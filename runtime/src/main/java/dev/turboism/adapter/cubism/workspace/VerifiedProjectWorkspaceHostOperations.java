@@ -80,6 +80,7 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
             ProjectWorkspaceAliases.WORKSPACE_CLASS,
             ProjectWorkspaceAliases.ID_CLASS,
             ProjectWorkspaceAliases.GUID_CLASS);
+    /** Required aliases. */
     public static final java.util.Set<String> REQUIRED_ALIASES = requiredAliases();
 
     private static java.util.Set<String> requiredAliases() {
@@ -114,6 +115,12 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     private final Optional<Class<?>> layeredImageType;
     private final Optional<Class<?>> fileContentType;
 
+    /**
+     * Creates a new {@code VerifiedProjectWorkspaceHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param hostVersion the host version
+     */
     public VerifiedProjectWorkspaceHostOperations(final VerifiedMemberResolver resolver, final String hostVersion) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.hostVersion = Requirements.text(hostVersion, "hostVersion");

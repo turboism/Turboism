@@ -25,6 +25,12 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
     private final List<Binding> bindings;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code ProjectLifecycleNativeMethodTransformer} instance.
+     *
+     * @param bindings the bindings
+     * @param expectedClassLoader the expected class loader
+     */
     public ProjectLifecycleNativeMethodTransformer(
             final List<Binding> bindings, final ClassLoader expectedClassLoader) {
         this.bindings = List.copyOf(Objects.requireNonNull(bindings, "bindings"));
@@ -236,6 +242,16 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
             HookShape shape,
             ProjectContentKind kind,
             ProjectFileOperationType operation) {
+        /**
+         * Creates a new {@code Binding} instance.
+         *
+         * @param ownerInternalName the owner internal name
+         * @param methodName the method name
+         * @param descriptor the descriptor
+         * @param shape the shape
+         * @param kind the kind
+         * @param operation the operation
+         */
         public Binding {
             ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");
             methodName = Requirements.text(methodName, "methodName");

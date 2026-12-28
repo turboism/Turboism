@@ -16,8 +16,19 @@ import java.util.Objects;
 public record PluginWorkBudgetEvent(
         String pluginId, String taskId, Phase phase, Decision decision, Severity severity, Throwable failure) {
 
+    /** Code. */
     public static final String CODE = "PLUGIN_WORK_BUDGET_EVENT";
 
+    /**
+     * Creates a new {@code PluginWorkBudgetEvent} instance.
+     *
+     * @param pluginId the plugin id
+     * @param taskId the task id
+     * @param phase the phase
+     * @param decision the decision
+     * @param severity the severity
+     * @param failure the failure
+     */
     public PluginWorkBudgetEvent {
         pluginId = Objects.requireNonNull(pluginId, "pluginId");
         taskId = Objects.requireNonNull(taskId, "taskId");
@@ -26,7 +37,15 @@ public record PluginWorkBudgetEvent(
         severity = Objects.requireNonNull(severity, "severity");
     }
 
-    /** Creates an event that carries no task failure. */
+    /**
+     * Creates an event that carries no task failure.
+     *
+     * @param pluginId the plugin id
+     * @param taskId the task id
+     * @param phase the phase
+     * @param decision the decision
+     * @param severity the severity
+     */
     public PluginWorkBudgetEvent(String pluginId, String taskId, Phase phase, Decision decision, Severity severity) {
         this(pluginId, taskId, phase, decision, severity, null);
     }

@@ -46,7 +46,20 @@ public final class ProtectedExportWatermarkLedger {
 
     private ProtectedExportWatermarkLedger() {}
 
-    /** One recorded protected-export watermark publication entry (strictly secret-free). */
+    /**
+     * One recorded protected-export watermark publication entry (strictly secret-free).
+     *
+     * @param tagHex the tag hex
+     * @param flags the flags
+     * @param exportedAt the exported at
+     * @param modelName the model name
+     * @param modelGuid the model guid
+     * @param author the author
+     * @param recipient the recipient
+     * @param note the note
+     * @param template the template
+     * @param resolvedPayload the resolved payload
+     */
     public record Entry(
             String tagHex,
             int flags,
@@ -59,7 +72,20 @@ public final class ProtectedExportWatermarkLedger {
             String template,
             String resolvedPayload) {
 
-        /** Normalizes and bounds all fields before persistence. */
+        /**
+         * Normalizes and bounds all fields before persistence.
+         *
+         * @param tagHex the tag hex
+         * @param flags the flags
+         * @param exportedAt the exported at
+         * @param modelName the model name
+         * @param modelGuid the model guid
+         * @param author the author
+         * @param recipient the recipient
+         * @param note the note
+         * @param template the template
+         * @param resolvedPayload the resolved payload
+         */
         public Entry {
             tagHex = bound(tagHex).toLowerCase(Locale.ROOT);
             exportedAt = bound(exportedAt);
@@ -73,7 +99,13 @@ public final class ProtectedExportWatermarkLedger {
         }
     }
 
-    /** Atomically appends {@code entry} to the private ledger under {@code pluginDataDir}. */
+    /**
+     * Atomically appends {@code entry} to the private ledger under {@code pluginDataDir}.
+     *
+     * @param pluginDataDir the plugin data dir
+     * @param entry the entry
+     * @throws java.io.IOException if an error occurs
+     */
     public static void append(final Path pluginDataDir, final Entry entry) throws IOException {
         Objects.requireNonNull(pluginDataDir, "pluginDataDir");
         Objects.requireNonNull(entry, "entry");
@@ -111,7 +143,14 @@ public final class ProtectedExportWatermarkLedger {
         }
     }
 
-    /** Returns every ledger entry matching {@code tagHex}, ordered oldest to newest. */
+    /**
+     * Returns every ledger entry matching {@code tagHex}, ordered oldest to newest.
+     *
+     * @param pluginDataDir the plugin data dir
+     * @param tagHex the tag hex
+     * @return the by tag
+     * @throws java.io.IOException if an error occurs
+     */
     public static List<Entry> findByTag(final Path pluginDataDir, final String tagHex) throws IOException {
         if (pluginDataDir == null || tagHex == null || tagHex.isBlank()) {
             return List.of();

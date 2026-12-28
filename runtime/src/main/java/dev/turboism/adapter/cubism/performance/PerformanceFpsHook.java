@@ -16,13 +16,19 @@ public interface PerformanceFpsHook {
      */
     void install();
 
-    /** True while the renderScene transformer and carrier callback are mounted. */
+    /**
+     * True while the renderScene transformer and carrier callback are mounted.
+     *
+     * @return {@code true} if is installed
+     */
     boolean isInstalled();
 
     /**
      * Cumulative renderScene call count since the hook was installed. FPS is
      * derived by the caller as {@code deltaCalls / elapsedSeconds} over a
      * sampling window.
+     *
+     * @return the render scene calls
      */
     long renderSceneCalls();
 

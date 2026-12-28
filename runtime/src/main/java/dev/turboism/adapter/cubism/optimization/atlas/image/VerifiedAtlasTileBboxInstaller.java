@@ -21,9 +21,13 @@ public final class VerifiedAtlasTileBboxInstaller {
 
     /** Lifecycle outcome of one installation attempt. */
     public enum Status {
+        /** Installed. */
         INSTALLED,
+        /** Target already loaded. */
         TARGET_ALREADY_LOADED,
+        /** Install failed. */
         INSTALL_FAILED,
+        /** Closed. */
         CLOSED
     }
 
@@ -35,18 +39,30 @@ public final class VerifiedAtlasTileBboxInstaller {
             this.handle = handle;
         }
 
-        /** Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}. */
+        /**
+         * Current lifecycle status; becomes {@link Status#CLOSED} after {@link #close()}.
+         *
+         * @return the status
+         */
         public Status status() {
             return mapStatus(handle.status());
         }
 
-        /** Outcome of the transform itself, only meaningful once the target was defined. */
+        /**
+         * Outcome of the transform itself, only meaningful once the target was defined.
+         *
+         * @return the transform outcome
+         */
         public AtlasTileBboxTransformer.Outcome transformOutcome() {
             final AtlasTileBboxTransformer transformer = handle.transformer();
             return transformer == null ? AtlasTileBboxTransformer.Outcome.NONE : transformer.outcome();
         }
 
-        /** Transformer diagnostic detail, or the empty string when none was installed. */
+        /**
+         * Transformer diagnostic detail, or the empty string when none was installed.
+         *
+         * @return the diagnostic
+         */
         public String diagnostic() {
             final AtlasTileBboxTransformer transformer = handle.transformer();
             return transformer == null ? "" : transformer.diagnostic();

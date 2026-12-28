@@ -19,7 +19,13 @@ import java.util.Map;
  * into one status per persisted entry.</p>
  */
 public final class NativeOptimizationDiagnostics {
-    /** Requested startup state and the outcome of the verified installation attempt. */
+    /**
+     * Requested startup state and the outcome of the verified installation attempt.
+     *
+     * @param choice the choice
+     * @param state the state
+     * @param reason the reason
+     */
     public record Status(Choice choice, String state, String reason) {}
 
     /** Aggregate state for an entry whose serving protocols did not all install. */
@@ -36,7 +42,11 @@ public final class NativeOptimizationDiagnostics {
     /** One protocol's own outcome, before it is aggregated into an entry. */
     private record Report(String state, String reason) {}
 
-    /** Publishes the complete snapshot captured before any performance hook installs. */
+    /**
+     * Publishes the complete snapshot captured before any performance hook installs.
+     *
+     * @param snapshot the snapshot
+     */
     public static synchronized void startup(PerformanceSettingsConfig snapshot) {
         startup = snapshot;
         OBSERVED.clear();
@@ -54,22 +64,41 @@ public final class NativeOptimizationDiagnostics {
         REQUESTED.clear();
         REPORTS.clear();
     }
-    /** Current launch snapshot; absent when bootstrap was not observed. */
+    /**
+     * Current launch snapshot; absent when bootstrap was not observed.
+     *
+     * @return the startup
+     */
     public static synchronized PerformanceSettingsConfig startup() {
         return startup;
     }
-    /** Records a result observed from the live host, rather than inferring it from a preference. */
+    /**
+     * Records a result observed from the live host, rather than inferring it from a preference.
+     *
+     * @param field the field
+     * @param result the result
+     */
     public static synchronized void observed(PerformanceSettingsConfig.Field field, String result) {
         OBSERVED.put(field, result);
     }
-    /** Last host observation for a non-transformer preference. */
+    /**
+     * Last host observation for a non-transformer preference.
+     *
+     * @param field the field
+     * @return the observed
+     */
     public static synchronized String observed(PerformanceSettingsConfig.Field field) {
         return OBSERVED.getOrDefault(field, "not-observed");
     }
 
     private NativeOptimizationDiagnostics() {}
 
-    /** Records the resolved preference without replacing an observed installation outcome. */
+    /**
+     * Records the resolved preference without replacing an observed installation outcome.
+     *
+     * @param optimization the optimization
+     * @param choice the choice
+     */
     public static synchronized void requested(Optimization optimization, Choice choice) {
         REQUESTED.put(optimization, choice);
     }
@@ -81,6 +110,10 @@ public final class NativeOptimizationDiagnostics {
      *
      * <p>A protocol that only proves a diagnostic-only probe is recorded nowhere: the probe is a
      * reviewed measurement, not a user-visible optimization, so its report never becomes a status.</p>
+     *
+     * @param protocol the protocol
+     * @param state the state
+     * @param reason the reason
      */
     public static synchronized void installed(String protocol, String state, String reason) {
         if (!surfaces(protocol)) return;
@@ -94,6 +127,8 @@ public final class NativeOptimizationDiagnostics {
     /**
      * Detached startup diagnostics for every persisted entry, keyed by its catalogue row. Missing
      * entries mean no proven installation attempt.
+     *
+     * @return the snapshot
      */
     public static synchronized Map<Optimization, Status> snapshot() {
         final Map<Optimization, Status> statuses = new LinkedHashMap<>();

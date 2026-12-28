@@ -16,6 +16,12 @@ public final class PaletteFilterContributionProvider implements EditorUiContribu
     private final EditorUiProviderAdmission admission;
     private final PaletteFilterHostOperations host;
 
+    /**
+     * Creates a new {@code PaletteFilterContributionProvider} instance.
+     *
+     * @param admission the admission
+     * @param host the host
+     */
     public PaletteFilterContributionProvider(
             final EditorUiProviderAdmission admission, final PaletteFilterHostOperations host) {
         this.admission = Objects.requireNonNull(admission, "admission");

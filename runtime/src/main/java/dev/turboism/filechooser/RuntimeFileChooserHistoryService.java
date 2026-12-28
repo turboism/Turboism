@@ -19,6 +19,11 @@ public final class RuntimeFileChooserHistoryService implements FileChooserHistor
     private final AtomicReference<FileChooserHistoryService.Provider> provider = new AtomicReference<>();
     private final BooleanSupplier exportSeparationEnabled;
 
+    /**
+     * Creates a new {@code RuntimeFileChooserHistoryService} instance.
+     *
+     * @param exportSeparationEnabled the export separation enabled
+     */
     public RuntimeFileChooserHistoryService(final BooleanSupplier exportSeparationEnabled) {
         this.exportSeparationEnabled = Objects.requireNonNull(exportSeparationEnabled, "exportSeparationEnabled");
     }

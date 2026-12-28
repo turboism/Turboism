@@ -42,6 +42,7 @@ import org.objectweb.asm.Opcodes;
 public final class ShaderUniformTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "shader-uniform";
+    /** Owner. */
     public static final String OWNER = "com/live2d/graphics3d/shader/GShader";
     /** Internal name of the bridge that owns the rewritten uniform-query seam. */
     public static final String BRIDGE_OWNER =
@@ -155,6 +156,11 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
     private final Consumer<String> diagnostic;
     private volatile boolean patched;
 
+    /**
+     * Creates a new {@code ShaderUniformTransformer} instance.
+     *
+     * @param diagnostic the diagnostic
+     */
     public ShaderUniformTransformer(Consumer<String> diagnostic) {
         this.diagnostic = java.util.Objects.requireNonNull(diagnostic);
     }

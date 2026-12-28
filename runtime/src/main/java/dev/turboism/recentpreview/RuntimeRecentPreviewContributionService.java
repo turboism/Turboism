@@ -10,11 +10,19 @@ import java.util.Objects;
 
 /** Runtime {@link RecentPreviewContributionService}: permission-gated popup bridge. */
 public final class RuntimeRecentPreviewContributionService implements RecentPreviewContributionService {
+    /** Permission. */
     public static final String PERMISSION =
             dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE;
+
     private final RecentPreviewContributionAdapter adapter;
     private final PermissionChecker permissionChecker;
 
+    /**
+     * Creates a new {@code RuntimeRecentPreviewContributionService} instance.
+     *
+     * @param adapter the adapter
+     * @param permissionChecker the permission checker
+     */
     public RuntimeRecentPreviewContributionService(
             final RecentPreviewContributionAdapter adapter, final PermissionChecker permissionChecker) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");

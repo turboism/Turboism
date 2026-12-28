@@ -93,6 +93,9 @@ public final class EditorAuthoringTransactionCoordinator {
      * Executes a deliberately source-only batch inside the current root. The final barrier
      * runs before returning or propagating a callback failure, so subsequent conversions and
      * compensation see current native instances. Ordinary callers retain immediate evaluation.
+     *
+     * @param binding the binding
+     * @param work the work
      */
     public void batchStoredSourceWrites(final Binding binding, final Runnable work) {
         Objects.requireNonNull(work, "work");
@@ -120,7 +123,13 @@ public final class EditorAuthoringTransactionCoordinator {
         scope.endSourceBatch();
     }
 
-    /** Requests evaluation for source-only mutations; all other native operations stay immediate. */
+    /**
+     * Requests evaluation for source-only mutations; all other native operations stay immediate.
+     *
+     * @param binding the binding
+     * @param source the source
+     * @param evaluation the evaluation
+     */
     public void evaluateStoredSource(final Binding binding, final Object source, final Runnable evaluation) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(evaluation, "evaluation");
@@ -284,13 +293,25 @@ public final class EditorAuthoringTransactionCoordinator {
         return ambient.get() != null;
     }
 
-    /** Only explicit source batches can postpone scalar opacity evaluation. */
+    /**
+     * Only explicit source batches can postpone scalar opacity evaluation.
+     *
+     * @return {@code true} if source batch active succeeds
+     */
     public boolean sourceBatchActive() {
         final var scope = ambient.get();
         return scope != null && scope.sourceBatch();
     }
 
-    /** A stored-source batch preserves mesh membership until the next instance evaluation. */
+    /**
+     * A stored-source batch preserves mesh membership until the next instance evaluation.
+     *
+     * @param <T> the element or value type
+     * @param source the source
+     * @param type the type
+     * @param factory the factory
+     * @return the source batch mesh index
+     */
     public <T> T sourceBatchMeshIndex(Object source, Class<T> type, java.util.function.Supplier<T> factory) {
         final var scope = ambient.get();
         return scope != null && scope.sourceBatch() ? scope.meshIndex(source, type, factory) : factory.get();
@@ -397,7 +418,13 @@ public final class EditorAuthoringTransactionCoordinator {
         mutate(binding, contribution, List.of(Objects.requireNonNull(target, "target")));
     }
 
-    /** Records every newly allocated identity owned by one atomic creation contribution. */
+    /**
+     * Records every newly allocated identity owned by one atomic creation contribution.
+     *
+     * @param binding the binding
+     * @param targets the targets
+     * @param contribution the contribution
+     */
     public void mutateCreatedMany(
             final Binding binding, final List<?> targets, final EditorUndoContribution contribution) {
         final List<?> checked = List.copyOf(targets);
@@ -409,6 +436,11 @@ public final class EditorAuthoringTransactionCoordinator {
      * Claims a listener key once for the current native root during Undo admission.
      * Writers still admit and verify every child Undo; this only deduplicates a
      * root notification, which native GroupUndo emits after all child operations.
+     *
+     * @param binding the binding
+     * @param edit the edit
+     * @param key the key
+     * @return {@code true} if claim root undo listener succeeds
      */
     public boolean claimRootUndoListener(final Binding binding, final Object edit, final String key) {
         Objects.requireNonNull(binding, "binding");
@@ -897,7 +929,16 @@ public final class EditorAuthoringTransactionCoordinator {
             long modelGeneration,
             Thread hostThread) {
 
-        /** Validates one generation-bound authoring identity. */
+        /**
+         * Validates one generation-bound authoring identity.
+         *
+         * @param pluginId the plugin id
+         * @param documentIdentity the document identity
+         * @param documentGeneration the document generation
+         * @param modelIdentity the model identity
+         * @param modelGeneration the model generation
+         * @param hostThread the host thread
+         */
         public Binding {
             pluginId = requireText(pluginId, "pluginId");
             documentIdentity = requireText(documentIdentity, "documentIdentity");
@@ -939,16 +980,36 @@ public final class EditorAuthoringTransactionCoordinator {
         /**
          * Returns whether the supplied document/model/generation/thread binding is still active.
          * The plugin id is a root authorization identity and is not part of native host identity.
+         *
+         * @param binding the binding
+         * @return {@code true} if is current
          */
         boolean isCurrent(Binding binding);
 
-        /** Captures the active native Undo history for the binding. */
+        /**
+         * Captures the active native Undo history for the binding.
+         *
+         * @param binding the binding
+         * @return the history
+         */
         HistorySnapshot history(Binding binding);
 
-        /** Lazily opens the root native edit object. */
+        /**
+         * Lazily opens the root native edit object.
+         *
+         * @param binding the binding
+         * @param label the label
+         * @return the begin edit
+         */
         Object beginEdit(Binding binding, String label);
 
-        /** Closes the native edit; {@code abort=true} requests the verified abort path. */
+        /**
+         * Closes the native edit; {@code abort=true} requests the verified abort path.
+         *
+         * @param binding the binding
+         * @param edit the edit
+         * @param abort whether abort is enabled
+         */
         void endEdit(Binding binding, Object edit, boolean abort);
 
         /**
@@ -958,13 +1019,30 @@ public final class EditorAuthoringTransactionCoordinator {
          * are the only artifacts that know how to restore the model, and {@code endEdit(abort)}
          * discards the group without applying it. Equivalent to the verified edit-session
          * compensating recovery's {@code cubism.editor-model.undo.group-undo} step.
+         *
+         * @param binding the binding
+         * @param edit the edit
          */
         void undoEditGroup(Binding binding, Object edit);
 
-        /** Performs coalesced model update, refresh, repaint, and dirty-state work. */
+        /**
+         * Performs coalesced model update, refresh, repaint, and dirty-state work.
+         *
+         * @param binding the binding
+         * @param requirements the requirements
+         */
         void refresh(Binding binding, Set<EditorRefreshRequirement> requirements);
 
-        /** Prepares finalized detail on a root; presence is identity, not proof of admission. */
+        /**
+         * Prepares finalized detail on a root; presence is identity, not proof of admission.
+         *
+         * @param binding the binding
+         * @param edit the edit
+         * @param transactionId the transaction id
+         * @param detail the detail
+         * @param action the action
+         * @return the prepare history metadata
+         */
         default Optional<String> prepareHistoryMetadata(
                 final Binding binding,
                 final Object edit,
@@ -977,11 +1055,29 @@ public final class EditorAuthoringTransactionCoordinator {
         /**
          * Returns the opaque identity of exactly one history entry attributable to this commit.
          * Empty means attribution could not be proven.
+         *
+         * @param binding the binding
+         * @param before the before
+         * @param after the after
+         * @param transactionId the transaction id
+         * @param label the label
+         * @return the committed history entry id
          */
         Optional<String> committedHistoryEntryId(
                 Binding binding, HistorySnapshot before, HistorySnapshot after, String transactionId, String label);
 
-        /** Registers semantic metadata for the exact committed entry. */
+        /**
+         * Registers semantic metadata for the exact committed entry.
+         *
+         * @param binding the binding
+         * @param before the before
+         * @param after the after
+         * @param transactionId the transaction id
+         * @param label the label
+         * @param detail the detail
+         * @param action the action
+         * @return the committed history entry id
+         */
         default Optional<String> committedHistoryEntryId(
                 final Binding binding,
                 final HistorySnapshot before,
@@ -995,7 +1091,13 @@ public final class EditorAuthoringTransactionCoordinator {
             return committedHistoryEntryId(binding, before, after, transactionId, label);
         }
 
-        /** Records or derives an opaque diagnostic identity for a terminal outcome. */
+        /**
+         * Records or derives an opaque diagnostic identity for a terminal outcome.
+         *
+         * @param code the code
+         * @param failure the failure
+         * @return the diagnostic id
+         */
         String diagnosticId(String code, Throwable failure);
     }
 }

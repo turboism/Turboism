@@ -44,6 +44,11 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
     /** Native {@code GVector2(float, float)} used only for an explicit hint position. */
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code VerifiedCxStatusBarHostAccess} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedCxStatusBarHostAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }

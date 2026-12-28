@@ -66,12 +66,27 @@ public final class ThemeManagerDialog {
 
     /** Category of a theme entry shown in the manager list. */
     public enum ThemeKind {
+        /** Native. */
         NATIVE,
+        /** Builtin. */
         BUILTIN,
+        /** Custom. */
         CUSTOM
     }
 
-    /** Immutable presentation row for one theme entry in the manager list and detail table. */
+    /**
+     * Immutable presentation row for one theme entry in the manager list and detail table.
+     *
+     * @param id the id
+     * @param name the name
+     * @param kind the kind
+     * @param version the version
+     * @param baseLabel the base label
+     * @param description the description
+     * @param author the author
+     * @param url the url
+     * @param active whether active is enabled
+     */
     public record ThemeItem(
             String id,
             String name,
@@ -82,6 +97,19 @@ public final class ThemeManagerDialog {
             String author,
             String url,
             boolean active) {
+        /**
+         * Creates a new {@code ThemeItem} instance.
+         *
+         * @param id the id
+         * @param name the name
+         * @param kind the kind
+         * @param version the version
+         * @param baseLabel the base label
+         * @param description the description
+         * @param author the author
+         * @param url the url
+         * @param active whether active is enabled
+         */
         public ThemeItem {
             id = Objects.requireNonNull(id, "id");
             name = Objects.requireNonNull(name, "name");
@@ -93,7 +121,18 @@ public final class ThemeManagerDialog {
             url = url == null ? "" : url.trim();
         }
 
-        /** Convenience constructor defaulting {@code active} to {@code false}. */
+        /**
+         * Convenience constructor defaulting {@code active} to {@code false}.
+         *
+         * @param id the id
+         * @param name the name
+         * @param kind the kind
+         * @param version the version
+         * @param baseLabel the base label
+         * @param description the description
+         * @param author the author
+         * @param url the url
+         */
         public ThemeItem(
                 final String id,
                 final String name,
@@ -106,12 +145,20 @@ public final class ThemeManagerDialog {
             this(id, name, kind, version, baseLabel, description, author, url, false);
         }
 
-        /** Returns {@code true} if this theme can be exported as a package. */
+        /**
+         * Returns {@code true} if this theme can be exported as a package.
+         *
+         * @return {@code true} if can export
+         */
         public boolean canExport() {
             return kind != ThemeKind.NATIVE;
         }
 
-        /** Returns {@code true} if this theme is a user custom theme that can be deleted. */
+        /**
+         * Returns {@code true} if this theme is a user custom theme that can be deleted.
+         *
+         * @return {@code true} if can delete
+         */
         public boolean canDelete() {
             return kind == ThemeKind.CUSTOM;
         }
@@ -119,22 +166,38 @@ public final class ThemeManagerDialog {
 
     /** Callbacks invoked when the user triggers actions inside the dialog. */
     public interface Actions {
-        /** Applies the selected theme id. */
+        /**
+         * Applies the selected theme id.
+         *
+         * @param themeId the theme id
+         */
         void onApply(String themeId);
 
         /** Opens the theme editor to create a new theme. */
         void onNewTheme();
 
-        /** Opens the theme editor for the selected theme id. */
+        /**
+         * Opens the theme editor for the selected theme id.
+         *
+         * @param themeId the theme id
+         */
         void onEditTheme(String themeId);
 
         /** Starts importing a theme package from disk. */
         void onImportPackage();
 
-        /** Starts exporting the selected theme id to a package file. */
+        /**
+         * Starts exporting the selected theme id to a package file.
+         *
+         * @param themeId the theme id
+         */
         void onExportTheme(String themeId);
 
-        /** Starts deleting the selected custom theme id. */
+        /**
+         * Starts deleting the selected custom theme id.
+         *
+         * @param themeId the theme id
+         */
         void onDeleteTheme(String themeId);
 
         /** Opens the plugin's theme directory in the host file manager. */
@@ -150,7 +213,14 @@ public final class ThemeManagerDialog {
     /** Factory seam defaulting to {@link TurboismWindowFactory#dialog(Window, String, boolean)}. */
     @FunctionalInterface
     public interface DialogFactory {
-        /** Creates a Swing {@link JDialog} or returns {@code null} in headless environments. */
+        /**
+         * Creates a Swing {@link JDialog} or returns {@code null} in headless environments.
+         *
+         * @param owner the owner
+         * @param title the title
+         * @param modal whether modal is enabled
+         * @return the create
+         */
         JDialog create(Window owner, String title, boolean modal);
     }
 
@@ -161,6 +231,7 @@ public final class ThemeManagerDialog {
          * Attempts to open {@code uri} in an external browser.
          *
          * @return {@code true} if launching succeeded; {@code false} to trigger the clipboard fallback
+         * @param uri the uri
          */
         boolean open(URI uri);
     }
@@ -306,6 +377,12 @@ public final class ThemeManagerDialog {
     /**
      * Creates a new {@link ThemeManagerDialog} via {@link TurboismWindowFactory#dialog}, returning
      * empty when running in a headless JVM.
+     *
+     * @param owner the owner
+     * @param localization the localization
+     * @param colorMode the color mode
+     * @param actions the actions
+     * @return the create
      */
     public static Optional<ThemeManagerDialog> create(
             final Window owner,
@@ -323,6 +400,13 @@ public final class ThemeManagerDialog {
 
     /**
      * Package/test seam allowing injection of a custom {@link DialogFactory}.
+     *
+     * @param dialogFactory the dialog factory
+     * @param owner the owner
+     * @param localization the localization
+     * @param colorMode the color mode
+     * @param actions the actions
+     * @return the create
      */
     public static Optional<ThemeManagerDialog> create(
             final DialogFactory dialogFactory,
@@ -335,6 +419,14 @@ public final class ThemeManagerDialog {
 
     /**
      * Package/test seam allowing injection of a custom {@link DialogFactory} and {@link UrlOpener}.
+     *
+     * @param dialogFactory the dialog factory
+     * @param owner the owner
+     * @param localization the localization
+     * @param colorMode the color mode
+     * @param actions the actions
+     * @param urlOpener the url opener
+     * @return the create
      */
     public static Optional<ThemeManagerDialog> create(
             final DialogFactory dialogFactory,
@@ -388,7 +480,12 @@ public final class ThemeManagerDialog {
         dialog.dispose();
     }
 
-    /** Replaces the list items and selects {@code preferredSelectionId} if present. */
+    /**
+     * Replaces the list items and selects {@code preferredSelectionId} if present.
+     *
+     * @param items the items
+     * @param preferredSelectionId the preferred selection id
+     */
     public void updateItems(final List<ThemeItem> items, final String preferredSelectionId) {
         final String currentId = selectedItem().map(ThemeItem::id).orElse(null);
         final String targetId = preferredSelectionId != null ? preferredSelectionId : currentId;
@@ -417,7 +514,12 @@ public final class ThemeManagerDialog {
         updateSelectionDetails();
     }
 
-    /** Updates the dismissible inline status banner with the given severity and localized message. */
+    /**
+     * Updates the dismissible inline status banner with the given severity and localized message.
+     *
+     * @param level the level
+     * @param message the message
+     */
     public void showStatus(final String level, final String message) {
         final String normalized = level == null ? "INFO" : level.toUpperCase(Locale.ROOT);
         final Color bg;
@@ -468,6 +570,9 @@ public final class ThemeManagerDialog {
     /**
      * Toggles the busy state while a background theme action is running, disabling conflicting
      * controls and showing a localized progress message in the footer bar.
+     *
+     * @param busy whether busy is enabled
+     * @param busyMessage the busy message
      */
     public void setBusy(final boolean busy, final String busyMessage) {
         this.busy = busy;
@@ -494,22 +599,38 @@ public final class ThemeManagerDialog {
         busyStatusLabel.repaint();
     }
 
-    /** Returns {@code true} while a background theme action is in progress. */
+    /**
+     * Returns {@code true} while a background theme action is in progress.
+     *
+     * @return {@code true} if is busy
+     */
     public boolean isBusy() {
         return busy;
     }
 
-    /** Returns the localized busy progress message currently shown in the footer bar. */
+    /**
+     * Returns the localized busy progress message currently shown in the footer bar.
+     *
+     * @return the busy message
+     */
     public String busyMessage() {
         return busyStatusLabel.isVisible() ? busyStatusLabel.getText() : "";
     }
 
-    /** Returns the currently selected theme item, if any. */
+    /**
+     * Returns the currently selected theme item, if any.
+     *
+     * @return the selected item
+     */
     public Optional<ThemeItem> selectedItem() {
         return Optional.ofNullable(themeList.getSelectedValue());
     }
 
-    /** Selects the item matching {@code themeId}, if present. */
+    /**
+     * Selects the item matching {@code themeId}, if present.
+     *
+     * @param themeId the theme id
+     */
     public void selectTheme(final String themeId) {
         for (int i = 0; i < listModel.size(); i++) {
             if (listModel.getElementAt(i).id().equals(themeId)) {
@@ -521,17 +642,29 @@ public final class ThemeManagerDialog {
         }
     }
 
-    /** Returns the underlying Swing {@link JDialog}. */
+    /**
+     * Returns the underlying Swing {@link JDialog}.
+     *
+     * @return the swing dialog
+     */
     public JDialog swingDialog() {
         return dialog;
     }
 
-    /** Returns {@code true} when the inline status banner is currently visible. */
+    /**
+     * Returns {@code true} when the inline status banner is currently visible.
+     *
+     * @return {@code true} if is status banner visible
+     */
     public boolean isStatusBannerVisible() {
         return statusBanner.isVisible();
     }
 
-    /** Returns the current message text displayed in the inline status banner. */
+    /**
+     * Returns the current message text displayed in the inline status banner.
+     *
+     * @return the status banner message
+     */
     public String statusBannerMessage() {
         return statusMessageArea.getText();
     }
@@ -540,102 +673,182 @@ public final class ThemeManagerDialog {
         return statusMessageArea;
     }
 
-    /** Returns {@code true} when the Delete Selected Theme button is enabled. */
+    /**
+     * Returns {@code true} when the Delete Selected Theme button is enabled.
+     *
+     * @return {@code true} if is delete button enabled
+     */
     public boolean isDeleteButtonEnabled() {
         return deleteButton.isEnabled();
     }
 
-    /** Returns {@code true} when the Export Selected Theme button is enabled. */
+    /**
+     * Returns {@code true} when the Export Selected Theme button is enabled.
+     *
+     * @return {@code true} if is export button enabled
+     */
     public boolean isExportButtonEnabled() {
         return exportButton.isEnabled();
     }
 
-    /** Returns {@code true} when the Edit Theme button is enabled. */
+    /**
+     * Returns {@code true} when the Edit Theme button is enabled.
+     *
+     * @return {@code true} if is edit button enabled
+     */
     public boolean isEditButtonEnabled() {
         return editThemeButton.isEnabled();
     }
 
-    /** Returns {@code true} when the Apply button is enabled. */
+    /**
+     * Returns {@code true} when the Apply button is enabled.
+     *
+     * @return {@code true} if is apply button enabled
+     */
     public boolean isApplyButtonEnabled() {
         return applyButton.isEnabled();
     }
 
-    /** Returns the Name detail value text. */
+    /**
+     * Returns the Name detail value text.
+     *
+     * @return the detail name text
+     */
     public String detailNameText() {
         return nameValueLabel.getText();
     }
 
-    /** Returns the ID detail value text. */
+    /**
+     * Returns the ID detail value text.
+     *
+     * @return the detail id text
+     */
     public String detailIdText() {
         return idValueLabel.getText();
     }
 
-    /** Returns the category badge text displayed in the detail header. */
+    /**
+     * Returns the category badge text displayed in the detail header.
+     *
+     * @return the detail badge text
+     */
     public String detailBadgeText() {
         return detailBadgeLabel.getText();
     }
 
-    /** Returns {@code true} when the active-theme badge is visible in the detail header. */
+    /**
+     * Returns {@code true} when the active-theme badge is visible in the detail header.
+     *
+     * @return {@code true} if is detail active badge visible
+     */
     public boolean isDetailActiveBadgeVisible() {
         return detailActiveBadgeLabel.isVisible();
     }
 
-    /** Returns the active-theme badge text displayed in the detail header. */
+    /**
+     * Returns the active-theme badge text displayed in the detail header.
+     *
+     * @return the detail active badge text
+     */
     public String detailActiveBadgeText() {
         return detailActiveBadgeLabel.getText();
     }
 
-    /** Returns the URL value label in the detail metadata table. */
+    /**
+     * Returns the URL value label in the detail metadata table.
+     *
+     * @return the url value label
+     */
     public JLabel urlValueLabel() {
         return urlValueLabel;
     }
 
-    /** Returns the Open Theme Directory button. */
+    /**
+     * Returns the Open Theme Directory button.
+     *
+     * @return the open dir button
+     */
     public JButton openDirButton() {
         return openDirButton;
     }
 
-    /** Returns the New Theme button. */
+    /**
+     * Returns the New Theme button.
+     *
+     * @return the new theme button
+     */
     public JButton newThemeButton() {
         return newThemeButton;
     }
 
-    /** Returns the theme list component. */
+    /**
+     * Returns the theme list component.
+     *
+     * @return the theme list
+     */
     public JList<ThemeItem> themeList() {
         return themeList;
     }
 
-    /** Returns the Delete Selected Theme button. */
+    /**
+     * Returns the Delete Selected Theme button.
+     *
+     * @return the delete button
+     */
     public JButton deleteButton() {
         return deleteButton;
     }
 
-    /** Returns the Export Selected Theme button. */
+    /**
+     * Returns the Export Selected Theme button.
+     *
+     * @return the export button
+     */
     public JButton exportButton() {
         return exportButton;
     }
 
-    /** Returns the Import Theme Package button. */
+    /**
+     * Returns the Import Theme Package button.
+     *
+     * @return the import button
+     */
     public JButton importButton() {
         return importButton;
     }
 
-    /** Returns the Edit Theme button. */
+    /**
+     * Returns the Edit Theme button.
+     *
+     * @return the edit theme button
+     */
     public JButton editThemeButton() {
         return editThemeButton;
     }
 
-    /** Returns the Apply button. */
+    /**
+     * Returns the Apply button.
+     *
+     * @return the apply button
+     */
     public JButton applyButton() {
         return applyButton;
     }
 
-    /** Returns the Reload Themes button. */
+    /**
+     * Returns the Reload Themes button.
+     *
+     * @return the reload button
+     */
     public JButton reloadButton() {
         return reloadButton;
     }
 
-    /** Returns the inline status banner dismiss button. */
+    /**
+     * Returns the inline status banner dismiss button.
+     *
+     * @return the dismiss banner button
+     */
     public JButton dismissBannerButton() {
         return dismissBannerButton;
     }
@@ -1106,7 +1319,11 @@ public final class ThemeManagerDialog {
         return area;
     }
 
-    /** Executes {@code task} immediately on the EDT if already on it, otherwise schedules via {@code invokeLater}. */
+    /**
+     * Executes {@code task} immediately on the EDT if already on it, otherwise schedules via {@code invokeLater}.
+     *
+     * @param task the task
+     */
     public static void runOnEdt(final Runnable task) {
         if (SwingUtilities.isEventDispatchThread()) {
             task.run();

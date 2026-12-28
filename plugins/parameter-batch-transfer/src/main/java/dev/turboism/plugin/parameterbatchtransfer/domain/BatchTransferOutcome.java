@@ -2,8 +2,21 @@ package dev.turboism.plugin.parameterbatchtransfer.domain;
 
 import java.util.Objects;
 
-/** Counted result of one batch-transfer apply pass. */
+/**
+ * Counted result of one batch-transfer apply pass.
+ *
+ * @param applied the applied
+ * @param failed the failed
+ * @param status the status
+ */
 public record BatchTransferOutcome(int applied, int failed, BatchTransferStatus status) {
+    /**
+     * Creates a new {@code BatchTransferOutcome} instance.
+     *
+     * @param applied the applied
+     * @param failed the failed
+     * @param status the status
+     */
     public BatchTransferOutcome {
         if (applied < 0 || failed < 0) {
             throw new IllegalArgumentException("applied and failed must not be negative");

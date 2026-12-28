@@ -27,7 +27,11 @@ public final class HostThemeReadiness {
 
     private HostThemeReadiness() {}
 
-    /** Reports whether the host look-and-feel and its theme color keys are installed now. */
+    /**
+     * Reports whether the host look-and-feel and its theme color keys are installed now.
+     *
+     * @return {@code true} if are installed succeeds
+     */
     public static boolean areInstalled() {
         try {
             return SwingFlatLafHostOperations.onEdt(() -> {

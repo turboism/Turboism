@@ -23,21 +23,33 @@ import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for Warp and Rotation Deformer authoring writes. */
 public final class DeformerLifecycleCoordinator implements AutoCloseable {
+    /** Opacity operation id. */
     public static final String OPACITY_OPERATION_ID = "cubism.model.deformer.set-opacity";
+    /** Visibility operation id. */
     public static final String VISIBILITY_OPERATION_ID = "cubism.model.deformer.set-visible";
+    /** Lock operation id. */
     public static final String LOCK_OPERATION_ID = "cubism.model.deformer.set-locked";
+    /** Warp grid operation id. */
     public static final String WARP_GRID_OPERATION_ID = "cubism.model.warp-deformer.replace-grid";
+    /** Rotation angle operation id. */
     public static final String ROTATION_ANGLE_OPERATION_ID = "cubism.model.rotation-deformer.set-base-angle";
+    /** Rotation form operation id. */
     public static final String ROTATION_FORM_OPERATION_ID = "cubism.model.rotation-deformer.replace-form";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final LifecycleReentrancyGuard reentrancyGuard =
             new LifecycleReentrancyGuard("Recursive Cubism Deformer lifecycle is not allowed: ");
 
+    /** Creates a new {@code DeformerLifecycleCoordinator} instance. */
     public DeformerLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
+    /**
+     * Creates a new {@code DeformerLifecycleCoordinator} instance.
+     *
+     * @param executors the executors
+     */
     public DeformerLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
         this.registrations = new LifecycleRegistrationSupport<>(
                 "Deformer",
@@ -49,7 +61,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                 LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
-    /** Attaches the session event broker used by the preview plugin runtime. */
+    /**
+     * Attaches the session event broker used by the preview plugin runtime.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         registrations.attachEventBroker(broker);
     }
@@ -728,6 +744,15 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             this(descriptor, entrypoints, logger, true, true);
         }
 
+        /**
+         * Creates a new {@code PluginHooks} instance.
+         *
+         * @param descriptor the descriptor
+         * @param entrypoints the entrypoints
+         * @param logger the logger
+         * @param interceptAllowed whether intercept allowed is enabled
+         * @param observeAllowed whether observe allowed is enabled
+         */
         public PluginHooks {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             entrypoints = List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));

@@ -122,6 +122,14 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
 
     private final ConcurrentHashMap<String, Pending> pendingSaves = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code AutoBackupCoordinator} instance.
+     *
+     * @param adapter the adapter
+     * @param eventBroker the event broker
+     * @param clock the clock
+     * @param pollTimeoutMillis the poll timeout millis
+     */
     public AutoBackupCoordinator(
             final AutoBackupAdapter adapter,
             final RuntimeEventBroker eventBroker,
@@ -130,6 +138,15 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
         this(adapter, eventBroker, clock, pollTimeoutMillis, reason -> {});
     }
 
+    /**
+     * Creates a new {@code AutoBackupCoordinator} instance.
+     *
+     * @param adapter the adapter
+     * @param eventBroker the event broker
+     * @param clock the clock
+     * @param pollTimeoutMillis the poll timeout millis
+     * @param diagnostics the diagnostics
+     */
     public AutoBackupCoordinator(
             final AutoBackupAdapter adapter,
             final RuntimeEventBroker eventBroker,
@@ -150,6 +167,17 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 eventBroker);
     }
 
+    /**
+     * Creates a new {@code AutoBackupCoordinator} instance.
+     *
+     * @param adapter the adapter
+     * @param eventBroker the event broker
+     * @param clock the clock
+     * @param pollTimeoutMillis the poll timeout millis
+     * @param diagnostics the diagnostics
+     * @param pluginTasks the plugin tasks
+     * @param permissions the permissions
+     */
     public AutoBackupCoordinator(
             final AutoBackupAdapter adapter,
             final RuntimeEventBroker eventBroker,

@@ -19,6 +19,10 @@ import java.util.Set;
  * the legacy {@code stable.cubism.hook.FileChooser} DRAFT entry to {@code VERIFIED_STATIC} across
  * all reviewed Cubism Editor releases) together with the reviewed {@code file-chooser-history}
  * target-class table.</p>
+ *
+ * @param hostVersion the host version
+ * @param saveDialogMethods the save dialog methods
+ * @param exportContextClassNames the export context class names
  */
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
@@ -57,6 +61,13 @@ public record FileChooserHistoryHostProfile(
         return classes.iterator().next();
     }
 
+    /**
+     * Creates a new {@code FileChooserHistoryHostProfile} instance.
+     *
+     * @param hostVersion the host version
+     * @param saveDialogMethods the save dialog methods
+     * @param exportContextClassNames the export context class names
+     */
     public FileChooserHistoryHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         saveDialogMethods = List.copyOf(Objects.requireNonNull(saveDialogMethods, "saveDialogMethods"));
@@ -70,7 +81,11 @@ public record FileChooserHistoryHostProfile(
         }
     }
 
-    /** Internal name of the FileChooser host class. */
+    /**
+     * Internal name of the FileChooser host class.
+     *
+     * @return the file chooser class internal name
+     */
     public String fileChooserClassInternalName() {
         return FILE_CHOOSER_CLASS;
     }
@@ -116,8 +131,19 @@ public record FileChooserHistoryHostProfile(
                 List.of(EXPORTER_CONTEXT_CLASS, TargetClassTable.value(TABLE, cubismVersion, EXPORT_CONTEXT_VALUE))));
     }
 
-    /** One save-dialog method binding: name + descriptor (identical across versions). */
+    /**
+     * One save-dialog method binding: name + descriptor (identical across versions).
+     *
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record SaveDialogMethod(String name, String descriptor) {
+        /**
+         * Creates a new {@code SaveDialogMethod} instance.
+         *
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public SaveDialogMethod {
             name = Requirements.text(name, "name");
             descriptor = Requirements.text(descriptor, "descriptor");

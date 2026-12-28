@@ -21,10 +21,22 @@ public final class ConfigTextureAtlasSelectionStore implements TextureAtlasAutoL
     private final RuntimeConfigRepository config;
     private final Consumer<String> diagnostic;
 
+    /**
+     * Creates a new {@code ConfigTextureAtlasSelectionStore} instance.
+     *
+     * @param turboismHome the turboism home
+     * @param diagnostic the diagnostic
+     */
     public ConfigTextureAtlasSelectionStore(final Path turboismHome, final Consumer<String> diagnostic) {
         this(new RuntimeConfigRepository(turboismHome, diagnostic), diagnostic);
     }
 
+    /**
+     * Creates a new {@code ConfigTextureAtlasSelectionStore} instance.
+     *
+     * @param config the config
+     * @param diagnostic the diagnostic
+     */
     public ConfigTextureAtlasSelectionStore(final RuntimeConfigRepository config, final Consumer<String> diagnostic) {
         this.config = Objects.requireNonNull(config, "config");
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");

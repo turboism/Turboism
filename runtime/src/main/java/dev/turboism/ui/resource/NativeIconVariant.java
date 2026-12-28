@@ -3,7 +3,14 @@ package dev.turboism.ui.resource;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import java.util.Objects;
 
-/** Runtime-only presentation key for the reviewed native Cubism icon family. */
+/**
+ * Runtime-only presentation key for the reviewed native Cubism icon family.
+ *
+ * @param icon the icon
+ * @param theme the theme
+ * @param scalePercent the scale percent
+ * @param disabled whether disabled is enabled
+ */
 public record NativeIconVariant(CubismIcon icon, Theme theme, int scalePercent, boolean disabled) {
 
     private static final int BASE_SIZE_16 = 16;
@@ -19,10 +26,20 @@ public record NativeIconVariant(CubismIcon icon, Theme theme, int scalePercent, 
 
     /** Reviewed icon theme variant; the catalog ships light and dark sheets. */
     public enum Theme {
+        /** Light. */
         LIGHT,
+        /** Dark. */
         DARK
     }
 
+    /**
+     * Creates a new {@code NativeIconVariant} instance.
+     *
+     * @param icon the icon
+     * @param theme the theme
+     * @param scalePercent the scale percent
+     * @param disabled whether disabled is enabled
+     */
     public NativeIconVariant {
         Objects.requireNonNull(icon, "icon");
         Objects.requireNonNull(theme, "theme");

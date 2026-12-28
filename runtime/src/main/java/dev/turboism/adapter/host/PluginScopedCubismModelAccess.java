@@ -19,7 +19,13 @@ public final class PluginScopedCubismModelAccess {
 
     private PluginScopedCubismModelAccess() {}
 
-    /** Builds the narrow host source used only by model appearance projections. */
+    /**
+     * Builds the narrow host source used only by model appearance projections.
+     *
+     * @param projectWorkspace the project workspace
+     * @param modelAccess the model access
+     * @return the appearance source
+     */
     public static HostSnapshotSource appearanceSource(
             final ProjectWorkspaceAdapter projectWorkspace, final CubismModelAccess modelAccess) {
         return new AppearanceSource(
