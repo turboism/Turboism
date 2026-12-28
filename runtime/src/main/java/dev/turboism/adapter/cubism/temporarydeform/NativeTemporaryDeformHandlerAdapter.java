@@ -1,9 +1,10 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import static dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformHostBindings.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectHandles;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -15,67 +16,50 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformSession;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Dynamic proxy adapting Cubism's {@code ITemporaryHandler} contract to one
  * {@link TemporaryDeformTool} / {@link TemporaryDeformSession}.
  */
 final class NativeTemporaryDeformHandlerAdapter {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_ACTION_CONTEXT_DRAWABLES_METHOD = hostSymbol("actionContextDrawablesMethod");
-
-    private static final String HOST_BEGIN_NATIVE_UNDO_GROUP_METHOD = hostSymbol("beginNativeUndoGroupMethod");
-    private static final String HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE = hostSymbol("beginNativeUndoStroke.instance");
-    private static final String HOST_FINISH_NATIVE_UNDO_COMMIT_METHOD = hostSymbol("finishNativeUndoCommitMethod");
-    private static final String HOST_INITIALIZE_SESSION_MODEL = hostSymbol("initializeSession.model");
-    private static final String HOST_MODELING_VIEW = hostSymbol("modelingView");
-    private static final String HOST_MODIFY_TARGET_INVOKE_METHOD = hostSymbol("modifyTargetInvokeMethod");
-    private static final String HOST_POSITION_BUFFER_REFLOW_METHOD = hostSymbol("positionBufferReflowMethod");
+    /** Host proxy method names loaded once from the reviewed host-symbols table. */
     private static final String HOST_PROXY_METHOD_A = hostSymbol("proxyMethodA");
+
     private static final String HOST_PROXY_METHOD_B = hostSymbol("proxyMethodB");
     private static final String HOST_PROXY_METHOD_C = hostSymbol("proxyMethodC");
     private static final String HOST_PROXY_METHOD_D = hostSymbol("proxyMethodD");
-    private static final String HOST_SELECTED_OBJ = hostSymbol("selectedObj");
-    private static final String LOG_COMPONENT = "temporary-deform";
-    private static final String WARP_DEFORMER_CLASS = "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformer";
-    private static final String ART_MESH_CLASS = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh";
-    private static final String ROTATION_DEFORMER_CLASS =
-            "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformer";
     private static final String ACTION_CONTEXT_CLASS = hostSymbol("actionContextClass");
-    private static final String ACTION_BASE_CLASS = hostSymbol("actionBaseClass");
     private static final String MODELING_VIEW_CLASS = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
-    private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
-    private static final String SIMPLE_LINES_ENTITY_CLASS = "com.live2d.graphics3d.geometry.GSimpleLinesEntity";
-    private static final String SIMPLE_POINTS_ENTITY_CLASS = "com.live2d.graphics3d.geometry.GSimplePointsEntity";
-    private static final String SHADER_HOLDER_CLASS = hostSymbol("shaderHolderClass");
-    private static final String GSHADER_CLASS = "com.live2d.graphics3d.shader.GShader";
-    private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
-    private static final String GVECTOR4_CLASS = "com.live2d.graphics3d.type.GVector4";
-    private static final String GMATERIAL_CLASS = "com.live2d.graphics3d.material.GMaterial";
-    private static final String SORTING_LAYER_CLASS = hostSymbol("sortingLayerClass");
-    private static final String SORTING_LAYER_UI_CLASS = hostSymbol("sortingLayerUiClass");
-    private static final String ENTITIES_CLASS = "com.live2d.graphics3d.entity.Entities";
-    private static final String GENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
-    private static final String MODIFY_TARGET_CLASS =
-            "com.live2d.cubism.doc.model.extension.controller.CEAct_Controller_ModifyTarget";
-    private static final String PARAM_CONTROLLABLE_HANDLER_CLASS =
-            "com.live2d.cubism.doc.model.ACParameterControllableHandler";
-    private static final String UNDOABLE_CLASS = "com.live2d.undo.ACUndoable";
+    private static final String LOG_COMPONENT = "temporary-deform";
 
     private static final String LINE_ENTITY_NAME = "TurboismTemporaryDeformLines";
     private static final String POINT_ENTITY_NAME = "TurboismTemporaryDeformPoints";
-    private static final String LINES_SHADER_METHOD = hostSymbol("linesShaderMethod");
-    private static final String WARP_HANDLER_ENUM_CONSTANT = "WARP_HANDLER";
-    private static final String DEFAULT_COLOR_NAME = hostSymbol("defaultColorName");
     private static final String UNIFORM_INNER_COLOR = "innerColor";
     private static final String UNIFORM_OUTER_COLOR = "outerColor";
     private static final String UNIFORM_POINT_STEPS = "pointSteps";
+
+    private static final MethodType MT_CREATE_KEYFORM_UNDO =
+            MethodType.methodType(Object.class, Object.class, String.class, int.class, Object.class);
+    private static final MethodType MT_MODIFY_TARGET_INVOKE =
+            MethodType.methodType(void.class, Object.class, Object.class, Object.class, List.class);
+    private static final MethodType MT_COMMIT_UNDO = MethodType.methodType(
+            void.class, Object.class, boolean.class, boolean.class, Object.class, int.class, Object.class);
+    private static final MethodType MT_ADD_ENTITY_DEFAULT =
+            MethodType.methodType(void.class, Object.class, Object.class, int.class, int.class, Object.class);
+    private static final MethodType MT_SETUP_LINES = MethodType.methodType(
+            void.class, Object.class, ArrayList.class, Object.class, float.class, Object.class, int.class);
+    private static final MethodType MT_PREMULTIPLY = MethodType.methodType(
+            Object.class, Object.class, float.class, float.class, float.class, float.class, int.class, Object.class);
+    private static final MethodType MT_MAT_SET_3 =
+            MethodType.methodType(void.class, Object.class, String.class, Object.class, Integer.class);
+    private static final MethodType MT_MAT_SET_2 =
+            MethodType.methodType(void.class, Object.class, String.class, Object.class);
 
     private static final int LINE_RENDER_ORDER = 1000;
     private static final int LINE_DRAW_MODE = 2;
@@ -92,6 +76,7 @@ final class NativeTemporaryDeformHandlerAdapter {
     private final TemporaryDeformHostProfile profile;
     private final ClassLoader hostLoader;
     private final HostClassCache classes;
+    private final TemporaryDeformHostBindings bindings;
     private final TemporaryDeformTool tool;
     private final Runnable refreshToolDetailsCallback;
     private final Runnable requestRepaintCallback;
@@ -119,13 +104,20 @@ final class NativeTemporaryDeformHandlerAdapter {
         this.profile = Objects.requireNonNull(profile, "profile");
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.classes = new HostClassCache(this.hostLoader);
+        this.bindings = TemporaryDeformHostBindings.forProfile(this.profile, this.hostLoader);
         this.tool = Objects.requireNonNull(tool, "tool");
         this.refreshToolDetailsCallback = Objects.requireNonNull(refreshToolDetailsCallback, "refreshToolDetails");
         this.requestRepaintCallback = Objects.requireNonNull(requestRepaintCallback, "requestRepaint");
         this.unbindCallback = Objects.requireNonNull(unbindCallback, "unbind");
 
-        final Class<?> iface =
-                classes.load(profile.handlerInterfaceInternalName().replace('/', '.'));
+        final Class<?> iface;
+        try {
+            iface = bindings.loadClass("temporaryHandlerInterface");
+        } catch (HostHandles.HostMemberRefused refused) {
+            final ClassNotFoundException cnfe = new ClassNotFoundException(
+                    profile.handlerInterfaceInternalName().replace('/', '.'), refused);
+            throw cnfe;
+        }
         this.handlerProxy = Proxy.newProxyInstance(hostLoader, new Class<?>[] {iface}, this::dispatchProxyCall);
     }
 
@@ -253,35 +245,41 @@ final class NativeTemporaryDeformHandlerAdapter {
                 return;
             }
             final Class<?> contextClass = actionContext.getClass();
-            final Object model = ReflectHandles.invoke1(
-                    ReflectHandles.method(contextClass, HOST_INITIALIZE_SESSION_MODEL), actionContext);
-            final Object modelingView =
-                    ReflectHandles.invoke1(ReflectHandles.method(contextClass, HOST_MODELING_VIEW), actionContext);
+            final Object model =
+                    invoke1(bindings.virtual(contextClass, "actionContextGetModel", MT_OBJ_TO_OBJ), actionContext);
+            final Object modelingView = invoke1(
+                    bindings.virtual(contextClass, "actionContextGetModelingView", MT_OBJ_TO_OBJ), actionContext);
             boundModelingView = modelingView;
             final int editLevel = readEditLevel(modelingView);
-            final Object selectedObj =
-                    ReflectHandles.invoke1(ReflectHandles.method(contextClass, HOST_SELECTED_OBJ), actionContext);
+            final Object selectedObj = invoke1(
+                    bindings.virtual(contextClass, "actionContextGetSelectedObjects", MT_OBJ_TO_OBJ), actionContext);
             final List<NativeTemporaryDeformTarget> capturedAll = new ArrayList<>();
             final List<NativeWarpDeformerTargetAdapter> capturedWarps = new ArrayList<>();
             if (selectedObj instanceof Iterable<?> iterable) {
-                final Class<?> warpClass = tryLoadHostClass(WARP_DEFORMER_CLASS);
-                final Class<?> artMeshClass = tryLoadHostClass(ART_MESH_CLASS);
-                final Class<?> rotationClass = tryLoadHostClass(ROTATION_DEFORMER_CLASS);
+                final Class<?> warpClass = bindings.optionalClass("warpDeformer");
+                final Class<?> artMeshClass = bindings.optionalClass("artMesh");
+                final Class<?> rotationClass = bindings.optionalClass("rotationDeformer");
                 for (final Object obj : iterable) {
                     if (warpClass != null && warpClass.isInstance(obj)) {
                         final NativeWarpDeformerTargetAdapter adapter = new NativeWarpDeformerTargetAdapter(
-                                obj, model, editLevel, hostLoader, classes, profile.bezierCacheKeyClassName());
+                                obj,
+                                model,
+                                editLevel,
+                                hostLoader,
+                                classes,
+                                bindings,
+                                profile.bezierCacheKeyClassName());
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                         capturedWarps.add(adapter);
                     } else if (artMeshClass != null && artMeshClass.isInstance(obj)) {
                         final NativeArtMeshTargetAdapter adapter =
-                                new NativeArtMeshTargetAdapter(obj, model, editLevel, hostLoader, classes);
+                                new NativeArtMeshTargetAdapter(obj, model, editLevel, hostLoader, bindings);
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                     } else if (rotationClass != null && rotationClass.isInstance(obj)) {
                         final NativeRotationDeformerTargetAdapter adapter =
-                                new NativeRotationDeformerTargetAdapter(obj, model, editLevel, hostLoader, classes);
+                                new NativeRotationDeformerTargetAdapter(obj, model, editLevel, hostLoader, bindings);
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                     }
@@ -423,10 +421,6 @@ final class NativeTemporaryDeformHandlerAdapter {
         }
     }
 
-    private Class<?> tryLoadHostClass(final String className) {
-        return classes.optionalLoad(className, false).orElse(null);
-    }
-
     private static String formatFailureSummary(final Throwable failure) {
         final Throwable cause = failure.getCause();
         if (cause == null || cause == failure) {
@@ -497,126 +491,103 @@ final class NativeTemporaryDeformHandlerAdapter {
             throws ReflectiveOperationException {
         final Class<?> vecClass = posVec.getClass();
         final Class<?> contextClass = actionContext.getClass();
-        final float x = ((Number) ReflectHandles.invoke1(ReflectHandles.method(vecClass, "getX"), posVec)).floatValue();
-        final float y = ((Number) ReflectHandles.invoke1(ReflectHandles.method(vecClass, "getY"), posVec)).floatValue();
-        final float hitRadius = ((Number) ReflectHandles.invoke1(
-                        ReflectHandles.method(contextClass, profile.hitRadiusMethodName()), actionContext))
-                .floatValue();
-        final boolean shiftDown = Boolean.TRUE.equals(
-                ReflectHandles.invoke1(ReflectHandles.method(contextClass, profile.shiftMethodName()), actionContext));
-        final boolean controlDown = Boolean.TRUE.equals(
-                ReflectHandles.invoke1(ReflectHandles.method(contextClass, profile.ctrlMethodName()), actionContext));
+        final float x = invokeFloat1(bindings.virtual(vecClass, "vec2GetX", MT_OBJ_TO_FLOAT), posVec);
+        final float y = invokeFloat1(bindings.virtual(vecClass, "vec2GetY", MT_OBJ_TO_FLOAT), posVec);
+        final float hitRadius =
+                invokeFloat1(bindings.virtual(contextClass, "hitRadiusMethodName", MT_OBJ_TO_FLOAT), actionContext);
+        final boolean shiftDown =
+                invokeBool1(bindings.virtual(contextClass, "shiftMethodName", MT_OBJ_TO_BOOL), actionContext);
+        final boolean controlDown =
+                invokeBool1(bindings.virtual(contextClass, "ctrlMethodName", MT_OBJ_TO_BOOL), actionContext);
         return new TemporaryDeformPointerEvent(x, y, hitRadius, shiftDown, controlDown, false);
     }
 
     private void beginNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
         final Class<?> contextClass = actionContext.getClass();
-        final Object groupUndo = ReflectHandles.invoke2(
-                ReflectHandles.method(contextClass, HOST_BEGIN_NATIVE_UNDO_GROUP_METHOD, String.class),
+        final Object groupUndo = invoke2(
+                bindings.virtual(contextClass, "actionBaseBeginUndoGroup", MT_OBJ_OBJ_TO_OBJ),
                 actionContext,
                 tool.label());
         if (groupUndo == null) {
             return;
         }
-        final Object model = ReflectHandles.invoke1(
-                ReflectHandles.method(contextClass, HOST_INITIALIZE_SESSION_MODEL), actionContext);
-        final Class<?> paramHandlerClass = classes.load(PARAM_CONTROLLABLE_HANDLER_CLASS);
-        final MethodHandle createKeyformUndo = ReflectHandles.method(
-                paramHandlerClass,
-                "createUndo_forKeyformEdit$default",
-                paramHandlerClass,
-                String.class,
-                int.class,
-                Object.class);
-        final Class<?> undoableClass = classes.load(UNDOABLE_CLASS);
-        final MethodHandle plusAssign = ReflectHandles.method(groupUndo.getClass(), "plusAssign", undoableClass);
+        final Object model =
+                invoke1(bindings.virtual(contextClass, "actionContextGetModel", MT_OBJ_TO_OBJ), actionContext);
+        final MethodHandle createKeyformUndo =
+                bindings.staticCall("controllableHandlerCreateKeyformUndo", MT_CREATE_KEYFORM_UNDO);
+        final MethodHandle plusAssign =
+                bindings.virtual(groupUndo.getClass(), "groupUndoPlusAssign", MT_OBJ_OBJ_TO_VOID);
         for (final NativeTemporaryDeformTarget target : allTargets) {
             final Object source = target.source();
             final Object handler =
-                    ReflectHandles.invoke1(ReflectHandles.method(source.getClass(), "getHandler"), source);
-            final Object undoEdit =
-                    ReflectHandles.invoke(createKeyformUndo, handler, null, CREATE_UNDO_DEFAULT_MASK, null);
+                    invoke1(bindings.virtual(source.getClass(), "controllableSourceGetHandler", MT_OBJ_TO_OBJ), source);
+            final Object undoEdit = invoke(createKeyformUndo, handler, null, CREATE_UNDO_DEFAULT_MASK, null);
             if (undoEdit != null) {
-                ReflectHandles.invoke2(plusAssign, groupUndo, undoEdit);
+                invokeVoid2(plusAssign, groupUndo, undoEdit);
             }
         }
-        final Object drawables = ReflectHandles.invoke1(
-                ReflectHandles.method(contextClass, HOST_ACTION_CONTEXT_DRAWABLES_METHOD), actionContext);
+        final Object drawables =
+                invoke1(bindings.virtual(contextClass, "actionContextGetDrawables", MT_OBJ_TO_OBJ), actionContext);
         if (drawables instanceof Iterable<?> iterable && model != null) {
             final List<Object> guids = new ArrayList<>();
             for (final Object drawable : iterable) {
                 if (drawable != null) {
-                    guids.add(ReflectHandles.invoke1(ReflectHandles.method(drawable.getClass(), "getGuid"), drawable));
+                    guids.add(
+                            invoke1(bindings.virtual(drawable.getClass(), "drawableGetGuid", MT_OBJ_TO_OBJ), drawable));
                 }
             }
             if (!guids.isEmpty()) {
-                final Class<?> modifyTargetClass = classes.load(MODIFY_TARGET_CLASS);
-                final Object instance = ReflectHandles.invoke0(
-                        ReflectHandles.staticFieldGetter(modifyTargetClass, HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE));
-                final MethodHandle invokeModify = ReflectHandles.method(
-                        instance.getClass(),
-                        HOST_MODIFY_TARGET_INVOKE_METHOD,
-                        contextClass,
-                        model.getClass(),
-                        List.class);
-                ReflectHandles.invoke(invokeModify, instance, actionContext, model, guids);
+                final Object instance = invoke0(bindings.getter("modifyTargetInstance", MT_VOID_TO_OBJ));
+                final MethodHandle invokeModify =
+                        bindings.virtual(instance.getClass(), "modifyTargetInvoke", MT_MODIFY_TARGET_INVOKE);
+                invoke(invokeModify, instance, actionContext, model, guids);
             }
         }
     }
 
     private void notifyLiveUpdate(final Object actionContext) throws ReflectiveOperationException {
-        final Object view = ReflectHandles.invoke1(
-                ReflectHandles.method(actionContext.getClass(), HOST_MODELING_VIEW), actionContext);
-        final Object pack = ReflectHandles.invoke1(ReflectHandles.method(view.getClass(), "getCompletePack"), view);
-        ReflectHandles.invoke(ReflectHandles.method(pack.getClass(), "updateParameter", boolean.class), pack, false);
+        final Object view = invoke1(
+                bindings.virtual(actionContext.getClass(), "actionContextGetModelingView", MT_OBJ_TO_OBJ),
+                actionContext);
+        final Object pack =
+                invoke1(bindings.virtual(view.getClass(), "viewContextGetCompletePack", MT_OBJ_TO_OBJ), view);
+        invokeObjBool(
+                bindings.virtual(pack.getClass(), "completePackUpdateParameter", MT_OBJ_BOOL_TO_VOID), pack, false);
         requestRepaintCallback.run();
     }
 
     private void finishNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
-        final Class<?> baseClass = classes.load(ACTION_BASE_CLASS);
-        final Class<?> fn1Class = classes.load("kotlin.jvm.functions.Function1");
-        final MethodHandle commit = ReflectHandles.method(
-                baseClass,
-                HOST_FINISH_NATIVE_UNDO_COMMIT_METHOD,
-                baseClass,
-                boolean.class,
-                boolean.class,
-                fn1Class,
-                int.class,
-                Object.class);
-        ReflectHandles.invoke(commit, actionContext, false, false, null, REFRESH_ACTION_DEFAULT_MASK, null);
+        final MethodHandle commit = bindings.staticCall("actionBaseCommitUndo", MT_COMMIT_UNDO);
+        invoke(commit, actionContext, false, false, null, REFRESH_ACTION_DEFAULT_MASK, null);
     }
 
     private void ensureSceneEntities(final int lineCount, final int pointCount) {
         try {
             if (lineEntities.size() < lineCount) {
-                final Class<?> linesClass = classes.load(SIMPLE_LINES_ENTITY_CLASS);
-                final Class<?> shaderClass = classes.load(GSHADER_CLASS);
                 final Object shader = resolveLineShader();
-                final MethodHandle ctor = ReflectHandles.constructor(linesClass, String.class, shaderClass);
+                final MethodHandle ctor = bindings.construct("simpleLinesEntityCtor", MT_OBJ_OBJ_TO_OBJ);
                 while (lineEntities.size() < lineCount) {
-                    final Object entity = ReflectHandles.invoke2(ctor, LINE_ENTITY_NAME, shader);
+                    final Object entity = invoke2(ctor, LINE_ENTITY_NAME, shader);
                     final Object renderer =
-                            ReflectHandles.invoke1(ReflectHandles.method(entity.getClass(), "getRenderer"), entity);
+                            invoke1(bindings.virtual(entity.getClass(), "entityGetRenderer", MT_OBJ_TO_OBJ), entity);
                     applyOverlaySortingLayer(renderer);
-                    ReflectHandles.invoke(
-                            ReflectHandles.method(renderer.getClass(), "setOrderInLayer", int.class),
+                    invokeObjInt(
+                            bindings.virtual(renderer.getClass(), "rendererSetOrderInLayer", MT_OBJ_INT_TO_VOID),
                             renderer,
                             LINE_RENDER_ORDER + lineEntities.size());
                     lineEntities.add(entity);
                 }
             }
             if (pointEntities.size() < pointCount) {
-                final Class<?> pointsClass = classes.load(SIMPLE_POINTS_ENTITY_CLASS);
-                final Class<?> shaderClass = classes.load(GSHADER_CLASS);
                 final Object shader = resolvePointShader();
-                final MethodHandle ctor = ReflectHandles.constructor(pointsClass, String.class, shaderClass);
+                final MethodHandle ctor = bindings.construct("simplePointsEntityCtor", MT_OBJ_OBJ_TO_OBJ);
                 while (pointEntities.size() < pointCount) {
-                    final Object entity = ReflectHandles.invoke2(ctor, POINT_ENTITY_NAME, shader);
-                    final Object renderer = ReflectHandles.invoke1(
-                            ReflectHandles.method(entity.getClass(), "getPointRenderer"), entity);
-                    ReflectHandles.invoke(
-                            ReflectHandles.method(renderer.getClass(), "setOrderInLayer", int.class),
+                    final Object entity = invoke2(ctor, POINT_ENTITY_NAME, shader);
+                    final Object renderer = invoke1(
+                            bindings.virtual(entity.getClass(), "simplePointsEntityGetRenderer", MT_OBJ_TO_OBJ),
+                            entity);
+                    invokeObjInt(
+                            bindings.virtual(renderer.getClass(), "rendererSetOrderInLayer", MT_OBJ_INT_TO_VOID),
                             renderer,
                             LINE_RENDER_ORDER + lineCount + pointEntities.size() + 1);
                     pointEntities.add(entity);
@@ -633,19 +604,18 @@ final class NativeTemporaryDeformHandlerAdapter {
         }
         try {
             final Class<?> viewClass = modelingView.getClass();
-            final Object model = ReflectHandles.invoke1(ReflectHandles.method(viewClass, "getModel"), modelingView);
+            final Object model =
+                    invoke1(bindings.virtual(viewClass, "modelingViewGetModel", MT_OBJ_TO_OBJ), modelingView);
             final Object children =
-                    ReflectHandles.invoke1(ReflectHandles.method(model.getClass(), "getChildren"), model);
+                    invoke1(bindings.virtual(model.getClass(), "entityGetChildren", MT_OBJ_TO_OBJ), model);
             final Object sceneGraph =
-                    ReflectHandles.invoke1(ReflectHandles.method(viewClass, "getSceneGraph"), modelingView);
-            final Class<?> entitiesClass = classes.load(ENTITIES_CLASS);
-            final Class<?> entityClass = classes.load(GENTITY_CLASS);
-            final MethodHandle addDefault = ReflectHandles.method(
-                    entitiesClass, "add$default", entitiesClass, entityClass, int.class, int.class, Object.class);
-            final MethodHandle setVolatile = ReflectHandles.method(sceneGraph.getClass(), "setVolatile", entityClass);
+                    invoke1(bindings.virtual(viewClass, "viewContextGetSceneGraph", MT_OBJ_TO_OBJ), modelingView);
+            final MethodHandle addDefault = bindings.staticCall("entitiesAddDefault", MT_ADD_ENTITY_DEFAULT);
+            final MethodHandle setVolatile =
+                    bindings.virtual(sceneGraph.getClass(), "sceneGraphSetVolatile", MT_OBJ_OBJ_TO_VOID);
             for (final Object entity : entities) {
-                ReflectHandles.invoke(addDefault, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
-                ReflectHandles.invoke2(setVolatile, sceneGraph, entity);
+                invoke(addDefault, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
+                invokeVoid2(setVolatile, sceneGraph, entity);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -660,16 +630,18 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            final Object model = ReflectHandles.invoke1(
-                    ReflectHandles.method(boundModelingView.getClass(), "getModel"), boundModelingView);
+            final Object model = invoke1(
+                    bindings.virtual(boundModelingView.getClass(), "modelingViewGetModel", MT_OBJ_TO_OBJ),
+                    boundModelingView);
             final Object children =
-                    ReflectHandles.invoke1(ReflectHandles.method(model.getClass(), "getChildren"), model);
-            final MethodHandle removeMethod = ReflectHandles.method(children.getClass(), "remove", Object.class);
+                    invoke1(bindings.virtual(model.getClass(), "entityGetChildren", MT_OBJ_TO_OBJ), model);
+            final MethodHandle removeMethod =
+                    bindings.virtual(children.getClass(), "entitiesRemove", MT_OBJ_OBJ_TO_VOID);
             for (final Object entity : lineEntities) {
-                ReflectHandles.invoke2(removeMethod, children, entity);
+                invokeVoid2(removeMethod, children, entity);
             }
             for (final Object entity : pointEntities) {
-                ReflectHandles.invoke2(removeMethod, children, entity);
+                invokeVoid2(removeMethod, children, entity);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -678,48 +650,33 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private void uploadLineLayer(final Object entity, final TemporaryDeformRenderScene.LineLayer layer)
             throws ReflectiveOperationException {
-        final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
-        final MethodHandle vecCtor = ReflectHandles.constructor(vecClass, float.class, float.class);
+        final MethodHandle vecCtor = bindings.construct("vec2CtorFloats", MT_FLOAT2_TO_OBJ);
         final ArrayList<ArrayList<Object>> nativeLines =
                 new ArrayList<>(layer.polylines().size());
         for (final List<Point2> polyline : layer.polylines()) {
             final ArrayList<Object> nativeLine = new ArrayList<>(polyline.size());
             for (final Point2 p : polyline) {
-                nativeLine.add(ReflectHandles.invokeFloat2(vecCtor, p.x(), p.y()));
+                nativeLine.add(invokeFloat2(vecCtor, p.x(), p.y()));
             }
             nativeLines.add(nativeLine);
         }
         final Object color = toNativeColor(layer.color());
         final Object shader = resolveLineShader();
-        final MethodHandle setupLines = ReflectHandles.method(
-                entity.getClass(),
-                "setupLineFromLines",
-                ArrayList.class,
-                color.getClass(),
-                float.class,
-                shader.getClass(),
-                int.class);
-        ReflectHandles.invoke(setupLines, entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
+        final MethodHandle setupLines = bindings.virtual(entity.getClass(), "simpleLinesEntitySetup", MT_SETUP_LINES);
+        invoke(setupLines, entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
     }
 
     private void clearLineEntity(final Object entity) throws ReflectiveOperationException {
         final Object color = toNativeColor(new UiColor(0.0F, 0.0F, 0.0F, 0.0F));
         final Object shader = resolveLineShader();
-        final MethodHandle setupLines = ReflectHandles.method(
-                entity.getClass(),
-                "setupLineFromLines",
-                ArrayList.class,
-                color.getClass(),
-                float.class,
-                shader.getClass(),
-                int.class);
-        ReflectHandles.invoke(setupLines, entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
+        final MethodHandle setupLines = bindings.virtual(entity.getClass(), "simpleLinesEntitySetup", MT_SETUP_LINES);
+        invoke(setupLines, entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
     }
 
     private void uploadPointLayer(final Object entity, final TemporaryDeformRenderScene.PointLayer layer)
             throws ReflectiveOperationException {
         final Object renderer =
-                ReflectHandles.invoke1(ReflectHandles.method(entity.getClass(), "getPointRenderer"), entity);
+                invoke1(bindings.virtual(entity.getClass(), "simplePointsEntityGetRenderer", MT_OBJ_TO_OBJ), entity);
         final Class<?> rendererClass = renderer.getClass();
         final List<Point2> pts = layer.points();
         final int count = pts.size();
@@ -731,13 +688,16 @@ final class NativeTemporaryDeformHandlerAdapter {
             positions[i * POINT_STEP_2D + 1] = p.y();
             indices[i] = i;
         }
-        ReflectHandles.invoke(ReflectHandles.method(rendererClass, "setStep", int.class), renderer, POINT_STEP_2D);
-        ReflectHandles.invoke(ReflectHandles.method(rendererClass, "setPointCount", int.class), renderer, count);
-        ReflectHandles.invoke(
-                ReflectHandles.method(rendererClass, "setPointSize", float.class), renderer, (float) layer.pixelSize());
-        ReflectHandles.invoke2(
-                ReflectHandles.method(rendererClass, "setPositions", float[].class), renderer, positions);
-        ReflectHandles.invoke2(ReflectHandles.method(rendererClass, "setIndices", int[].class), renderer, indices);
+        invokeObjInt(
+                bindings.virtual(rendererClass, "pointRendererSetStep", MT_OBJ_INT_TO_VOID), renderer, POINT_STEP_2D);
+        invokeObjInt(
+                bindings.virtual(rendererClass, "pointRendererSetPointCount", MT_OBJ_INT_TO_VOID), renderer, count);
+        invokeObjFloat(
+                bindings.virtual(rendererClass, "pointRendererSetPointSize", MT_OBJ_FLOAT_TO_VOID), renderer, (float)
+                        layer.pixelSize());
+        invokeVoid2(
+                bindings.virtual(rendererClass, "pointRendererSetPositions", MT_OBJ_OBJ_TO_VOID), renderer, positions);
+        invokeVoid2(bindings.virtual(rendererClass, "pointRendererSetIndices", MT_OBJ_OBJ_TO_VOID), renderer, indices);
         applyOverlaySortingLayer(renderer);
         refreshPointMeshAndBuffers(renderer);
         applyPointMaterial(renderer, layer.fillColor(), layer.borderColor());
@@ -745,12 +705,15 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private void clearPointEntity(final Object entity) throws ReflectiveOperationException {
         final Object renderer =
-                ReflectHandles.invoke1(ReflectHandles.method(entity.getClass(), "getPointRenderer"), entity);
+                invoke1(bindings.virtual(entity.getClass(), "simplePointsEntityGetRenderer", MT_OBJ_TO_OBJ), entity);
         final Class<?> rendererClass = renderer.getClass();
-        ReflectHandles.invoke(ReflectHandles.method(rendererClass, "setPointCount", int.class), renderer, 0);
-        ReflectHandles.invoke2(
-                ReflectHandles.method(rendererClass, "setPositions", float[].class), renderer, new float[0]);
-        ReflectHandles.invoke2(ReflectHandles.method(rendererClass, "setIndices", int[].class), renderer, new int[0]);
+        invokeObjInt(bindings.virtual(rendererClass, "pointRendererSetPointCount", MT_OBJ_INT_TO_VOID), renderer, 0);
+        invokeVoid2(
+                bindings.virtual(rendererClass, "pointRendererSetPositions", MT_OBJ_OBJ_TO_VOID),
+                renderer,
+                new float[0]);
+        invokeVoid2(
+                bindings.virtual(rendererClass, "pointRendererSetIndices", MT_OBJ_OBJ_TO_VOID), renderer, new int[0]);
         refreshPointMeshAndBuffers(renderer);
     }
 
@@ -759,42 +722,41 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            final Optional<Class<?>> layerBase = classes.optionalLoad(SORTING_LAYER_CLASS, false);
-            final Optional<Class<?>> uiLayer = classes.optionalLoad(SORTING_LAYER_UI_CLASS, true);
-            if (layerBase.isEmpty() || uiLayer.isEmpty()) {
+            final MethodHandle setter =
+                    bindings.optionalVirtual(renderer.getClass(), "rendererSetSortingLayer", MT_OBJ_OBJ_TO_VOID);
+            if (setter == null) {
                 return;
             }
-            final Optional<MethodHandle> setter =
-                    ReflectHandles.optionalMethod(renderer.getClass(), "setSortingLayer", layerBase.get());
-            if (setter.isEmpty()) {
-                return;
-            }
-            final Object instance =
-                    ReflectHandles.invoke0(ReflectHandles.staticFieldGetter(uiLayer.get(), DEFAULT_COLOR_NAME));
-            ReflectHandles.invoke2(setter.get(), renderer, instance);
+            final Object instance = invoke0(bindings.getter("sortingLayerUiInstance", MT_VOID_TO_OBJ));
+            invokeVoid2(setter, renderer, instance);
         } catch (ReflectiveOperationException ignored) {
         }
     }
 
     private void refreshPointMeshAndBuffers(final Object renderer) throws ReflectiveOperationException {
         final Class<?> rendererClass = renderer.getClass();
-        final Optional<MethodHandle> updateMeshData = ReflectHandles.optionalMethod(rendererClass, "updateMeshData");
-        if (updateMeshData.isPresent()) {
-            ReflectHandles.invoke1(updateMeshData.get(), renderer);
+        final MethodHandle updateMeshData =
+                bindings.optionalVirtual(rendererClass, "pointRendererUpdateMeshData", MT_OBJ_TO_VOID);
+        if (updateMeshData != null) {
+            invokeVoid1(updateMeshData, renderer);
         } else {
             final Object meshUpdated =
-                    ReflectHandles.invoke1(ReflectHandles.method(rendererClass, "getMeshUpdated"), renderer);
-            ReflectHandles.invoke1(ReflectHandles.method(meshUpdated.getClass(), "invoke"), meshUpdated);
+                    invoke1(bindings.virtual(rendererClass, "pointRendererGetMeshUpdated", MT_OBJ_TO_OBJ), renderer);
+            final MethodHandle invokeAction =
+                    bindings.optionalStubMethod(meshUpdated.getClass(), "invoke", MT_OBJ_TO_VOID);
+            if (invokeAction != null) {
+                invokeVoid1(invokeAction, meshUpdated);
+            }
         }
-        final Optional<MethodHandle> getPositionsBuffer =
-                ReflectHandles.optionalMethod(rendererClass, "getPositionsBuffer");
-        if (getPositionsBuffer.isPresent()) {
-            final Object posBuffer = ReflectHandles.invoke1(getPositionsBuffer.get(), renderer);
+        final MethodHandle getPositionsBuffer =
+                bindings.optionalVirtual(rendererClass, "pointRendererGetPositionsBuffer", MT_OBJ_TO_OBJ);
+        if (getPositionsBuffer != null) {
+            final Object posBuffer = invoke1(getPositionsBuffer, renderer);
             if (posBuffer != null) {
-                final Optional<MethodHandle> reflow =
-                        ReflectHandles.optionalMethod(posBuffer.getClass(), HOST_POSITION_BUFFER_REFLOW_METHOD);
-                if (reflow.isPresent()) {
-                    ReflectHandles.invoke1(reflow.get(), posBuffer);
+                final MethodHandle reflow =
+                        bindings.optionalVirtual(posBuffer.getClass(), "vertexBufferReflow", MT_OBJ_TO_VOID);
+                if (reflow != null) {
+                    invokeVoid1(reflow, posBuffer);
                 }
             }
         }
@@ -803,96 +765,70 @@ final class NativeTemporaryDeformHandlerAdapter {
     void applyPointMaterial(final Object renderer, final UiColor fillColor, final UiColor borderColor)
             throws ReflectiveOperationException {
         final Object material =
-                ReflectHandles.invoke1(ReflectHandles.method(renderer.getClass(), "getMaterial"), renderer);
+                invoke1(bindings.virtual(renderer.getClass(), "rendererGetMaterial", MT_OBJ_TO_OBJ), renderer);
         if (material == null) {
             return;
         }
-        final Class<?> materialClass = classes.load(GMATERIAL_CLASS);
-        final Class<?> colorClass = classes.load(CCOLOR_CLASS);
-        final Class<?> vec4Class = classes.load(GVECTOR4_CLASS);
-        final MethodHandle premultiply = ReflectHandles.method(
-                colorClass,
-                "toPremultiplied$default",
-                colorClass,
-                float.class,
-                float.class,
-                float.class,
-                float.class,
-                int.class,
-                Object.class);
-        final Object inner = ReflectHandles.invoke(
-                premultiply, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        final Object outer = ReflectHandles.invoke(
-                premultiply, toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        writeMaterialColor(materialClass, material, colorClass, UNIFORM_INNER_COLOR, inner);
-        writeMaterialColor(materialClass, material, colorClass, UNIFORM_OUTER_COLOR, outer);
+        final Class<?> materialClass = material.getClass();
+        final MethodHandle premultiply = bindings.staticCall("colorToPremultiplied", MT_PREMULTIPLY);
+        final Object inner =
+                invoke(premultiply, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
+        final Object outer =
+                invoke(premultiply, toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
+        writeMaterialColor(materialClass, material, UNIFORM_INNER_COLOR, inner);
+        writeMaterialColor(materialClass, material, UNIFORM_OUTER_COLOR, outer);
 
         // Cubism point shaders read 4 normalized step thresholds for inner/outer ring blending.
-        final Object steps = ReflectHandles.invoke0(ReflectHandles.constructor(vec4Class));
-        final MethodHandle setCoord = ReflectHandles.method(vec4Class, "set", int.class, float.class);
-        ReflectHandles.invoke(setCoord, steps, 0, POINT_STEP_0);
-        ReflectHandles.invoke(setCoord, steps, 1, POINT_STEP_1);
-        ReflectHandles.invoke(setCoord, steps, 2, POINT_STEP_2);
-        ReflectHandles.invoke(setCoord, steps, 3, POINT_STEP_3);
-        writeMaterialVector4(materialClass, material, vec4Class, UNIFORM_POINT_STEPS, steps);
+        final Object steps = invoke0(bindings.construct("vec4CtorNoArgs", MT_VOID_TO_OBJ));
+        final MethodHandle setCoord = bindings.virtual(steps.getClass(), "vec4SetCoord", MT_OBJ_INT_FLOAT_TO_VOID);
+        invoke(setCoord, steps, 0, POINT_STEP_0);
+        invoke(setCoord, steps, 1, POINT_STEP_1);
+        invoke(setCoord, steps, 2, POINT_STEP_2);
+        invoke(setCoord, steps, 3, POINT_STEP_3);
+        writeMaterialVector4(materialClass, material, UNIFORM_POINT_STEPS, steps);
     }
 
-    private static void writeMaterialColor(
-            final Class<?> materialClass,
-            final Object material,
-            final Class<?> colorClass,
-            final String uniformName,
-            final Object color)
+    private void writeMaterialColor(
+            final Class<?> materialClass, final Object material, final String uniformName, final Object color)
             throws ReflectiveOperationException {
-        final Optional<MethodHandle> threeArg =
-                ReflectHandles.optionalMethod(materialClass, "setColor", String.class, colorClass, Integer.class);
-        if (threeArg.isPresent()) {
-            ReflectHandles.invoke(threeArg.get(), material, uniformName, color, null);
+        final MethodHandle threeArg = bindings.optionalVirtual(materialClass, "materialSetColorThreeArg", MT_MAT_SET_3);
+        if (threeArg != null) {
+            invoke(threeArg, material, uniformName, color, null);
             return;
         }
-        final MethodHandle twoArg = ReflectHandles.method(materialClass, "setColor", String.class, colorClass);
-        ReflectHandles.invoke(twoArg, material, uniformName, color);
+        final MethodHandle twoArg = bindings.virtual(materialClass, "materialSetColorTwoArg", MT_MAT_SET_2);
+        invoke(twoArg, material, uniformName, color);
     }
 
-    private static void writeMaterialVector4(
-            final Class<?> materialClass,
-            final Object material,
-            final Class<?> vec4Class,
-            final String uniformName,
-            final Object vector4)
+    private void writeMaterialVector4(
+            final Class<?> materialClass, final Object material, final String uniformName, final Object vector4)
             throws ReflectiveOperationException {
-        final Optional<MethodHandle> threeArg =
-                ReflectHandles.optionalMethod(materialClass, "setVector4", String.class, vec4Class, Integer.class);
-        if (threeArg.isPresent()) {
-            ReflectHandles.invoke(threeArg.get(), material, uniformName, vector4, null);
+        final MethodHandle threeArg =
+                bindings.optionalVirtual(materialClass, "materialSetVector4ThreeArg", MT_MAT_SET_3);
+        if (threeArg != null) {
+            invoke(threeArg, material, uniformName, vector4, null);
             return;
         }
-        final MethodHandle twoArg = ReflectHandles.method(materialClass, "setVector4", String.class, vec4Class);
-        ReflectHandles.invoke(twoArg, material, uniformName, vector4);
+        final MethodHandle twoArg = bindings.virtual(materialClass, "materialSetVector4TwoArg", MT_MAT_SET_2);
+        invoke(twoArg, material, uniformName, vector4);
     }
 
     private Object resolveLineShader() throws ReflectiveOperationException {
-        final Class<?> holder = classes.load(SHADER_HOLDER_CLASS, true);
-        final Object instance = ReflectHandles.invoke0(ReflectHandles.staticFieldGetter(holder, DEFAULT_COLOR_NAME));
-        return ReflectHandles.invoke1(ReflectHandles.method(instance.getClass(), LINES_SHADER_METHOD), instance);
+        final Object instance = invoke0(bindings.getter("shaderHolderInstance", MT_VOID_TO_OBJ));
+        return invoke1(bindings.virtual(instance.getClass(), "shaderHolderLineShader", MT_OBJ_TO_OBJ), instance);
     }
 
     private Object resolvePointShader() throws ReflectiveOperationException {
-        final Class<?> holder = classes.load(profile.pointShaderClassName(), true);
-        final Object instance = ReflectHandles.invoke0(ReflectHandles.staticFieldGetter(holder, DEFAULT_COLOR_NAME));
-        return ReflectHandles.invoke1(
-                ReflectHandles.method(instance.getClass(), profile.pointShaderMethodName()), instance);
+        final Object instance = invoke0(bindings.getter("pointShaderHolderInstance", MT_VOID_TO_OBJ));
+        return invoke1(bindings.virtual(instance.getClass(), "pointShaderMethodName", MT_OBJ_TO_OBJ), instance);
     }
 
     private Object resolveNativeCursor(final TemporaryDeformCursor cursor) {
         try {
-            final Class<?> holder = classes.load(profile.cursorClassName(), true);
-            final Object instance =
-                    ReflectHandles.invoke0(ReflectHandles.staticFieldGetter(holder, DEFAULT_COLOR_NAME));
-            final String methodName = cursor == TemporaryDeformCursor.DEFAULT
-                    ? profile.defaultCursorMethodName()
-                    : profile.hoverCursorMethodName();
-            return ReflectHandles.invoke1(ReflectHandles.method(instance.getClass(), methodName), instance);
+            final Object instance = invoke0(bindings.getter("cursorHolderInstance", MT_VOID_TO_OBJ));
+            final String bindingId =
+                    cursor == TemporaryDeformCursor.DEFAULT ? "cursorHolderDefaultCursor" : "cursorHolderHoverCursor";
+            return invoke1(bindings.virtual(instance.getClass(), bindingId, MT_OBJ_TO_OBJ), instance);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -901,8 +837,7 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private Object resolveWarpHandlerType() {
         try {
-            final Class<?> enumClass = classes.load(profile.enumInternalName().replace('/', '.'));
-            return ReflectHandles.invoke0(ReflectHandles.staticFieldGetter(enumClass, WARP_HANDLER_ENUM_CONSTANT));
+            return invoke0(bindings.getter("handlerEnumWarpHandler", MT_VOID_TO_OBJ));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -910,24 +845,23 @@ final class NativeTemporaryDeformHandlerAdapter {
     }
 
     private Object toNativeColor(final UiColor color) throws ReflectiveOperationException {
-        final Class<?> cColorClass = classes.load(CCOLOR_CLASS);
-        final MethodHandle ctor =
-                ReflectHandles.constructor(cColorClass, float.class, float.class, float.class, float.class);
-        return ReflectHandles.invokeFloat4(ctor, color.red(), color.green(), color.blue(), color.alpha());
+        final MethodHandle ctor = bindings.construct("colorCtorFloats", MT_FLOAT4_TO_OBJ);
+        return invokeFloat4(ctor, color.red(), color.green(), color.blue(), color.alpha());
     }
 
-    private static int readEditLevel(final Object modelingView) {
+    private int readEditLevel(final Object modelingView) {
         if (modelingView == null) {
             return 2;
         }
         try {
-            final Object pack = ReflectHandles.invoke1(
-                    ReflectHandles.method(modelingView.getClass(), "getCompletePack"), modelingView);
+            final Object pack = invoke1(
+                    bindings.virtual(modelingView.getClass(), "viewContextGetCompletePack", MT_OBJ_TO_OBJ),
+                    modelingView);
             if (pack != null) {
-                final Optional<MethodHandle> getEditLevel =
-                        ReflectHandles.optionalMethod(pack.getClass(), "getEditLevel");
-                if (getEditLevel.isPresent()) {
-                    return ((Number) ReflectHandles.invoke1(getEditLevel.get(), pack)).intValue();
+                final MethodHandle getEditLevel =
+                        bindings.optionalVirtual(pack.getClass(), "completePackGetEditLevel", MT_OBJ_TO_INT);
+                if (getEditLevel != null) {
+                    return invokeInt1(getEditLevel, pack);
                 }
             }
         } catch (Throwable failure) {

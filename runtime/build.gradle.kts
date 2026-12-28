@@ -775,6 +775,13 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
             )
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            includeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest"
+            )
             includeTestsMatching(
                 "dev.turboism.mapping.verification.MediaExportBytecodeSemanticVerificationTest.allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics"
             )

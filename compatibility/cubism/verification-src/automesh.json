@@ -1,0 +1,391 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "automesh",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.cubism.automesh",
+    "capabilityIds": [
+      "cubism.automesh.funnel"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-automesh",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-automesh-static-verifier",
+    "safeMode": "Fail closed and leave native Auto Mesh Generate funnels untouched when any reviewed selector fails verification.",
+    "capabilityConditions": {
+      "cubism.automesh.funnel": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.modeling-mode.owner",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
+        "memberName": "",
+        "descriptor": "",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.automesh.modeling_mode_owner"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.modeling-mode.method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
+        "memberName": "updateMeshFromInspector_inModelingMode",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/ui/event/z;Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.05",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.05",
+          "id": "cubism.mapping.automesh.modeling_mode_funnel.v5_0_00"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.modeling-mode.method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
+        "memberName": "updateMeshFromInspector_inModelingMode",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/ui/event/z;Ljava/util/List;Lcom/live2d/undo/GroupUndo;Lkotlin/jvm/functions/Function0;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.06-",
+      "mappingId": [
+        {
+          "versions": "5.0.06-",
+          "id": "cubism.mapping.automesh.modeling_mode_funnel.v5_0_06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.mesh-editor-mode.owner",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor",
+        "memberName": "",
+        "descriptor": "",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.automesh.mesh_editor_mode_owner"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.funnel.mesh-editor-mode.method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor",
+        "memberName": "updateMeshFromInspector_inMeshEditorMode",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/ui/event/z;Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.automesh.mesh_editor_mode_funnel"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.container.modeling-dialog-panel.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_DialogType$AutoGenerateMeshPanel",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.automesh.modeling_dialog_panel_constructor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.container.modeling-popup-dialog.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType$AutoGenerateMeshDialog",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.automesh.modeling_popup_dialog_constructor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.automesh.container.mesh-editor-popup-dialog.constructor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType_InMeshEditor$AutoGenerateMeshDialog",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.automesh.mesh_editor_popup_dialog_constructor"
+        }
+      ]
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-27T00:00:00Z"
+    }
+  },
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.05",
+      "value": [
+        0,
+        1,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "versions": "5.0.06-",
+      "value": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  ]
+}

@@ -1,9 +1,8 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformHostBindings.*;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -14,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Native-backed {@link TemporaryDeformContext.ArtMeshTarget} wrapping one selected
@@ -22,13 +20,6 @@ import java.util.Optional;
  */
 final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMeshTarget, NativeTemporaryDeformTarget {
 
-    private static final String HOST_CANVAS_POS_METHOD = hostSymbol("canvasPosMethod");
-    private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
-    private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
-    private static final String GUID_CLASS = "com.live2d.type.Guid";
-    private static final String TRANSFORM_INTERFACE = "com.live2d.doc.selection.ITransformBetweenLocalAndCanvas";
-    private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
-    private static final String SET_UPDATED_FLAG_METHOD = "setUpdatedFlag";
     private static final String LOG_COMPONENT = "temporary-deform";
     private static final float FULL_WEIGHT = 1.0F;
 
@@ -37,7 +28,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     private final Object model;
     private final ArtMeshId artMeshId;
     private final int editLevel;
-    private final HostClassCache classes;
+    private final TemporaryDeformHostBindings bindings;
 
     private Object actionContext;
     private List<Point2> strokeVertexBaseline;
@@ -45,7 +36,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     NativeArtMeshTargetAdapter(
             final Object artMesh, final Object model, final int editLevel, final ClassLoader hostLoader)
             throws ReflectiveOperationException {
-        this(artMesh, model, editLevel, hostLoader, new HostClassCache(hostLoader));
+        this(artMesh, model, editLevel, hostLoader, TemporaryDeformHostBindings.forLoader(hostLoader));
     }
 
     NativeArtMeshTargetAdapter(
@@ -55,14 +46,25 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
             final ClassLoader hostLoader,
             final HostClassCache classes)
             throws ReflectiveOperationException {
+        this(artMesh, model, editLevel, hostLoader, TemporaryDeformHostBindings.forLoader(hostLoader));
+        Objects.requireNonNull(classes, "classes");
+    }
+
+    NativeArtMeshTargetAdapter(
+            final Object artMesh,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final TemporaryDeformHostBindings bindings)
+            throws ReflectiveOperationException {
         this.artMesh = Objects.requireNonNull(artMesh, "artMesh");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
         Objects.requireNonNull(hostLoader, "hostLoader");
-        this.classes = Objects.requireNonNull(classes, "classes");
-        this.source = ReflectHandles.invoke1(ReflectHandles.method(artMesh.getClass(), "getSource"), artMesh);
-        final Object rawId =
-                ReflectHandles.invoke1(ReflectHandles.method(this.source.getClass(), "getId"), this.source);
+        this.bindings = Objects.requireNonNull(bindings, "bindings");
+        this.source = invoke1(bindings.virtual(artMesh.getClass(), "artMeshGetSource", MT_OBJ_TO_OBJ), artMesh);
+        final Object rawId = invoke1(
+                bindings.virtual(this.source.getClass(), "controllableSourceGetId", MT_OBJ_TO_OBJ), this.source);
         this.artMeshId = new ArtMeshId(String.valueOf(rawId));
     }
 
@@ -130,8 +132,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
             if (refs == null || refs.size() != baseline.size()) {
                 return;
             }
-            final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
-            final MethodHandle vecCtor = ReflectHandles.constructor(vecClass, float.class, float.class);
+            final MethodHandle vecCtor = bindings.construct("vec2CtorFloats", MT_FLOAT2_TO_OBJ);
             MethodHandle moveCanvasMethod = null;
             for (final Map.Entry<Integer, Point2> entry : deltaByVertexIndex.entrySet()) {
                 final int index = entry.getKey();
@@ -142,12 +143,10 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                 final Point2 delta = entry.getValue();
                 final Object ref = refs.get(index);
                 if (moveCanvasMethod == null) {
-                    moveCanvasMethod =
-                            ReflectHandles.method(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                    moveCanvasMethod = bindings.virtual(ref.getClass(), "pointRefMoveCanvas", MT_OBJ_OBJ_FLOAT_TO_VOID);
                 }
-                final Object targetVec =
-                        ReflectHandles.invokeFloat2(vecCtor, base.x() + delta.x(), base.y() + delta.y());
-                ReflectHandles.invokeObjObjFloat(moveCanvasMethod, ref, targetVec, FULL_WEIGHT);
+                final Object targetVec = invokeFloat2(vecCtor, base.x() + delta.x(), base.y() + delta.y());
+                invokeObjObjFloat(moveCanvasMethod, ref, targetVec, FULL_WEIGHT);
             }
             propagateModelChanges();
             notifySourceUpdated();
@@ -167,40 +166,36 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
         MethodHandle getY = null;
         for (final Object ref : refs) {
             if (canvasPosMethod == null) {
-                canvasPosMethod = ReflectHandles.method(ref.getClass(), HOST_CANVAS_POS_METHOD);
+                canvasPosMethod = bindings.virtual(ref.getClass(), "pointRefCanvasPos", MT_OBJ_TO_OBJ);
             }
-            final Object vec = ReflectHandles.invoke1(canvasPosMethod, ref);
+            final Object vec = invoke1(canvasPosMethod, ref);
             if (getX == null) {
-                getX = ReflectHandles.method(vec.getClass(), "getX");
-                getY = ReflectHandles.method(vec.getClass(), "getY");
+                getX = bindings.virtual(vec.getClass(), "vec2GetX", MT_OBJ_TO_FLOAT);
+                getY = bindings.virtual(vec.getClass(), "vec2GetY", MT_OBJ_TO_FLOAT);
             }
-            result.add(new Point2(readVecCoord(getX, vec), readVecCoord(getY, vec)));
+            result.add(new Point2(invokeFloat1(getX, vec), invokeFloat1(getY, vec)));
         }
         return result;
     }
 
     private List<?> resolveEditablePointRefExList() throws ReflectiveOperationException {
         if (actionContext != null) {
-            final Optional<MethodHandle> getGuid = ReflectHandles.optionalMethod(source.getClass(), "getGuid");
-            if (getGuid.isPresent()) {
-                final Object guid = ReflectHandles.invoke1(getGuid.get(), source);
+            final MethodHandle getGuid =
+                    bindings.optionalVirtual(source.getClass(), "controllableSourceGetGuid", MT_OBJ_TO_OBJ);
+            if (getGuid != null) {
+                final Object guid = invoke1(getGuid, source);
                 if (guid != null) {
-                    final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS);
-                    if (guidClass.isPresent()) {
-                        final Optional<MethodHandle> editableFormMethod = ReflectHandles.optionalMethod(
-                                actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
-                        if (editableFormMethod.isPresent()) {
-                            final Object editableForm = ReflectHandles.invokeObjObjBool(
-                                    editableFormMethod.get(), actionContext, guid, false);
-                            if (editableForm != null) {
-                                final Optional<MethodHandle> getAllPointRefEx =
-                                        resolveGetAllPointRefEx(editableForm.getClass());
-                                if (getAllPointRefEx.isPresent()) {
-                                    final List<?> editableRefs = (List<?>)
-                                            ReflectHandles.invoke2(getAllPointRefEx.get(), editableForm, model);
-                                    if (editableRefs != null) {
-                                        return editableRefs;
-                                    }
+                    final MethodHandle editableFormMethod = bindings.optionalVirtual(
+                            actionContext.getClass(), "actionContextGetEditableForm", MT_OBJ_OBJ_BOOL_TO_OBJ);
+                    if (editableFormMethod != null) {
+                        final Object editableForm = invokeObjObjBool(editableFormMethod, actionContext, guid, false);
+                        if (editableForm != null) {
+                            final MethodHandle getAllPointRefEx = bindings.optionalVirtual(
+                                    editableForm.getClass(), "artMeshFormGetAllPointRefEx", MT_OBJ_OBJ_TO_OBJ);
+                            if (getAllPointRefEx != null) {
+                                final List<?> editableRefs = (List<?>) invoke2(getAllPointRefEx, editableForm, model);
+                                if (editableRefs != null) {
+                                    return editableRefs;
                                 }
                             }
                         }
@@ -208,41 +203,26 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                 }
             }
         }
-        return (List<?>) ReflectHandles.invoke1(ReflectHandles.method(artMesh.getClass(), "getAllPointRefEx"), artMesh);
-    }
-
-    private Optional<MethodHandle> resolveGetAllPointRefEx(final Class<?> formClass) {
-        final Optional<Class<?>> transformInterface = classes.optionalLoad(TRANSFORM_INTERFACE);
-        if (transformInterface.isPresent()) {
-            final Optional<MethodHandle> byInterface =
-                    ReflectHandles.optionalMethod(formClass, "getAllPointRefEx", transformInterface.get());
-            if (byInterface.isPresent()) {
-                return byInterface;
-            }
-        }
-        return ReflectHandles.optionalMethod(formClass, "getAllPointRefEx", model.getClass());
+        return (List<?>)
+                invoke1(bindings.virtual(artMesh.getClass(), "artMeshGetAllPointRefEx", MT_OBJ_TO_OBJ), artMesh);
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        final Optional<MethodHandle> update = ReflectHandles.optionalMethod(model.getClass(), "update");
-        if (update.isPresent()) {
-            ReflectHandles.invoke1(update.get(), model);
+        final MethodHandle update = bindings.optionalStubMethod(model.getClass(), "update", MT_OBJ_TO_VOID);
+        if (update != null) {
+            invokeVoid1(update, model);
         }
     }
 
     private void notifySourceUpdated() {
-        final Optional<MethodHandle> setUpdated =
-                ReflectHandles.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
-        if (setUpdated.isPresent()) {
+        final MethodHandle setUpdated =
+                bindings.optionalVirtual(source.getClass(), "deformerSourceSetUpdatedFlag", MT_OBJ_TO_VOID);
+        if (setUpdated != null) {
             try {
-                ReflectHandles.invoke1(setUpdated.get(), source);
+                invokeVoid1(setUpdated, source);
             } catch (ReflectiveOperationException ignored) {
                 // Not all host stubs declare setUpdatedFlag on CArtMeshSource.
             }
         }
-    }
-
-    private static float readVecCoord(final MethodHandle getter, final Object vec) throws ReflectiveOperationException {
-        return ((Number) ReflectHandles.invoke1(getter, vec)).floatValue();
     }
 }

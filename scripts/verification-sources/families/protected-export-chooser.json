@@ -1,0 +1,35 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "protected-export-chooser",
+  "records": [
+    "cubism-5.0.00-protected-export-chooser.json",
+    "cubism-5.0.01-protected-export-chooser.json",
+    "cubism-5.0.02-protected-export-chooser.json",
+    "cubism-5.0.03-protected-export-chooser.json",
+    "cubism-5.0.04-protected-export-chooser.json",
+    "cubism-5.0.05-protected-export-chooser.json",
+    "cubism-5.0.06-protected-export-chooser.json",
+    "cubism-5.1.00-protected-export-chooser.json",
+    "cubism-5.1.01-protected-export-chooser.json",
+    "cubism-5.1.02-protected-export-chooser.json",
+    "cubism-5.1.03-protected-export-chooser.json",
+    "cubism-5.2.00-protected-export-chooser.json",
+    "cubism-5.2.01-protected-export-chooser.json",
+    "cubism-5.2.02-protected-export-chooser.json",
+    "cubism-5.2.03-protected-export-chooser.json",
+    "cubism-5.3.00-protected-export-chooser.json",
+    "cubism-5.3.01-protected-export-chooser.json",
+    "cubism-5.3.02-protected-export-chooser.json",
+    "cubism-5.3.03-protected-export-chooser.json",
+    "cubism-5.3.04-protected-export-chooser.json",
+    "cubism-5.3.05-protected-export-chooser.json"
+  ],
+  "files": [],
+  "coverage": false,
+  "packs": [],
+  "extraLiterals": [],
+  "coverageSources": [],
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

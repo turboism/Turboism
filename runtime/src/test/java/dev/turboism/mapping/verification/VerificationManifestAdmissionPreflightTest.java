@@ -52,13 +52,21 @@ final class VerificationManifestAdmissionPreflightTest {
     /**
      * Slices whose records are deliberately not admitted through
      * {@link PinnedVerifiedResolverWorkflow}: {@code core-model-read} binds through
-     * {@code CorePublicApiTrustRoots} and the structural compatibility path, and
-     * {@code performance-render-scene} through the FPS probe targets. Any other record
-     * left unclaimed by a generated manifest is a preflight failure, so a new family
-     * cannot silently sit outside the pinned path.
+     * {@code CorePublicApiTrustRoots} and the structural compatibility path,
+     * {@code performance-render-scene} through the FPS probe targets, and
+     * {@code automesh}, {@code export-settings}, {@code protected-export-chooser}, and
+     * {@code scene-palette} through static 21-JAR vocabulary/profile verification
+     * ({@code checkCubismVersionCoverage} and their dedicated {@code *ReviewedArtifactsTest}
+     * suites). Any other record left unclaimed by a generated manifest is a preflight
+     * failure, so a new family cannot silently sit outside the pinned path.
      */
-    private static final Set<String> UNPINNED_SLICE_IDS =
-            Set.of("adapter.core-model.readonly", "adapter.cubism.performance.fps-hook");
+    private static final Set<String> UNPINNED_SLICE_IDS = Set.of(
+            "adapter.core-model.readonly",
+            "adapter.cubism.performance.fps-hook",
+            "adapter.cubism.automesh",
+            "adapter.cubism.export-settings",
+            "adapter.cubism.protected-export-chooser",
+            "adapter.cubism.scene-palette");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final PinnedVerifiedResolverWorkflow workflow = new PinnedVerifiedResolverWorkflow();
