@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.OwViewerSessionKernel;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
+import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -60,8 +61,12 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
     private static final String VECTOR_CLASS = "com/live2d/graphics3d/type/GVector2";
     private static final String POINT_CLASS = "com/live2d/type/CPoint";
 
+    private static volatile AnimationParameterBookmarkLifecycleEvents sessionLifecycleEvents =
+            new AnimationParameterBookmarkLifecycleEvents();
+
     private final AnimationParameterBookmarkHostProfile profile;
     private final AnimationParameterBookmarkHostReflection host;
+    private final AnimationParameterBookmarkLifecycleEvents lifecycleEvents;
     private final Class<?> appControllerClass;
     private final Class<?> sceneDocumentClass;
     private final Class<?> animationContentClass;
@@ -79,9 +84,17 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
 
     NativeAnimationParameterBookmarkService(
             final AnimationParameterBookmarkHostProfile profile, final ClassLoader hostClassLoader) {
+        this(profile, hostClassLoader, null);
+    }
+
+    NativeAnimationParameterBookmarkService(
+            final AnimationParameterBookmarkHostProfile profile,
+            final ClassLoader hostClassLoader,
+            final AnimationParameterBookmarkLifecycleEvents lifecycleEvents) {
         this.profile = Objects.requireNonNull(profile, "profile");
         this.host = new AnimationParameterBookmarkHostReflection(
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"));
+        this.lifecycleEvents = lifecycleEvents;
         this.appControllerClass = host.load(APP_CONTROLLER_CLASS);
         this.sceneDocumentClass = host.load(SCENE_DOCUMENT_CLASS);
         this.animationContentClass = host.load(ANIMATION_CONTENT_CLASS);
@@ -99,6 +112,16 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
     }
 
     /**
+     * Binds the session lifecycle event publisher used by live animation parameter bookmark
+     * services.
+     *
+     * @param events the session-owned lifecycle event publisher
+     */
+    public static void bindSessionLifecycleEvents(final AnimationParameterBookmarkLifecycleEvents events) {
+        sessionLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
      * Creates the bridge for one reviewed Cubism Editor version and host class loader.
      *
      * @param cubismVersion exact reviewed Cubism Editor version string
@@ -107,11 +130,27 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
      */
     public static Optional<AnimationParameterBookmarkService> createForHost(
             final String cubismVersion, final ClassLoader hostClassLoader) {
+        return createForHost(cubismVersion, hostClassLoader, null);
+    }
+
+    /**
+     * Creates the bridge for one reviewed Cubism Editor version, host class loader, and explicit
+     * lifecycle event publisher (for deterministic testing).
+     *
+     * @param cubismVersion exact reviewed Cubism Editor version string
+     * @param hostClassLoader Cubism host class loader
+     * @param lifecycleEvents optional per-instance lifecycle event publisher
+     * @return the bridge, or empty when the version declares no reviewed bookmark profile
+     */
+    public static Optional<AnimationParameterBookmarkService> createForHost(
+            final String cubismVersion,
+            final ClassLoader hostClassLoader,
+            final AnimationParameterBookmarkLifecycleEvents lifecycleEvents) {
         if (hostClassLoader == null) {
             return Optional.empty();
         }
         return AnimationParameterBookmarkHostProfile.forVersion(cubismVersion)
-                .map(profile -> new NativeAnimationParameterBookmarkService(profile, hostClassLoader));
+                .map(profile -> new NativeAnimationParameterBookmarkService(profile, hostClassLoader, lifecycleEvents));
     }
 
     /**
@@ -300,6 +339,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             requireLabelHandler(trackSource);
             final Object[] created = new Object[1];
             write(
+                    AnimationParameterBookmarkLifecycleEvent.Operation.CREATE_LABEL,
+                    AnimationParameterBookmarkLifecycleEvents.nonBlankOptional(request.trackGuid()),
                     sceneDocument,
                     undoableTargets(sceneSource, trackSource),
                     UNDO_LABEL_PREFIX + "Add Parameter Bookmark",
@@ -329,10 +370,16 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
     public ParameterBookmarkSceneSnapshot renameLabel(
             final String sceneName, final String trackGuid, final int labelIndex, final String title) {
         Objects.requireNonNull(title, "title");
-        return editLabel(sceneName, trackGuid, labelIndex, "Rename Parameter Bookmark", (bookmark, track) -> {
-            call(bookmark, AnimationParameterBookmarkMember.LABEL_TITLE_SETTER, title);
-            return title.equals(text(call(bookmark, AnimationParameterBookmarkMember.LABEL_TITLE_GETTER)));
-        });
+        return editLabel(
+                AnimationParameterBookmarkLifecycleEvent.Operation.RENAME_LABEL,
+                sceneName,
+                trackGuid,
+                labelIndex,
+                "Rename Parameter Bookmark",
+                (bookmark, track) -> {
+                    call(bookmark, AnimationParameterBookmarkMember.LABEL_TITLE_SETTER, title);
+                    return title.equals(text(call(bookmark, AnimationParameterBookmarkMember.LABEL_TITLE_GETTER)));
+                });
     }
 
     @Override
@@ -340,7 +387,12 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final String sceneName, final String trackGuid, final int labelIndex, final List<ParameterId> paramIds) {
         Objects.requireNonNull(paramIds, "paramIds");
         return editLabel(
-                sceneName, trackGuid, labelIndex, "Update Parameter Bookmark Parameters", (bookmark, track) -> {
+                AnimationParameterBookmarkLifecycleEvent.Operation.UPDATE_LABEL_PARAMETERS,
+                sceneName,
+                trackGuid,
+                labelIndex,
+                "Update Parameter Bookmark Parameters",
+                (bookmark, track) -> {
                     call(
                             bookmark,
                             AnimationParameterBookmarkMember.LABEL_PARAM_IDS_SETTER,
@@ -356,10 +408,16 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final int labelIndex,
             final ParameterBookmarkPosition position) {
         Objects.requireNonNull(position, "position");
-        return editLabel(sceneName, trackGuid, labelIndex, "Move Parameter Bookmark Label", (bookmark, track) -> {
-            applyPosition(bookmark, position);
-            return position.equals(labelSnapshot(labelIndex, bookmark).position());
-        });
+        return editLabel(
+                AnimationParameterBookmarkLifecycleEvent.Operation.UPDATE_LABEL_POSITION,
+                sceneName,
+                trackGuid,
+                labelIndex,
+                "Move Parameter Bookmark Label",
+                (bookmark, track) -> {
+                    applyPosition(bookmark, position);
+                    return position.equals(labelSnapshot(labelIndex, bookmark).position());
+                });
     }
 
     @Override
@@ -375,6 +433,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final Object labelSet = requireLabelSet(trackSource, trackGuid);
             final Object bookmark = requireLabel(carrierTrackSet, trackSource, rawGuid, trackGuid, labelIndex);
             write(
+                    AnimationParameterBookmarkLifecycleEvent.Operation.DELETE_LABEL,
+                    AnimationParameterBookmarkLifecycleEvents.nonBlankOptional(trackGuid),
                     sceneDocument,
                     undoableTargets(sceneSource, trackSource),
                     UNDO_LABEL_PREFIX + "Delete Parameter Bookmark",
@@ -414,6 +474,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final Object moved = labels.get(fromIndex);
             final Object anchor = labels.get(toIndex);
             write(
+                    AnimationParameterBookmarkLifecycleEvent.Operation.MOVE_LABEL,
+                    AnimationParameterBookmarkLifecycleEvents.nonBlankOptional(trackGuid),
                     sceneDocument,
                     undoableTargets(sceneSource, trackSource),
                     UNDO_LABEL_PREFIX + "Reorder Parameter Bookmark",
@@ -448,6 +510,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             requireElementIndex(sorted.size(), toIndex, "Carrier track", trackGuid);
             final Object anchor = sorted.get(toIndex);
             write(
+                    AnimationParameterBookmarkLifecycleEvent.Operation.MOVE_CARRIER_TRACK,
+                    AnimationParameterBookmarkLifecycleEvents.nonBlankOptional(trackGuid),
                     sceneDocument,
                     List.of(carrierTrackSet),
                     UNDO_LABEL_PREFIX + "Reorder Parameter Bookmark Track",
@@ -516,6 +580,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final List<ParameterBookmarkCopyTarget> results = new ArrayList<>();
             final List<Object[]> appendedByTarget = new ArrayList<>();
             write(
+                    AnimationParameterBookmarkLifecycleEvent.Operation.COPY_LABELS,
+                    AnimationParameterBookmarkLifecycleEvents.nonBlankOptional(request.sourceTrackGuid()),
                     sceneDocument,
                     undoTargets,
                     UNDO_LABEL_PREFIX + "Copy Parameter Bookmarks",
@@ -627,6 +693,7 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
     }
 
     private ParameterBookmarkSceneSnapshot editLabel(
+            final AnimationParameterBookmarkLifecycleEvent.Operation operation,
             final String sceneName,
             final String trackGuid,
             final int labelIndex,
@@ -642,6 +709,8 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
             final Object bookmark = requireLabel(carrierTrackSet, trackSource, rawGuid, trackGuid, labelIndex);
             final boolean[] applied = new boolean[1];
             write(
+                    operation,
+                    AnimationParameterBookmarkLifecycleEvents.nonBlankOptional(trackGuid),
                     sceneDocument,
                     undoableTargets(sceneSource, trackSource),
                     UNDO_LABEL_PREFIX + editName,
@@ -669,49 +738,70 @@ public final class NativeAnimationParameterBookmarkService implements AnimationP
     // write envelope
     // ------------------------------------------------------------------
 
+    private AnimationParameterBookmarkLifecycleEvents effectiveLifecycleEvents() {
+        return lifecycleEvents != null ? lifecycleEvents : sessionLifecycleEvents;
+    }
+
     private void write(
+            final AnimationParameterBookmarkLifecycleEvent.Operation operation,
+            final Optional<String> targetId,
             final Object sceneDocument,
             final List<Object> undoTargets,
             final String label,
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(targetId, "targetId");
         Objects.requireNonNull(verifyApplied, "verifyApplied");
         EditorHostThread.requireHostThread(WRITE_OPERATION);
+        final AnimationParameterBookmarkLifecycleEvents events = effectiveLifecycleEvents();
+        final Optional<String> vetoReason = events.veto(operation, targetId);
+        if (vetoReason.isPresent()) {
+            throw new AnimationParameterBookmarkVetoedException(label, vetoReason.get());
+        }
         final Object editMode = call(sceneDocument, AnimationParameterBookmarkMember.SCENE_DOC_EDIT_MODE_GETTER);
         if (editMode == null) {
             throw new IllegalStateException("Cubism animation scene edit mode is unavailable: " + label);
         }
-        final Object completePack =
-                call(sceneDocument, AnimationParameterBookmarkMember.SCENE_DOC_COMPLETE_PACK_GETTER);
-        final Object edit = call(editMode, AnimationParameterBookmarkMember.EDIT_MODE_BEGIN_METHOD, label);
-        boolean undoAdmitted = false;
-        boolean completed = false;
-        Throwable primaryFailure = null;
+        events.before(operation, targetId);
+        boolean committed = false;
         try {
-            for (final Object undoTarget : undoTargets) {
-                final Object undo = host.construct(simpleUndoClass, label, undoTarget, null);
-                final Object accepted =
-                        call(edit, AnimationParameterBookmarkMember.GROUP_UNDO_ADD_METHOD, undo, Boolean.TRUE);
-                if (!Boolean.TRUE.equals(accepted)) {
-                    throw new IllegalStateException("Cubism rejected the parameter bookmark Undo entry: " + label);
+            final Object completePack =
+                    call(sceneDocument, AnimationParameterBookmarkMember.SCENE_DOC_COMPLETE_PACK_GETTER);
+            final Object edit = call(editMode, AnimationParameterBookmarkMember.EDIT_MODE_BEGIN_METHOD, label);
+            boolean undoAdmitted = false;
+            boolean completed = false;
+            Throwable primaryFailure = null;
+            try {
+                for (final Object undoTarget : undoTargets) {
+                    final Object undo = host.construct(simpleUndoClass, label, undoTarget, null);
+                    final Object accepted =
+                            call(edit, AnimationParameterBookmarkMember.GROUP_UNDO_ADD_METHOD, undo, Boolean.TRUE);
+                    if (!Boolean.TRUE.equals(accepted)) {
+                        throw new IllegalStateException("Cubism rejected the parameter bookmark Undo entry: " + label);
+                    }
+                    undoAdmitted = true;
                 }
-                undoAdmitted = true;
+                mutation.run();
+                if (!verifyApplied.getAsBoolean()) {
+                    throw new IllegalStateException("Animator parameter bookmark postcondition failed: " + label);
+                }
+                if (completePack != null) {
+                    call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_UPDATE_METHOD);
+                    call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_REPAINT_METHOD, Boolean.TRUE);
+                }
+                call(sceneDocument, AnimationParameterBookmarkMember.SCENE_DOC_UPDATE_MODIFIED_METHOD);
+                completed = true;
+            } catch (Throwable failure) {
+                primaryFailure = failure;
+                throw failure;
+            } finally {
+                finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure);
             }
-            mutation.run();
-            if (!verifyApplied.getAsBoolean()) {
-                throw new IllegalStateException("Animator parameter bookmark postcondition failed: " + label);
-            }
-            if (completePack != null) {
-                call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_UPDATE_METHOD);
-                call(completePack, AnimationParameterBookmarkMember.COMPLETE_PACK_REPAINT_METHOD, Boolean.TRUE);
-            }
-            call(sceneDocument, AnimationParameterBookmarkMember.SCENE_DOC_UPDATE_MODIFIED_METHOD);
-            completed = true;
-        } catch (Throwable failure) {
-            primaryFailure = failure;
-            throw failure;
+            committed = true;
+            events.on(operation, targetId);
         } finally {
-            finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure);
+            events.after(operation, targetId, committed);
         }
     }
 

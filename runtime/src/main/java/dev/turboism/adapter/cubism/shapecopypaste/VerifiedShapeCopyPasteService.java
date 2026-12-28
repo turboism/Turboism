@@ -1,6 +1,10 @@
 package dev.turboism.adapter.cubism.shapecopypaste;
 
+import dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,9 +29,12 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
     static final String UNDO_LABEL_CONSTRAINT_PASTE = "Headless Constraint Paste";
 
     private static final int MAX_SESSIONS = 64;
+    private static final String TRANSACTION_PLUGIN_ID = "dev.turboism.runtime.shape-copy-paste";
 
     private final ShapeCopyPasteHostBridge bridge;
     private final UiRunner uiRunner;
+    private final ShapeCopyPasteLifecycleEvents lifecycleEvents;
+    private final AuthoringTransactionLifecycleEvents transactionLifecycleEvents;
     private final Map<String, CopySession> sessions = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(final Map.Entry<String, CopySession> eldest) {
@@ -55,12 +62,22 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
      * @param bridge verified host bridge
      */
     public VerifiedShapeCopyPasteService(final ShapeCopyPasteHostBridge bridge) {
-        this(bridge, new UiRunner() {
-            @Override
-            public <T> T run(final String label, final Supplier<T> work) {
-                return EdtDispatch.call(label, work::get);
-            }
-        });
+        this(bridge, defaultUiRunner(), new ShapeCopyPasteLifecycleEvents(), new AuthoringTransactionLifecycleEvents());
+    }
+
+    /**
+     * Creates a production service with session lifecycle and authoring transaction event
+     * publishers.
+     *
+     * @param bridge verified host bridge
+     * @param lifecycleEvents shape copy/paste lifecycle event publisher
+     * @param transactionLifecycleEvents authoring transaction lifecycle event publisher
+     */
+    public VerifiedShapeCopyPasteService(
+            final ShapeCopyPasteHostBridge bridge,
+            final ShapeCopyPasteLifecycleEvents lifecycleEvents,
+            final AuthoringTransactionLifecycleEvents transactionLifecycleEvents) {
+        this(bridge, defaultUiRunner(), lifecycleEvents, transactionLifecycleEvents);
     }
 
     /**
@@ -70,8 +87,37 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
      * @param uiRunner UI thread marshaller
      */
     public VerifiedShapeCopyPasteService(final ShapeCopyPasteHostBridge bridge, final UiRunner uiRunner) {
+        this(bridge, uiRunner, new ShapeCopyPasteLifecycleEvents(), new AuthoringTransactionLifecycleEvents());
+    }
+
+    /**
+     * Creates a service with an explicit UI runner and lifecycle event publishers (for
+     * deterministic unit testing).
+     *
+     * @param bridge verified host bridge
+     * @param uiRunner UI thread marshaller
+     * @param lifecycleEvents shape copy/paste lifecycle event publisher
+     * @param transactionLifecycleEvents authoring transaction lifecycle event publisher
+     */
+    public VerifiedShapeCopyPasteService(
+            final ShapeCopyPasteHostBridge bridge,
+            final UiRunner uiRunner,
+            final ShapeCopyPasteLifecycleEvents lifecycleEvents,
+            final AuthoringTransactionLifecycleEvents transactionLifecycleEvents) {
         this.bridge = Objects.requireNonNull(bridge, "bridge");
         this.uiRunner = Objects.requireNonNull(uiRunner, "uiRunner");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+        this.transactionLifecycleEvents =
+                Objects.requireNonNull(transactionLifecycleEvents, "transactionLifecycleEvents");
+    }
+
+    private static UiRunner defaultUiRunner() {
+        return new UiRunner() {
+            @Override
+            public <T> T run(final String label, final Supplier<T> work) {
+                return EdtDispatch.call(label, work::get);
+            }
+        };
     }
 
     @Override
@@ -176,14 +222,23 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
                 }
                 pairs.add(Map.entry(source, target));
             }
-            bridge.applyBlendPaste(pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_BLEND_PASTE);
-            return new ShapeCopyPasteResult(
-                    Status.EXECUTED,
-                    targetIds,
+            return executePasteWithLifecycle(
+                    ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE,
+                    ShapeCopyPasteLifecycleEvents.nonBlankOptional(String.join(",", targetIds)),
+                    UNDO_LABEL_BLEND_PASTE,
                     request.blendWeight(),
                     request.overwriteKeyform(),
-                    UNDO_LABEL_BLEND_PASTE,
-                    "");
+                    () -> {
+                        bridge.applyBlendPaste(
+                                pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_BLEND_PASTE);
+                        return new ShapeCopyPasteResult(
+                                Status.EXECUTED,
+                                targetIds,
+                                request.blendWeight(),
+                                request.overwriteKeyform(),
+                                UNDO_LABEL_BLEND_PASTE,
+                                "");
+                    });
         });
     }
 
@@ -250,14 +305,23 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
                 pairs.add(Map.entry(source, target));
                 affectedIds.add(target.objectId());
             }
-            bridge.applyMappedPaste(pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_MAPPED_PASTE);
-            return new ShapeCopyPasteResult(
-                    Status.EXECUTED,
-                    affectedIds,
+            return executePasteWithLifecycle(
+                    ShapeCopyPasteLifecycleEvent.Operation.MAPPED_PASTE,
+                    ShapeCopyPasteLifecycleEvents.nonBlankOptional(String.join(",", affectedIds)),
+                    UNDO_LABEL_MAPPED_PASTE,
                     request.blendWeight(),
                     request.overwriteKeyform(),
-                    UNDO_LABEL_MAPPED_PASTE,
-                    "");
+                    () -> {
+                        bridge.applyMappedPaste(
+                                pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_MAPPED_PASTE);
+                        return new ShapeCopyPasteResult(
+                                Status.EXECUTED,
+                                affectedIds,
+                                request.blendWeight(),
+                                request.overwriteKeyform(),
+                                UNDO_LABEL_MAPPED_PASTE,
+                                "");
+                    });
         });
     }
 
@@ -302,14 +366,23 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
                 }
                 targets.add(targetOpt.get());
             }
-            bridge.applyConstraintPaste(source, targets, request.overwriteExisting(), UNDO_LABEL_CONSTRAINT_PASTE);
-            return new ShapeCopyPasteResult(
-                    Status.EXECUTED,
-                    request.targetObjectIds(),
+            return executePasteWithLifecycle(
+                    ShapeCopyPasteLifecycleEvent.Operation.CONSTRAINT_PASTE,
+                    ShapeCopyPasteLifecycleEvents.nonBlankOptional(request.sourceObjectId()),
+                    UNDO_LABEL_CONSTRAINT_PASTE,
                     1.0f,
                     request.overwriteExisting(),
-                    UNDO_LABEL_CONSTRAINT_PASTE,
-                    "");
+                    () -> {
+                        bridge.applyConstraintPaste(
+                                source, targets, request.overwriteExisting(), UNDO_LABEL_CONSTRAINT_PASTE);
+                        return new ShapeCopyPasteResult(
+                                Status.EXECUTED,
+                                request.targetObjectIds(),
+                                1.0f,
+                                request.overwriteExisting(),
+                                UNDO_LABEL_CONSTRAINT_PASTE,
+                                "");
+                    });
         });
     }
 
@@ -328,8 +401,84 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
             if (bridge.isCanvasEditing()) {
                 throw new IllegalStateException("Cannot update paste-blend settings while canvas is currently editing");
             }
-            return bridge.writePasteBlendSettings(overwriteKeyform, blendWeight);
+            final Optional<String> detail =
+                    Optional.of("overwriteKeyform=" + overwriteKeyform + ",blendWeight=" + blendWeight);
+            final Optional<String> vetoReason =
+                    lifecycleEvents.veto(ShapeCopyPasteLifecycleEvent.Operation.UPDATE_BLEND_SETTINGS, detail);
+            if (vetoReason.isPresent()) {
+                throw new ShapeCopyPasteVetoedException("Update paste-blend settings", vetoReason.get());
+            }
+            lifecycleEvents.before(ShapeCopyPasteLifecycleEvent.Operation.UPDATE_BLEND_SETTINGS, detail);
+            boolean succeeded = false;
+            try {
+                final PasteBlendSettingsSnapshot snapshot =
+                        bridge.writePasteBlendSettings(overwriteKeyform, blendWeight);
+                succeeded = true;
+                lifecycleEvents.on(ShapeCopyPasteLifecycleEvent.Operation.UPDATE_BLEND_SETTINGS, detail);
+                return snapshot;
+            } finally {
+                lifecycleEvents.after(ShapeCopyPasteLifecycleEvent.Operation.UPDATE_BLEND_SETTINGS, detail, succeeded);
+            }
         });
+    }
+
+    private ShapeCopyPasteResult executePasteWithLifecycle(
+            final ShapeCopyPasteLifecycleEvent.Operation operation,
+            final Optional<String> detail,
+            final String transactionLabel,
+            final float blendWeight,
+            final boolean overwriteKeyform,
+            final Supplier<ShapeCopyPasteResult> hostWrite) {
+        final Optional<String> vetoReason = lifecycleEvents.veto(operation, detail);
+        if (vetoReason.isPresent()) {
+            return failure(
+                    Status.INVALID_STATE,
+                    blendWeight,
+                    overwriteKeyform,
+                    transactionLabel + " vetoed by subscriber: " + vetoReason.get());
+        }
+        final Optional<String> txVetoReason = transactionLifecycleEvents.veto(
+                AuthoringTransactionLifecycleEvent.Kind.EXECUTE, TRANSACTION_PLUGIN_ID, transactionLabel);
+        if (txVetoReason.isPresent()) {
+            return failure(
+                    Status.INVALID_STATE,
+                    blendWeight,
+                    overwriteKeyform,
+                    transactionLabel + " vetoed by authoring transaction subscriber: " + txVetoReason.get());
+        }
+        final String transactionId = UUID.randomUUID().toString();
+        lifecycleEvents.before(operation, detail);
+        transactionLifecycleEvents.before(
+                AuthoringTransactionLifecycleEvent.Kind.EXECUTE,
+                TRANSACTION_PLUGIN_ID,
+                transactionLabel,
+                transactionId);
+        boolean succeeded = false;
+        AuthoringTransactionOutcome txOutcome = AuthoringTransactionOutcome.ROLLED_BACK;
+        try {
+            final ShapeCopyPasteResult result = hostWrite.get();
+            succeeded = result != null && result.status() == Status.EXECUTED;
+            txOutcome = succeeded ? AuthoringTransactionOutcome.COMMITTED : AuthoringTransactionOutcome.ROLLED_BACK;
+            if (succeeded) {
+                lifecycleEvents.on(operation, detail);
+            }
+            transactionLifecycleEvents.on(
+                    AuthoringTransactionLifecycleEvent.Kind.EXECUTE,
+                    TRANSACTION_PLUGIN_ID,
+                    transactionLabel,
+                    transactionId,
+                    txOutcome);
+            return result;
+        } finally {
+            transactionLifecycleEvents.after(
+                    AuthoringTransactionLifecycleEvent.Kind.EXECUTE,
+                    TRANSACTION_PLUGIN_ID,
+                    transactionLabel,
+                    transactionId,
+                    txOutcome,
+                    succeeded);
+            lifecycleEvents.after(operation, detail, succeeded);
+        }
     }
 
     @Override

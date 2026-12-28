@@ -201,6 +201,45 @@ class EditorWarpMirrorAccessTest {
         }
     }
 
+    @Test
+    void publishCommittedGridEventsEmitsOnAndAfterWithOldAndNewGrids() throws Exception {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {});
+            final var owner = broker.admit("test.warp.mirror.grid");
+            owner.activate();
+
+            final var observed = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.WarpDeformerGridEvent>();
+            final var settled = new java.util.concurrent.CountDownLatch(2);
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.On.class, e -> {
+                observed.add(e);
+                settled.countDown();
+            });
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.After.class, e -> {
+                observed.add(e);
+                settled.countDown();
+            });
+
+            final float[] before = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+            final float[] after = new float[] {0f, 0f, -1f, 0f, 0f, 1f, -1f, 1f};
+            EditorWarpMirrorAccess.publishCommittedGridEvents(broker, "WarpHead", 1, 1, before, after);
+
+            assertTrue(settled.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, observed.size());
+            final var on = (dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.On) observed.get(0);
+            final var afterEvent = (dev.turboism.sdk.cubism.event.WarpDeformerGridEvent.After) observed.get(1);
+            assertEquals("WarpHead", on.deformer().id().value());
+            assertEquals(4, on.oldGrid().controlPoints().size());
+            assertEquals(-1f, on.newGrid().controlPoints().get(1).x());
+            assertEquals("WarpHead", afterEvent.deformer().id().value());
+            assertEquals(-1f, afterEvent.finalGrid().controlPoints().get(1).x());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static EditorNativeObjectSummary node(final String id, final String kind, final String targetDeformerId) {
         return new EditorNativeObjectSummary(id, new Object(), new Object(), kind, targetDeformerId, false);
     }

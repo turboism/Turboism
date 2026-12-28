@@ -229,7 +229,10 @@ final class HostConnectionBinding {
                 shapeResolver.cubismVersion());
         final var bridge = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge(
                 shapeResolver, modelingSession);
-        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(bridge);
+        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(
+                bridge,
+                coordinators.shapeCopyPasteLifecycleEvents(),
+                coordinators.authoringTransactionLifecycleEvents());
         coordinators.dynamicShapeCopyPaste().connect(service);
     }
 
@@ -277,6 +280,7 @@ final class HostConnectionBinding {
                     coordinators.textureAtlasLayouts().lifecycleEvents());
             editorAccess.bindAnimationResourceLifecycleEvents(coordinators.animationResourceLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
+            editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);

@@ -7,10 +7,14 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.IOException;
 import java.io.InputStream;
@@ -193,6 +197,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
     private volatile LoaderHandles cachedHandles;
 
     /**
@@ -210,6 +215,30 @@ public final class NativeDeformPathBridge implements DeformPathService {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
+    }
+
+    /**
+     * Binds the session model-object lifecycle event publisher for post-commit deform-path
+     * lifecycle events.
+     *
+     * @param events the session-owned model-object lifecycle event publisher
+     */
+    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    private void publishDeformPathLifecycle(
+            final ModelObjectLifecycleEvent.Operation operation, final Target target, final String summary) {
+        if (target == null || target.id() == null || target.id().isBlank()) {
+            return;
+        }
+        final ModelObjectKind kind =
+                target.type() == TargetType.WARP_DEFORMER ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ART_MESH;
+        final Optional<ModelObjectReference> ref = Optional.of(new ModelObjectReference(kind, target.id()));
+        final Optional<String> detail = Optional.of(summary);
+        final ModelObjectLifecycleEvents events = modelObjectLifecycleEvents;
+        events.on(operation, kind, ref, Optional.empty(), Optional.empty(), detail);
+        events.after(operation, kind, ref, Optional.empty(), Optional.empty(), true, detail);
     }
 
     /** Inspects native Deform Path extensions on one ArtMesh or across all ArtMeshes. */
@@ -405,7 +434,12 @@ public final class NativeDeformPathBridge implements DeformPathService {
                     .refresh(DEFORM_PATH_REFRESH)
                     .build());
 
-            return Objects.requireNonNull(createdRef.get(), "createdCurve");
+            final TargetCreatedCurve created = Objects.requireNonNull(createdRef.get(), "createdCurve");
+            publishDeformPathLifecycle(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    created.target(),
+                    "deform-path:create:" + created.curveId());
+            return created;
         } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
             throw failure;
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -736,7 +770,14 @@ public final class NativeDeformPathBridge implements DeformPathService {
                     .refresh(DEFORM_PATH_REFRESH)
                     .build());
 
-            return Objects.requireNonNull(resultRef.get(), "removeResult");
+            final TargetRemoveResult removed = Objects.requireNonNull(resultRef.get(), "removeResult");
+            if (removed.removedCurves() > 0 || removed.extensionRemoved()) {
+                publishDeformPathLifecycle(
+                        ModelObjectLifecycleEvent.Operation.DELETE,
+                        removed.target(),
+                        "deform-path:remove:" + removed.removedCurves());
+            }
+            return removed;
         } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
             throw failure;
         } catch (ReflectiveOperationException | LinkageError failure) {

@@ -278,7 +278,41 @@ public enum CubismOperation {
     /** Updates the Editor's ArtPath default brush setting. */
     SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting"),
     /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
-    MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources");
+    MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources"),
+    /** Applies a blended shape paste onto the selected modeling objects. */
+    BLEND_PASTE_SHAPE("cubism.model.shape-copy-paste.blend-paste"),
+    /** Applies a parameter-mapped shape paste onto the selected modeling objects. */
+    MAPPED_PASTE_SHAPE("cubism.model.shape-copy-paste.mapped-paste"),
+    /** Applies a constraint-filtered shape paste onto the selected modeling objects. */
+    CONSTRAINT_PASTE_SHAPE("cubism.model.shape-copy-paste.constraint-paste"),
+    /** Updates the Editor's shape paste blend settings. */
+    UPDATE_SHAPE_PASTE_BLEND_SETTINGS("cubism.model.shape-copy-paste.update-blend-settings"),
+    /** Creates an animation parameter bookmark label in the active animation timeline. */
+    CREATE_ANIMATION_PARAMETER_BOOKMARK("cubism.animation.parameter-bookmark.create"),
+    /** Renames an animation parameter bookmark label in the active animation timeline. */
+    RENAME_ANIMATION_PARAMETER_BOOKMARK("cubism.animation.parameter-bookmark.rename"),
+    /** Updates the parameter list bound to an animation parameter bookmark label. */
+    UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS("cubism.animation.parameter-bookmark.update-parameters"),
+    /** Updates the timeline position of an animation parameter bookmark label. */
+    UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION("cubism.animation.parameter-bookmark.update-position"),
+    /** Deletes an animation parameter bookmark label from the active animation timeline. */
+    DELETE_ANIMATION_PARAMETER_BOOKMARK("cubism.animation.parameter-bookmark.delete"),
+    /** Moves an animation parameter bookmark label across tracks or positions. */
+    MOVE_ANIMATION_PARAMETER_BOOKMARK("cubism.animation.parameter-bookmark.move"),
+    /** Reorders an animation parameter bookmark carrier track in the timeline. */
+    MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK("cubism.animation.parameter-bookmark.move-track"),
+    /** Copies animation parameter bookmark labels to another track or position. */
+    COPY_ANIMATION_PARAMETER_BOOKMARKS("cubism.animation.parameter-bookmark.copy"),
+    /** Generates a skinning chain of rotation deformers and optional glue from ArtMeshes. */
+    CREATE_SKINNING("cubism.model.skinning.create"),
+    /** Creates a Deform Path extension on a target modeling object. */
+    CREATE_DEFORM_PATH("cubism.model.deform-path.create"),
+    /** Updates control points or settings of an existing Deform Path extension. */
+    UPDATE_DEFORM_PATH("cubism.model.deform-path.update"),
+    /** Removes a Deform Path extension from a target modeling object. */
+    DELETE_DEFORM_PATH("cubism.model.deform-path.delete"),
+    /** Mirrors a Warp Deformer's grid control points across its axis. */
+    MIRROR_WARP_DEFORMER("cubism.model.warp-deformer.mirror");
 
     private final String id;
 

@@ -123,7 +123,10 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(
+                dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
 
         final Set<Class<?>> expectedLifecycleBarriers = Set.of(
                 EditorExitEvent.Before.class,
@@ -135,6 +138,7 @@ final class SynchronousEventContractConsistencyTest {
 
         final Set<Class<?>> expectedSyncObservations = Set.of(
                 ActionInvocationEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Before.class,
                 dev.turboism.sdk.appearance.AppearanceChangedEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
@@ -156,6 +160,7 @@ final class SynchronousEventContractConsistencyTest {
                 PluginLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before.class,
                 TemporaryDeformLifecycleEvent.Before.class,
                 TextureAtlasLifecycleEvent.Before.class);
 
@@ -169,9 +174,9 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(64, discoveredSyncEvents.size());
+        assertEquals(68, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(40, discoveredPythonSyncEvents.size());
+        assertEquals(42, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));
@@ -299,6 +304,12 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`ParameterStructureLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ParameterStructureLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ShapeCopyPasteLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ShapeCopyPasteLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`AnimationParameterBookmarkLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document AnimationParameterBookmarkLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("SYNCHRONOUS_LIFECYCLE_BARRIER"),
                 "sdk/event-coverage.md must document SYNCHRONOUS_LIFECYCLE_BARRIER");

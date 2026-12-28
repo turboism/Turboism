@@ -9,12 +9,20 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
 import dev.turboism.adapter.cubism.warp.WarpMirrorPairing;
 import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorBlocker;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorBlockerCode;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorDirection;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorRequest;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorResult;
+import dev.turboism.sdk.cubism.model.IntSequence;
+import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import java.util.ArrayDeque;
@@ -90,6 +98,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private final Supplier<NativeBinding> current;
     private final EditorAuthoringTransactionCoordinator coordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> transactionBinding;
+    private final Supplier<RuntimeEventBroker> eventBrokerSupplier;
     private volatile String lastResidualDetails = "";
 
     /**
@@ -107,11 +116,33 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
             final Supplier<NativeBinding> current,
             final EditorAuthoringTransactionCoordinator coordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> transactionBinding) {
+        this(resolver, objects, current, coordinator, transactionBinding, () -> null);
+    }
+
+    /**
+     * Creates a new editor warp mirror access instance with a session event broker supplier for
+     * post-commit {@link WarpDeformerGridEvent} publication.
+     *
+     * @param resolver resolver
+     * @param objects objects
+     * @param current current
+     * @param coordinator coordinator
+     * @param transactionBinding transaction binding
+     * @param eventBrokerSupplier supplier of the active session event broker
+     */
+    public EditorWarpMirrorAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorNativeObjectLookup objects,
+            final Supplier<NativeBinding> current,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> transactionBinding,
+            final Supplier<RuntimeEventBroker> eventBrokerSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.objects = Objects.requireNonNull(objects, "objects");
         this.current = Objects.requireNonNull(current, "current");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.transactionBinding = Objects.requireNonNull(transactionBinding, "transactionBinding");
+        this.eventBrokerSupplier = Objects.requireNonNull(eventBrokerSupplier, "eventBrokerSupplier");
     }
 
     @Override
@@ -313,6 +344,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
                 throw new EditorAmbientTransactionRejection("WarpMirrorService.apply");
             }
             coordinator.mutate(authoring, contribution(capture, pairing.positions(), compensations, mutation));
+            publishCommittedGridEvents(capture, pairing.positions());
             return WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
         }
         final AuthoringTransactionResult<MutationState> transaction =
@@ -321,7 +353,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
                     return mutation;
                 });
         return switch (transaction.outcome()) {
-            case COMMITTED -> WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
+            case COMMITTED -> {
+                publishCommittedGridEvents(capture, pairing.positions());
+                yield WarpMirrorResult.applied(pairing.pairedCount(), mutation.compensatedCount);
+            }
             case NO_CHANGE -> WarpMirrorResult.noChange();
             case ROLLED_BACK ->
                 WarpMirrorResult.blocked(List.of(new WarpMirrorBlocker(mutation.failureCode, mutation.failureReason)));
@@ -334,6 +369,93 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
                         "The authoring transaction was rejected: "
                                 + transaction.diagnosticId().orElse("unknown"))));
         };
+    }
+
+    private void publishCommittedGridEvents(final Capture capture, final float[] newPositions) {
+        publishCommittedGridEvents(
+                eventBrokerSupplier.get(),
+                capture.root().id(),
+                capture.inputRows(),
+                capture.inputColumns(),
+                capture.rootOriginalPositions(),
+                newPositions);
+    }
+
+    static void publishCommittedGridEvents(
+            final RuntimeEventBroker broker,
+            final String deformerId,
+            final int rows,
+            final int columns,
+            final float[] oldPositions,
+            final float[] newPositions) {
+        if (broker == null) {
+            return;
+        }
+        try {
+            final WarpGrid oldGrid = toWarpGrid(rows, columns, oldPositions);
+            final WarpGrid newGrid = toWarpGrid(rows, columns, newPositions);
+            final WarpDeformer detached = new DetachedMirroredWarpDeformer(new DeformerId(deformerId), newGrid);
+            broker.publishRuntime(new WarpDeformerGridEvent.On(detached, oldGrid, newGrid));
+            broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newGrid));
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static WarpGrid toWarpGrid(final int rows, final int columns, final float[] xyPositions) {
+        final int pointCount = xyPositions.length / 2;
+        final List<Point2> points = new ArrayList<>(pointCount);
+        for (int i = 0; i < pointCount; i++) {
+            points.add(new Point2(xyPositions[i * 2], xyPositions[i * 2 + 1]));
+        }
+        return new WarpGrid(rows, columns, false, points);
+    }
+
+    private static final class DetachedMirroredWarpDeformer implements WarpDeformer {
+        private final DeformerId id;
+        private final WarpGrid grid;
+
+        private DetachedMirroredWarpDeformer(final DeformerId id, final WarpGrid grid) {
+            this.id = Objects.requireNonNull(id, "id");
+            this.grid = Objects.requireNonNull(grid, "grid");
+        }
+
+        @Override
+        public DeformerId id() {
+            return id;
+        }
+
+        @Override
+        public int parentDeformerIndex() {
+            return -1;
+        }
+
+        private static final IntSequence EMPTY_INT_SEQUENCE = new IntSequence() {
+            @Override
+            public int size() {
+                return 0;
+            }
+
+            @Override
+            public int get(final int index) {
+                throw new IndexOutOfBoundsException(index);
+            }
+        };
+
+        @Override
+        public IntSequence parameters() {
+            return EMPTY_INT_SEQUENCE;
+        }
+
+        @Override
+        public WarpGrid grid() {
+            return grid;
+        }
+
+        @Override
+        public void replaceGrid(final WarpGrid grid) {
+            throw new UnsupportedOperationException("Event Warp Deformer snapshots are read-only and host-detached.");
+        }
     }
 
     private EditorUndoContribution contribution(

@@ -6,8 +6,12 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -124,6 +128,7 @@ public final class NativeSkinningBridge implements SkinningService {
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
     private volatile LoaderHandles cachedHandles;
 
     /**
@@ -141,6 +146,44 @@ public final class NativeSkinningBridge implements SkinningService {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
+    }
+
+    /**
+     * Binds the session model-object lifecycle event publisher for post-commit skinning object
+     * creation events.
+     *
+     * @param events the session-owned model-object lifecycle event publisher
+     */
+    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    private void publishCreatedObjects(final ModelObjectKind kind, final List<String> createdIds) {
+        if (createdIds == null || createdIds.isEmpty()) {
+            return;
+        }
+        final ModelObjectLifecycleEvents events = modelObjectLifecycleEvents;
+        for (final String createdId : createdIds) {
+            if (createdId == null || createdId.isBlank()) {
+                continue;
+            }
+            final Optional<ModelObjectReference> ref = Optional.of(new ModelObjectReference(kind, createdId));
+            events.on(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    kind,
+                    ref,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of("skinning:create"));
+            events.after(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    kind,
+                    ref,
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.of("skinning:create"));
+        }
     }
 
     /** Reports connected chains and existing Glues without changing selection or geometry. */
@@ -314,6 +357,8 @@ public final class NativeSkinningBridge implements SkinningService {
                     .refresh(SKINNING_REFRESH)
                     .build());
 
+            publishCreatedObjects(ModelObjectKind.ROTATION_DEFORMER, createdRotationsRef.get());
+            publishCreatedObjects(ModelObjectKind.GLUE, createdGluesRef.get());
             return new SkinningService.DeformPathSkinningResult(
                     request.artMeshId(), createdRotationsRef.get(), createdGluesRef.get(), curveExtRef.get());
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -397,6 +442,7 @@ public final class NativeSkinningBridge implements SkinningService {
                     .refresh(SKINNING_REFRESH)
                     .build());
 
+            publishCreatedObjects(ModelObjectKind.GLUE, allCreatedRef.get());
             return new SkinningService.MultiApplyResult(perMeshRef.get(), allCreatedRef.get());
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
@@ -471,6 +517,7 @@ public final class NativeSkinningBridge implements SkinningService {
                     .refresh(SKINNING_REFRESH)
                     .build());
 
+            publishCreatedObjects(ModelObjectKind.GLUE, createdRef.get());
             return createdRef.get();
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
