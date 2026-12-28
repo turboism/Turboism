@@ -438,7 +438,7 @@ final class McpHistoryCommandDomainTest {
         final var defaultReq =
                 (dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest) commands.lastParameterized;
         assertEquals(
-                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT,
+                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
                 defaultReq.targetScope());
         assertEquals(
                 dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
@@ -477,7 +477,7 @@ final class McpHistoryCommandDomainTest {
         assertFalse(fullReq.applyBottomLeft());
         assertTrue(fullReq.applyBottomRight());
         assertEquals(
-                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.TargetScope.ALL_OBJECT,
+                dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT,
                 fullReq.targetScope());
         assertEquals(
                 dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,

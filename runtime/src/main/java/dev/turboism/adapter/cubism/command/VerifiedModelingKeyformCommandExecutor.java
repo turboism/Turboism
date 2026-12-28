@@ -319,7 +319,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             return geometryApplied || updatedCorners > 0;
         };
         final String[] aliases = requiredAliases.toArray(String[]::new);
-        if (request.targetScope() == EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT) {
+        if (request.targetScope() == EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT) {
             return support.executeSelectedModelingEdit(
                     modelingCommandResolver, request.commandId(), "Auto Blend 4 Corner", action, aliases);
         }

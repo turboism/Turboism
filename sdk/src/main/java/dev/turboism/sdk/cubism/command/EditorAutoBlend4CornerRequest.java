@@ -7,7 +7,7 @@ import java.util.Objects;
  * Synthesizes 4-corner keyform blends for modeling objects without opening a dialog.
  *
  * <p>Backward-compatible 4-argument, 6-argument, and 10-argument constructors default to
- * {@link TargetScope#SELECTED_OBJECT}, {@link BaseType#USE_DEFAULT_VALUE_OF_PARAM},
+ * {@link TargetType#SELECTED_OBJECT}, {@link BaseType#USE_DEFAULT_VALUE_OF_PARAM},
  * {@code ignoreLocked = false}, and {@code ignoreInvisible = false}.</p>
  *
  * @param blendMesh whether to blend ArtMesh vertex shapes
@@ -37,7 +37,7 @@ public record EditorAutoBlend4CornerRequest(
         boolean applyTopRight,
         boolean applyBottomLeft,
         boolean applyBottomRight,
-        TargetScope targetScope,
+        TargetType targetScope,
         BaseType baseType,
         boolean ignoreLocked,
         boolean ignoreInvisible)
@@ -45,7 +45,7 @@ public record EditorAutoBlend4CornerRequest(
 
     /** Target object scope mirroring native {@code ModelingUtil_AutoShapeBlend.TargetType}. */
     @CubismEditor
-    public enum TargetScope {
+    public enum TargetType {
         /** Blend only the currently selected modeling objects. */
         SELECTED_OBJECT,
         /** Blend all modeling objects (both drawables and deformers) in the model. */
@@ -134,7 +134,7 @@ public record EditorAutoBlend4CornerRequest(
                 true,
                 true,
                 true,
-                TargetScope.SELECTED_OBJECT,
+                TargetType.SELECTED_OBJECT,
                 BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                 false,
                 false);
@@ -169,7 +169,7 @@ public record EditorAutoBlend4CornerRequest(
                 true,
                 true,
                 true,
-                TargetScope.SELECTED_OBJECT,
+                TargetType.SELECTED_OBJECT,
                 BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                 false,
                 false);
@@ -212,7 +212,7 @@ public record EditorAutoBlend4CornerRequest(
                 applyTopRight,
                 applyBottomLeft,
                 applyBottomRight,
-                TargetScope.SELECTED_OBJECT,
+                TargetType.SELECTED_OBJECT,
                 BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                 false,
                 false);

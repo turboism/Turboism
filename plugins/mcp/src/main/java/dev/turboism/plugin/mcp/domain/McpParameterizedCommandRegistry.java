@@ -1028,13 +1028,13 @@ final class McpParameterizedCommandRegistry {
         }
     }
 
-    private static EditorAutoBlend4CornerRequest.TargetScope autoBlendTargetScope(final Map<String, Object> arguments) {
+    private static EditorAutoBlend4CornerRequest.TargetType autoBlendTargetScope(final Map<String, Object> arguments) {
         final String raw = optionalString(arguments, "targetScope");
         if (raw == null) {
-            return EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT;
+            return EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT;
         }
         try {
-            return EditorAutoBlend4CornerRequest.TargetScope.valueOf(raw.toUpperCase(Locale.ROOT));
+            return EditorAutoBlend4CornerRequest.TargetType.valueOf(raw.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException failure) {
             throw new McpHistoryCommandDomain.InputException(
                     "targetScope must be SELECTED_OBJECT, ALL_OBJECT, ALL_DRAWABLE, or ALL_DEFORMER");

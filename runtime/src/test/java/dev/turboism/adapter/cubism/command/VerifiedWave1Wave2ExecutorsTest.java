@@ -744,7 +744,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                                 true,
                                 true,
                                 true,
-                                EditorAutoBlend4CornerRequest.TargetScope.ALL_OBJECT,
+                                EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT,
                                 EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                                 false,
                                 false))
@@ -776,7 +776,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                                 true,
                                 true,
                                 true,
-                                EditorAutoBlend4CornerRequest.TargetScope.ALL_DRAWABLE,
+                                EditorAutoBlend4CornerRequest.TargetType.ALL_DRAWABLE,
                                 EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                                 true,
                                 true))
@@ -806,7 +806,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                                 true,
                                 true,
                                 true,
-                                EditorAutoBlend4CornerRequest.TargetScope.ALL_DEFORMER,
+                                EditorAutoBlend4CornerRequest.TargetType.ALL_DEFORMER,
                                 EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                                 false,
                                 false))
@@ -837,7 +837,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                                 false,
                                 false,
                                 false,
-                                EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
                                 EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
                                 false,
                                 false))
@@ -866,7 +866,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                                 true,
                                 true,
                                 true,
-                                EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
                                 EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
                                 false,
                                 false))

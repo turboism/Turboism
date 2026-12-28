@@ -9046,7 +9046,7 @@
               "value": null
             },
             "target_scope": {
-              "annotation": "EditorAutoBlend4CornerRequest.TargetScope",
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
               "has_default": true,
               "order": 10,
               "value": null
@@ -9099,44 +9099,44 @@
           "is_dataclass": false,
           "methods": {}
         },
-        "EditorAutoBlend4CornerRequest.TargetScope": {
+        "EditorAutoBlend4CornerRequest.TargetType": {
           "bases": [
             "SdkEnum"
           ],
           "fields": {
             "ALL_DEFORMER": {
-              "annotation": "EditorAutoBlend4CornerRequest.TargetScope",
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
               "has_default": false,
               "order": 3,
               "value": [
-                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetScope",
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
                 "ALL_DEFORMER"
               ]
             },
             "ALL_DRAWABLE": {
-              "annotation": "EditorAutoBlend4CornerRequest.TargetScope",
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
               "has_default": false,
               "order": 2,
               "value": [
-                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetScope",
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
                 "ALL_DRAWABLE"
               ]
             },
             "ALL_OBJECT": {
-              "annotation": "EditorAutoBlend4CornerRequest.TargetScope",
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
               "has_default": false,
               "order": 1,
               "value": [
-                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetScope",
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
                 "ALL_OBJECT"
               ]
             },
             "SELECTED_OBJECT": {
-              "annotation": "EditorAutoBlend4CornerRequest.TargetScope",
+              "annotation": "EditorAutoBlend4CornerRequest.TargetType",
               "has_default": false,
               "order": 0,
               "value": [
-                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetScope",
+                "dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest$TargetType",
                 "SELECTED_OBJECT"
               ]
             }
@@ -16087,6 +16087,12 @@
         "Status": {
           "annotation": null
         },
+        "TargetScope": {
+          "annotation": null
+        },
+        "TargetType": {
+          "annotation": null
+        },
         "VersionMismatchPolicy": {
           "annotation": null
         },
@@ -16178,6 +16184,8 @@
         "SdkRecord",
         "SourceMode",
         "Status",
+        "TargetScope",
+        "TargetType",
         "VersionMismatchPolicy",
         "VideoFormat"
       ],

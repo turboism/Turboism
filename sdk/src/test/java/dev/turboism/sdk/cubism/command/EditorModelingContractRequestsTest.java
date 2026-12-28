@@ -71,7 +71,7 @@ final class EditorModelingContractRequestsTest {
         assertTrue(legacy.applyTopRight());
         assertTrue(legacy.applyBottomLeft());
         assertTrue(legacy.applyBottomRight());
-        assertEquals(EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT, legacy.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT, legacy.targetScope());
         assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM, legacy.baseType());
         assertFalse(legacy.ignoreLocked());
         assertFalse(legacy.ignoreInvisible());
@@ -80,7 +80,7 @@ final class EditorModelingContractRequestsTest {
         var sixArg = new EditorAutoBlend4CornerRequest(true, true, false, false, " ParamAngleX ", " ParamAngleY ");
         assertEquals("ParamAngleX", sixArg.parameter1Id());
         assertEquals("ParamAngleY", sixArg.parameter2Id());
-        assertEquals(EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT, sixArg.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT, sixArg.targetScope());
         assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM, sixArg.baseType());
         assertFalse(sixArg.ignoreLocked());
         assertFalse(sixArg.ignoreInvisible());
@@ -93,7 +93,7 @@ final class EditorModelingContractRequestsTest {
         assertFalse(explicit.applyTopRight());
         assertFalse(explicit.applyBottomLeft());
         assertTrue(explicit.applyBottomRight());
-        assertEquals(EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT, explicit.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT, explicit.targetScope());
         assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM, explicit.baseType());
         assertFalse(explicit.ignoreLocked());
         assertFalse(explicit.ignoreInvisible());
@@ -109,11 +109,11 @@ final class EditorModelingContractRequestsTest {
                 true,
                 false,
                 false,
-                EditorAutoBlend4CornerRequest.TargetScope.ALL_OBJECT,
+                EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT,
                 EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
                 true,
                 true);
-        assertEquals(EditorAutoBlend4CornerRequest.TargetScope.ALL_OBJECT, full.targetScope());
+        assertEquals(EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT, full.targetScope());
         assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM, full.baseType());
         assertTrue(full.ignoreLocked());
         assertTrue(full.ignoreInvisible());
@@ -156,7 +156,7 @@ final class EditorModelingContractRequestsTest {
                         true,
                         true,
                         true,
-                        EditorAutoBlend4CornerRequest.TargetScope.SELECTED_OBJECT,
+                        EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
                         null,
                         false,
                         false));
