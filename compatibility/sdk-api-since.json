@@ -562,6 +562,7 @@
     "dev.turboism.sdk.cubism.command.EditorCommand#CHANGE_VISIBLE_GUIDE_IMAGE": "0.70.19",
     "dev.turboism.sdk.cubism.command.EditorCommand#HIDE_PALETTE": "0.70.19",
     "dev.turboism.sdk.cubism.command.EditorCommand#TOOL_MODE_MESH_EDIT_DEFORM_BRUSH": "0.70.19",
+    "dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest$InterpolationType#SNS_CURVE": "0.70.20",
     "dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_ANIMATED_GIF": "0.70.19",
     "dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_MODEL_PART_PACKAGE": "0.70.20",
     "dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_PNG_SEQUENCE": "0.70.19",
