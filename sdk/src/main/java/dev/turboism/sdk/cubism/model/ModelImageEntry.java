@@ -34,4 +34,14 @@ public interface ModelImageEntry {
      * @return the height
      */
     int height();
+
+    /**
+     * Returns the image's memo text, or an empty string when unset.
+     *
+     * @return the memo text
+     */
+    @CubismEditor(from = "5.0.00")
+    default String memo() {
+        return "";
+    }
 }
