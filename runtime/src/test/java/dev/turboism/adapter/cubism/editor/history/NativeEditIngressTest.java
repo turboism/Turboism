@@ -202,6 +202,104 @@ class NativeEditIngressTest {
     }
 
     @Test
+    void undoRedoRevertAndClearEmitPairedHistoryLifecycleOnAndAfterEvents() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final List<dev.turboism.sdk.cubism.event.HistoryLifecycleEvent> historyEventsList =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch> latch =
+                    new java.util.concurrent.atomic.AtomicReference<>(new java.util.concurrent.CountDownLatch(4));
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.lifecycle.observer");
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, event -> {
+                historyEventsList.add(event);
+                latch.get().countDown();
+            });
+            owner.activate();
+
+            final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+            historyEvents.attachEventBroker(broker);
+            final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+            final List<Published> published = new ArrayList<>();
+            final NativeEditIngress ingress = new NativeEditIngress(
+                    resolver(),
+                    manager,
+                    (o, r, s, l) -> published.add(new Published(o, r, s, l)),
+                    () -> {},
+                    historyEvents);
+            ingress.attach();
+
+            manager.commit(new PartMembershipEntry("MeshA", true));
+            assertEquals(1, ingress.drain());
+            manager.commit(new PartMembershipEntry("MeshB", true));
+            assertEquals(1, ingress.drain());
+            assertTrue(latch.get().await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            // 1. Native UNDO -> paired On(UNDO) + After(UNDO)
+            historyEventsList.clear();
+            published.clear();
+            latch.set(new java.util.concurrent.CountDownLatch(2));
+            manager.undo();
+            assertEquals(1, ingress.drain());
+            assertTrue(latch.get().await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, historyEventsList.size());
+            assertTrue(historyEventsList.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                    && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+            assertTrue(historyEventsList.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                    && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+
+            // 2. Native REDO -> paired On(REDO) + After(REDO)
+            historyEventsList.clear();
+            latch.set(new java.util.concurrent.CountDownLatch(2));
+            manager.redo();
+            assertEquals(1, ingress.drain());
+            assertTrue(latch.get().await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, historyEventsList.size());
+            assertTrue(historyEventsList.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                    && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO);
+            assertTrue(historyEventsList.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                    && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO);
+
+            // 3. Multi-entry REVERT -> paired On(MOVE_TO) + After(MOVE_TO), NO RECORD and NO semantic commit
+            historyEventsList.clear();
+            published.clear();
+            latch.set(new java.util.concurrent.CountDownLatch(2));
+            manager.revert();
+            assertEquals(1, ingress.drain());
+            assertTrue(latch.get().await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, historyEventsList.size());
+            assertTrue(historyEventsList.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                    && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.MOVE_TO);
+            assertTrue(historyEventsList.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                    && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.MOVE_TO);
+            assertEquals(1, published.size());
+            assertEquals(
+                    CubismOperation.UPDATE_EDITOR_UI_STATE,
+                    published.get(0).operation(),
+                    "multi-entry revert must not be misclassified as a semantic commit");
+
+            // 4. CLEAR -> paired On(MOVE_TO) + After(MOVE_TO)
+            historyEventsList.clear();
+            published.clear();
+            latch.set(new java.util.concurrent.CountDownLatch(2));
+            manager.clear();
+            assertEquals(1, ingress.drain());
+            assertTrue(latch.get().await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, historyEventsList.size());
+            assertTrue(historyEventsList.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                    && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.MOVE_TO);
+            assertTrue(historyEventsList.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                    && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.MOVE_TO);
+            assertEquals(1, published.size());
+            assertEquals(
+                    CubismOperation.UPDATE_EDITOR_UI_STATE, published.get(0).operation());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void aPublisherFailureIsCountedInsteadOfEscapingTheDrain() {
         final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
         final NativeEditIngress ingress = new NativeEditIngress(resolver(), manager, (o, r, s, l) -> {

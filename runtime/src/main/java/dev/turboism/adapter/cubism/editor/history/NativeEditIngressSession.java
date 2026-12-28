@@ -768,7 +768,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
                     case ADD_EDIT -> HistoryLifecycleEvent.Kind.RECORD;
                     case UNDO -> HistoryLifecycleEvent.Kind.UNDO;
                     case REDO -> HistoryLifecycleEvent.Kind.REDO;
-                    case CLEAR, REVERT, UNDO_REDO_TO -> HistoryLifecycleEvent.Kind.MOVE_TO;
+                    case CLEAR, REVERT, UNDO_REDO_TO, GROUP_CLEAR -> HistoryLifecycleEvent.Kind.MOVE_TO;
                 };
         if (pendingObservations.put(event.manager(), lifecycleKind) == null) {
             observationOrder.add(event.manager());
@@ -783,7 +783,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
                 publisher.publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
             case REDO ->
                 publisher.publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
-            case CLEAR, REVERT, UNDO_REDO_TO ->
+            case CLEAR, REVERT, UNDO_REDO_TO, GROUP_CLEAR ->
                 publisher.publish(
                         CubismOperation.UPDATE_EDITOR_UI_STATE,
                         CubismOperationOrigin.HOST_UI,
@@ -818,7 +818,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             case REDO ->
                 activeIngress.accept(new NativeUndoIngressObserver.Event(
                         NativeUndoIngressObserver.Kind.REDO, Optional.empty(), Optional.empty()));
-            case CLEAR, REVERT, UNDO_REDO_TO -> {
+            case CLEAR, REVERT, UNDO_REDO_TO, GROUP_CLEAR -> {
                 // Rebinding already synchronized the observer baseline to the active manager.
             }
         }

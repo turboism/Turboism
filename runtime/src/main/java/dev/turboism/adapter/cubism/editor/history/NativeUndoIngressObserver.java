@@ -63,7 +63,11 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
         /** The native history position moved backwards. */
         UNDO,
         /** The native history position moved forwards. */
-        REDO
+        REDO,
+        /** One or more tail entries were undone and removed via {@code revert()}. */
+        REVERTED,
+        /** The entire history was cleared or the last remaining entry was reverted. */
+        CLEARED
     }
 
     /**
@@ -395,16 +399,24 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
         final int previousSize = lastSize;
         final int previousPosition = lastPosition;
         if (size == 0 && position == 0 && previousSize != 0) {
-            // The host dropped the whole history; that is not a user edit.
             record(values, size, position);
-            return Optional.empty();
+            return Optional.of(new Event(Kind.CLEARED, Optional.empty(), Optional.empty()));
         }
-        final Kind kind = size != previousSize || (position == previousPosition && newTip)
-                ? Kind.COMMITTED
-                : classifyUnchangedSize(values, position, previousPosition);
+        final Kind kind;
+        if (size < previousSize && position < previousPosition && size == position) {
+            kind = Kind.REVERTED;
+        } else if (size != previousSize || (position == previousPosition && newTip)) {
+            kind = Kind.COMMITTED;
+        } else {
+            kind = classifyUnchangedSize(values, position, previousPosition);
+        }
         if (kind == null) {
             record(values, size, position);
             return Optional.empty();
+        }
+        if (kind == Kind.REVERTED) {
+            record(values, size, position);
+            return Optional.of(new Event(Kind.REVERTED, Optional.empty(), Optional.empty()));
         }
         final Optional<Object> entry = entryAt(values, position);
         entry.ifPresent(EditorHistoryMetadataRegistry::markNativeIngressObserved);
