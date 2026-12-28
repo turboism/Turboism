@@ -269,8 +269,208 @@ final class McpIntervalScanEngineTest {
         assertEquals(McpIntervalScanEngine.StopReason.CANCELLED, cancelReport.stopReason());
     }
 
+    @Test
+    void unknownTargetIdsAndHiddenOnlyTargetsFailClosed() {
+        final var visibleSnapshot = singleAxisMeshSnapshot(
+                "mesh-vis", List.of(-1f, 1f), List.of(quad(0f, 0f, 100f, 100f), quad(10f, 0f, 110f, 100f)));
+        final var source = new McpIntervalScanEngine.ParameterPathSource(
+                List.of("X"), Map.of("X", -1f), Map.of("X", 1f), Map.of(), true);
+
+        // Unknown ArtMesh ID -> NoSuchElementException
+        final var unknownMeshCfg = new McpIntervalScanEngine.ScanConfig(
+                source,
+                Set.of("mesh-does-not-exist"),
+                Set.of(),
+                Set.of(),
+                List.of(),
+                McpIntervalScanEngine.ScanThresholds.defaults(),
+                3,
+                8,
+                0.1,
+                5_000L,
+                5,
+                8);
+        assertThrows(
+                java.util.NoSuchElementException.class,
+                () -> McpIntervalScanEngine.scan(visibleSnapshot, unknownMeshCfg, () -> false, System::nanoTime));
+
+        // Unknown Deformer ID -> NoSuchElementException
+        final var unknownDefCfg = new McpIntervalScanEngine.ScanConfig(
+                source,
+                Set.of(),
+                Set.of("def-does-not-exist"),
+                Set.of(),
+                List.of(),
+                McpIntervalScanEngine.ScanThresholds.defaults(),
+                3,
+                8,
+                0.1,
+                5_000L,
+                5,
+                8);
+        assertThrows(
+                java.util.NoSuchElementException.class,
+                () -> McpIntervalScanEngine.scan(visibleSnapshot, unknownDefCfg, () -> false, System::nanoTime));
+
+        // Unknown Part ID -> NoSuchElementException
+        final var unknownPartCfg = new McpIntervalScanEngine.ScanConfig(
+                source,
+                Set.of(),
+                Set.of(),
+                Set.of("part-does-not-exist"),
+                List.of(),
+                McpIntervalScanEngine.ScanThresholds.defaults(),
+                3,
+                8,
+                0.1,
+                5_000L,
+                5,
+                8);
+        assertThrows(
+                java.util.NoSuchElementException.class,
+                () -> McpIntervalScanEngine.scan(visibleSnapshot, unknownPartCfg, () -> false, System::nanoTime));
+
+        // Hidden-only ArtMesh -> IllegalArgumentException
+        final var hiddenSnapshot = singleAxisMeshSnapshot(
+                "mesh-vis", List.of(0f, 1f), List.of(quad(0f, 0f, 100f, 100f), quad(0f, 0f, 100f, 100f)), false);
+        final var hiddenMeshCfg = new McpIntervalScanEngine.ScanConfig(
+                source,
+                Set.of("mesh-vis"),
+                Set.of(),
+                Set.of(),
+                List.of(),
+                McpIntervalScanEngine.ScanThresholds.defaults(),
+                3,
+                8,
+                0.1,
+                5_000L,
+                5,
+                8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpIntervalScanEngine.scan(hiddenSnapshot, hiddenMeshCfg, () -> false, System::nanoTime));
+    }
+
+    @Test
+    void animationModeAppliesTrackStartFrameAndFadeWeights() {
+        // Mesh flips at X = 1.0, clean at X = 0.0 (defaultValue = 0.0f).
+        final var snapshot = singleAxisMeshSnapshot(
+                "mesh-anim-offset",
+                List.of(0f, 1f),
+                List.of(
+                        quad(0f, 0f, 100f, 100f),
+                        List.of(
+                                new Point2(0f, 0f),
+                                new Point2(0f, 100f),
+                                new Point2(100f, 100f),
+                                new Point2(100f, 0f))));
+
+        // Curve has peak X=1.0 at local frame 5 (0 -> 0.0, 5 -> 1.0, 10 -> 0.0),
+        // placed on a track starting at scene frame 20 with duration 10 (active scene frames [20, 30]).
+        final var curve = new McpIntervalScanEngine.AnimationParameterCurve(
+                "X",
+                List.of(
+                        new McpIntervalScanEngine.AnimationCurveKeyframe(0, 0.0, AnimationCurveType.LINEAR, null, null),
+                        new McpIntervalScanEngine.AnimationCurveKeyframe(5, 1.0, AnimationCurveType.LINEAR, null, null),
+                        new McpIntervalScanEngine.AnimationCurveKeyframe(
+                                10, 0.0, AnimationCurveType.LINEAR, null, null)),
+                0,
+                0,
+                0.0f);
+        final var timeline = new McpIntervalScanEngine.AnimationTimelineSnapshot(
+                "Offset.can3",
+                "scene-1",
+                "Scene 1",
+                "track-1",
+                "Model Track",
+                30.0,
+                0,
+                30,
+                20,
+                10,
+                0,
+                false,
+                List.of(curve));
+
+        // Scanning [0, 15] (before trackStartFrame=20) must find ZERO flips (naive raw curve would falsely flip at 5).
+        final var beforeSource = new McpIntervalScanEngine.AnimationTimelineSource(timeline, 0.0, 15.0, Map.of());
+        final var beforeCfg = new McpIntervalScanEngine.ScanConfig(
+                beforeSource,
+                Set.of("mesh-anim-offset"),
+                Set.of(),
+                Set.of(),
+                List.of(),
+                McpIntervalScanEngine.ScanThresholds.defaults(),
+                7,
+                32,
+                0.25,
+                5_000L,
+                5,
+                8);
+        final var beforeReport = McpIntervalScanEngine.scan(snapshot, beforeCfg, () -> false, System::nanoTime);
+        assertEquals(0, beforeReport.maxFlippedTriangles(), "Frames before trackStartFrame must not trigger flips");
+
+        // Scanning [20, 30] must localize the flip near scene frame 25 (20 + 5).
+        final var activeSource = new McpIntervalScanEngine.AnimationTimelineSource(timeline, 20.0, 30.0, Map.of());
+        final var activeCfg = new McpIntervalScanEngine.ScanConfig(
+                activeSource,
+                Set.of("mesh-anim-offset"),
+                Set.of(),
+                Set.of(),
+                List.of(),
+                McpIntervalScanEngine.ScanThresholds.defaults(),
+                4,
+                48,
+                0.25,
+                5_000L,
+                5,
+                8);
+        final var activeReport = McpIntervalScanEngine.scan(snapshot, activeCfg, () -> false, System::nanoTime);
+        assertTrue(activeReport.maxFlippedTriangles() > 0, "Expected flip localized inside shifted track span");
+        final double peakFrame = activeReport.worstPoses().get(0).frame();
+        assertTrue(peakFrame > 22.5 && peakFrame < 27.5, "Expected peak near frame 25, got " + peakFrame);
+
+        // Verify fade-in weighting: constant curve X=1.0 with 1000ms fade-in at 10fps (= 10 frames)
+        // at relFrame=5 yields weight=0.5 -> blended value = 0.0 + 0.5*(1.0 - 0.0) = 0.5.
+        final var fadedCurve = new McpIntervalScanEngine.AnimationParameterCurve(
+                "X",
+                List.of(
+                        new McpIntervalScanEngine.AnimationCurveKeyframe(0, 1.0, AnimationCurveType.LINEAR, null, null),
+                        new McpIntervalScanEngine.AnimationCurveKeyframe(
+                                20, 1.0, AnimationCurveType.LINEAR, null, null)),
+                1000,
+                0,
+                0.0f);
+        final var fadedTimeline = new McpIntervalScanEngine.AnimationTimelineSnapshot(
+                "Fade.can3",
+                "scene-1",
+                "Scene 1",
+                "track-1",
+                "Model Track",
+                10.0,
+                0,
+                20,
+                10,
+                20,
+                0,
+                false,
+                List.of(fadedCurve));
+        final var fadedSource = new McpIntervalScanEngine.AnimationTimelineSource(fadedTimeline, 10.0, 30.0, Map.of());
+        assertEquals(0.0f, fadedSource.poseAt(10.0).get("X"), 1e-5f);
+        assertEquals(0.5f, fadedSource.poseAt(15.0).get("X"), 1e-5f);
+        assertEquals(1.0f, fadedSource.poseAt(20.0).get("X"), 1e-5f);
+    }
+
     private static McpSoftwarePoseEvaluator.ModelPoseSnapshot singleAxisMeshSnapshot(
             final String meshId, final List<Float> keyValues, final List<List<Point2>> keyQuads) {
+        return singleAxisMeshSnapshot(meshId, keyValues, keyQuads, true);
+    }
+
+    private static McpSoftwarePoseEvaluator.ModelPoseSnapshot singleAxisMeshSnapshot(
+            final String meshId,
+            final List<Float> keyValues,
+            final List<List<Point2>> keyQuads,
+            final boolean visible) {
         final float min = keyValues.get(0);
         final float max = keyValues.get(keyValues.size() - 1);
         final var axis = new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), min, 0f, max, keyValues);
@@ -305,7 +505,7 @@ final class McpIntervalScanEngineTest {
                 0,
                 500,
                 1.0f,
-                true,
+                visible,
                 dev.turboism.sdk.cubism.model.BlendMode.NORMAL,
                 null,
                 null,

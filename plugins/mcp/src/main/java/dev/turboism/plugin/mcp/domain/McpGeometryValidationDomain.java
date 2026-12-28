@@ -59,6 +59,8 @@ final class McpGeometryValidationDomain {
     private static final int MAX_SCAN_TRACKED_OBJECTS = 64;
     private static final int MAX_SCAN_TRACKED_VERTICES_TOTAL = 256;
     private static final int MAX_SCAN_PARAMETER_ENTRIES = 64;
+    private static final int MAX_OUTPUT_POSE_PARAMETERS = 256;
+    private static final int MAX_OUTPUT_PROBLEM_MESHES = 256;
     private final McpAuthoringSnapshotStore snapshots;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
@@ -943,7 +945,7 @@ final class McpGeometryValidationDomain {
             } else {
                 final CubismModel activeModel = render.context().model();
                 final McpIntervalScanEngine.AnimationTimelineSnapshot timeline =
-                        captureAnimationTimelineSnapshot(activeModel, request);
+                        captureAnimationTimelineSnapshot(activeModel, request, poseSnapshot);
                 final double startFrame =
                         request.startFrame() != null ? request.startFrame() : timeline.sceneStartFrame();
                 final double endFrame = request.endFrame() != null
@@ -1049,7 +1051,9 @@ final class McpGeometryValidationDomain {
     }
 
     private static McpIntervalScanEngine.AnimationTimelineSnapshot captureAnimationTimelineSnapshot(
-            final CubismModel model, final IntervalScanRequest req) {
+            final CubismModel model,
+            final IntervalScanRequest req,
+            final McpSoftwarePoseEvaluator.ModelPoseSnapshot poseSnapshot) {
         final List<AnimationDocument> documents = model.animationDocuments();
         if (documents.isEmpty()) {
             throw new NoSuchElementException("No open animation document associated with active model");
@@ -1062,42 +1066,87 @@ final class McpGeometryValidationDomain {
                         .orElseThrow(
                                 () -> new NoSuchElementException("Unknown animation document: " + req.animationName()));
         final AnimationScene scene = resolveAnimationScene(doc, req.sceneGuid(), req.sceneName());
-        final AnimationTrack track = req.trackGuid() != null
-                ? findTrackByGuid(scene.tracks(), req.trackGuid())
-                        .orElseThrow(() -> new NoSuchElementException("Unknown animation track: " + req.trackGuid()))
-                : findFirstModelTrack(scene.tracks())
-                        .orElseThrow(() -> new NoSuchElementException(
-                                "No LIVE2D_MODEL track found in animation scene: " + scene.guid()));
+
+        final List<TrackWalkEntry> allTracks = new ArrayList<>();
+        collectTracks(scene.tracks(), true, false, allTracks);
+
+        final TrackWalkEntry selected;
+        if (req.trackGuid() != null) {
+            selected = allTracks.stream()
+                    .filter(e -> req.trackGuid().equals(e.track().guid()))
+                    .findFirst()
+                    .orElseThrow(() -> new NoSuchElementException("Unknown animation track: " + req.trackGuid()));
+            if (selected.track().kind() != AnimationTrackKind.LIVE2D_MODEL) {
+                throw new IllegalArgumentException("trackGuid must reference a LIVE2D_MODEL track, got: "
+                        + selected.track().kind());
+            }
+        } else {
+            final boolean hasNestedScene =
+                    allTracks.stream().anyMatch(e -> e.track().kind() == AnimationTrackKind.SCENE);
+            if (hasNestedScene) {
+                throw new IllegalArgumentException(
+                        "Animation scene contains nested SCENE tracks, which are not supported by interval_scan; specify trackGuid for a single LIVE2D_MODEL track");
+            }
+            final List<TrackWalkEntry> modelTracks = allTracks.stream()
+                    .filter(e -> e.track().kind() == AnimationTrackKind.LIVE2D_MODEL)
+                    .toList();
+            if (modelTracks.isEmpty()) {
+                throw new NoSuchElementException("No LIVE2D_MODEL track found in animation scene: " + scene.guid());
+            }
+            if (modelTracks.size() > 1) {
+                throw new IllegalArgumentException("Animation scene contains multiple LIVE2D_MODEL tracks ("
+                        + modelTracks.size()
+                        + "); specify trackGuid to scan a single track");
+            }
+            selected = modelTracks.get(0);
+        }
+
+        final AnimationTrack track = selected.track();
+        if (selected.effectivelyMuted() || !selected.effectivelyVisible()) {
+            throw new IllegalArgumentException("Target animation track '"
+                    + track.name()
+                    + "' is muted or hidden and does not contribute to playback");
+        }
+        rejectUnsupportedTrackEffects(track);
+
+        final int trackStartFrame = readTrackStartFrame(track, scene.startFrame());
+        final int trackDurationFrames = readTrackDurationFrames(track, scene.durationFrames());
+        final int trackInternalOffset = readTrackInternalOffset(track);
+        final boolean trackRepeat = readTrackRepeat(track);
 
         final List<McpIntervalScanEngine.AnimationParameterCurve> curves = new ArrayList<>();
-        if (!track.muted()) {
-            for (AnimationAttribute attr : track.attributes()) {
-                if (!attr.active() || attr.parameterId().isEmpty()) {
+        for (AnimationAttribute attr : track.attributes()) {
+            if (!attr.active() || attr.parameterId().isEmpty()) {
+                continue;
+            }
+            if (attr.kind() != AnimationAttributeKind.FLOAT && attr.kind() != AnimationAttributeKind.INTEGER) {
+                continue;
+            }
+            final List<AnimationKeyframe> rawKeys = attr.keyframes();
+            if (rawKeys.isEmpty()) {
+                continue;
+            }
+            final List<McpIntervalScanEngine.AnimationCurveKeyframe> copied = new ArrayList<>(rawKeys.size());
+            for (AnimationKeyframe kf : rawKeys) {
+                if (kf.value().isEmpty()) {
                     continue;
                 }
-                if (attr.kind() != AnimationAttributeKind.FLOAT && attr.kind() != AnimationAttributeKind.INTEGER) {
-                    continue;
-                }
-                final List<AnimationKeyframe> rawKeys = attr.keyframes();
-                if (rawKeys.isEmpty()) {
-                    continue;
-                }
-                final List<McpIntervalScanEngine.AnimationCurveKeyframe> copied = new ArrayList<>(rawKeys.size());
-                for (AnimationKeyframe kf : rawKeys) {
-                    if (kf.value().isEmpty()) {
-                        continue;
-                    }
-                    copied.add(new McpIntervalScanEngine.AnimationCurveKeyframe(
-                            kf.frame(),
-                            kf.value().getAsDouble(),
-                            kf.curveType().orElse(null),
-                            kf.outHandle().orElse(null),
-                            kf.inHandle().orElse(null)));
-                }
-                if (!copied.isEmpty()) {
-                    curves.add(new McpIntervalScanEngine.AnimationParameterCurve(
-                            attr.parameterId().get().value(), copied));
-                }
+                copied.add(new McpIntervalScanEngine.AnimationCurveKeyframe(
+                        kf.frame(),
+                        kf.value().getAsDouble(),
+                        kf.curveType().orElse(null),
+                        kf.outHandle().orElse(null),
+                        kf.inHandle().orElse(null)));
+            }
+            if (!copied.isEmpty()) {
+                final String paramId = attr.parameterId().get().value();
+                final int fadeInMillis = readFadeInMillis(attr);
+                final int fadeOutMillis = readFadeOutMillis(attr);
+                final McpSoftwarePoseEvaluator.ParameterSpec spec =
+                        poseSnapshot.parametersById().get(paramId);
+                final float defaultValue = spec != null ? spec.defaultValue() : 0.0f;
+                curves.add(new McpIntervalScanEngine.AnimationParameterCurve(
+                        paramId, copied, fadeInMillis, fadeOutMillis, defaultValue));
             }
         }
         return new McpIntervalScanEngine.AnimationTimelineSnapshot(
@@ -1109,7 +1158,137 @@ final class McpGeometryValidationDomain {
                 scene.framesPerSecond(),
                 scene.startFrame(),
                 scene.durationFrames(),
+                trackStartFrame,
+                trackDurationFrames,
+                trackInternalOffset,
+                trackRepeat,
                 curves);
+    }
+
+    private record TrackWalkEntry(AnimationTrack track, boolean effectivelyVisible, boolean effectivelyMuted) {}
+
+    private static void collectTracks(
+            final List<AnimationTrack> tracks,
+            final boolean parentVisible,
+            final boolean parentMuted,
+            final List<TrackWalkEntry> out) {
+        for (AnimationTrack track : tracks) {
+            final boolean trackVisible = parentVisible && readTrackEffectiveVisible(track);
+            final boolean trackMuted = parentMuted || track.muted();
+            out.add(new TrackWalkEntry(track, trackVisible, trackMuted));
+            final List<AnimationTrack> children = readTrackChildren(track);
+            if (!children.isEmpty()) {
+                collectTracks(children, trackVisible, trackMuted, out);
+            }
+        }
+    }
+
+    private static boolean readTrackEffectiveVisible(final AnimationTrack track) {
+        try {
+            return track.soloOrVisible();
+        } catch (UnsupportedOperationException ignored) {
+            try {
+                return track.visible();
+            } catch (UnsupportedOperationException fallbackIgnored) {
+                return true;
+            }
+        }
+    }
+
+    private static List<AnimationTrack> readTrackChildren(final AnimationTrack track) {
+        try {
+            final List<AnimationTrack> children = track.children();
+            return children == null ? List.of() : children;
+        } catch (UnsupportedOperationException ignored) {
+            return List.of();
+        }
+    }
+
+    private static int readTrackStartFrame(final AnimationTrack track, final int fallback) {
+        try {
+            return track.startFrame();
+        } catch (UnsupportedOperationException ignored) {
+            return fallback;
+        }
+    }
+
+    private static int readTrackDurationFrames(final AnimationTrack track, final int fallback) {
+        try {
+            return track.durationFrames();
+        } catch (UnsupportedOperationException ignored) {
+            return fallback;
+        }
+    }
+
+    private static int readTrackInternalOffset(final AnimationTrack track) {
+        try {
+            return track.internalOffset();
+        } catch (UnsupportedOperationException ignored) {
+            return 0;
+        }
+    }
+
+    private static boolean readTrackRepeat(final AnimationTrack track) {
+        try {
+            return track.repeat();
+        } catch (UnsupportedOperationException ignored) {
+            return false;
+        }
+    }
+
+    private static int readFadeInMillis(final AnimationAttribute attr) {
+        try {
+            return attr.fadeInMillis().orElse(0);
+        } catch (UnsupportedOperationException ignored) {
+            return 0;
+        }
+    }
+
+    private static int readFadeOutMillis(final AnimationAttribute attr) {
+        try {
+            return attr.fadeOutMillis().orElse(0);
+        } catch (UnsupportedOperationException ignored) {
+            return 0;
+        }
+    }
+
+    private static void rejectUnsupportedTrackEffects(final AnimationTrack track) {
+        try {
+            final var formEdit = track.formEditEffect();
+            if (formEdit.isPresent() && formEdit.get().applyEditResult()) {
+                throw new IllegalArgumentException(
+                        "Target animation track has active Form Animation edits, which are not supported by scalar interval_scan");
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Host or mock does not expose formEditEffect; continue.
+        }
+        try {
+            final var eyeBlink = track.eyeBlinkEffect();
+            if (eyeBlink.isPresent() && eyeBlink.get().active()) {
+                throw new IllegalArgumentException(
+                        "Target animation track has an active EyeBlink dynamic effect; bake to keyframes before running interval_scan");
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Host or mock does not expose eyeBlinkEffect; continue.
+        }
+        try {
+            final var lipSync = track.lipSyncEffect();
+            if (lipSync.isPresent() && lipSync.get().active()) {
+                throw new IllegalArgumentException(
+                        "Target animation track has an active LipSync dynamic effect; bake to keyframes before running interval_scan");
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Host or mock does not expose lipSyncEffect; continue.
+        }
+        try {
+            final var paramCtrl = track.paramCtrlGroupsEffect();
+            if (paramCtrl.isPresent() && paramCtrl.get().active()) {
+                throw new IllegalArgumentException(
+                        "Target animation track has an active ParamCtrlGroups dynamic effect; bake to keyframes before running interval_scan");
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Host or mock does not expose paramCtrlGroupsEffect; continue.
+        }
     }
 
     private static AnimationScene resolveAnimationScene(
@@ -1142,32 +1321,6 @@ final class McpGeometryValidationDomain {
         return scenes.get(0);
     }
 
-    private static Optional<AnimationTrack> findTrackByGuid(final List<AnimationTrack> tracks, final String guid) {
-        for (AnimationTrack track : tracks) {
-            if (guid.equals(track.guid())) {
-                return Optional.of(track);
-            }
-            final Optional<AnimationTrack> child = findTrackByGuid(track.children(), guid);
-            if (child.isPresent()) {
-                return child;
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<AnimationTrack> findFirstModelTrack(final List<AnimationTrack> tracks) {
-        for (AnimationTrack track : tracks) {
-            if (track.kind() == AnimationTrackKind.LIVE2D_MODEL) {
-                return Optional.of(track);
-            }
-            final Optional<AnimationTrack> child = findFirstModelTrack(track.children());
-            if (child.isPresent()) {
-                return child;
-            }
-        }
-        return Optional.empty();
-    }
-
     private static Map<String, Object> buildBoundedIntervalScanEnvelope(
             final Map<String, Object> state, final McpIntervalScanEngine.ScanReport report) {
         final Map<String, Object> summary = new LinkedHashMap<>();
@@ -1185,11 +1338,22 @@ final class McpGeometryValidationDomain {
         final List<Map<String, Object>> flagged = new ArrayList<>(report.flaggedIntervals().stream()
                 .map(McpIntervalScanEngine.IntervalSummary::toMap)
                 .toList());
-        final List<Map<String, Object>> worst = new ArrayList<>(report.worstPoses().stream()
-                .map(McpIntervalScanEngine.PoseReport::toMap)
-                .toList());
         boolean truncated =
                 report.totalFlaggedIntervals() > report.flaggedIntervals().size();
+        final List<Map<String, Object>> worst =
+                new ArrayList<>(report.worstPoses().size());
+        for (McpIntervalScanEngine.PoseReport poseReport : report.worstPoses()) {
+            final Map<String, Object> poseMap = new LinkedHashMap<>(poseReport.toMap());
+            if (poseMap.get("parameters") instanceof List<?> params && params.size() > MAX_OUTPUT_POSE_PARAMETERS) {
+                poseMap.put("parameters", List.copyOf(params.subList(0, MAX_OUTPUT_POSE_PARAMETERS)));
+                truncated = true;
+            }
+            if (poseMap.get("problemMeshes") instanceof List<?> meshes && meshes.size() > MAX_OUTPUT_PROBLEM_MESHES) {
+                poseMap.put("problemMeshes", List.copyOf(meshes.subList(0, MAX_OUTPUT_PROBLEM_MESHES)));
+                truncated = true;
+            }
+            worst.add(Collections.unmodifiableMap(poseMap));
+        }
 
         final Map<String, Object> output = new LinkedHashMap<>();
         output.put("ok", true);
@@ -1217,11 +1381,15 @@ final class McpGeometryValidationDomain {
             if (!flagged.isEmpty()) {
                 flagged.remove(flagged.size() - 1);
             } else if (trimProblemMeshes(worst)) {
-                // Trimmed trailing problem mesh entry from worst poses.
+                // Trimmed problem mesh entries from worst poses.
             } else if (worst.size() > 1) {
                 worst.remove(worst.size() - 1);
+            } else if (trimSinglePoseRemainder(worst)) {
+                // Trimmed remaining parameters/problemMeshes on last pose.
+            } else if (!worst.isEmpty()) {
+                worst.clear();
             } else {
-                break;
+                throw new McpDomainSupport.Budget();
             }
         }
         output.put("flaggedIntervals", List.copyOf(flagged));
@@ -1239,6 +1407,26 @@ final class McpGeometryValidationDomain {
                 worstPoses.set(i, Collections.unmodifiableMap(updated));
                 return true;
             }
+        }
+        return false;
+    }
+
+    private static boolean trimSinglePoseRemainder(final List<Map<String, Object>> worstPoses) {
+        if (worstPoses.isEmpty()) {
+            return false;
+        }
+        final Map<String, Object> pose = worstPoses.get(0);
+        if (pose.get("problemMeshes") instanceof List<?> meshes && !meshes.isEmpty()) {
+            final Map<String, Object> updated = new LinkedHashMap<>(pose);
+            updated.put("problemMeshes", List.of());
+            worstPoses.set(0, Collections.unmodifiableMap(updated));
+            return true;
+        }
+        if (pose.get("parameters") instanceof List<?> params && !params.isEmpty()) {
+            final Map<String, Object> updated = new LinkedHashMap<>(pose);
+            updated.put("parameters", List.copyOf(params.subList(0, params.size() / 2)));
+            worstPoses.set(0, Collections.unmodifiableMap(updated));
+            return true;
         }
         return false;
     }

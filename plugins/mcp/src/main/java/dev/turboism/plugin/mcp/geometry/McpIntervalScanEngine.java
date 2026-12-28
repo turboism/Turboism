@@ -29,6 +29,11 @@ import java.util.function.LongSupplier;
  * max-severity priority heap to bisect only intervals whose severity meets or exceeds {@code 1.0},
  * checking cooperative cancellation and monotonic wall-clock time budgets before every pose
  * evaluation.</p>
+ *
+ * <p>Note on rest-pose baselines: mesh strain and edge-stretch ratios in this engine are measured
+ * against the model's evaluated default-parameter pose (falling back to stored authoring source
+ * positions when unavailable), whereas {@code turboism.render.inspect} strain overlays compare
+ * directly against stored authoring rest positions.</p>
  */
 public final class McpIntervalScanEngine {
 
@@ -99,7 +104,12 @@ public final class McpIntervalScanEngine {
         CANCELLED
     }
 
-    /** Vertex tracking specification for one ArtMesh. */
+    /**
+     * Vertex tracking specification for one ArtMesh.
+     *
+     * @param objectId ArtMesh identifier
+     * @param vertexIndices 0-based vertex indices to track
+     */
     public record TrackedVertexSpec(String objectId, List<Integer> vertexIndices) {
         /**
          * Creates a validated tracked-vertex specification.
@@ -124,7 +134,17 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Measured nonlinear midpoint deviation for one tracked vertex. */
+    /**
+     * Measured nonlinear midpoint deviation for one tracked vertex.
+     *
+     * @param objectId ArtMesh identifier
+     * @param vertexIndex 0-based tracked vertex index
+     * @param deviation Euclidean distance between actual and chord-interpolated midpoint position
+     * @param actualX evaluated midpoint X coordinate
+     * @param actualY evaluated midpoint Y coordinate
+     * @param expectedX linearly interpolated chord midpoint X coordinate
+     * @param expectedY linearly interpolated chord midpoint Y coordinate
+     */
     public record TrackedVertexDeviation(
             String objectId,
             int vertexIndex,
@@ -150,7 +170,12 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Combined mesh-quality and tracked-vertex thresholds for interval scanning. */
+    /**
+     * Combined mesh-quality and tracked-vertex thresholds for interval scanning.
+     *
+     * @param meshQuality evaluated mesh quality thresholds
+     * @param maxMidpointDeviation maximum tolerated midpoint linear-interpolation deviation (> 0)
+     */
     public record ScanThresholds(McpEvaluatedMeshQuality.Thresholds meshQuality, double maxMidpointDeviation) {
 
         /**
@@ -193,7 +218,15 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Immutable offline copy of one scalar animation keyframe. */
+    /**
+     * Immutable offline copy of one scalar animation keyframe.
+     *
+     * @param frame keyframe index in track-local frames
+     * @param value finite scalar value
+     * @param curveType outgoing curve type (defaults to LINEAR when null)
+     * @param outHandle optional outgoing Bezier handle
+     * @param inHandle optional incoming Bezier handle
+     */
     public record AnimationCurveKeyframe(
             int frame,
             double value,
@@ -217,19 +250,51 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Immutable offline copy of one animated parameter curve. */
-    public record AnimationParameterCurve(String parameterId, List<AnimationCurveKeyframe> keyframes) {
+    /**
+     * Immutable offline copy of one animated parameter curve with optional fade-in/fade-out durations.
+     *
+     * @param parameterId Live2D parameter identifier
+     * @param keyframes scalar keyframes on this curve sorted by frame ascending
+     * @param fadeInMillis non-negative fade-in duration in milliseconds ({@code 0} when disabled)
+     * @param fadeOutMillis non-negative fade-out duration in milliseconds ({@code 0} when disabled)
+     * @param defaultValue model parameter default value used as the fade blend baseline
+     */
+    public record AnimationParameterCurve(
+            String parameterId,
+            List<AnimationCurveKeyframe> keyframes,
+            int fadeInMillis,
+            int fadeOutMillis,
+            float defaultValue) {
         /**
          * Creates an immutable parameter curve sorted by frame ascending.
          *
          * @param parameterId Live2D parameter identifier
          * @param keyframes scalar keyframes on this curve
+         * @param fadeInMillis non-negative fade-in duration in milliseconds
+         * @param fadeOutMillis non-negative fade-out duration in milliseconds
+         * @param defaultValue model parameter default value used as fade baseline
          */
         public AnimationParameterCurve {
             Objects.requireNonNull(parameterId, "parameterId");
             final List<AnimationCurveKeyframe> sorted = new ArrayList<>(Objects.requireNonNull(keyframes, "keyframes"));
             sorted.sort(Comparator.comparingInt(AnimationCurveKeyframe::frame));
             keyframes = List.copyOf(sorted);
+            if (fadeInMillis < 0 || fadeOutMillis < 0) {
+                throw new IllegalArgumentException("fadeInMillis and fadeOutMillis must be >= 0");
+            }
+            if (!Float.isFinite(defaultValue)) {
+                throw new IllegalArgumentException("defaultValue must be finite");
+            }
+        }
+
+        /**
+         * Convenience constructor for a curve with no fade-in/fade-out and {@code 0.0f} default baseline.
+         *
+         * @param parameterId Live2D parameter identifier
+         * @param keyframes scalar keyframes on this curve
+         */
+        public AnimationParameterCurve(final String parameterId, final List<AnimationCurveKeyframe> keyframes) {
+            this(parameterId, keyframes, 0, 0, 0.0f);
         }
 
         /**
@@ -282,7 +347,23 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Immutable offline snapshot of an animation scene/track's scalar parameter curves. */
+    /**
+     * Immutable offline snapshot of an animation scene/track's scalar parameter curves and track timing.
+     *
+     * @param animationName animation document name
+     * @param sceneGuid scene GUID
+     * @param sceneName scene display name
+     * @param trackGuid Live2D model track GUID
+     * @param trackName Live2D model track display name
+     * @param framesPerSecond timeline FPS
+     * @param sceneStartFrame scene start frame
+     * @param sceneDurationFrames scene duration in frames
+     * @param trackStartFrame track start frame in scene coordinates
+     * @param trackDurationFrames track duration in frames ({@code <= 0} means unbounded)
+     * @param trackInternalOffset internal frame offset into track content
+     * @param trackRepeat whether the track repeats modulo {@code trackDurationFrames}
+     * @param curves active scalar parameter curves
+     */
     public record AnimationTimelineSnapshot(
             String animationName,
             String sceneGuid,
@@ -292,6 +373,10 @@ public final class McpIntervalScanEngine {
             double framesPerSecond,
             int sceneStartFrame,
             int sceneDurationFrames,
+            int trackStartFrame,
+            int trackDurationFrames,
+            int trackInternalOffset,
+            boolean trackRepeat,
             List<AnimationParameterCurve> curves) {
         /**
          * Creates an immutable animation timeline snapshot.
@@ -304,10 +389,82 @@ public final class McpIntervalScanEngine {
          * @param framesPerSecond timeline FPS
          * @param sceneStartFrame scene start frame
          * @param sceneDurationFrames scene duration in frames
+         * @param trackStartFrame track start frame in scene coordinates
+         * @param trackDurationFrames track duration in frames
+         * @param trackInternalOffset internal frame offset into track content
+         * @param trackRepeat whether the track repeats after its duration
          * @param curves active scalar parameter curves
          */
         public AnimationTimelineSnapshot {
             curves = curves == null ? List.of() : List.copyOf(curves);
+        }
+
+        /**
+         * Convenience constructor defaulting track timing to match scene bounds with zero internal offset and no repeat.
+         *
+         * @param animationName animation document name
+         * @param sceneGuid scene GUID
+         * @param sceneName scene display name
+         * @param trackGuid Live2D model track GUID
+         * @param trackName Live2D model track display name
+         * @param framesPerSecond timeline FPS
+         * @param sceneStartFrame scene start frame
+         * @param sceneDurationFrames scene duration in frames
+         * @param curves active scalar parameter curves
+         */
+        public AnimationTimelineSnapshot(
+                final String animationName,
+                final String sceneGuid,
+                final String sceneName,
+                final String trackGuid,
+                final String trackName,
+                final double framesPerSecond,
+                final int sceneStartFrame,
+                final int sceneDurationFrames,
+                final List<AnimationParameterCurve> curves) {
+            this(
+                    animationName,
+                    sceneGuid,
+                    sceneName,
+                    trackGuid,
+                    trackName,
+                    framesPerSecond,
+                    sceneStartFrame,
+                    sceneDurationFrames,
+                    sceneStartFrame,
+                    sceneDurationFrames,
+                    0,
+                    false,
+                    curves);
+        }
+
+        /**
+         * Maps a scene frame coordinate into track-relative elapsed frames {@code [0, trackDurationFrames]}
+         * according to {@code trackStartFrame}, {@code trackDurationFrames}, and {@code trackRepeat}.
+         *
+         * @param sceneFrame scene frame coordinate
+         * @return track-relative elapsed frame, or {@code null} when {@code sceneFrame} lies outside
+         *         the track's active playback span
+         */
+        public Double mapTrackRelativeFrame(final double sceneFrame) {
+            double rel = sceneFrame - trackStartFrame;
+            if (rel < 0.0) {
+                return null;
+            }
+            if (trackDurationFrames > 0) {
+                if (rel > trackDurationFrames) {
+                    if (!trackRepeat) {
+                        return null;
+                    }
+                    rel = rel % trackDurationFrames;
+                    if (rel < 0.0) {
+                        rel += trackDurationFrames;
+                    }
+                } else if (rel == trackDurationFrames && trackRepeat) {
+                    rel = 0.0;
+                }
+            }
+            return rel;
         }
     }
 
@@ -358,7 +515,16 @@ public final class McpIntervalScanEngine {
         Map<String, Object> metadata();
     }
 
-    /** Parameter-path scan source covering 1-axis, 2-axis linked, or multi-axis vectors. */
+    /**
+     * Parameter-path scan source covering 1-axis, 2-axis linked, or multi-axis vectors.
+     *
+     * @param axes ordered list of moving parameter IDs
+     * @param startParameters start values for all moving parameters
+     * @param endParameters end values for all moving parameters
+     * @param fixedParameters constant parameter overrides applied to every sample
+     * @param singleAxisNativeCoord when {@code true} and {@code axes.size() == 1}, coordinate {@code u}
+     *        is the parameter value itself rather than normalized {@code [0, 1]}
+     */
     public record ParameterPathSource(
             List<String> axes,
             Map<String, Float> startParameters,
@@ -455,7 +621,16 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Animation-timeline scan source evaluated offline via {@link AnimationCurveTools}. */
+    /**
+     * Animation-timeline scan source evaluated offline via {@link AnimationCurveTools} with track
+     * timing ({@code trackStartFrame}, {@code trackDurationFrames}, {@code trackInternalOffset},
+     * {@code trackRepeat}) and per-attribute fade-in/fade-out blending.
+     *
+     * @param timeline immutable animation curve snapshot
+     * @param startFrame start frame (inclusive)
+     * @param endFrame end frame (inclusive, must be strictly greater than {@code startFrame})
+     * @param fixedParameters optional constant parameter overrides
+     */
     public record AnimationTimelineSource(
             AnimationTimelineSnapshot timeline, double startFrame, double endFrame, Map<String, Float> fixedParameters)
             implements ScanSource {
@@ -496,14 +671,51 @@ public final class McpIntervalScanEngine {
         @Override
         public Map<String, Float> poseAt(final double frame) {
             final Map<String, Float> pose = new LinkedHashMap<>();
-            for (AnimationParameterCurve curve : timeline.curves()) {
-                final Float value = curve.evaluateAt(frame);
-                if (value != null && Float.isFinite(value)) {
-                    pose.put(curve.parameterId(), value);
+            final Double relFrame = timeline.mapTrackRelativeFrame(frame);
+            if (relFrame != null) {
+                final double curveFrame = relFrame + timeline.trackInternalOffset();
+                final double fps = timeline.framesPerSecond();
+                for (AnimationParameterCurve curve : timeline.curves()) {
+                    final Float raw = curve.evaluateAt(curveFrame);
+                    if (raw == null || !Float.isFinite(raw)) {
+                        continue;
+                    }
+                    final double weight = computeFadeWeight(
+                            relFrame, timeline.trackDurationFrames(), curve.fadeInMillis(), curve.fadeOutMillis(), fps);
+                    final float effective = weight >= 1.0
+                            ? raw
+                            : (float) (curve.defaultValue() + weight * (raw - curve.defaultValue()));
+                    pose.put(curve.parameterId(), effective);
                 }
             }
             pose.putAll(fixedParameters);
             return Collections.unmodifiableMap(pose);
+        }
+
+        private static double computeFadeWeight(
+                final double relFrame,
+                final int trackDurationFrames,
+                final int fadeInMillis,
+                final int fadeOutMillis,
+                final double fps) {
+            if (fps <= 0.0 || (fadeInMillis <= 0 && fadeOutMillis <= 0)) {
+                return 1.0;
+            }
+            double w = 1.0;
+            if (fadeInMillis > 0) {
+                final double fadeInFrames = fadeInMillis * fps / 1000.0;
+                if (fadeInFrames > 0.0 && relFrame < fadeInFrames) {
+                    w = Math.min(w, Math.max(0.0, relFrame / fadeInFrames));
+                }
+            }
+            if (fadeOutMillis > 0 && trackDurationFrames > 0) {
+                final double fadeOutFrames = fadeOutMillis * fps / 1000.0;
+                final double remaining = trackDurationFrames - relFrame;
+                if (fadeOutFrames > 0.0 && remaining < fadeOutFrames) {
+                    w = Math.min(w, Math.max(0.0, remaining / fadeOutFrames));
+                }
+            }
+            return w;
         }
 
         @Override
@@ -528,7 +740,22 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Complete validated scan configuration passed to {@link #scan}. */
+    /**
+     * Complete validated scan configuration passed to {@link #scan}.
+     *
+     * @param source parameter-path or animation-timeline scan source
+     * @param targetArtMeshIds optional ArtMesh ID filter
+     * @param targetDeformerIds optional Deformer ID filter (expanded to descendants)
+     * @param targetPartIds optional Part ID filter (expanded to descendants)
+     * @param trackedVertices optional tracked vertex list for midpoint deviation checks
+     * @param thresholds quality and deviation thresholds
+     * @param initialSamples uniform initial sample count in {@code [2, 256]}
+     * @param budget total pose evaluation budget in {@code [2, 1024]}
+     * @param minStep minimum interval span before stopping bisection (> 0)
+     * @param timeBudgetMs wall-clock budget in milliseconds in {@code [1, 30000]}
+     * @param topK maximum worst poses to report in {@code [1, 32]}
+     * @param maxWorstTrianglesPerMesh maximum worst triangle indices per problem mesh in {@code [1, 32]}
+     */
     public record ScanConfig(
             ScanSource source,
             Set<String> targetArtMeshIds,
@@ -588,7 +815,17 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Summary of one interval whose severity met or exceeded {@code 1.0}. */
+    /**
+     * Summary of one interval whose severity met or exceeded {@code 1.0}.
+     *
+     * @param start interval left coordinate
+     * @param end interval right coordinate
+     * @param severity combined severity score for this interval
+     * @param flippedTriangles maximum flipped triangle count at interval endpoints
+     * @param degenerateTriangles maximum degenerate triangle count at interval endpoints
+     * @param maxEdgeStretch maximum edge stretch ratio at interval endpoints
+     * @param midpointDeviation tracked-vertex midpoint deviation observed for this interval
+     */
     public record IntervalSummary(
             double start,
             double end,
@@ -616,7 +853,24 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Structured diagnostic report for one evaluated worst pose. */
+    /**
+     * Structured diagnostic report for one evaluated worst pose.
+     *
+     * @param rank 1-based rank among worst poses
+     * @param coordinate scan coordinate
+     * @param frame animation frame coordinate, or {@code null} in parameter-path mode
+     * @param parameters parameter values evaluated at this pose
+     * @param severity total severity score
+     * @param flippedTriangles total flipped triangles across target meshes
+     * @param degenerateTriangles total degenerate triangles across target meshes
+     * @param maxEdgeStretch maximum edge stretch across target meshes
+     * @param maxStrain maximum normalized strain across target meshes
+     * @param minAngleDegrees minimum interior angle across target meshes
+     * @param maxAspectRatio maximum finite aspect ratio across target meshes
+     * @param midpointDeviation maximum tracked-vertex midpoint deviation at this pose
+     * @param worstTrackedVertex worst tracked vertex deviation details, or {@code null}
+     * @param problemMeshes list of problem ArtMeshes at this pose
+     */
     public record PoseReport(
             int rank,
             double coordinate,
@@ -685,7 +939,33 @@ public final class McpIntervalScanEngine {
         }
     }
 
-    /** Complete structured output of an adaptive interval scan. */
+    /**
+     * Complete structured output of an adaptive interval scan.
+     *
+     * @param mode scan mode ({@code "parameter_path"} or {@code "animation"})
+     * @param scanSource scan source metadata
+     * @param stopReason deterministic termination reason
+     * @param evaluatedSamples total poses evaluated
+     * @param initialSamples uniform initial samples evaluated
+     * @param refinedSamples bisection midpoint samples evaluated
+     * @param budget configured sample budget
+     * @param minStep configured minimum interval span
+     * @param timeBudgetMs configured wall-clock budget in ms
+     * @param elapsedMs elapsed wall-clock time in ms
+     * @param thresholds effective thresholds
+     * @param targetMeshCount number of target ArtMeshes scanned
+     * @param trackedVertexCount total number of tracked vertices
+     * @param totalFlaggedIntervals total intervals observed with severity >= 1.0
+     * @param worstSeverity highest pose severity observed
+     * @param maxFlippedTriangles highest flipped triangle count observed
+     * @param maxDegenerateTriangles highest degenerate triangle count observed
+     * @param maxEdgeStretch highest edge stretch ratio observed
+     * @param maxMidpointDeviation highest tracked-vertex midpoint deviation observed
+     * @param minAngleDegrees lowest interior angle observed across evaluated poses
+     * @param maxAspectRatio highest aspect ratio observed across evaluated poses
+     * @param flaggedIntervals bounded top flagged intervals
+     * @param worstPoses top-K worst poses sorted by severity descending
+     */
     public record ScanReport(
             String mode,
             Map<String, Object> scanSource,
@@ -1034,6 +1314,26 @@ public final class McpIntervalScanEngine {
 
     private static Set<String> resolveTargetMeshIds(
             final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot, final ScanConfig config) {
+        final Set<String> allDrawableIds = new HashSet<>(snapshot.drawables().size());
+        for (McpSoftwarePoseEvaluator.DrawableNode drawable : snapshot.drawables()) {
+            allDrawableIds.add(drawable.id());
+        }
+        for (String artMeshId : config.targetArtMeshIds()) {
+            if (!allDrawableIds.contains(artMeshId)) {
+                throw new NoSuchElementException("Unknown ArtMesh: " + artMeshId);
+            }
+        }
+        for (String deformerId : config.targetDeformerIds()) {
+            if (!snapshot.deformersById().containsKey(deformerId)) {
+                throw new NoSuchElementException("Unknown Deformer: " + deformerId);
+            }
+        }
+        for (String partId : config.targetPartIds()) {
+            if (!snapshot.partsById().containsKey(partId)) {
+                throw new NoSuchElementException("Unknown Part: " + partId);
+            }
+        }
+
         final boolean hasFilter = !config.targetArtMeshIds().isEmpty()
                 || !config.targetDeformerIds().isEmpty()
                 || !config.targetPartIds().isEmpty();
@@ -1054,6 +1354,12 @@ public final class McpIntervalScanEngine {
                     || (drawable.parentPartId() != null && expandedParts.contains(drawable.parentPartId()))) {
                 matched.add(drawable.id());
             }
+        }
+        if (matched.isEmpty()) {
+            throw new IllegalArgumentException(
+                    hasFilter
+                            ? "Target filter resolved to 0 visible ArtMeshes (hidden ArtMeshes are excluded)"
+                            : "Model has 0 visible ArtMeshes to scan");
         }
         return Set.copyOf(matched);
     }
@@ -1151,6 +1457,12 @@ public final class McpIntervalScanEngine {
         return 0;
     }
 
+    /**
+     * Evaluates default-parameter rest positions once per scan. Unlike {@code turboism.render.inspect}
+     * (which computes strain against stored authoring source positions), interval scanning uses the
+     * evaluated default-parameter pose so resting deformer transforms do not produce baseline false
+     * positives, falling back to authoring source or baseline positions when unavailable.
+     */
     private static Map<String, float[]> computeRestPositions(
             final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
             final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled) {
@@ -1267,8 +1579,22 @@ public final class McpIntervalScanEngine {
 
         final double stretchThreshold = config.thresholds().meshQuality().maxEdgeStretch();
         final double stretchScore = maxStretch > stretchThreshold ? (maxStretch / stretchThreshold) : 0.0;
-        final double poseSeverity =
-                totalFlipped * FLIP_SEVERITY_WEIGHT + totalDegenerate * DEGENERATE_SEVERITY_WEIGHT + stretchScore;
+        final double minAngleThreshold = config.thresholds().meshQuality().minAngleDegrees();
+        final double rawAngleScore =
+                totalEvaluatedTriangles > 0 && minAngleThreshold > 0.0 && minAngle < minAngleThreshold
+                        ? Math.min(2.0, minAngleThreshold / Math.max(0.1, minAngle))
+                        : 0.0;
+        final double maxAspectThreshold = config.thresholds().meshQuality().maxAspectRatio();
+        final double rawAspectScore = totalEvaluatedTriangles > 0 && maxAspect > maxAspectThreshold
+                ? Math.min(2.0, maxAspect / maxAspectThreshold)
+                : 0.0;
+        final double angleScore = (totalFlipped == 0 && totalDegenerate == 0) ? rawAngleScore : 0.0;
+        final double aspectScore = (totalFlipped == 0 && totalDegenerate == 0) ? rawAspectScore : 0.0;
+        final double poseSeverity = totalFlipped * FLIP_SEVERITY_WEIGHT
+                + totalDegenerate * DEGENERATE_SEVERITY_WEIGHT
+                + stretchScore
+                + angleScore
+                + aspectScore;
 
         final Map<TrackedKey, float[]> trackedCoords =
                 extractTrackedCoords(config.trackedVertices(), trackedMeshPositions);

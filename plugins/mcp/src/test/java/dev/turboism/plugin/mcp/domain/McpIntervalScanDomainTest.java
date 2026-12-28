@@ -232,22 +232,142 @@ final class McpIntervalScanDomainTest {
                 "Expected byte-budget truncation to reduce worstPoses or trailing problemMeshes");
     }
 
+    @Test
+    void unknownAndHiddenTargetFiltersFailClosedWithDeterministicErrorCodes() {
+        final var env = new DomainEnv();
+
+        final var unknownMesh = env.call(Map.of(
+                "mode",
+                "parameter_path",
+                "parameterId",
+                "X",
+                "from",
+                -1.0,
+                "to",
+                1.0,
+                "artMeshIds",
+                List.of("NoSuchMesh")));
+        assertEquals(false, unknownMesh.get("ok"));
+        assertEquals("NOT_FOUND", ((Map<?, ?>) unknownMesh.get("error")).get("code"));
+
+        final var unknownDef = env.call(Map.of(
+                "mode",
+                "parameter_path",
+                "parameterId",
+                "X",
+                "from",
+                -1.0,
+                "to",
+                1.0,
+                "deformerIds",
+                List.of("NoSuchDeformer")));
+        assertEquals(false, unknownDef.get("ok"));
+        assertEquals("NOT_FOUND", ((Map<?, ?>) unknownDef.get("error")).get("code"));
+
+        final var hiddenEnv = new DomainEnv(1, false, mockAnimationDocument());
+        final var hiddenOnly = hiddenEnv.call(Map.of(
+                "mode",
+                "parameter_path",
+                "parameterId",
+                "X",
+                "from",
+                -1.0,
+                "to",
+                1.0,
+                "artMeshIds",
+                List.of("ArtMesh_000")));
+        assertEquals(false, hiddenOnly.get("ok"));
+        assertEquals("INVALID_ARGUMENT", ((Map<?, ?>) hiddenOnly.get("error")).get("code"));
+    }
+
+    @Test
+    void animationModeRejectsMultiModelTracksAndMutedTracksAndHonorsTrackStartFrame() {
+        // 1. Multiple LIVE2D_MODEL tracks without explicit trackGuid -> INVALID_ARGUMENT
+        final var trackA = mockModelTrack("track-a", "Track A", 0, 10, false, true);
+        final var trackB = mockModelTrack("track-b", "Track B", 0, 10, false, true);
+        final var multiEnv = new DomainEnv(1, true, mockAnimationDocumentWithTracks(List.of(trackA, trackB), 0, 10));
+        final var multiRes = multiEnv.call(Map.of("mode", "animation", "startFrame", 0.0, "endFrame", 10.0));
+        assertEquals(false, multiRes.get("ok"));
+        assertEquals("INVALID_ARGUMENT", ((Map<?, ?>) multiRes.get("error")).get("code"));
+
+        // 2. Muted track -> INVALID_ARGUMENT
+        final var mutedTrack = mockModelTrack("track-muted", "Muted Track", 0, 10, true, true);
+        final var mutedEnv = new DomainEnv(1, true, mockAnimationDocumentWithTracks(List.of(mutedTrack), 0, 10));
+        final var mutedRes = mutedEnv.call(Map.of("mode", "animation", "startFrame", 0.0, "endFrame", 10.0));
+        assertEquals(false, mutedRes.get("ok"));
+        assertEquals("INVALID_ARGUMENT", ((Map<?, ?>) mutedRes.get("error")).get("code"));
+
+        // 3. Shifted trackStartFrame = 20 -> peak localizes near scene frame 25 (not frame 5)
+        final var shiftedTrack = mockModelTrack("track-shifted", "Shifted Track", 20, 10, false, true);
+        final var shiftedEnv = new DomainEnv(1, true, mockAnimationDocumentWithTracks(List.of(shiftedTrack), 0, 30));
+        final var shiftedRes = shiftedEnv.call(Map.of(
+                "mode",
+                "animation",
+                "startFrame",
+                20.0,
+                "endFrame",
+                30.0,
+                "initialSamples",
+                4,
+                "budget",
+                48,
+                "minStep",
+                0.25));
+        assertEquals(true, shiftedRes.get("ok"), shiftedRes.toString());
+        final var top = (Map<?, ?>) ((List<?>) shiftedRes.get("worstPoses")).get(0);
+        final double peak = ((Number) top.get("frame")).doubleValue();
+        assertTrue(peak > 22.5 && peak < 27.5, "Expected shifted peak near 25, got " + peak);
+    }
+
+    @Test
+    void problemMeshesAreCappedAt256ItemsPerPoseEvenWhenModelHasMore() {
+        final var env = new DomainEnv(270);
+        final Map<String, Object> result = env.call(Map.of(
+                "mode",
+                "parameter_path",
+                "parameterId",
+                "X",
+                "from",
+                -1.0,
+                "to",
+                1.0,
+                "initialSamples",
+                3,
+                "budget",
+                4,
+                "topK",
+                1));
+
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals(true, result.get("truncated"));
+        final var worstPoses = (List<?>) result.get("worstPoses");
+        assertFalse(worstPoses.isEmpty());
+        final var firstPose = (Map<?, ?>) worstPoses.get(0);
+        final var meshes = (List<?>) firstPose.get("problemMeshes");
+        assertTrue(meshes.size() <= 256, "Expected problemMeshes capped at 256, got " + meshes.size());
+        final int bytes = Json.stringify(result).getBytes(StandardCharsets.UTF_8).length;
+        assertTrue(bytes <= McpGeometryValidationDomain.MAX_INTERVAL_SCAN_RESPONSE_BYTES);
+    }
+
     private static final class DomainEnv {
         final AtomicInteger parameterSetCalls = new AtomicInteger(0);
         final McpToolCatalog catalog;
 
         DomainEnv() {
-            this(1);
+            this(1, true, mockAnimationDocument());
         }
 
         DomainEnv(final int meshCount) {
+            this(meshCount, true, mockAnimationDocument());
+        }
+
+        DomainEnv(final int meshCount, final boolean visibleDrawables, final AnimationDocument animDoc) {
             final var paramX = mockParameter("X", "guid-x", -1f, 1f, -1f, -1f, parameterSetCalls);
             final var paramY = mockParameter("Y", "guid-y", -1f, 1f, 0f, 0f, parameterSetCalls);
             final List<Drawable> drawables = new ArrayList<>();
             for (int i = 0; i < meshCount; i++) {
-                drawables.add(mockFlippingDrawable("ArtMesh_" + String.format("%03d", i)));
+                drawables.add(mockFlippingDrawable("ArtMesh_" + String.format("%03d", i), visibleDrawables));
             }
-            final var animDoc = mockAnimationDocument();
             final var canvas = proxy(Canvas.class, (name, args) -> switch (name) {
                 case "widthPixels" -> 1000.0f;
                 case "heightPixels" -> 1000.0f;
@@ -343,6 +463,10 @@ final class McpIntervalScanDomainTest {
     }
 
     private static Drawable mockFlippingDrawable(final String id) {
+        return mockFlippingDrawable(id, true);
+    }
+
+    private static Drawable mockFlippingDrawable(final String id, final boolean visible) {
         final var axisX =
                 new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
         final List<Point2> cleanQuad =
@@ -375,7 +499,7 @@ final class McpIntervalScanDomainTest {
             case "parentPartId" -> Optional.empty();
             case "drawOrder", "getDrawOrder" -> 500;
             case "getOpacity" -> 1.0f;
-            case "visibleInHierarchy", "visible" -> true;
+            case "visibleInHierarchy", "visible" -> visible;
             case "blendMode" -> BlendMode.NORMAL;
             case "multiplyColor", "screenColor" -> null;
             case "maskIds" -> List.of();
@@ -388,7 +512,13 @@ final class McpIntervalScanDomainTest {
         });
     }
 
-    private static AnimationDocument mockAnimationDocument() {
+    private static AnimationTrack mockModelTrack(
+            final String guid,
+            final String trackName,
+            final int startFrame,
+            final int durationFrames,
+            final boolean muted,
+            final boolean visible) {
         // Mesh flips at X = 0.0 and is clean at X = -1.0 / +1.0,
         // so animate X from -1.0 (frame 0) -> 0.0 (frame 5) -> +1.0 (frame 10)
         final var kStart = AnimationKeyframe.scalar(
@@ -415,30 +545,49 @@ final class McpIntervalScanDomainTest {
             case "parameterId" -> Optional.of(new ParameterId("X"));
             case "name" -> "X";
             case "keyframes" -> List.of(kStart, kMid, kEnd);
+            case "fadeInMillis", "fadeOutMillis" -> OptionalInt.empty();
             default -> throw new UnsupportedOperationException("AnimationAttribute." + name);
         });
-        final var track = proxy(AnimationTrack.class, (name, args) -> switch (name) {
-            case "guid" -> "track-1";
-            case "name" -> "Model Track";
+        return proxy(AnimationTrack.class, (name, args) -> switch (name) {
+            case "guid" -> guid;
+            case "name" -> trackName;
             case "kind" -> AnimationTrackKind.LIVE2D_MODEL;
-            case "muted" -> false;
+            case "startFrame" -> startFrame;
+            case "durationFrames" -> durationFrames;
+            case "internalOffset" -> 0;
+            case "repeat" -> false;
+            case "muted" -> muted;
+            case "visible" -> visible;
+            case "solo" -> false;
             case "attributes" -> List.of(attr);
+            case "children" -> List.of();
+            case "formEditEffect", "eyeBlinkEffect", "lipSyncEffect", "paramCtrlGroupsEffect" -> Optional.empty();
             default -> throw new UnsupportedOperationException("AnimationTrack." + name);
         });
+    }
+
+    private static AnimationDocument mockAnimationDocumentWithTracks(
+            final List<AnimationTrack> tracks, final int sceneStart, final int sceneDuration) {
         final var scene = proxy(AnimationScene.class, (name, args) -> switch (name) {
             case "guid" -> "scene-1";
             case "name" -> "Scene 1";
             case "framesPerSecond" -> 30.0;
-            case "startFrame" -> 0;
-            case "durationFrames" -> 10;
-            case "tracks" -> List.of(track);
+            case "startFrame" -> sceneStart;
+            case "durationFrames" -> sceneDuration;
+            case "tracks" -> tracks;
             default -> throw new UnsupportedOperationException("AnimationScene." + name);
         });
         return proxy(AnimationDocument.class, (name, args) -> switch (name) {
             case "animationName" -> "TestAnim.can3";
             case "scenes" -> List.of(scene);
+            case "currentSceneName" -> Optional.empty();
             default -> throw new UnsupportedOperationException("AnimationDocument." + name);
         });
+    }
+
+    private static AnimationDocument mockAnimationDocument() {
+        return mockAnimationDocumentWithTracks(
+                List.of(mockModelTrack("track-1", "Model Track", 0, 10, false, true)), 0, 10);
     }
 
     private static FloatSequence floats(final float... values) {

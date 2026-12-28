@@ -50,7 +50,14 @@ public final class McpEvaluatedMeshQuality {
 
     private McpEvaluatedMeshQuality() {}
 
-    /** Threshold configuration for evaluated mesh quality diagnostics. */
+    /**
+     * Threshold configuration for evaluated mesh quality diagnostics.
+     *
+     * @param maxEdgeStretch maximum acceptable evaluated/rest edge length ratio (> 1.0)
+     * @param degenerateAreaRatio evaluated/rest area ratio threshold for degenerate collapse ([0.0, 0.5])
+     * @param minAngleDegrees minimum interior angle warning threshold in degrees ([0.0, 60.0])
+     * @param maxAspectRatio maximum equilateral-normalized aspect ratio threshold (>= 1.0)
+     */
     public record Thresholds(
             double maxEdgeStretch, double degenerateAreaRatio, double minAngleDegrees, double maxAspectRatio) {
 
@@ -91,7 +98,20 @@ public final class McpEvaluatedMeshQuality {
         }
     }
 
-    /** Per-triangle evaluated quality and strain metrics. */
+    /**
+     * Per-triangle evaluated quality and strain metrics.
+     *
+     * @param triangleIndex 0-based triangle index in the mesh index buffer
+     * @param i0 first vertex index
+     * @param i1 second vertex index
+     * @param i2 third vertex index
+     * @param inverted whether the evaluated triangle reversed winding relative to rest pose
+     * @param degenerate whether the evaluated triangle collapsed to near-zero area
+     * @param strain normalized deformation strain in {@code [0.0, 1.0]}
+     * @param maxEdgeStretch maximum evaluated/rest edge length ratio across valid edges
+     * @param minAngleDegrees minimum interior angle in degrees
+     * @param aspectRatio equilateral-normalized triangle aspect ratio
+     */
     public record TriangleMetrics(
             int triangleIndex,
             int i0,
@@ -134,7 +154,23 @@ public final class McpEvaluatedMeshQuality {
                 double aspectRatio);
     }
 
-    /** Aggregated quality and strain metrics for one evaluated ArtMesh. */
+    /**
+     * Aggregated quality and strain metrics for one evaluated ArtMesh.
+     *
+     * @param artMeshId ArtMesh identifier
+     * @param name ArtMesh display name
+     * @param evaluatedTriangleCount number of triangles evaluated
+     * @param flippedTriangles count of winding-inverted triangles
+     * @param degenerateTriangles count of area-collapsed triangles
+     * @param highStrainTriangles count of triangles with strain >= {@link #HIGH_STRAIN_THRESHOLD}
+     * @param maxEdgeStretch maximum evaluated/rest edge length ratio across the mesh
+     * @param maxStrain maximum normalized strain in {@code [0.0, 1.0]}
+     * @param strainSum sum of normalized triangle strains for exact cross-mesh averaging
+     * @param meanStrain mean normalized strain in {@code [0.0, 1.0]}
+     * @param minAngleDegrees minimum interior angle in degrees across evaluated triangles
+     * @param maxAspectRatio maximum finite equilateral-normalized aspect ratio
+     * @param worstTriangleIndices bounded list of worst triangle indices ranked by severity
+     */
     public record MeshQualityReport(
             String artMeshId,
             String name,
@@ -175,10 +211,18 @@ public final class McpEvaluatedMeshQuality {
          * Reports whether this mesh exhibits any threshold-exceeding geometric distortion.
          *
          * @param thresholds quality thresholds to test against
-         * @return {@code true} if any triangle is flipped, degenerate, or exceeds {@code maxEdgeStretch}
+         * @return {@code true} if any triangle is flipped, degenerate, exceeds {@code maxEdgeStretch},
+         *         falls below {@code minAngleDegrees}, or exceeds {@code maxAspectRatio}
          */
         public boolean hasProblem(final Thresholds thresholds) {
-            return flippedTriangles > 0 || degenerateTriangles > 0 || maxEdgeStretch > thresholds.maxEdgeStretch();
+            if (evaluatedTriangleCount <= 0) {
+                return false;
+            }
+            return flippedTriangles > 0
+                    || degenerateTriangles > 0
+                    || maxEdgeStretch > thresholds.maxEdgeStretch()
+                    || (thresholds.minAngleDegrees() > 0.0 && minAngleDegrees < thresholds.minAngleDegrees())
+                    || maxAspectRatio > thresholds.maxAspectRatio();
         }
 
         /**
@@ -327,13 +371,24 @@ public final class McpEvaluatedMeshQuality {
             if (triAspect > maxAspectRatio) {
                 maxAspectRatio = triAspect;
             }
+            final boolean poorAngle = effective.minAngleDegrees() > 0.0 && triMinAngle < effective.minAngleDegrees();
+            final boolean poorAspect = triAspect > effective.maxAspectRatio();
             if (ranked != null
                     && (inverted
                             || degenerate
                             || triMaxStretch > effective.maxEdgeStretch()
+                            || poorAngle
+                            || poorAspect
                             || strain >= HIGH_STRAIN_THRESHOLD)) {
-                final double rankScore =
-                        (inverted ? 1000.0 : 0.0) + (degenerate ? 500.0 : 0.0) + triMaxStretch * 10.0 + strain;
+                final double anglePenalty =
+                        poorAngle ? Math.min(50.0, effective.minAngleDegrees() / Math.max(0.1, triMinAngle)) : 0.0;
+                final double aspectPenalty = poorAspect ? Math.min(50.0, triAspect / effective.maxAspectRatio()) : 0.0;
+                final double rankScore = (inverted ? 1000.0 : 0.0)
+                        + (degenerate ? 500.0 : 0.0)
+                        + Math.min(200.0, triMaxStretch * 10.0)
+                        + strain
+                        + anglePenalty
+                        + aspectPenalty;
                 ranked.add(new RankedTriangle(triIndex, rankScore));
             }
             if (consumer != null) {

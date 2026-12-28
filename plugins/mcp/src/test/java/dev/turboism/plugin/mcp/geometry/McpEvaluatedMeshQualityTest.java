@@ -148,4 +148,24 @@ final class McpEvaluatedMeshQualityTest {
 
         assertEquals(List.of(2, 1), report.worstTriangleIndices());
     }
+
+    @Test
+    void sliverTriangleTriggersHasProblemViaMinAngleAndMaxAspectRatioWithoutFlipOrStretch() {
+        // Rest triangle is already very thin (base 100, height 1.5 -> minAngle ~ 1.7 deg, aspect > 20),
+        // evaluated identically so flipped=0, degenerate=0, maxEdgeStretch=1.0, strain=0.0.
+        final float[] rest = {0f, 0f, 100f, 0f, 50f, 1.5f};
+        final int[] indices = {0, 1, 2};
+        final var thresholds = new McpEvaluatedMeshQuality.Thresholds(2.5, 1e-5, 5.0, 20.0);
+
+        final var report =
+                McpEvaluatedMeshQuality.evaluateMesh("mesh-sliver", "Sliver", rest, rest, indices, thresholds, 4, null);
+
+        assertEquals(0, report.flippedTriangles());
+        assertEquals(0, report.degenerateTriangles());
+        assertEquals(1.0, report.maxEdgeStretch(), 1e-6);
+        assertTrue(report.minAngleDegrees() < 5.0, "Expected minAngle < 5 deg, got " + report.minAngleDegrees());
+        assertTrue(report.maxAspectRatio() > 20.0, "Expected aspectRatio > 20, got " + report.maxAspectRatio());
+        assertTrue(report.hasProblem(thresholds), "Sliver triangle must trigger hasProblem");
+        assertEquals(List.of(0), report.worstTriangleIndices());
+    }
 }
