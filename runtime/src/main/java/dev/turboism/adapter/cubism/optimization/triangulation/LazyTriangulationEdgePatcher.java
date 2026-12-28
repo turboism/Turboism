@@ -72,6 +72,11 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
         output.visitVarInsn(ISTORE, local);
     }
 
+    private static void clearLocal(MethodVisitor output, int local) {
+        output.visitInsn(ACONST_NULL);
+        output.visitVarInsn(ASTORE, local);
+    }
+
     private static void construct(MethodVisitor output, int first, int second, int target) {
         output.visitTypeInsn(NEW, J);
         output.visitInsn(DUP);
@@ -405,8 +410,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                             INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_B, "()" + POINT, false);
                     mv.visitVarInsn(ASTORE, points + 1);
                     preflight(mv, points, points + 1, 12, constructors.get(0).line);
-                    mv.visitInsn(ACONST_NULL);
-                    mv.visitVarInsn(ASTORE, 12);
+                    clearLocal(mv, 12);
 
                     a(mv, 11);
                     mv.visitMethodInsn(
@@ -417,8 +421,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                             INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_C, "()" + POINT, false);
                     mv.visitVarInsn(ASTORE, points + 3);
                     preflight(mv, points + 2, points + 3, 13, constructors.get(1).line);
-                    mv.visitInsn(ACONST_NULL);
-                    mv.visitVarInsn(ASTORE, 13);
+                    clearLocal(mv, 13);
 
                     a(mv, 11);
                     mv.visitMethodInsn(
@@ -429,8 +432,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                             INVOKEVIRTUAL, L, OptimizationMeshHostNames.GETTERS_MEMBER_A, "()" + POINT, false);
                     mv.visitVarInsn(ASTORE, points + 5);
                     preflight(mv, points + 4, points + 5, 14, constructors.get(2).line);
-                    mv.visitInsn(ACONST_NULL);
-                    mv.visitVarInsn(ASTORE, 14);
+                    clearLocal(mv, 14);
                     mv.visitJumpInsn(GOTO, endpointStart);
                     mv.visitLabel(eagerStart);
                     line(mv, eagerStart, starts[0].line);
