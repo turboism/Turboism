@@ -12,6 +12,7 @@ import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -208,6 +209,8 @@ public final class McpAnimationFrameDomain {
                     crop,
                     new McpAnimationFrameEvaluator.TrackSelectionFilter(onlyTracks, excludeTracks),
                     expectedState));
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
             return new McpRegisteredTool.PrepareResult.Complete<>(failureEnvelope(failure));
         }
@@ -218,6 +221,8 @@ public final class McpAnimationFrameDomain {
             final CapturedBundle bundle = captureBundleOnUiThread(
                     prepared.sceneGuid(), prepared.expectedState(), prepared.includeFormAnimation(), prepared.render());
             return new CapturedEvaluate(prepared, bundle, null);
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
             return new CapturedEvaluate(prepared, null, failure);
         }
@@ -225,9 +230,15 @@ public final class McpAnimationFrameDomain {
 
     private Map<String, Object> computeEvaluate(final CapturedEvaluate captured) {
         if (captured.error() != null) {
+            if (captured.error() instanceof CancellationException cancelled) {
+                throw cancelled;
+            }
             return failureEnvelope(captured.error());
         }
         try {
+            final McpRequestRegistry.Cancellation cancellation = McpRequestRegistry.currentCancellation();
+            checkCancelled(cancellation);
+
             final PreparedEvaluate req = captured.prepared();
             final CapturedBundle bundle = captured.bundle();
             final McpAnimationSceneSnapshot.DocumentSnapshot animDoc = bundle.animationDocument();
@@ -239,15 +250,18 @@ public final class McpAnimationFrameDomain {
             final List<Double> frames = req.frames();
             final List<EvaluatedFrameOutput> results;
             if (frames.size() <= 1) {
-                results = List.of(evaluateSingleFrame(animDoc, bundle, poseSnap, compiled, req, frames.get(0)));
+                results = List.of(
+                        evaluateSingleFrame(animDoc, bundle, poseSnap, compiled, req, frames.get(0), cancellation));
             } else {
                 final List<CompletableFuture<EvaluatedFrameOutput>> futures = new ArrayList<>(frames.size());
                 for (double frame : frames) {
                     futures.add(CompletableFuture.supplyAsync(
-                            () -> evaluateSingleFrame(animDoc, bundle, poseSnap, compiled, req, frame), evalExecutor));
+                            () -> evaluateSingleFrame(animDoc, bundle, poseSnap, compiled, req, frame, cancellation),
+                            evalExecutor));
                 }
                 results = awaitAll(futures);
             }
+            checkCancelled(cancellation);
 
             final List<Map<String, Object>> frameEntries = new ArrayList<>(results.size());
             final List<Map<String, Object>> imageBlocks = new ArrayList<>();
@@ -287,7 +301,10 @@ public final class McpAnimationFrameDomain {
             output.put("filter", projectFilter(req.filter()));
             output.put("frames", List.copyOf(frameEntries));
             output.put("diagnostics", List.copyOf(aggregateDiagnostics));
+            enforceMetadataBudget(output);
             return McpPoseGridDomain.envelope(output, imageBlocks);
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
             return failureEnvelope(failure);
         }
@@ -299,7 +316,9 @@ public final class McpAnimationFrameDomain {
             final McpSoftwarePoseEvaluator.ModelPoseSnapshot poseSnap,
             final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled,
             final PreparedEvaluate req,
-            final double frame) {
+            final double frame,
+            final McpRequestRegistry.Cancellation cancellation) {
+        checkCancelled(cancellation);
         final McpAnimationFrameEvaluator.FrameEvaluation eval = McpAnimationFrameEvaluator.evaluateFrame(
                 animDoc, frame, bundle.baselineParameters(), bundle.baselinePartOpacities(), req.filter());
 
@@ -323,10 +342,12 @@ public final class McpAnimationFrameDomain {
                     eval.diagnostics());
         }
 
+        checkCancelled(cancellation);
         final BufferedImage rendered = McpSoftwarePoseEvaluator.renderPose(
                 compiled, eval.parameters(), eval.toPoseOverrides(), req.width(), req.height(), req.crop());
         final byte[] png;
         try {
+            checkCancelled(cancellation);
             png = encodePng(rendered);
         } finally {
             rendered.flush();
@@ -371,6 +392,8 @@ public final class McpAnimationFrameDomain {
                     includeForm,
                     new McpAnimationFrameEvaluator.TrackSelectionFilter(onlyTracks, excludeTracks),
                     expectedState));
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
             return new McpRegisteredTool.PrepareResult.Complete<>(failureEnvelope(failure));
         }
@@ -381,6 +404,8 @@ public final class McpAnimationFrameDomain {
             final CapturedBundle bundle = captureBundleOnUiThread(
                     prepared.sceneGuid(), prepared.expectedState(), prepared.includeFormAnimation(), false);
             return new CapturedTrace(prepared, bundle, null);
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
             return new CapturedTrace(prepared, null, failure);
         }
@@ -388,9 +413,15 @@ public final class McpAnimationFrameDomain {
 
     private Map<String, Object> computeTrace(final CapturedTrace captured) {
         if (captured.error() != null) {
+            if (captured.error() instanceof CancellationException cancelled) {
+                throw cancelled;
+            }
             return failureEnvelope(captured.error());
         }
         try {
+            final McpRequestRegistry.Cancellation cancellation = McpRequestRegistry.currentCancellation();
+            checkCancelled(cancellation);
+
             final PreparedTrace req = captured.prepared();
             final CapturedBundle bundle = captured.bundle();
             final McpAnimationSceneSnapshot.DocumentSnapshot animDoc = bundle.animationDocument();
@@ -463,7 +494,11 @@ public final class McpAnimationFrameDomain {
             output.put("finalParameters", toParameterList(finalParamsMap));
             output.put("finalPartOpacities", toPartOpacityList(finalPartsMap));
             output.put("diagnostics", List.copyOf(allDiagnostics));
+            checkCancelled(cancellation);
+            enforceMetadataBudget(output);
             return McpPoseGridDomain.envelope(output, List.of());
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
             return failureEnvelope(failure);
         }
@@ -599,6 +634,20 @@ public final class McpAnimationFrameDomain {
     }
 
     // ---- Helpers ----
+
+    private static void checkCancelled(final McpRequestRegistry.Cancellation cancellation) {
+        if (cancellation != null && cancellation.cancelled()) {
+            throw new CancellationException("MCP animation frame request was cancelled");
+        }
+    }
+
+    private static void enforceMetadataBudget(final Map<String, Object> output) {
+        final int serializedBytes = Json.stringify(output).getBytes(StandardCharsets.UTF_8).length;
+        if (serializedBytes > McpPoseGridDomain.MAX_METADATA_BYTES) {
+            throw new McpDomainSupport.Budget("Animation frame response metadata budget exceeded (" + serializedBytes
+                    + " > " + McpPoseGridDomain.MAX_METADATA_BYTES + ")");
+        }
+    }
 
     private static List<EvaluatedFrameOutput> awaitAll(final List<CompletableFuture<EvaluatedFrameOutput>> futures) {
         try {

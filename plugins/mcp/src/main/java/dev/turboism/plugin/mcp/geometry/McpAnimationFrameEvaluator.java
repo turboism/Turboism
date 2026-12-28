@@ -698,10 +698,18 @@ public final class McpAnimationFrameEvaluator {
                         "Form Animation override for " + objectTrack.objectName());
                 continue;
             }
-            final McpSoftwarePoseEvaluator.DrawableFormOverride override =
-                    interpolateFormTrack(objectTrack, effectiveFrame);
-            if (override != null) {
+            final InterpolatedFormResult interpolated = interpolateFormTrack(objectTrack, effectiveFrame);
+            if (interpolated != null) {
+                final McpSoftwarePoseEvaluator.DrawableFormOverride override = interpolated.override();
                 ctx.forms.put(objectTrack.objectGuid(), override);
+                final String reason = interpolated.linearlyInterpolated() ? REASON_APPROXIMATED : REASON_APPLIED;
+                final String note = interpolated.linearlyInterpolated()
+                        ? "Form Animation ("
+                                + objectTrack.scope().name()
+                                + ") for "
+                                + objectTrack.objectName()
+                                + " (linearly interpolated between keyframes; SDK keyframes do not expose Bezier handles for form curves)"
+                        : "Form Animation (" + objectTrack.scope().name() + ") for " + objectTrack.objectName();
                 ctx.addContribution(
                         CHANNEL_FORM,
                         objectTrack.objectGuid(),
@@ -714,8 +722,8 @@ public final class McpAnimationFrameEvaluator {
                         null,
                         override.opacity().map(Float::doubleValue).orElse(null),
                         1.0,
-                        REASON_APPLIED,
-                        "Form Animation (" + objectTrack.scope().name() + ") for " + objectTrack.objectName());
+                        reason,
+                        note);
             }
         }
     }
@@ -884,7 +892,7 @@ public final class McpAnimationFrameEvaluator {
         }
         final NestedFrameMapping nestedMapping = mapNestedSceneFrame(track, nestedScene, parentFrame);
         if (!nestedMapping.inRange()) {
-            // Record out-of-range skipped contributions for visibility in trace.
+            // Record out-of-range skipped contributions recursively for visibility in trace.
             activeSceneStack.add(linkedSceneGuid);
             try {
                 evaluateSceneTracksOutOfRange(
@@ -892,7 +900,9 @@ public final class McpAnimationFrameEvaluator {
                         nestedScene,
                         nestedMapping.nestedFrame(),
                         parentScenePath + "/" + nestedScene.name(),
-                        trackPath);
+                        trackPath,
+                        activeSceneStack,
+                        depth + 1);
             } finally {
                 activeSceneStack.remove(linkedSceneGuid);
             }
@@ -923,18 +933,62 @@ public final class McpAnimationFrameEvaluator {
             final McpAnimationSceneSnapshot.SceneSnapshot scene,
             final double frame,
             final String scenePath,
-            final String parentTrackPath) {
+            final String parentTrackPath,
+            final Set<String> activeSceneStack,
+            final int depth) {
         for (McpAnimationSceneSnapshot.TrackSnapshot track : scene.tracks()) {
-            final String trackPath = parentTrackPath.isEmpty() ? track.guid() : parentTrackPath + "/" + track.guid();
-            for (McpAnimationSceneSnapshot.AttributeSnapshot attr : track.attributes()) {
-                evaluateAttributeContribution(
-                        ctx, scene, scenePath, track, trackPath, attr, frame, REASON_OUT_OF_RANGE);
+            evaluateTrackOutOfRange(ctx, scene, track, frame, scenePath, parentTrackPath, activeSceneStack, depth);
+        }
+    }
+
+    private static void evaluateTrackOutOfRange(
+            final EvalContext ctx,
+            final McpAnimationSceneSnapshot.SceneSnapshot scene,
+            final McpAnimationSceneSnapshot.TrackSnapshot track,
+            final double frame,
+            final String scenePath,
+            final String parentTrackPath,
+            final Set<String> activeSceneStack,
+            final int depth) {
+        final String trackPath = parentTrackPath.isEmpty() ? track.guid() : parentTrackPath + "/" + track.guid();
+        for (McpAnimationSceneSnapshot.AttributeSnapshot attr : track.attributes()) {
+            evaluateAttributeContribution(ctx, scene, scenePath, track, trackPath, attr, frame, REASON_OUT_OF_RANGE);
+        }
+        if (track.formAnimation().isPresent()) {
+            evaluateFormAnimation(
+                    ctx,
+                    scene,
+                    scenePath,
+                    track,
+                    trackPath,
+                    track.formAnimation().get(),
+                    frame,
+                    REASON_OUT_OF_RANGE);
+        }
+        recordDynamicEffects(ctx, scene, scenePath, track, trackPath, REASON_OUT_OF_RANGE);
+        for (McpAnimationSceneSnapshot.TrackSnapshot child : track.children()) {
+            evaluateTrackOutOfRange(ctx, scene, child, frame, scenePath, trackPath, activeSceneStack, depth);
+        }
+        if (track.kind() == AnimationTrackKind.SCENE && track.linkedSceneGuid().isPresent()) {
+            final String linkedSceneGuid = track.linkedSceneGuid().get();
+            if (depth >= MAX_NESTED_SCENE_DEPTH || activeSceneStack.contains(linkedSceneGuid)) {
+                return;
             }
-            for (McpAnimationSceneSnapshot.TrackSnapshot child : track.children()) {
-                final String childPath = trackPath + "/" + child.guid();
-                for (McpAnimationSceneSnapshot.AttributeSnapshot attr : child.attributes()) {
-                    evaluateAttributeContribution(
-                            ctx, scene, scenePath, child, childPath, attr, frame, REASON_OUT_OF_RANGE);
+            final McpAnimationSceneSnapshot.SceneSnapshot nestedScene =
+                    ctx.document.scenesByGuid().get(linkedSceneGuid);
+            if (nestedScene != null) {
+                activeSceneStack.add(linkedSceneGuid);
+                try {
+                    evaluateSceneTracksOutOfRange(
+                            ctx,
+                            nestedScene,
+                            nestedScene.startFrame(),
+                            scenePath + "/" + nestedScene.name(),
+                            trackPath,
+                            activeSceneStack,
+                            depth + 1);
+                } finally {
+                    activeSceneStack.remove(linkedSceneGuid);
                 }
             }
         }
@@ -1073,7 +1127,10 @@ public final class McpAnimationFrameEvaluator {
         return Math.max(0.0, Math.min(1.0, weight));
     }
 
-    private static McpSoftwarePoseEvaluator.DrawableFormOverride interpolateFormTrack(
+    private record InterpolatedFormResult(
+            McpSoftwarePoseEvaluator.DrawableFormOverride override, boolean linearlyInterpolated) {}
+
+    private static InterpolatedFormResult interpolateFormTrack(
             final McpAnimationSceneSnapshot.FormObjectTrackSnapshot track, final double frame) {
         final List<McpAnimationSceneSnapshot.FormKeyframeSnapshot> keys = track.keyframes();
         if (keys.isEmpty()) {
@@ -1081,11 +1138,11 @@ public final class McpAnimationFrameEvaluator {
         }
         final McpAnimationSceneSnapshot.FormKeyframeSnapshot first = keys.get(0);
         if (frame <= first.frame()) {
-            return formOverrideFromKeyframe(track.scope(), first);
+            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), first), false);
         }
         final McpAnimationSceneSnapshot.FormKeyframeSnapshot last = keys.get(keys.size() - 1);
         if (frame >= last.frame()) {
-            return formOverrideFromKeyframe(track.scope(), last);
+            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), last), false);
         }
         int lo = 0;
         int hi = keys.size() - 1;
@@ -1100,10 +1157,10 @@ public final class McpAnimationFrameEvaluator {
         final McpAnimationSceneSnapshot.FormKeyframeSnapshot left = keys.get(lo);
         final McpAnimationSceneSnapshot.FormKeyframeSnapshot right = keys.get(hi);
         if (frame == left.frame()) {
-            return formOverrideFromKeyframe(track.scope(), left);
+            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), left), false);
         }
         if (frame == right.frame()) {
-            return formOverrideFromKeyframe(track.scope(), right);
+            return new InterpolatedFormResult(formOverrideFromKeyframe(track.scope(), right), false);
         }
         final double t = (frame - left.frame()) / ((double) right.frame() - (double) left.frame());
         float[] blendedPoints = null;
@@ -1132,8 +1189,10 @@ public final class McpAnimationFrameEvaluator {
                 leftState.flatMap(AnimationFormState::screenColor),
                 rightState.flatMap(AnimationFormState::screenColor),
                 t);
-        return new McpSoftwarePoseEvaluator.DrawableFormOverride(
-                track.scope(), blendedPoints, drawOrder, opacity, multiply, screen);
+        return new InterpolatedFormResult(
+                new McpSoftwarePoseEvaluator.DrawableFormOverride(
+                        track.scope(), blendedPoints, drawOrder, opacity, multiply, screen),
+                true);
     }
 
     private static McpSoftwarePoseEvaluator.DrawableFormOverride formOverrideFromKeyframe(
@@ -1193,14 +1252,14 @@ public final class McpAnimationFrameEvaluator {
         final Map<String, Integer> lastAppliedIndexByChannel = new HashMap<>();
         for (int i = 0; i < raw.size(); i++) {
             final Contribution c = raw.get(i);
-            if (REASON_APPLIED.equals(c.reason())) {
+            if (REASON_APPLIED.equals(c.reason()) || REASON_APPROXIMATED.equals(c.reason())) {
                 lastAppliedIndexByChannel.put(c.channelKind() + ":" + c.channelId(), i);
             }
         }
         final List<Contribution> result = new ArrayList<>(raw.size());
         for (int i = 0; i < raw.size(); i++) {
             final Contribution c = raw.get(i);
-            if (REASON_APPLIED.equals(c.reason())) {
+            if (REASON_APPLIED.equals(c.reason()) || REASON_APPROXIMATED.equals(c.reason())) {
                 final Integer winner = lastAppliedIndexByChannel.get(c.channelKind() + ":" + c.channelId());
                 if (winner != null && winner != i) {
                     result.add(c.withReason(REASON_OVERRIDDEN));

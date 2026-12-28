@@ -376,6 +376,25 @@ final class McpAnimationFrameEvaluatorTest {
         assertArrayEquals(new float[] {0.0F, 10.0F, 10.0F, 10.0F}, formOverride.points(), 1.0e-5F);
         assertEquals(Optional.of(150), formOverride.drawOrder());
         assertEquals(0.75F, formOverride.opacity().orElseThrow(), 1.0e-5F);
+        assertTrue(eval.contributions().stream()
+                .anyMatch(c -> McpAnimationFrameEvaluator.CHANNEL_FORM.equals(c.channelKind())
+                        && "drawable-guid-1".equals(c.channelId())
+                        && McpAnimationFrameEvaluator.REASON_APPROXIMATED.equals(c.reason())
+                        && c.note() != null
+                        && c.note().contains("linearly interpolated")
+                        && c.note().contains("Bezier")));
+
+        // Exact keyframe at frame 0 is tagged as applied (not approximated).
+        final var evalExact = McpAnimationFrameEvaluator.evaluateFrame(
+                doc,
+                0.0,
+                Map.of("ParamMouthOpenY", 0.0F, "ParamEyeLOpen", 1.0F),
+                Map.of(),
+                McpAnimationFrameEvaluator.TrackSelectionFilter.NONE);
+        assertTrue(evalExact.contributions().stream()
+                .anyMatch(c -> McpAnimationFrameEvaluator.CHANNEL_FORM.equals(c.channelKind())
+                        && "drawable-guid-1".equals(c.channelId())
+                        && McpAnimationFrameEvaluator.REASON_APPLIED.equals(c.reason())));
 
         // Dynamic effects explicitly reported as unsupported_dynamic_effect with bake guidance.
         assertTrue(eval.contributions().stream()
@@ -389,6 +408,182 @@ final class McpAnimationFrameEvaluatorTest {
                         && McpAnimationFrameEvaluator.REASON_UNSUPPORTED_DYNAMIC_EFFECT.equals(c.reason())));
         assertTrue(eval.diagnostics().stream().anyMatch(d -> d.contains("turboism.animation.bake")));
         assertTrue(eval.diagnostics().stream().anyMatch(d -> d.contains("turboism.motion_sync.apply")));
+    }
+
+    @Test
+    void evaluatesOutOfRangeNestedScenesRecursivelyIncludingDeepChildrenFormAndDynamicEffects() {
+        final var leafSceneAttr =
+                scalarParamAttr("attr-leaf-scene", "ParamAngleY", 0, 5.0, 30, 5.0, OptionalInt.empty());
+        final var leafSceneModel = modelTrack(
+                "leaf-scene-model", "LeafModel", 0, 30, 0, false, true, false, false, List.of(leafSceneAttr));
+        final var leafScene = new McpAnimationSceneSnapshot.SceneSnapshot(
+                "scene-leaf", "LeafScene", 0, 30, 30.0, 512, 512, false, 0, 30, 0, List.of(leafSceneModel));
+
+        final var deepParamAttr = scalarParamAttr("attr-deep", "ParamAngleX", 0, 15.0, 30, 15.0, OptionalInt.empty());
+        final var deepFormTrack = new McpAnimationSceneSnapshot.FormObjectTrackSnapshot(
+                "drawable-deep",
+                "DeepMesh",
+                AnimationFormScope.LOCAL,
+                List.of(new McpAnimationSceneSnapshot.FormKeyframeSnapshot(
+                        0, List.of(new AnimationFormPoint(1.0, 2.0)), Optional.empty())),
+                Optional.empty());
+        final var deepLeafTrack = new McpAnimationSceneSnapshot.TrackSnapshot(
+                "deep-model",
+                "DeepModel",
+                AnimationTrackKind.LIVE2D_MODEL,
+                0,
+                30,
+                0,
+                false,
+                true,
+                false,
+                false,
+                true,
+                Optional.of("model-1"),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(deepParamAttr),
+                Optional.of(new McpAnimationSceneSnapshot.FormAnimationSnapshot(List.of(deepFormTrack))),
+                Optional.empty(),
+                Optional.of(new AnimationLipSyncEffect(
+                        true,
+                        "DeepLipSync",
+                        List.of(new ParameterId("ParamMouthOpenY")),
+                        Optional.empty(),
+                        false,
+                        false)),
+                Optional.empty(),
+                Optional.empty(),
+                List.of());
+        final var innerGroup = new McpAnimationSceneSnapshot.TrackSnapshot(
+                "grp-inner",
+                "InnerGroup",
+                AnimationTrackKind.GROUP,
+                0,
+                30,
+                0,
+                false,
+                true,
+                false,
+                false,
+                true,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(deepLeafTrack));
+        final var outerGroup = new McpAnimationSceneSnapshot.TrackSnapshot(
+                "grp-outer",
+                "OuterGroup",
+                AnimationTrackKind.GROUP,
+                0,
+                30,
+                0,
+                false,
+                true,
+                false,
+                false,
+                true,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(innerGroup));
+        final var nestedLeafRef = new McpAnimationSceneSnapshot.TrackSnapshot(
+                "mid-to-leaf",
+                "LeafRef",
+                AnimationTrackKind.SCENE,
+                0,
+                30,
+                0,
+                false,
+                true,
+                false,
+                false,
+                true,
+                Optional.empty(),
+                Optional.of("scene-leaf"),
+                Optional.empty(),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of());
+        final var midScene = new McpAnimationSceneSnapshot.SceneSnapshot(
+                "scene-mid", "MidScene", 0, 30, 30.0, 512, 512, false, 0, 30, 0, List.of(outerGroup, nestedLeafRef));
+
+        // Root scene track starts at frame 10; evaluating at frame 0 puts the entire nested subtree out of range.
+        final var rootSceneRef = new McpAnimationSceneSnapshot.TrackSnapshot(
+                "root-to-mid",
+                "MidRef",
+                AnimationTrackKind.SCENE,
+                10,
+                20,
+                0,
+                false,
+                true,
+                false,
+                false,
+                true,
+                Optional.empty(),
+                Optional.of("scene-mid"),
+                Optional.empty(),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of());
+        final var rootScene = new McpAnimationSceneSnapshot.SceneSnapshot(
+                "scene-root", "RootScene", 0, 60, 30.0, 512, 512, false, 0, 60, 0, List.of(rootSceneRef));
+
+        final var doc = new McpAnimationSceneSnapshot.DocumentSnapshot(
+                "DeepOutOfRangeAnim",
+                "scene-root",
+                Map.of("scene-root", rootScene, "scene-mid", midScene, "scene-leaf", leafScene));
+
+        final var eval = McpAnimationFrameEvaluator.evaluateFrame(
+                doc,
+                0.0,
+                Map.of("ParamAngleX", 0.0F, "ParamAngleY", 0.0F, "ParamMouthOpenY", 0.0F),
+                Map.of(),
+                McpAnimationFrameEvaluator.TrackSelectionFilter.NONE);
+
+        assertEquals(0.0F, eval.parameters().get("ParamAngleX"), 1.0e-5F);
+        assertEquals(0.0F, eval.parameters().get("ParamAngleY"), 1.0e-5F);
+        assertTrue(eval.formOverrides().isEmpty());
+
+        assertTrue(eval.contributions().stream()
+                .anyMatch(c -> "root-to-mid/grp-outer/grp-inner/deep-model".equals(c.trackPath())
+                        && "ParamAngleX".equals(c.channelId())
+                        && McpAnimationFrameEvaluator.REASON_OUT_OF_RANGE.equals(c.reason())));
+        assertTrue(eval.contributions().stream()
+                .anyMatch(c -> "root-to-mid/grp-outer/grp-inner/deep-model".equals(c.trackPath())
+                        && McpAnimationFrameEvaluator.CHANNEL_FORM.equals(c.channelKind())
+                        && "drawable-deep".equals(c.channelId())
+                        && McpAnimationFrameEvaluator.REASON_OUT_OF_RANGE.equals(c.reason())));
+        assertTrue(eval.contributions().stream()
+                .anyMatch(c -> "root-to-mid/grp-outer/grp-inner/deep-model".equals(c.trackPath())
+                        && "CMvEffect_LipSync".equals(c.effectId())
+                        && McpAnimationFrameEvaluator.REASON_OUT_OF_RANGE.equals(c.reason())));
+        assertTrue(eval.contributions().stream()
+                .anyMatch(c -> "root-to-mid/mid-to-leaf/leaf-scene-model".equals(c.trackPath())
+                        && "RootScene/MidScene/LeafScene".equals(c.scenePath())
+                        && "ParamAngleY".equals(c.channelId())
+                        && McpAnimationFrameEvaluator.REASON_OUT_OF_RANGE.equals(c.reason())));
     }
 
     private static McpAnimationSceneSnapshot.AttributeSnapshot scalarParamAttr(

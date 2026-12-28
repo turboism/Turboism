@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -21,9 +22,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
@@ -221,6 +225,115 @@ final class McpAnimationFrameDomainTest {
         }
     }
 
+    @Test
+    void enforcesMetadataByteBudgetForEvaluateAndTrace() {
+        final var ui = new RecordingUiScheduler();
+        try {
+            // 600 wide-ID parameters stay under MAX_PARAMETER_BYTES (128 KiB) for a single state snapshot,
+            // but exceed McpPoseGridDomain.MAX_METADATA_BYTES (240 KiB) across 16 frames in evaluate
+            // and across 600 contributions + finalParameters in unfiltered trace.
+            final var fixture = new Fixture(ui, 600, null);
+            final var catalog = fixture.domain.tools();
+
+            final List<Integer> sixteenFrames = List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+            final Map<String, Object> evalBudget = structured(
+                    catalog.call(McpAnimationFrameDomain.EVALUATE, Map.of("frames", sixteenFrames, "render", false)));
+            assertEquals(false, evalBudget.get("ok"), evalBudget::toString);
+            assertEquals("BUDGET_EXCEEDED", evalBudget.get("error"));
+            assertTrue(
+                    String.valueOf(evalBudget.get("message")).contains("metadata budget exceeded"),
+                    evalBudget::toString);
+
+            final Map<String, Object> traceBudget =
+                    structured(catalog.call(McpAnimationFrameDomain.TRACE, Map.of("frame", 0)));
+            assertEquals(false, traceBudget.get("ok"), traceBudget::toString);
+            assertEquals("BUDGET_EXCEEDED", traceBudget.get("error"));
+            assertTrue(
+                    String.valueOf(traceBudget.get("message")).contains("metadata budget exceeded"),
+                    traceBudget::toString);
+
+            // Narrowing trace to a single parameterId stays well under budget and succeeds.
+            final Map<String, Object> filteredTrace = structured(catalog.call(
+                    McpAnimationFrameDomain.TRACE, Map.of("frame", 0, "parameterId", Fixture.wideParamId(0))));
+            assertEquals(true, filteredTrace.get("ok"), filteredTrace::toString);
+        } finally {
+            ui.close();
+        }
+    }
+
+    @Test
+    void observesCancellationInParallelMultiFrameAndSingleFrameEvaluation() {
+        final var ui = new RecordingUiScheduler();
+        final ExecutorService backing = Executors.newFixedThreadPool(2);
+        try {
+            final McpRequestRegistry registry = new McpRequestRegistry();
+            final AtomicInteger submittedTasks = new AtomicInteger();
+            final ExecutorService cancellingExecutor = new AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    backing.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return backing.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return backing.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return backing.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(final long timeout, final TimeUnit unit) throws InterruptedException {
+                    return backing.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(final Runnable command) {
+                    if (submittedTasks.incrementAndGet() == 1) {
+                        registry.cancel("sess-cancel", "req-parallel");
+                    }
+                    backing.execute(command);
+                }
+            };
+
+            final var fixture = new Fixture(ui, 1, cancellingExecutor);
+            final var catalog = fixture.domain.tools();
+
+            // Parallel multi-frame path: cancellation triggered after UI snapshot while dispatching workers
+            // must propagate CancellationException rather than returning a failure envelope.
+            try (var ignored = registry.enter("sess-cancel", "req-parallel")) {
+                assertThrows(
+                        CancellationException.class,
+                        () -> catalog.call(
+                                McpAnimationFrameDomain.EVALUATE,
+                                Map.of("frames", List.of(0, 10, 20, 30), "width", 64, "height", 64)));
+            }
+            assertTrue(submittedTasks.get() >= 1);
+
+            // Single-frame evaluate and trace paths also propagate CancellationException when cancelled.
+            try (var ignored = registry.enter("sess-cancel", "req-single")) {
+                registry.cancel("sess-cancel", "req-single");
+                assertThrows(
+                        CancellationException.class,
+                        () -> catalog.callRaw(
+                                McpAnimationFrameDomain.EVALUATE, Map.of("frames", List.of(0), "render", false)));
+                assertThrows(
+                        CancellationException.class,
+                        () -> catalog.callRaw(McpAnimationFrameDomain.TRACE, Map.of("frame", 0)));
+            }
+        } finally {
+            backing.shutdownNow();
+            ui.close();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> structured(final Map<String, Object> envelope) {
         return (Map<String, Object>) envelope.get("structuredContent");
@@ -274,13 +387,24 @@ final class McpAnimationFrameDomainTest {
         final McpAnimationFrameDomain domain;
 
         Fixture(final UiScheduler ui) {
-            final AnimationAttribute baseParamAttr = fakeAttr("attr-base", "ParamAngleX", null, 0, 10.0, 30, 10.0);
+            this(ui, 1, null);
+        }
+
+        Fixture(final UiScheduler ui, final int parameterCount, final ExecutorService customExecutor) {
+            final List<AnimationAttribute> baseAttrs = new ArrayList<>();
+            if (parameterCount <= 1) {
+                baseAttrs.add(fakeAttr("attr-base", "ParamAngleX", null, 0, 10.0, 30, 10.0));
+            } else {
+                for (int i = 0; i < parameterCount; i++) {
+                    baseAttrs.add(fakeAttr("attr-base-" + i, wideParamId(i), null, 0, i * 0.1, 30, i * 0.2));
+                }
+            }
             final AnimationAttribute overrideParamAttr =
                     fakeAttr("attr-override", "ParamAngleX", null, 0, 20.0, 30, 20.0);
             final AnimationAttribute overridePartAttr = fakeAttr("attr-part", null, "PartBody", 0, 0.25, 30, 0.25);
             final AnimationAttribute mutedParamAttr = fakeAttr("attr-muted", "ParamAngleX", null, 0, -30.0, 30, -30.0);
 
-            final AnimationTrack baseTrack = fakeTrack("track-base", "Base", false, baseSolo, List.of(baseParamAttr));
+            final AnimationTrack baseTrack = fakeTrack("track-base", "Base", false, baseSolo, baseAttrs);
             final AnimationTrack overrideTrack = fakeTrack(
                     "track-override", "Override", false, overrideSolo, List.of(overrideParamAttr, overridePartAttr));
             final AnimationTrack mutedTrack =
@@ -288,11 +412,17 @@ final class McpAnimationFrameDomainTest {
 
             final AnimationScene scene = fakeScene(List.of(baseTrack, overrideTrack, mutedTrack));
             final AnimationDocument animDoc = fakeAnimationDocument(List.of(scene));
-            final CubismModel model = fakeModel(animDoc);
+            final CubismModel model = fakeModel(animDoc, parameterCount);
             final CubismFacade cubism = fakeCubism(model);
             final McpExecutionBridge execution = new McpExecutionBridge(ui);
             final McpRenderDomain render = new McpRenderDomain(cubism, execution);
-            this.domain = new McpAnimationFrameDomain(cubism, execution, render);
+            this.domain = customExecutor == null
+                    ? new McpAnimationFrameDomain(cubism, execution, render)
+                    : new McpAnimationFrameDomain(cubism, execution, render, customExecutor);
+        }
+
+        static String wideParamId(final int index) {
+            return String.format("ParamHighDensityChannel_%04d_abcdefghijklmnopqrstuvwxyz_payload", index);
         }
 
         private AnimationAttribute fakeAttr(
@@ -430,27 +560,15 @@ final class McpAnimationFrameDomainTest {
             };
         }
 
-        private CubismModel fakeModel(final AnimationDocument animDoc) {
-            final Parameter param = (Parameter) Proxy.newProxyInstance(
-                    Parameter.class.getClassLoader(),
-                    new Class<?>[] {Parameter.class},
-                    (proxy, method, args) -> switch (method.getName()) {
-                        case "id" -> new ParameterId("ParamAngleX");
-                        case "guid" -> "param-guid-x";
-                        case "getMinimumValue" -> -30.0F;
-                        case "getMaximumValue" -> 30.0F;
-                        case "getDefaultValue" -> 0.0F;
-                        case "getValue" -> liveParamValue.get();
-                        case "setValue" -> {
-                            paramWriteCount.incrementAndGet();
-                            liveParamValue.set((Float) args[0]);
-                            yield null;
-                        }
-                        case "repeat" -> Optional.of(false);
-                        case "getParameterBindings" -> List.of();
-                        case "keyValues" -> floats(-30.0F, 0.0F, 30.0F);
-                        default -> throw new UnsupportedOperationException(method.getName());
-                    });
+        private CubismModel fakeModel(final AnimationDocument animDoc, final int parameterCount) {
+            final List<Parameter> paramList = new ArrayList<>(Math.max(1, parameterCount));
+            if (parameterCount <= 1) {
+                paramList.add(fakeParameter("ParamAngleX", "param-guid-x", true));
+            } else {
+                for (int i = 0; i < parameterCount; i++) {
+                    paramList.add(fakeParameter(wideParamId(i), "param-guid-" + i, false));
+                }
+            }
 
             final Part part = (Part) Proxy.newProxyInstance(
                     Part.class.getClassLoader(),
@@ -505,7 +623,7 @@ final class McpAnimationFrameDomainTest {
             final Parameters params = (Parameters) Proxy.newProxyInstance(
                     Parameters.class.getClassLoader(),
                     new Class<?>[] {Parameters.class},
-                    (proxy, method, args) -> "all".equals(method.getName()) ? List.of(param) : List.of());
+                    (proxy, method, args) -> "all".equals(method.getName()) ? paramList : List.of());
 
             final Parts parts = (Parts) Proxy.newProxyInstance(
                     Parts.class.getClassLoader(),
@@ -534,6 +652,31 @@ final class McpAnimationFrameDomainTest {
                         case "deformers" -> deformers;
                         case "canvas" -> canvas;
                         case "openReadScope" -> (CubismModel.ReadScope) () -> {};
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+        }
+
+        private Parameter fakeParameter(final String id, final String guid, final boolean trackWrites) {
+            return (Parameter) Proxy.newProxyInstance(
+                    Parameter.class.getClassLoader(),
+                    new Class<?>[] {Parameter.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "id" -> new ParameterId(id);
+                        case "guid" -> guid;
+                        case "getMinimumValue" -> -30.0F;
+                        case "getMaximumValue" -> 30.0F;
+                        case "getDefaultValue" -> 0.0F;
+                        case "getValue" -> trackWrites ? liveParamValue.get() : 0.0F;
+                        case "setValue" -> {
+                            if (trackWrites) {
+                                paramWriteCount.incrementAndGet();
+                                liveParamValue.set((Float) args[0]);
+                            }
+                            yield null;
+                        }
+                        case "repeat" -> Optional.of(false);
+                        case "getParameterBindings" -> List.of();
+                        case "keyValues" -> floats(-30.0F, 0.0F, 30.0F);
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
         }
