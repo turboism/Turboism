@@ -118,6 +118,17 @@ class SemanticHistoryContractParityTest {
     private static final Pattern PRIMITIVE_NUMERIC_DECL_PATTERN =
             Pattern.compile("\\b(?:byte|short|int|long|float|double)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
 
+    private static final Pattern FORBIDDEN_TO_STRING_SELECTOR_PATTERN =
+            Pattern.compile("\"((?:[^\"\\n]*\\.)?to-string)\"");
+
+    private static final Pattern HARDCODED_HISTORY_TARGET_ID_LITERAL_PATTERN =
+            Pattern.compile("new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryTarget\\s*\\(\\s*[^,]+,\\s*"
+                    + "(?:Optional\\.of(?:Nullable)?\\s*\\(\\s*\"([^\"]+)\"|[^,;]*\\?\\s*\"([^\"]+)\")");
+
+    private static final Pattern READ_FIELD_TO_OPTIONAL_TEXT_PATTERN =
+            Pattern.compile("readField\\s*\\(\\s*[^,]+,\\s*([A-Z][A-Z0-9_.]*)\\s*,[^)]*\\)\\s*"
+                    + "\\.flatMap\\s*\\(\\s*[a-zA-Z_][a-zA-Z0-9_]*\\s*->\\s*optionalText\\s*\\(");
+
     private static final Set<String> LEGACY_COMPAT_PAINT_TOKENS = Set.of("PAINT_NAMED");
 
     @Test
@@ -491,6 +502,19 @@ class SemanticHistoryContractParityTest {
                         final String raw = String.valueOf(rawObj);
                         return HistoryVocabulary.encodeValueToken("MOVIE_DURATION", raw);
                     }
+                    static Optional<String> badToStringSummarySelector() {
+                        return readSummaryText("to-string");
+                    }
+                    static Optional<String> badQualifiedToStringSelector() {
+                        return invoke("cubism.editor-swing-history.summary.point-shape-fill.to-string");
+                    }
+                    static HistoryTarget badHardcodedTargetId() {
+                        return new HistoryTarget("EDITABLE_MESH", Optional.of("stroke-data"), Optional.empty());
+                    }
+                    static HistoryTarget badTernaryHardcodedTargetId(String id) {
+                        return new HistoryTarget(
+                                "EDITABLE_MESH", Optional.of(id.isEmpty() ? "editable-mesh" : id), Optional.empty());
+                    }
                 }
                 """;
         final List<String> violations = new ArrayList<>();
@@ -555,6 +579,98 @@ class SemanticHistoryContractParityTest {
                         .anyMatch(v -> v.contains("String.valueOf(rawObj)") && v.contains("SyntheticDecoder.java:56")),
                 "Expected violation for pre-assigned String.valueOf(rawObj) passed to encodeValueToken at line 56: "
                         + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("to-string") && v.contains("SyntheticDecoder.java:59")),
+                "Expected violation for to-string summary selector at line 59: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v ->
+                                v.contains("point-shape-fill.to-string") && v.contains("SyntheticDecoder.java:62")),
+                "Expected violation for qualified .to-string selector at line 62: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("stroke-data") && v.contains("SyntheticDecoder.java:65")),
+                "Expected violation for hardcoded HistoryTarget id 'stroke-data' at line 65: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("editable-mesh") && v.contains("SyntheticDecoder.java:69")),
+                "Expected violation for hardcoded ternary HistoryTarget id 'editable-mesh' at line 69: " + violations);
+    }
+
+    @Test
+    void swingOptionalTextBoundaryRejectsNonCharSequenceAndDecodersOnlyPassStringFieldsToOptionalText()
+            throws IOException {
+        final Path swingSupportPath = Path.of(
+                "src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUndoDecoderSupport.java");
+        final String strippedSupport =
+                stripJavaCommentsPreservingLines(Files.readString(swingSupportPath, StandardCharsets.UTF_8));
+        final int methodIdx = strippedSupport.indexOf("static Optional<String> optionalText(");
+        assertTrue(methodIdx >= 0, "Expected SwingUndoDecoderSupport.optionalText declaration");
+        final int openBrace = strippedSupport.indexOf('{', methodIdx);
+        final int closeBrace = findMatchingDelimiter(strippedSupport, openBrace, '{', '}');
+        assertTrue(closeBrace > openBrace, "Expected well-formed optionalText method body");
+        final String optionalTextBody = strippedSupport.substring(openBrace, closeBrace + 1);
+        assertTrue(
+                optionalTextBody.contains("instanceof CharSequence"),
+                "SwingUndoDecoderSupport.optionalText must guard with instanceof CharSequence");
+        assertFalse(
+                optionalTextBody.contains("String.valueOf("),
+                "SwingUndoDecoderSupport.optionalText must not invoke String.valueOf(Object)");
+
+        final Path swingJson = Path.of("../compatibility/cubism/verification-src/editor-swing-history.json");
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(swingJson, StandardCharsets.UTF_8));
+        final Map<String, String> aliasDescriptors = new LinkedHashMap<>();
+        for (final JsonNode selector : root.path("selectors")) {
+            final JsonNode base = selector.path("base");
+            final String alias = base.path("alias").asText("");
+            final String descriptor = base.path("descriptor").asText("");
+            if (!alias.isEmpty() && !descriptor.isEmpty()) {
+                aliasDescriptors.put(alias, descriptor);
+            }
+        }
+
+        final Path sliceLoaderPath =
+                Path.of("src/main/java/dev/turboism/mapping/verification/EditorSwingHistorySliceLoader.java");
+        final Map<String, String> loaderConstants = extractStringConstants(
+                stripJavaCommentsPreservingLines(Files.readString(sliceLoaderPath, StandardCharsets.UTF_8)));
+
+        final Path decoderRoot = Path.of("src/main/java/dev/turboism/adapter/cubism/editor/history/decoder");
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(decoderRoot)) {
+            final List<Path> javaFiles = stream.filter(path -> path.toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            for (final Path file : javaFiles) {
+                final String stripped =
+                        stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
+                final Map<String, String> localConstants = extractStringConstants(stripped);
+                final Matcher m = READ_FIELD_TO_OPTIONAL_TEXT_PATTERN.matcher(stripped);
+                while (m.find()) {
+                    final String token = m.group(1);
+                    final String constName = token.contains(".") ? token.substring(token.lastIndexOf('.') + 1) : token;
+                    final String alias = localConstants.getOrDefault(constName, loaderConstants.get(constName));
+                    if (alias == null) {
+                        continue;
+                    }
+                    final String descriptor = aliasDescriptors.get(alias);
+                    if (descriptor != null
+                            && !"Ljava/lang/String;".equals(descriptor)
+                            && !"Ljava/lang/CharSequence;".equals(descriptor)) {
+                        violations.add("Non-text field '"
+                                + alias
+                                + "' ("
+                                + descriptor
+                                + ") passed directly to optionalText at "
+                                + file.normalize()
+                                + ":"
+                                + lineNumber(stripped, m.start()));
+                    }
+                }
+            }
+        }
+        assertTrue(
+                violations.isEmpty(),
+                "Found non-text host fields passed directly to optionalText:\n  - "
+                        + String.join("\n  - ", violations));
     }
 
     @Test
@@ -643,6 +759,26 @@ class SemanticHistoryContractParityTest {
                     + lineNumber(codeOnly, simpleNameMatcher.start()));
         }
         scanUnguardedStringValueOfInEncodeValueToken(codeOnly, displayPath, violations);
+        final Matcher toStringSelectorMatcher = FORBIDDEN_TO_STRING_SELECTOR_PATTERN.matcher(stripped);
+        while (toStringSelectorMatcher.find()) {
+            violations.add("Forbidden .to-string selector reference '"
+                    + toStringSelectorMatcher.group(1)
+                    + "' in decoder at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, toStringSelectorMatcher.start()));
+        }
+        final Matcher hardcodedTargetIdMatcher = HARDCODED_HISTORY_TARGET_ID_LITERAL_PATTERN.matcher(stripped);
+        while (hardcodedTargetIdMatcher.find()) {
+            final int groupIdx = hardcodedTargetIdMatcher.group(1) != null ? 1 : 2;
+            final String literal = hardcodedTargetIdMatcher.group(groupIdx);
+            violations.add("Hardcoded HistoryTarget id literal '"
+                    + literal
+                    + "' in decoder at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, hardcodedTargetIdMatcher.start(groupIdx)));
+        }
     }
 
     private static void scanRawEnumToStringViolations(

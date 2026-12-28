@@ -156,14 +156,14 @@ final class SwingUndoDecoderSupport {
     }
 
     static Optional<String> optionalText(final Object value, final int maxLength) {
-        if (value == null) {
+        if (!(value instanceof CharSequence text)) {
             return Optional.empty();
         }
-        final String sanitized = sanitize(String.valueOf(value), maxLength);
+        final String sanitized = sanitize(text, maxLength);
         return sanitized.isEmpty() ? Optional.empty() : Optional.of(sanitized);
     }
 
-    static String sanitize(final String raw, final int maxLength) {
+    static String sanitize(final CharSequence raw, final int maxLength) {
         if (raw == null) {
             return "";
         }
@@ -462,10 +462,6 @@ final class SwingUndoDecoderSupport {
 
     private static Optional<String> formatPointShapeFill(
             final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
-        final Optional<String> text = readSummaryText(resolver, group, "to-string", value);
-        if (text.isPresent()) {
-            return text;
-        }
         return readSummaryMember(resolver, group, "stroke-opacity", value)
                 .filter(Number.class::isInstance)
                 .map(Number.class::cast)
@@ -492,10 +488,6 @@ final class SwingUndoDecoderSupport {
 
     private static Optional<String> formatSourceRegionPsdLayer(
             final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
-        final Optional<String> text = readSummaryText(resolver, group, "to-string", value);
-        if (text.isPresent()) {
-            return text;
-        }
         final Optional<String> sourceImage = readSummaryMember(resolver, group, "source-image", value)
                 .flatMap(rawSource -> formatValue(resolver, rawSource, depth + 1));
         if (sourceImage.isPresent()) {
