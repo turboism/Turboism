@@ -19,6 +19,7 @@ psd.clip-mask-import.preview.skip-row
 psd.clip-mask-import.preview.skipped
 psd.clip-mask-import.preview.title
 psd.clip-mask-import.progress.applying
+psd.clip-mask-import.progress.cancel
 psd.clip-mask-import.progress.confirming
 psd.clip-mask-import.progress.preparing
 psd.clip-mask-import.progress.title
@@ -30,7 +31,12 @@ psd.clip-mask-import.skip.no-resolved-masks
 psd.clip-mask-import.skip.target-unresolved
 psd.clip-mask-import.sources
 psd.clip-mask-import.sources.add
+psd.clip-mask-import.sources.cancel
 psd.clip-mask-import.sources.confirm
+psd.clip-mask-import.sources.empty
+psd.clip-mask-import.sources.error.denied
+psd.clip-mask-import.sources.error.read
+psd.clip-mask-import.sources.error.unavailable
 psd.clip-mask-import.sources.overwrite
 psd.clip-mask-import.sources.relationship
 psd.clip-mask-import.sources.summary

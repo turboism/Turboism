@@ -103,7 +103,7 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
             ADMISSION,
             FEATURE_NAME,
             VerifiedRenderPassTraversalInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedRenderPassTraversalInstaller::targets, VerifiedRenderPassTraversalInstaller::sitesProven),
             (target, launch) -> {
                 final RenderPassTraversalBridge bridge =

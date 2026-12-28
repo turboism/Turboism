@@ -1882,6 +1882,125 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void formAnimationReadObjectSnapshotsUsesSingleEdtDispatchAndSingleInterpolationPerTrack() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var rootTrack =
+                (GroupTrack) sceneDocument(fixture, 0).sceneSource().rootTrack();
+        final var formAnimSet = ((ModelTrack) rootTrack.childTracks().get(0)).formAnimationSet();
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.02"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final var formAnim = scene.tracks().get(0).formAnimation().orElseThrow();
+
+        final int globalCount = 5;
+        final int localCount = 3;
+        for (int i = 0; i < globalCount; i++) {
+            final String guid = String.format("00000000-0000-0000-0000-0000000010%02d", i);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
+            formAnim.updateKeyframePoints(
+                    guid,
+                    dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                    10,
+                    List.of(
+                            new dev.turboism.sdk.cubism.model.AnimationFormPoint(10.0 + i, 20.0 + i),
+                            new dev.turboism.sdk.cubism.model.AnimationFormPoint(30.0 + i, 40.0 + i)));
+        }
+        for (int i = 0; i < localCount; i++) {
+            final String guid = String.format("00000000-0000-0000-0000-0000000020%02d", i);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 0, false);
+            formAnim.createKeyframe(guid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 10, false);
+        }
+
+        // Reset counters before batch snapshot read from a non-EDT thread
+        formAnimSet.formMapCalls = 0;
+        formAnimSet.formMapOnEdtCalls = 0;
+        formAnimSet.globalFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+        formAnimSet.localFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+
+        final var snapshots = formAnim.readObjectSnapshots(
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.of(5));
+        assertEquals(globalCount + localCount, snapshots.size());
+        // Single pass per scope (1 GLOBAL + 1 LOCAL), zero O(N^2) findKeyForms rescans, all on EDT
+        assertEquals(2, formAnimSet.formMapCalls);
+        assertEquals(2, formAnimSet.formMapOnEdtCalls);
+        for (FormKeyForms keyForms : formAnimSet.globalFormMap.values()) {
+            assertEquals(1, keyForms.interpolatedFormCalls);
+        }
+        for (FormKeyForms keyForms : formAnimSet.localFormMap.values()) {
+            assertEquals(1, keyForms.interpolatedFormCalls);
+        }
+        for (var snapshot : snapshots) {
+            assertTrue(snapshot.timeRemappingAttribute().isPresent());
+            assertTrue(snapshot.interpolatedFormState().isPresent());
+            assertEquals(
+                    2, snapshot.interpolatedFormState().orElseThrow().points().size());
+        }
+
+        // Scope + objectGuid filter touches only the requested scope map once and interpolates only the matched track
+        formAnimSet.formMapCalls = 0;
+        formAnimSet.formMapOnEdtCalls = 0;
+        formAnimSet.globalFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+        formAnimSet.localFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+
+        final String targetGuid = "00000000-0000-0000-0000-000000001002";
+        final var filtered = formAnim.readObjectSnapshots(
+                java.util.Optional.of(dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL),
+                java.util.Optional.of(targetGuid),
+                java.util.Optional.of(5));
+        assertEquals(1, filtered.size());
+        assertEquals(targetGuid, filtered.get(0).track().objectGuid());
+        assertEquals(1, formAnimSet.formMapCalls);
+        assertEquals(1, formAnimSet.formMapOnEdtCalls);
+        assertEquals(
+                1,
+                formAnimSet.globalFormMap.values().stream()
+                        .mapToInt(kf -> kf.interpolatedFormCalls)
+                        .sum());
+        assertEquals(
+                0,
+                formAnimSet.localFormMap.values().stream()
+                        .mapToInt(kf -> kf.interpolatedFormCalls)
+                        .sum());
+        // Midpoint at frame 5 between (0, 0) and (12, 22) is (6, 11)
+        assertEquals(
+                6.0,
+                filtered.get(0)
+                        .interpolatedFormState()
+                        .orElseThrow()
+                        .points()
+                        .get(0)
+                        .x(),
+                1e-4);
+        assertEquals(
+                11.0,
+                filtered.get(0)
+                        .interpolatedFormState()
+                        .orElseThrow()
+                        .points()
+                        .get(0)
+                        .y(),
+                1e-4);
+
+        // Without sampleFrame, zero interpolations occur
+        formAnimSet.formMapCalls = 0;
+        formAnimSet.globalFormMap.values().forEach(kf -> kf.interpolatedFormCalls = 0);
+        final var noSample = formAnim.readObjectSnapshots(
+                java.util.Optional.of(dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL),
+                java.util.Optional.empty(),
+                java.util.Optional.empty());
+        assertEquals(globalCount, noSample.size());
+        assertEquals(1, formAnimSet.formMapCalls);
+        assertEquals(
+                0,
+                formAnimSet.globalFormMap.values().stream()
+                        .mapToInt(kf -> kf.interpolatedFormCalls)
+                        .sum());
+        assertTrue(noSample.stream().allMatch(s -> s.interpolatedFormState().isEmpty()));
+    }
+
+    @Test
     void clampUnitIfNearBoundaryBehavior() {
         final float eps =
                 dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.UNIT_CLAMP_EPSILON;

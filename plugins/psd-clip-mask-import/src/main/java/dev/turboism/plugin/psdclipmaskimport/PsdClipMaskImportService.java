@@ -116,27 +116,35 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         return importClipMasks(PsdClipMaskImportProgress.noop(), selection, null);
     }
 
-    private void chooseAndImport(final PsdClipMaskImportProgress progress) {
+    ImportResult importClipMasks(final PsdClipMaskImportProgress progress, PsdSources selection) {
+        return importClipMasks(progress, selection, null);
+    }
+
+    void chooseAndImport(final PsdClipMaskImportProgress progress) {
         try {
             var model = models.active();
             var identity = currentIdentity(model);
             var selection = PsdSourceDialog.choose(context, model, planner, progress);
-            if (selection != null)
-                importClipMasks(
-                        progress,
-                        selection.sources(),
-                        new PlannedImport(identity, selection.plan(), Optional.of(selection.included())));
+            if (selection == null) {
+                if (progress.cancellationRequested()) notifyCancelled();
+                return;
+            }
+            importClipMasks(
+                    progress,
+                    selection.sources(),
+                    new PlannedImport(identity, selection.plan(), Optional.of(selection.included())));
         } catch (RuntimeException failure) {
-            if (!progress.cancellationRequested()) notifyFailed(new ImportResult(ImportOutcome.FAILED, 0, 0, 1));
+            if (progress.cancellationRequested()) notifyCancelled();
+            else notifyFailed(new ImportResult(ImportOutcome.FAILED, 0, 0, 1));
         }
     }
 
     private ImportResult importClipMasks(
             final PsdClipMaskImportProgress progress, PsdSources selection, PlannedImport confirmed) {
-        progress.preparing();
-        if (progress.cancellationRequested()) return cancelledResult();
+        if (confirmed == null) progress.preparing();
+        if (progress.cancellationRequested()) return notifyCancelled();
         final PlannedImport planned = confirmed == null ? buildPlannedImport(selection) : confirmed;
-        if (progress.cancellationRequested()) return cancelledResult();
+        if (progress.cancellationRequested()) return notifyCancelled();
         if (planned == null) {
             return notifyFailed(new ImportResult(ImportOutcome.FAILED, 0, 0, 1));
         }
@@ -148,20 +156,15 @@ public final class PsdClipMaskImportService implements AutoCloseable {
             return result;
         }
         if (confirmed == null) progress.awaitingConfirmation();
-        if (progress.cancellationRequested()) return cancelledResult();
+        if (progress.cancellationRequested()) return notifyCancelled();
         if (confirmed == null && !uiHost.confirmDialog(preview(plan))) {
-            if (progress.cancellationRequested()) return cancelledResult();
-            final ImportResult result = cancelledResult();
-            notify(
-                    "psd.clip-mask-import.cancelled",
-                    "WARNING",
-                    resultText(context.localization().text("psd.clip-mask-import.cancelled"), result));
-            return result;
+            return notifyCancelled();
         }
-        if (progress.cancellationRequested()) return cancelledResult();
+        if (progress.cancellationRequested()) return notifyCancelled();
         progress.applying();
+        progress.show();
         final ImportResult result = commit(planned, progress, selection);
-        if (progress.cancellationRequested()) return result;
+        if (result.outcome() == ImportOutcome.CANCELLED) return notifyCancelled();
         if (result.outcome() == ImportOutcome.FAILED) {
             return notifyFailed(result);
         }
@@ -401,6 +404,15 @@ public final class PsdClipMaskImportService implements AutoCloseable {
 
     private static ImportResult cancelledResult() {
         return new ImportResult(ImportOutcome.CANCELLED, 0, 0, 0);
+    }
+
+    private ImportResult notifyCancelled() {
+        final ImportResult result = cancelledResult();
+        notify(
+                "psd.clip-mask-import.cancelled",
+                "WARNING",
+                resultText(context.localization().text("psd.clip-mask-import.cancelled"), result));
+        return result;
     }
 
     private ImportResult notifyFailed(final ImportResult result) {

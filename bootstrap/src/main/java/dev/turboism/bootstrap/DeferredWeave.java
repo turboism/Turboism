@@ -21,6 +21,25 @@ interface DeferredWeave {
     Instrumentation instrumentation();
 
     /**
+     * Reports whether this weave's read-only target preparation can safely run on a worker thread
+     * before serial bridge publication and transformer registration.
+     *
+     * @return {@code true} when {@link #prepareReadOnly()} is safe to run concurrently
+     */
+    default boolean supportsParallelPrepare() {
+        return false;
+    }
+
+    /**
+     * Performs read-only target creation and modifiability checks without publishing bridges or
+     * registering transformers. Implementations that return {@code true} from
+     * {@link #supportsParallelPrepare()} must make this method safe for concurrent execution.
+     *
+     * @throws Exception when read-only target preparation fails
+     */
+    default void prepareReadOnly() throws Exception {}
+
+    /**
      * Prepares reviewed targets, publishes the bridge, and registers transformers without
      * retransforming yet, so one phase can combine retransformations into one safepoint.
      *
@@ -106,6 +125,16 @@ interface DeferredWeave {
         @Override
         public Instrumentation instrumentation() {
             return hook.context().instrumentation();
+        }
+
+        @Override
+        public boolean supportsParallelPrepare() {
+            return hook.supportsParallelPrepare();
+        }
+
+        @Override
+        public void prepareReadOnly() throws Exception {
+            hook.prepareReadOnly();
         }
 
         @Override

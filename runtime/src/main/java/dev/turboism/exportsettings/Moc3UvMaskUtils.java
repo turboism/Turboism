@@ -87,34 +87,73 @@ final class Moc3UvMaskUtils {
         if (radius <= 0) {
             return mask;
         }
-        boolean[] current = mask;
-        boolean[] next = new boolean[mask.length];
-        boolean[] spare = null;
+        return dilateMask(mask, width, height, radius, new MaskWorkspace());
+    }
+
+    /**
+     * Dilates a binary mask by {@code radius} four-connected steps without mutating {@code mask},
+     * reusing ping-pong scratch buffers inside {@code workspace} and returning an exact-length copy.
+     */
+    static boolean[] dilateMask(
+            final boolean[] mask, final int width, final int height, final int radius, final MaskWorkspace workspace) {
+        if (radius <= 0) {
+            return mask;
+        }
+        final int area = width * height;
+        if (area <= 0) {
+            return new boolean[0];
+        }
+        workspace.ensureCapacity(area);
+        boolean[] current = workspace.bufA;
+        boolean[] next = workspace.bufB;
+        dilateStep(mask, current, width, height);
+        for (int step = 1; step < radius; step++) {
+            dilateStep(current, next, width, height);
+            final boolean[] previous = current;
+            current = next;
+            next = previous;
+        }
+        return Arrays.copyOf(current, area);
+    }
+
+    /**
+     * Dilates the primary buffer ({@link MaskWorkspace#primary()}) by {@code radius} four-connected
+     * steps using ping-pong reuse inside {@code workspace}. The returned array is owned by
+     * {@code workspace} and valid in {@code [0, width * height)} until the next workspace operation.
+     */
+    static boolean[] dilateWorkspaceMask(
+            final MaskWorkspace workspace, final int width, final int height, final int radius) {
+        final int area = width * height;
+        if (area <= 0) {
+            return workspace.bufA;
+        }
+        workspace.ensureCapacity(area);
+        if (radius <= 0) {
+            return workspace.bufA;
+        }
+        boolean[] current = workspace.bufA;
+        boolean[] next = workspace.bufB;
         for (int step = 0; step < radius; step++) {
-            for (int y = 0; y < height; y++) {
-                final int row = y * width;
-                for (int x = 0; x < width; x++) {
-                    final int idx = row + x;
-                    next[idx] = current[idx]
-                            || (x > 0 && current[idx - 1])
-                            || (x + 1 < width && current[idx + 1])
-                            || (y > 0 && current[idx - width])
-                            || (y + 1 < height && current[idx + width]);
-                }
-            }
-            if (step == 0) {
-                current = next;
-                if (radius > 1) {
-                    spare = new boolean[mask.length];
-                    next = spare;
-                }
-            } else {
-                final boolean[] previous = current;
-                current = next;
-                next = previous;
-            }
+            dilateStep(current, next, width, height);
+            final boolean[] previous = current;
+            current = next;
+            next = previous;
         }
         return current;
+    }
+
+    private static void dilateStep(final boolean[] source, final boolean[] target, final int width, final int height) {
+        for (int y = 0; y < height; y++) {
+            final int row = y * width;
+            for (int x = 0; x < width; x++) {
+                final int idx = row + x;
+                target[idx] = source[idx]
+                        || (x > 0 && source[idx - 1])
+                        || (x + 1 < width && source[idx + 1])
+                        || (y > 0 && source[idx - width])
+                        || (y + 1 < height && source[idx + width]);
+            }
+        }
     }
 
     /**
@@ -128,10 +167,33 @@ final class Moc3UvMaskUtils {
             throw new IllegalArgumentException("capSq must be in [1, 127]: " + capSq);
         }
         final int size = width * height;
-        final byte[] result = new byte[size];
         if (size == 0) {
-            return result;
+            return new byte[0];
         }
+        return cappedSquaredDistanceTransform(forbidden, width, height, capSq, new DistanceTransformWorkspace());
+    }
+
+    /**
+     * Computes exact squared Euclidean distance to the nearest {@code true} pixel in
+     * {@code forbidden}, capped at {@code capSq} (where {@code 1 <= capSq <= Byte.MAX_VALUE}),
+     * reusing scratch and output buffers from {@code workspace}. The returned array is owned by
+     * {@code workspace} and valid in {@code [0, width * height)} until the next call.
+     */
+    static byte[] cappedSquaredDistanceTransform(
+            final boolean[] forbidden,
+            final int width,
+            final int height,
+            final int capSq,
+            final DistanceTransformWorkspace workspace) {
+        if (capSq < 1 || capSq > Byte.MAX_VALUE) {
+            throw new IllegalArgumentException("capSq must be in [1, 127]: " + capSq);
+        }
+        final int size = width * height;
+        if (size == 0) {
+            return workspace.distSq;
+        }
+        workspace.ensureCapacity(width, size);
+        final byte[] result = workspace.distSq;
         final int maxRadius = (int) Math.ceil(Math.sqrt(capSq));
         final byte maxRadiusByte = (byte) maxRadius;
         final byte capByte = (byte) capSq;
@@ -165,9 +227,9 @@ final class Moc3UvMaskUtils {
         }
 
         // Pass 2 computes the exact 1D lower envelope of parabolas along each row, skipping distant sites.
-        final byte[] rowVDist = new byte[width];
-        final int[] v = new int[width];
-        final double[] z = new double[width + 1];
+        final byte[] rowVDist = workspace.rowVDist;
+        final int[] v = workspace.parabolaV;
+        final double[] z = workspace.parabolaZ;
         for (int y = 0; y < height; y++) {
             final int rowOffset = y * width;
             System.arraycopy(result, rowOffset, rowVDist, 0, width);
@@ -226,6 +288,66 @@ final class Moc3UvMaskUtils {
             }
         }
         return result;
+    }
+
+    /** Reusable ping-pong boolean mask buffers avoiding per-ArtMesh temporary array allocations. */
+    static final class MaskWorkspace {
+        private static final boolean[] EMPTY = new boolean[0];
+
+        boolean[] bufA = EMPTY;
+        boolean[] bufB = EMPTY;
+        private int allocationCount;
+
+        void ensureCapacity(final int requiredSize) {
+            if (bufA.length < requiredSize) {
+                bufA = new boolean[requiredSize];
+                bufB = new boolean[requiredSize];
+                allocationCount += 2;
+            }
+        }
+
+        boolean[] clearPrimary(final int requiredSize) {
+            ensureCapacity(requiredSize);
+            Arrays.fill(bufA, 0, requiredSize, false);
+            return bufA;
+        }
+
+        boolean[] primary() {
+            return bufA;
+        }
+
+        int allocationCount() {
+            return allocationCount;
+        }
+    }
+
+    /** Reusable buffers for {@link #cappedSquaredDistanceTransform} across multiple atlas pages. */
+    static final class DistanceTransformWorkspace {
+        private static final byte[] EMPTY_BYTES = new byte[0];
+        private static final int[] EMPTY_INTS = new int[0];
+        private static final double[] EMPTY_DOUBLES = new double[0];
+
+        byte[] distSq = EMPTY_BYTES;
+        byte[] rowVDist = EMPTY_BYTES;
+        int[] parabolaV = EMPTY_INTS;
+        double[] parabolaZ = EMPTY_DOUBLES;
+        private int distSqAllocations;
+
+        void ensureCapacity(final int width, final int size) {
+            if (distSq.length < size) {
+                distSq = new byte[size];
+                distSqAllocations++;
+            }
+            if (rowVDist.length < width) {
+                rowVDist = new byte[width];
+                parabolaV = new int[width];
+                parabolaZ = new double[width + 1];
+            }
+        }
+
+        int distSqAllocations() {
+            return distSqAllocations;
+        }
     }
 
     private static double intersectParabolas(final int q, final int fq, final int p, final int fp) {

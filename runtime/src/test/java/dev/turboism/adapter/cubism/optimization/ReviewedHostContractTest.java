@@ -16,14 +16,18 @@ import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.HostIdentityProbe;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
+import java.util.zip.ZipEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
@@ -634,5 +638,48 @@ class ReviewedHostContractTest {
                 null,
                 ReviewedMethodShape.resolveExpected(
                         pinnedLegacy, baseBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+    }
+
+    @Test
+    void firstMethodShapeMismatchReadsEachOwnerEntryOnce() throws Exception {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, SHAPED_OWNER, null, "java/lang/Object", null);
+        for (final String methodName : List.of("alpha", "beta", "gamma")) {
+            final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, methodName, "(II)I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ILOAD, 1);
+            mv.visitVarInsn(Opcodes.ILOAD, 2);
+            mv.visitInsn(Opcodes.IADD);
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        writer.visitEnd();
+        final byte[] multiMethodBytes = writer.toByteArray();
+
+        final ReviewedMethodShape.ClassShapes refShapes =
+                ReviewedMethodShape.inspectClass(multiMethodBytes, SHAPED_OWNER);
+        final List<MethodShapeSpec> specs = List.of(
+                new MethodShapeSpec(SHAPED_OWNER, "alpha", "(II)I", refShapes.read("alpha", "(II)I")),
+                new MethodShapeSpec(SHAPED_OWNER, "beta", "(II)I", refShapes.read("beta", "(II)I")),
+                new MethodShapeSpec(SHAPED_OWNER, "gamma", "(II)I", refShapes.read("gamma", "(II)I")));
+        final Candidate<String> candidate = new Candidate<>("5.3.04", "multi-method", List.of(SHAPED_OWNER), specs);
+
+        final Path jarPath =
+                hostJar(ZERO_DAY_VERSION, ZERO_DAY_BUILD, Map.of(SHAPED_OWNER + ".class", multiMethodBytes), Map.of());
+        final Map<String, Integer> entryReads = new HashMap<>();
+        try (JarFile countingJar = new JarFile(jarPath.toFile()) {
+            @Override
+            public synchronized InputStream getInputStream(final ZipEntry ze) throws IOException {
+                entryReads.merge(ze.getName(), 1, Integer::sum);
+                return super.getInputStream(ze);
+            }
+        }) {
+            ReviewedMethodShape.clearCacheForTests();
+            final long fingerprintsBefore = ReviewedMethodShape.fingerprintCountForTests();
+            assertEquals(null, ReviewedHostContract.firstMethodShapeMismatch(countingJar, candidate));
+            assertEquals(1, entryReads.getOrDefault(SHAPED_OWNER + ".class", 0));
+            assertEquals(1L, ReviewedMethodShape.fingerprintCountForTests() - fingerprintsBefore);
+        }
     }
 }
