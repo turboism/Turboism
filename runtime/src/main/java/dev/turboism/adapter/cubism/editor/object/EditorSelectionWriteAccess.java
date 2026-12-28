@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.model.ModelSelectionWritePort;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -23,11 +24,14 @@ import javax.swing.JComponent;
  * {@link ModelSelectionResult} whenever required selectors are unauthorized or no active modeling
  * document is open.
  */
-public final class EditorSelectionWriteAccess {
+public final class EditorSelectionWriteAccess implements ModelSelectionWritePort {
 
+    /** Adapter slice identifier governing verified editor-model selection selectors. */
     public static final String ADAPTER_SLICE_ID =
             dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier required for verified model object selection writes. */
     public static final String OBJECT_SELECTION_CAPABILITY = "cubism.editor-model.selection.write";
+    /** Capability identifier required for verified parameter row selection writes. */
     public static final String PARAMETER_SELECTION_CAPABILITY = "cubism.editor-model.parameter-selection.write";
 
     private static final String APP_CONTROLLER_INSTANCE = "cubism.editor-model.app-controller.instance";
@@ -64,6 +68,7 @@ public final class EditorSelectionWriteAccess {
     private static final String WIDGET_JCOMPONENT = "cubism.editor-model.widget.jcomponent";
     private static final String PARAMETER_ROW_PARAMETERS = "object-context-menu.parameter.row-parameters";
 
+    /** Verified selector aliases required for model object selection writes. */
     public static final Set<String> OBJECT_SELECTION_ALIASES = Set.of(
             APP_CONTROLLER_INSTANCE,
             APP_CONTROLLER_UPDATE_MANAGER,
@@ -80,6 +85,7 @@ public final class EditorSelectionWriteAccess {
             PART_SOURCE_CLASS,
             UPDATE_MANAGER_SET_SELECTION);
 
+    /** Verified selector aliases required for parameter row selection and scroll writes. */
     public static final Set<String> PARAMETER_SELECTION_ALIASES = Set.of(
             APP_CONTROLLER_INSTANCE,
             APP_CONTROLLER_CURRENT_DOCUMENT,
@@ -163,6 +169,7 @@ public final class EditorSelectionWriteAccess {
      *
      * @return {@code true} when object or parameter selection is authorized
      */
+    @Override
     public boolean isAvailable() {
         return objectSelectionAuthorized() || parameterSelectionAuthorized();
     }
@@ -173,6 +180,7 @@ public final class EditorSelectionWriteAccess {
      * @param target the model object reference to select
      * @return the selection outcome
      */
+    @Override
     public ModelSelectionResult selectObject(final ModelObjectReference target) {
         Objects.requireNonNull(target, "target");
         final VerifiedMemberResolver resolver = activeResolver().orElse(null);
@@ -202,6 +210,7 @@ public final class EditorSelectionWriteAccess {
      * @param parameterId the parameter identifier to select
      * @return the selection outcome
      */
+    @Override
     public ModelSelectionResult selectParameter(final ParameterId parameterId) {
         Objects.requireNonNull(parameterId, "parameterId");
         final VerifiedMemberResolver resolver = activeResolver().orElse(null);

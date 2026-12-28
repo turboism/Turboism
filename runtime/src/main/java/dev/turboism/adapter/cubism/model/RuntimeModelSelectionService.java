@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.model;
 
-import dev.turboism.adapter.cubism.editor.object.EditorSelectionWriteAccess;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -23,21 +22,30 @@ import java.util.function.BooleanSupplier;
  * <p>Enforces {@link PermissionIds#TURBOISM_CUBISM_MODEL_READ},
  * {@link PermissionIds#TURBOISM_CUBISM_MODEL_WRITE}, and (when targeting
  * {@link ModelObjectKind#ART_MESH}) {@link PermissionIds#TURBOISM_CUBISM_MESH_READ}, dispatches
- * selection mutations through {@link EditorSelectionWriteAccess}, optionally invokes
+ * selection mutations through {@link ModelSelectionWritePort}, optionally invokes
  * {@link EditorCommand#FOCUS_ON_SELECTED_OBJECTS}, degrades parameter selection to
  * {@link EditorCommand#SHOW_PARAMETER_PALETTE} when row selection is unavailable, and refreshes
  * {@link SelectionQueryService} so selection listeners observe the update immediately.
  */
 public final class RuntimeModelSelectionService implements ModelSelectionService {
 
-    private final EditorSelectionWriteAccess writeAccess;
+    private final ModelSelectionWritePort writeAccess;
     private final EditorCommandService editorCommands;
     private final SelectionQueryService selectionQuery;
     private final PermissionChecker permissions;
     private final BooleanSupplier activeScope;
 
+    /**
+     * Creates a permission-checked runtime model selection service.
+     *
+     * @param writeAccess host-thread selection write port
+     * @param editorCommands host editor command service for viewport focus and parameter palette fallback
+     * @param selectionQuery selection query service refreshed after mutations
+     * @param permissions plugin permission checker
+     * @param activeScope supplier returning {@code true} while the plugin scope is live
+     */
     public RuntimeModelSelectionService(
-            final EditorSelectionWriteAccess writeAccess,
+            final ModelSelectionWritePort writeAccess,
             final EditorCommandService editorCommands,
             final SelectionQueryService selectionQuery,
             final PermissionChecker permissions,

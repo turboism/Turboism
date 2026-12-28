@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.ClipMaskReadAdapter;
-import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
-import dev.turboism.adapter.cubism.RenderStatusAdapter;
 import dev.turboism.adapter.cubism.service.read.CubismReadCapabilityServiceImpl;
 import dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource;
+import dev.turboism.adapter.cubism.workspace.ClipMaskReadAdapter;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
+import dev.turboism.adapter.cubism.workspace.RenderStatusAdapter;
 import dev.turboism.adapter.host.PluginScopedCubismModelAccess;
 import dev.turboism.adapter.ui.ThemeStatusAdapterImpl;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;

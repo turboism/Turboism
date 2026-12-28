@@ -46,10 +46,15 @@ public final class CommandMatcher {
 
     /** Sub-category of a {@link Kind#MODEL_ENTITY} palette row. */
     public enum EntityKind {
+        /** An ArtMesh object in the active model. */
         ART_MESH,
+        /** A WarpDeformer object in the active model. */
         WARP_DEFORMER,
+        /** A RotationDeformer object in the active model. */
         ROTATION_DEFORMER,
+        /** A Part container in the active model. */
         PART,
+        /** A Parameter in the active model. */
         PARAMETER;
 
         static EntityKind fromModelObjectKind(final ModelObjectKind kind) {
@@ -120,7 +125,16 @@ public final class CommandMatcher {
             entityRawId = entityRawId == null || entityRawId.isBlank() ? null : entityRawId.trim();
         }
 
-        /** Backwards-compatible constructor for command and action entries. */
+        /**
+         * Backwards-compatible constructor for command and action entries.
+         *
+         * @param kind entry kind
+         * @param id stable entry identifier
+         * @param name localized display name
+         * @param command host command payload when {@code kind == COMMAND}
+         * @param pluginId owning plugin identifier when {@code kind == ACTION}
+         * @param shortcut optional keyboard shortcut or badge
+         */
         public Entry(
                 final Kind kind,
                 final String id,
@@ -131,7 +145,18 @@ public final class CommandMatcher {
             this(kind, id, name, command, pluginId, shortcut, null, null, null, null, null, null);
         }
 
-        /** Backwards-compatible constructor for command, action, and project entries. */
+        /**
+         * Backwards-compatible constructor for command, action, and project entries.
+         *
+         * @param kind entry kind
+         * @param id stable entry identifier
+         * @param name localized display name
+         * @param command host command payload when {@code kind == COMMAND}
+         * @param pluginId owning plugin identifier when {@code kind == ACTION}
+         * @param shortcut optional keyboard shortcut or badge
+         * @param recentFileId recent file identifier when {@code kind == PROJECT}
+         * @param path optional file path when {@code kind == PROJECT}
+         */
         public Entry(
                 final Kind kind,
                 final String id,
@@ -182,7 +207,15 @@ public final class CommandMatcher {
             return new Entry(Kind.ACTION, actionId, name, null, pluginId, shortcut, null, null, null, null, null, null);
         }
 
-        /** A recent Cubism project row with optional absolute path and type badge. */
+        /**
+         * A recent Cubism project row with optional absolute path and type badge.
+         *
+         * @param recentFileId recent file identifier
+         * @param name display name
+         * @param path optional absolute file path
+         * @param typeBadge optional localized type badge
+         * @return a new {@link Kind#PROJECT} entry
+         */
         public static Entry project(
                 final RecentFileId recentFileId, final String name, final String path, final String typeBadge) {
             Objects.requireNonNull(recentFileId, "recentFileId");
@@ -201,7 +234,14 @@ public final class CommandMatcher {
                     null);
         }
 
-        /** A model-object entity row (ArtMesh, WarpDeformer, RotationDeformer, or Part). */
+        /**
+         * A model-object entity row (ArtMesh, WarpDeformer, RotationDeformer, or Part).
+         *
+         * @param reference target model object reference
+         * @param displayName display name shown in the palette
+         * @param typeBadge localized entity type badge
+         * @return a new {@link Kind#MODEL_ENTITY} entry
+         */
         public static Entry modelObject(
                 final ModelObjectReference reference, final String displayName, final String typeBadge) {
             Objects.requireNonNull(reference, "reference");
@@ -226,7 +266,14 @@ public final class CommandMatcher {
                     reference.id());
         }
 
-        /** A model parameter entity row. */
+        /**
+         * A model parameter entity row.
+         *
+         * @param parameterId target parameter identifier
+         * @param displayName display name shown in the palette
+         * @param typeBadge localized parameter type badge
+         * @return a new {@link Kind#MODEL_ENTITY} entry for the parameter
+         */
         public static Entry parameter(final ParameterId parameterId, final String displayName, final String typeBadge) {
             Objects.requireNonNull(parameterId, "parameterId");
             final String name = displayName == null || displayName.isBlank() ? parameterId.value() : displayName;
@@ -298,20 +345,20 @@ public final class CommandMatcher {
         return new ParsedQuery(true, ALL_ENTITY_KINDS, query.substring(0, remStart), query.substring(remStart));
     }
 
+    private record PrefixSpec(String keyword, Set<EntityKind> kinds) {}
+
+    private static final List<PrefixSpec> PREFIX_SPECS = List.of(
+            new PrefixSpec("artmesh", MESH_ENTITY_KINDS),
+            new PrefixSpec("mesh", MESH_ENTITY_KINDS),
+            new PrefixSpec("deformer", DEFORMER_ENTITY_KINDS),
+            new PrefixSpec("def", DEFORMER_ENTITY_KINDS),
+            new PrefixSpec("part", PART_ENTITY_KINDS),
+            new PrefixSpec("parameter", PARAMETER_ENTITY_KINDS),
+            new PrefixSpec("param", PARAMETER_ENTITY_KINDS));
+
     private static ParsedQuery matchPrefixKeyword(final String query, final int atIndex, final String lowerAfterAt) {
-        final Object[][] prefixes = {
-            {"artmesh", MESH_ENTITY_KINDS},
-            {"mesh", MESH_ENTITY_KINDS},
-            {"deformer", DEFORMER_ENTITY_KINDS},
-            {"def", DEFORMER_ENTITY_KINDS},
-            {"part", PART_ENTITY_KINDS},
-            {"parameter", PARAMETER_ENTITY_KINDS},
-            {"param", PARAMETER_ENTITY_KINDS}
-        };
-        for (final Object[] spec : prefixes) {
-            final String keyword = (String) spec[0];
-            @SuppressWarnings("unchecked")
-            final Set<EntityKind> kinds = (Set<EntityKind>) spec[1];
+        for (final PrefixSpec spec : PREFIX_SPECS) {
+            final String keyword = spec.keyword();
             if (!lowerAfterAt.startsWith(keyword)) {
                 continue;
             }
@@ -321,7 +368,7 @@ public final class CommandMatcher {
                 while (remStart < query.length() && Character.isWhitespace(query.charAt(remStart))) {
                     remStart++;
                 }
-                return new ParsedQuery(true, kinds, query.substring(0, remStart), query.substring(remStart));
+                return new ParsedQuery(true, spec.kinds(), query.substring(0, remStart), query.substring(remStart));
             }
         }
         return null;

@@ -314,6 +314,8 @@ public final class EditorModelVerificationManifest {
             dev.turboism.mapping.selector.MeshToolSessionSelectorContract.CAPABILITY_ID,
             "cubism.editor-model.read",
             EditorSelectionReadSelectorContract.CAPABILITY_ID,
+            "cubism.editor-model.selection.write",
+            "cubism.editor-model.parameter-selection.write",
             "cubism.editor-model.write",
             "cubism.editor-model.warp-mirror",
             EditorParameterDefinitionWriteSelectorContract.CAPABILITY_ID,

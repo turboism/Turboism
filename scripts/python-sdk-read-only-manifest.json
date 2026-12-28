@@ -6156,6 +6156,34 @@
     "method": "isAvailable",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "analyze",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "analyzeWithScaleMap",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "classify",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "computeHeat",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "heatToRgb",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "measureMesh",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "summarize",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
     "method": "addPage",
     "readOnly": false

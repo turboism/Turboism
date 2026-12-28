@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.10` |
+| Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.command-palette` |
 | Category | `workflow` |
 | Tags | launcher, commands, shortcut |
@@ -78,8 +78,9 @@ Bundled with the official Turboism distribution. Select it in the installer or e
 | `turboism.action.register` | `application` | Registers the Command Palette open action and its default Ctrl+K shortcut. |
 | `turboism.action.invoke` | `application` | Enumerates other plugins' registered actions as palette rows and invokes the one the user picks. |
 | `turboism.ui.menu.contribute` | `application` | Adds the Command Palette entry to the Turboism top-level menu. |
-| `turboism.cubism.model.read` | `application` | Executes read-tier Editor commands chosen in the palette. |
-| `turboism.cubism.model.write` | `application` | Executes write-tier Editor commands chosen in the palette. |
+| `turboism.cubism.model.read` | `application` | Executes read-tier Editor commands chosen in the palette and indexes active model objects and parameters. |
+| `turboism.cubism.model.write` | `application` | Executes write-tier Editor commands and selects model objects and parameters chosen in the palette. |
+| `turboism.cubism.mesh.read` | `application` | Indexes ArtMeshes in the Command Palette and selects ArtMeshes chosen by the user. |
 | `turboism.cubism.recent-file.read` | `application` | Indexes recently opened Cubism projects in the Command Palette and opens the selected project. |
 | `turboism.file.read` | `application` | Loads recently executed commands from plugin storage. |
 | `turboism.file.write` | `application` | Allows the SAVE Editor command and persists recently executed commands in plugin storage. |
@@ -120,6 +121,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A command or action does not run on Enter | Check the host log; the result status is logged when execution is denied or fails, and action invocations are audited with this plugin's identity. |
 
 ## Changelog
+
+### 0.68.11
+
+- Add event-driven model entity indexing (`ArtMesh`, `WarpDeformer`, `RotationDeformer`, `Part`, `Parameter`) with `@`, `@mesh`, `@def`, `@part`, and `@param` prefix filters and keyboard-first selection/viewport focus via `ModelSelectionService`.
 
 ### 0.68.10
 

@@ -49,9 +49,6 @@ public enum PluginService {
     /** {@link PluginContext#modelObjects()} */
     MODEL_OBJECTS(dev.turboism.sdk.cubism.model.ModelObjectService.class),
 
-    /** Directory-only model selection and viewport focus service; no {@link PluginContext} accessor. */
-    MODEL_SELECTION(dev.turboism.sdk.cubism.model.ModelSelectionService.class),
-
     /** {@link dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService} */
     CUBISM_CLIP_MASKS(dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.class),
 
@@ -190,7 +187,10 @@ public enum PluginService {
     HOST_TABLE_SURFACES(dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
 
     /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
-    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class);
+    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
+
+    /** Directory-only model selection and viewport focus service; no {@link PluginContext} accessor. */
+    MODEL_SELECTION(dev.turboism.sdk.cubism.model.ModelSelectionService.class);
 
     private final Class<?> type;
 
