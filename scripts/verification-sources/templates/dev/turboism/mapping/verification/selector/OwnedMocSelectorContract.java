@@ -33,24 +33,34 @@ import java.util.Set;
  */
 public final class OwnedMocSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-core-model-read.json:adapterSliceId}";
 
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.core.owned-moc.read";
 
+    /** Verification contract constant {@code MOC_CLASS}. */
     public static final String MOC_CLASS = "cubism.core.moc.class";
 
+    /** Verification contract constant {@code MOC_INSTANTIATE}. */
     public static final String MOC_INSTANTIATE = "cubism.core.moc.instantiate";
 
+    /** Verification contract constant {@code MOC_INSTANTIATE_MODEL}. */
     public static final String MOC_INSTANTIATE_MODEL = "cubism.core.moc.instantiate-model";
 
+    /** Verification contract constant {@code MOC_GET_NATIVE_HANDLE}. */
     public static final String MOC_GET_NATIVE_HANDLE = "cubism.core.moc.get-native-handle";
 
+    /** Verification contract constant {@code MOC_CLOSE}. */
     public static final String MOC_CLOSE = "cubism.core.moc.close";
 
+    /** Verification contract constant {@code MODEL_GET_NATIVE_HANDLE}. */
     public static final String MODEL_GET_NATIVE_HANDLE = "cubism.core.model.get-native-handle";
 
+    /** Verification contract constant {@code MODEL_UPDATE}. */
     public static final String MODEL_UPDATE = "cubism.core.model.update";
 
+    /** Verification contract constant {@code MODEL_CLOSE}. */
     public static final String MODEL_CLOSE = "cubism.core.model.close";
 
     /** Aliases required for both reviewed artifact profiles. */

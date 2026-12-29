@@ -120,6 +120,71 @@ final class AcpChatControllerTest {
         assertTrue(fixture.logger.warnings.stream().anyMatch(message -> message.contains("could not be persisted")));
     }
 
+    @Test
+    void renamePinAndExportSessionMarkdownRunSeriallyAndRespectPromptingGuard() throws Exception {
+        final Fixture fixture = new Fixture();
+        final Path stateDir = temporaryDirectory.resolve("state/dev.turboism.plugin.acp");
+        final ConversationHistory history = new ConversationHistory(stateDir, failure -> {
+            throw new AssertionError(failure);
+        });
+        history.useAgent("codex", "Codex");
+        final var durable = new AcpClient.AcpCapabilities(true, true, false, false, false, false, false);
+        history.bind(new AcpSession("native-1", List.of(), durable), false, "hero.cmo3");
+        final String firstId = history.id();
+        history.append(
+                List.of(
+                        ConversationHistory.Message.text(ConversationHistory.USER, "Codex", "Hello"),
+                        ConversationHistory.Message.text(ConversationHistory.ASSISTANT, "Codex", "Hi there!")),
+                true);
+        history.select(null);
+        history.bind(new AcpSession("native-2", List.of(), durable), false, "second.cmo3");
+        final String secondId = history.id();
+
+        try (AcpChatController controller = fixture.controller()) {
+            set(controller, "history", history);
+
+            controller.renameSession(firstId, "  Custom Title  ");
+            controller.setSessionPinned(firstId, true);
+            awaitSerial(controller);
+            flushUi();
+
+            final List<AcpSessionSummary> listed = fixture.view.listedSessions.get();
+            assertEquals(
+                    List.of(firstId, secondId),
+                    listed.stream().map(AcpSessionSummary::sessionId).toList());
+            assertEquals("Custom Title", listed.get(0).title());
+            assertTrue(listed.get(0).pinned());
+
+            // Export non-active first session without switching selection.
+            final var exportedRef = new java.util.concurrent.atomic.AtomicReference<
+                    dev.turboism.plugin.acp.support.AcpMarkdownExporter.ExportedMarkdown>();
+            controller.exportSessionMarkdown(firstId, exportedRef::set);
+            awaitSerial(controller);
+            flushUi();
+            assertTrue(exportedRef.get() != null);
+            assertEquals("Custom-Title.md", exportedRef.get().suggestedFileName());
+            assertTrue(exportedRef.get().markdown().contains("# Custom Title"));
+            assertTrue(exportedRef.get().markdown().contains("Hi there!"));
+            assertEquals(secondId, history.id(), "exporting must not change active session");
+
+            // Empty session exports null.
+            final var emptyRef = new java.util.concurrent.atomic.AtomicReference<
+                    dev.turboism.plugin.acp.support.AcpMarkdownExporter.ExportedMarkdown>(exportedRef.get());
+            controller.exportSessionMarkdown(secondId, emptyRef::set);
+            awaitSerial(controller);
+            flushUi();
+            assertEquals(null, emptyRef.get());
+
+            // While prompting, rename and pin are ignored.
+            set(controller, "prompting", true);
+            controller.renameSession(firstId, "Blocked");
+            controller.setSessionPinned(firstId, false);
+            awaitSerial(controller);
+            assertEquals("Custom Title", history.summary(firstId).title());
+            assertTrue(history.summary(firstId).pinned());
+        }
+    }
+
     @ParameterizedTest(name = "settings write failure on {0} ({1}) restores previous values")
     @CsvSource({
         "initialPrompt, fail_only",
