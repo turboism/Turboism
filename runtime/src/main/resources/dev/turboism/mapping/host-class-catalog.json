@@ -2811,6 +2811,13 @@
     "cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel": {
       "default": "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel"
     },
+    "cubism.view.palette.timeline.loopEditAssist": {
+      "default": "com/live2d/cubism/view/palette/timeline/loopAnimation/a",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.00..5.2.02": "com/live2d/cubism/view/palette/timeline/b/a"
+      }
+    },
     "cubism.view.palette.timeline.utils": {
       "default": "com/live2d/cubism/view/palette/timeline/Utils/v",
       "overrides": {
