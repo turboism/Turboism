@@ -18,9 +18,11 @@
 :plugins:mesh-edit-mirror-axis-enhance
 :plugins:mirror-relation
 :plugins:model-import-3d
+:plugins:modeling-guide
 :plugins:palette-flyout
 :plugins:palette-label-style
 :plugins:parameter-batch-transfer
+:plugins:parameter-lock
 :plugins:parameter-sync
 :plugins:paste-in-place
 :plugins:perf-stats

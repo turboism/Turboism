@@ -90,14 +90,15 @@ public final class VerifiedCursorValidationElisionInstaller implements VerifiedH
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    static final WeavePlan<CursorValidationElisionTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedCursorValidationElisionInstaller::targets, VerifiedCursorValidationElisionInstaller::sitesProven);
+
     private WeaveSpec<CursorValidationElisionTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 "cursor validation elision",
                 VerifiedCursorValidationElisionInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedCursorValidationElisionInstaller::targets,
-                        VerifiedCursorValidationElisionInstaller::sitesProven),
+                PLAN,
                 (contract, launch) -> {
                     final CursorValidationElisionBridge bridge = new CursorValidationElisionBridge();
                     return BridgeLayer.of(bridge::install, bridge);

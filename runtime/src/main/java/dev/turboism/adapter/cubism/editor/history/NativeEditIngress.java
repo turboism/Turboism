@@ -13,6 +13,7 @@ import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -85,6 +86,7 @@ public final class NativeEditIngress implements AutoCloseable {
     private static final Object SDK_MOVE_LOCK = new Object();
     private static final ReferenceQueue<Object> SDK_MOVE_COLLECTED = new ReferenceQueue<>();
     private static final Map<ManagerIdentityKey, SdkMoveSuppression> SDK_MOVE_SUPPRESSIONS = new HashMap<>();
+    private static final ThreadLocal<IdentityHashMap<Object, Integer>> ACTIVE_SDK_MOVES_BY_THREAD = new ThreadLocal<>();
 
     private final LongAdder diagnosed = new LongAdder();
     private final LongAdder suppressedOwnCommits = new LongAdder();
@@ -331,6 +333,12 @@ public final class NativeEditIngress implements AutoCloseable {
         if (manager == null) {
             return;
         }
+        IdentityHashMap<Object, Integer> activeOnThread = ACTIVE_SDK_MOVES_BY_THREAD.get();
+        if (activeOnThread == null) {
+            activeOnThread = new IdentityHashMap<>(2);
+            ACTIVE_SDK_MOVES_BY_THREAD.set(activeOnThread);
+        }
+        activeOnThread.merge(manager, 1, Integer::sum);
         synchronized (SDK_MOVE_LOCK) {
             pruneSdkMovesLocked();
             final ManagerIdentityKey key = new ManagerIdentityKey(manager, SDK_MOVE_COLLECTED);
@@ -354,6 +362,20 @@ public final class NativeEditIngress implements AutoCloseable {
         if (manager == null) {
             return;
         }
+        final IdentityHashMap<Object, Integer> activeOnThread = ACTIVE_SDK_MOVES_BY_THREAD.get();
+        if (activeOnThread != null) {
+            final Integer depth = activeOnThread.get(manager);
+            if (depth != null) {
+                if (depth <= 1) {
+                    activeOnThread.remove(manager);
+                } else {
+                    activeOnThread.put(manager, depth - 1);
+                }
+                if (activeOnThread.isEmpty()) {
+                    ACTIVE_SDK_MOVES_BY_THREAD.remove();
+                }
+            }
+        }
         synchronized (SDK_MOVE_LOCK) {
             pruneSdkMovesLocked();
             final ManagerIdentityKey lookup = new ManagerIdentityKey(manager, null);
@@ -374,6 +396,21 @@ public final class NativeEditIngress implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * Reports whether the current thread is currently executing an SDK-initiated history move on
+     * {@code manager}.
+     *
+     * @param manager native {@code CUndoManager} instance
+     * @return {@code true} when an SDK move is active for {@code manager} on the calling thread
+     */
+    static boolean isSdkMoveActiveOnCurrentThread(final Object manager) {
+        if (manager == null) {
+            return false;
+        }
+        final IdentityHashMap<Object, Integer> activeOnThread = ACTIVE_SDK_MOVES_BY_THREAD.get();
+        return activeOnThread != null && activeOnThread.containsKey(manager);
     }
 
     private static boolean consumeSdkMoveSuppression(final Object manager, final int entryCount, final int position) {

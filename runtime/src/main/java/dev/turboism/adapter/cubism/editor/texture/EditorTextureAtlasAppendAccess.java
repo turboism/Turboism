@@ -1,5 +1,14 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.dimension;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImage;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImageGuid;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.registerAppliedUndo;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.textureManager;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.vetoOrThrow;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
@@ -9,7 +18,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
@@ -42,7 +50,6 @@ final class EditorTextureAtlasAppendAccess {
     private static final String APPEND_LABEL = "Turboism: Append Texture Atlas Pages";
     private static final String RESIZE_LABEL = "Turboism: Resize Texture Atlas";
     private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
     private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
     private static final String UNDO_REVERT = "cubism.editor-model.texture-undo.undo";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
@@ -66,14 +73,11 @@ final class EditorTextureAtlasAppendAccess {
     private static final String CHANGE_INPUT_TO_ATLAS = "cubism.texture-atlas.texture-manager.change-input-to-atlas";
     private static final String REINIT_INPUT = "cubism.texture-atlas.texture-manager.reinit-input";
 
-    private static final String TEXTURE_MANAGER = "cubism.editor-model.model-source.texture-manager";
     private static final String TEXTURE_ATLASES = "cubism.editor-model.texture-manager.texture-atlases";
-    private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
     private static final String ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
     private static final String ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
     private static final String SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     static final Set<String> APPEND_ATLAS_REQUIRED_ALIASES = Set.of(
             ATLAS_CREATE,
@@ -175,8 +179,8 @@ final class EditorTextureAtlasAppendAccess {
         }
         modelGuard.requireCurrent(identity, model);
 
-        final Object manager = textureManager(source);
-        final List<?> oldAtlasesRaw = list(TEXTURE_ATLASES, manager, "texture atlas");
+        final Object manager = textureManager(callSites, source);
+        final List<?> oldAtlasesRaw = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
         final List<Object> oldAtlases = new ArrayList<>(oldAtlasesRaw);
         final int oldPageCount = oldAtlases.size();
         final int totalPageCount = oldPageCount + plan.pageCount();
@@ -187,8 +191,8 @@ final class EditorTextureAtlasAppendAccess {
 
         long totalPixels = 0L;
         for (final Object oldAtlas : oldAtlases) {
-            final int w = dimension(oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
-            final int h = dimension(oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
+            final int w = dimension(callSites, oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
+            final int h = dimension(callSites, oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
             totalPixels += (long) w * (long) h;
         }
         totalPixels += (long) plan.pageWidth() * (long) plan.pageHeight() * (long) plan.pageCount();
@@ -200,7 +204,7 @@ final class EditorTextureAtlasAppendAccess {
         final List<String> oldGuids = new ArrayList<>(oldPageCount);
         for (final Object oldAtlas : oldAtlases) {
             final Object guidObj = callSites.invoke("cubism.editor-model.texture-atlas.guid", oldAtlas);
-            oldGuids.add(guidValue(guidObj, "texture atlas"));
+            oldGuids.add(guidValue(callSites, guidObj, "texture atlas"));
         }
 
         final java.util.HashSet<String> existingPlacedImageGuids = new java.util.HashSet<>();
@@ -212,7 +216,7 @@ final class EditorTextureAtlasAppendAccess {
                         final Object image = callSites.invoke(ENTRY_IMAGE, entry);
                         if (image != null) {
                             final Object guid = callSites.invoke(IMAGE_GUID, image);
-                            final String val = guidValue(guid, "model image");
+                            final String val = guidValue(callSites, guid, "model image");
                             existingPlacedImageGuids.add(val);
                         }
                     }
@@ -229,10 +233,12 @@ final class EditorTextureAtlasAppendAccess {
                         "ModelImage is already placed on an existing atlas page: " + id.value());
             }
             if (!modelImages.containsKey(id)) {
-                final Object modelImage = findModelImage(source, id);
-                final Object guid = findModelImageGuid(source, id);
-                final int imgW = dimension(modelImage, "cubism.editor-model.model-image.width", "model image");
-                final int imgH = dimension(modelImage, "cubism.editor-model.model-image.height", "model image");
+                final Object modelImage = findModelImage(callSites, source, id);
+                final Object guid = findModelImageGuid(callSites, source, id);
+                final int imgW =
+                        dimension(callSites, modelImage, "cubism.editor-model.model-image.width", "model image");
+                final int imgH =
+                        dimension(callSites, modelImage, "cubism.editor-model.model-image.height", "model image");
                 if (placement.width() != imgW || placement.height() != imgH) {
                     throw new IllegalArgumentException(
                             "Placement dimensions (" + placement.width() + "x" + placement.height()
@@ -246,13 +252,13 @@ final class EditorTextureAtlasAppendAccess {
 
         final TextureAtlasLifecycleEvent.Operation operation =
                 TextureAtlasLifecycleEvent.Operation.APPEND_TEXTURE_ATLAS_PAGES;
-        vetoOrThrow(operation, "Append Texture Atlas Pages");
+        vetoOrThrow(lifecycleEvents, operation, "Append Texture Atlas Pages");
 
         return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
                 () -> {
                     // Capture before-state of all art mesh texture inputs to verify applied and restored bindings
                     final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
-                    for (final Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
+                    for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
                         if (callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
                             final Object idObj = callSites.invoke(SOURCE_ID, meshSource);
                             final Object text = callSites.invoke(ID_VALUE, idObj);
@@ -292,7 +298,7 @@ final class EditorTextureAtlasAppendAccess {
                     for (int i = 0; i < plan.pageCount(); i++) {
                         final Object newAtlas = newAtlases.get(oldPageCount + i);
                         final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", newAtlas);
-                        createdPageIds.add(new TextureAtlasId(guidValue(guid, "texture atlas")));
+                        createdPageIds.add(new TextureAtlasId(guidValue(callSites, guid, "texture atlas")));
                     }
 
                     final Object undo = callSites.construct(
@@ -383,14 +389,14 @@ final class EditorTextureAtlasAppendAccess {
         }
         modelGuard.requireCurrent(identity, model);
 
-        final Object manager = textureManager(source);
-        final List<Object> oldAtlases = new ArrayList<>(list(TEXTURE_ATLASES, manager, "texture atlas"));
+        final Object manager = textureManager(callSites, source);
+        final List<Object> oldAtlases = new ArrayList<>(list(callSites, TEXTURE_ATLASES, manager, "texture atlas"));
         int targetIndex = -1;
         final List<String> oldGuids = new ArrayList<>(oldAtlases.size());
         for (int i = 0; i < oldAtlases.size(); i++) {
             final Object atlas = oldAtlases.get(i);
-            final String guidVal =
-                    guidValue(callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
+            final String guidVal = guidValue(
+                    callSites, callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
             oldGuids.add(guidVal);
             if (guidVal.equals(id.value())) {
                 targetIndex = i;
@@ -404,8 +410,8 @@ final class EditorTextureAtlasAppendAccess {
         for (int i = 0; i < oldAtlases.size(); i++) {
             if (i == targetIndex) continue;
             final Object oldAtlas = oldAtlases.get(i);
-            final int w = dimension(oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
-            final int h = dimension(oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
+            final int w = dimension(callSites, oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
+            final int h = dimension(callSites, oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
             totalPixels += (long) w * (long) h;
         }
         if (totalPixels > AtlasPageAppendPlan.MAX_TOTAL_PIXELS) {
@@ -414,8 +420,9 @@ final class EditorTextureAtlasAppendAccess {
         }
 
         final Object oldAtlas = oldAtlases.get(targetIndex);
-        final int oldWidth = dimension(oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
-        final int oldHeight = dimension(oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
+        final int oldWidth = dimension(callSites, oldAtlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
+        final int oldHeight =
+                dimension(callSites, oldAtlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
         if (oldWidth == widthPixels && oldHeight == heightPixels) {
             return;
         }
@@ -433,9 +440,9 @@ final class EditorTextureAtlasAppendAccess {
                 final Object image = callSites.invoke(ENTRY_IMAGE, entry);
                 if (image == null) continue;
                 final Object imageGuid = callSites.invoke(IMAGE_GUID, image);
-                final String imageGuidVal = guidValue(imageGuid, "model image");
-                final int imgW = dimension(image, "cubism.editor-model.model-image.width", "model image");
-                final int imgH = dimension(image, "cubism.editor-model.model-image.height", "model image");
+                final String imageGuidVal = guidValue(callSites, imageGuid, "model image");
+                final int imgW = dimension(callSites, image, "cubism.editor-model.model-image.width", "model image");
+                final int imgH = dimension(callSites, image, "cubism.editor-model.model-image.height", "model image");
                 final AffineTransform transform = safeEntryTransform(entry);
                 validateEntryBounds(id, imageGuidVal, imgW, imgH, transform, widthPixels, heightPixels);
                 copiedEntries.add(new CopiedEntry(imageGuid, transform));
@@ -444,12 +451,12 @@ final class EditorTextureAtlasAppendAccess {
 
         final TextureAtlasLifecycleEvent.Operation operation =
                 TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS;
-        vetoOrThrow(operation, "Resize Texture Atlas");
+        vetoOrThrow(lifecycleEvents, operation, "Resize Texture Atlas");
 
         final int finalTargetIndex = targetIndex;
         dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
             final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
-            for (final Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
+            for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
                 if (callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
                     final Object idObj = callSites.invoke(SOURCE_ID, meshSource);
                     final Object text = callSites.invoke(ID_VALUE, idObj);
@@ -528,17 +535,6 @@ final class EditorTextureAtlasAppendAccess {
                 }
             }
         });
-    }
-
-    private void vetoOrThrow(final TextureAtlasLifecycleEvent.Operation operation, final String label) {
-        final TextureAtlasLifecycleEvents events = lifecycleEvents;
-        if (events == null) {
-            return;
-        }
-        final Optional<String> vetoReason = events.veto(operation, Optional.empty());
-        if (vetoReason.isPresent()) {
-            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
-        }
     }
 
     private record CopiedEntry(Object imageGuid, AffineTransform transform) {}
@@ -655,9 +651,9 @@ final class EditorTextureAtlasAppendAccess {
             final Object manager,
             final Object completePack) {
         callSites.invoke(ATLAS_UNDO_FORCE_REDO, undo);
-        registerAppliedUndo(edit, undo);
+        registerAppliedUndo(callSites, edit, undo);
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-            final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+            final List<?> current = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
             relinkTextureInputs(source, manager, !current.isEmpty());
             refreshAtlas(source, completePack);
             return null;
@@ -681,7 +677,7 @@ final class EditorTextureAtlasAppendAccess {
             final int expectedHeight,
             final Object source,
             final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs) {
-        final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+        final List<?> current = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
         if (current.size() != oldAtlases.size()) {
             return false;
         }
@@ -689,13 +685,15 @@ final class EditorTextureAtlasAppendAccess {
             final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
             if (i == targetIndex) {
                 if (current.get(i) != resizedAtlas) return false;
-                if (!expectedId.value().equals(guidValue(guid, "texture atlas"))) return false;
-                final int w = dimension(current.get(i), "cubism.editor-model.texture-atlas.width", "texture atlas");
-                final int h = dimension(current.get(i), "cubism.editor-model.texture-atlas.height", "texture atlas");
+                if (!expectedId.value().equals(guidValue(callSites, guid, "texture atlas"))) return false;
+                final int w = dimension(
+                        callSites, current.get(i), "cubism.editor-model.texture-atlas.width", "texture atlas");
+                final int h = dimension(
+                        callSites, current.get(i), "cubism.editor-model.texture-atlas.height", "texture atlas");
                 if (w != expectedWidth || h != expectedHeight) return false;
             } else {
                 if (current.get(i) != oldAtlases.get(i)) return false;
-                if (!oldGuids.get(i).equals(guidValue(guid, "texture atlas"))) return false;
+                if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
             }
         }
         for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
@@ -717,7 +715,7 @@ final class EditorTextureAtlasAppendAccess {
     private Object createRelinkListener(
             final Object source, final Object manager, final Object completePack, final int oldPageCount) {
         return resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-            final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+            final List<?> current = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
             final boolean isRedo = current.size() > oldPageCount;
             relinkTextureInputs(source, manager, isRedo);
             refreshAtlas(source, completePack);
@@ -733,7 +731,7 @@ final class EditorTextureAtlasAppendAccess {
             final Object completePack,
             final int oldPageCount) {
         callSites.invoke(ATLAS_UNDO_FORCE_REDO, undo);
-        registerAppliedUndo(edit, undo);
+        registerAppliedUndo(callSites, edit, undo);
         final Object listener = createRelinkListener(source, manager, completePack, oldPageCount);
         final Object listenerAccepted = callSites.invoke(UNDO_ADD_LISTENER, undo, listener);
         if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
@@ -764,14 +762,14 @@ final class EditorTextureAtlasAppendAccess {
             final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs,
             final List<ModelImagePlacement> placements,
             final List<TextureAtlasId> createdPageIds) {
-        final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+        final List<?> current = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
         if (current.size() != oldAtlases.size() + newPageCount) {
             return false;
         }
         for (int i = 0; i < oldAtlases.size(); i++) {
             if (current.get(i) != oldAtlases.get(i)) return false;
             final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
-            if (!oldGuids.get(i).equals(guidValue(guid, "texture atlas"))) return false;
+            if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
         }
         for (int i = 0; i < newPageCount; i++) {
             if (current.get(oldAtlases.size() + i) != newAtlases.get(oldAtlases.size() + i)) {
@@ -819,14 +817,14 @@ final class EditorTextureAtlasAppendAccess {
             final List<String> oldGuids,
             final Object source,
             final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs) {
-        final List<?> current = list(TEXTURE_ATLASES, manager, "texture atlas");
+        final List<?> current = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
         if (current.size() != oldAtlases.size()) {
             return false;
         }
         for (int i = 0; i < oldAtlases.size(); i++) {
             if (current.get(i) != oldAtlases.get(i)) return false;
             final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
-            if (!oldGuids.get(i).equals(guidValue(guid, "texture atlas"))) return false;
+            if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
         }
         for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
             final ArtMeshId meshId = entry.getKey();
@@ -873,83 +871,6 @@ final class EditorTextureAtlasAppendAccess {
 
     private static void append(final Object value, final Object entry) {
         EditorHostCollections.appendToList(value, entry, "Verified texture atlas list is unavailable.");
-    }
-
-    private void registerAppliedUndo(final Object edit, final Object undoable) {
-        try {
-            final Object accepted = callSites.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
-            if (!Boolean.TRUE.equals(accepted)) {
-                throw new IllegalStateException("Cubism rejected the texture Undo entry.");
-            }
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: nested revert runs before rethrow with fatal error prioritized
-            Throwable toThrow = failure;
-            try {
-                callSites.invoke(UNDO_REVERT, undoable);
-            } catch (RuntimeException | Error compensation) {
-                // @containment-exempt: compensation failure merged, prioritizing fatal error
-                toThrow = FatalErrors.mergeForCleanup(toThrow, compensation);
-            }
-            throw FatalErrors.propagate(toThrow);
-        }
-    }
-
-    private Object textureManager(final Object source) {
-        final Object manager = callSites.invoke(TEXTURE_MANAGER, source);
-        if (manager == null) {
-            throw new IllegalStateException("Editor texture manager is unavailable.");
-        }
-        return manager;
-    }
-
-    private List<?> list(final String alias, final Object target, final String label) {
-        final Object raw = callSites.invoke(alias, target);
-        if (!(raw instanceof List<?> values)) {
-            throw new IllegalStateException("Editor " + label + " collection is unavailable.");
-        }
-        return values;
-    }
-
-    private String guidValue(final Object guid, final String label) {
-        final Object raw = callSites.invoke(GUID_VALUE, guid);
-        if (!(raw instanceof String value) || value.isBlank()) {
-            throw new IllegalStateException("Editor " + label + " GUID is invalid.");
-        }
-        return value;
-    }
-
-    private int dimension(final Object image, final String alias, final String label) {
-        final Object raw = callSites.invoke(alias, image);
-        if (!(raw instanceof Integer value) || value < 0) {
-            throw new IllegalStateException("Editor " + label + " dimension is invalid.");
-        }
-        return value;
-    }
-
-    private Object findModelImage(final Object source, final ModelImageId id) {
-        for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
-            if (!callSites.isInstance("cubism.editor-model.model-image.class", image)) {
-                throw new IllegalStateException("Editor model image collection contains an invalid value.");
-            }
-            final Object guid = callSites.invoke("cubism.editor-model.model-image.guid", image);
-            if (guidValue(guid, "model image").equals(id.value())) {
-                return image;
-            }
-        }
-        throw new NoSuchElementException("Cubism model image is absent: " + id.value());
-    }
-
-    private Object findModelImageGuid(final Object source, final ModelImageId id) {
-        for (Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
-            if (!callSites.isInstance("cubism.editor-model.model-image.class", image)) {
-                throw new IllegalStateException("Editor model image collection contains an invalid value.");
-            }
-            final Object guid = callSites.invoke("cubism.editor-model.model-image.guid", image);
-            if (guidValue(guid, "model image").equals(id.value())) {
-                return guid;
-            }
-        }
-        throw new NoSuchElementException("Cubism model image is absent: " + id.value());
     }
 
     void closeCallSites() {

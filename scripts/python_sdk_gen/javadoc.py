@@ -170,7 +170,7 @@ both plugin entrypoints and standalone automation scripts:
 - Atomic authoring batches: ``authoring_transaction()``, ``DeferredAuthoringTransaction``
 - Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
 - Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
-  ``SdkInputStream``, ``SharedArrayView``
+  ``SdkInputStream``, ``SdkWritableStream``, ``SharedArrayView``
 - SDK proxy and value base types: ``SdkObject``, ``ClosableSdkObject``, ``SdkRecord``,
   ``SdkEnum``, ``SdkEnumValue``, ``SdkException``"""
 
@@ -187,6 +187,7 @@ _ROOT_PUBLIC_RUNTIME_EXPORTS: tuple[str, ...] = (
     "DeferredAuthoringTransaction",
     "SdkFuture",
     "SdkInputStream",
+    "SdkWritableStream",
     "SharedArrayView",
     "active_context",
     "authoring_transaction",
@@ -337,12 +338,6 @@ def _match_method_doc_entry_for_sig(
             best_score = score
             best = cand
     return best
-
-
-def _match_method_doc_entry(
-    member: AdmittedMember, candidates: list[dict[str, Any]]
-) -> dict[str, Any] | None:
-    return _match_method_doc_entry_for_sig(member.params, member.param_names, candidates)
 
 
 def _lookup_method_doc_for_sig(

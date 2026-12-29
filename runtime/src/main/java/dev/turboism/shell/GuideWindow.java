@@ -97,11 +97,6 @@ final class GuideWindow {
         return window.pageIndex();
     }
 
-    /** Test seam: immutable page views managed by this guide window. */
-    List<TurboismCardPageView> pageViews() {
-        return window.pages();
-    }
-
     /** Test seam: whether the native card is on screen. */
     boolean isShowing() {
         return window.isShowing();

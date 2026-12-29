@@ -159,10 +159,14 @@ public final class ExternalAppIntegrationVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID =
             "${record:cubism-5.2.03-integration-external-app.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.integration.external-app.command";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-command.external-app.companion",
             "cubism.editor-command.external-app.connected",

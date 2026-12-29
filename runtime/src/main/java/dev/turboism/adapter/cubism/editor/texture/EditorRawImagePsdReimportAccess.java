@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.texture;
 import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
@@ -398,7 +399,7 @@ public final class EditorRawImagePsdReimportAccess {
                     return ExecutionOutcome.unobserved(
                             new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
                 }
-                stagedFile = Files.createTempFile("turboism-psd-reimport-", ".psd");
+                stagedFile = TempFiles.createPath("turboism-psd-reimport-", ".psd");
             } catch (IOException failure) {
                 return ExecutionOutcome.unobserved(
                         new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
