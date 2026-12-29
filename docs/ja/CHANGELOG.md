@@ -1195,7 +1195,8 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 - このリリースの公開バイナリはコード署名・公証されていません。インストール前に付属の
   SHA-256 サイドカーで検証してください。
 
-[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.19-beta.1...HEAD
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.20...HEAD
+[0.70.20]: https://github.com/turboism/Turboism/releases/tag/v0.70.20
 [0.70.19-beta.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.19-beta.1
 [0.70.18]: https://github.com/turboism/Turboism/releases/tag/v0.70.18-beta.1
 [0.70.17]: https://github.com/turboism/Turboism/releases/tag/v0.70.17-beta.3

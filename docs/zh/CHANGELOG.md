@@ -1113,7 +1113,8 @@ Turboism 的所有重要变更都记录在本文件中。
   托管不受支持。
 - 本发布中已发布二进制未代码签名或公证；安装前请验证随附的 SHA-256 旁挂文件。
 
-[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.19-beta.1...HEAD
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.20...HEAD
+[0.70.20]: https://github.com/turboism/Turboism/releases/tag/v0.70.20
 [0.70.19-beta.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.19-beta.1
 [0.70.18]: https://github.com/turboism/Turboism/releases/tag/v0.70.18-beta.1
 [0.70.17]: https://github.com/turboism/Turboism/releases/tag/v0.70.17-beta.3

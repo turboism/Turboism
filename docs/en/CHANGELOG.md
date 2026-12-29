@@ -1177,7 +1177,8 @@ This release supersedes the unpublished 0.43.4 candidate and includes its change
 - The Java installer is available for macOS and Linux, but macOS Cubism host readiness is not claimed and Linux Cubism hosting is unsupported.
 - Published binaries are not code-signed or notarized in this release; verify the accompanying SHA-256 sidecars before installation.
 
-[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.19-beta.1...HEAD
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.20...HEAD
+[0.70.20]: https://github.com/turboism/Turboism/releases/tag/v0.70.20
 [0.70.19-beta.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.19-beta.1
 [0.70.18]: https://github.com/turboism/Turboism/releases/tag/v0.70.18-beta.1
 [0.70.17]: https://github.com/turboism/Turboism/releases/tag/v0.70.17-beta.3
