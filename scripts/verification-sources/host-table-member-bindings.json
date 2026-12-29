@@ -12571,6 +12571,29 @@
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
       },
+      "archiveWriterOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "write",
+          "descriptor": "(Ljava/io/File;)V"
+        }, {
+          "memberKind": "method",
+          "name": "verifyAfterWrite",
+          "descriptor": "(Ljava/io/File;)Z"
+        } ]
+      },
+      "archiveWriterVerifyAfterWriteMethod": {
+        "owner": "@serialize.archiver.ArchiveWriter",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;)Z"
+      },
+      "archiveWriterWriteMethod": {
+        "owner": "@serialize.archiver.ArchiveWriter",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;)V"
+      },
       "formatCheckAnimationMethod": {
         "owner": "@cubism.partPackageConstants",
         "memberKind": "method",
@@ -12602,6 +12625,20 @@
         "owner": "@cubism.partPackageConstants",
         "memberKind": "method",
         "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "uuSerializeOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "serializeToFile",
+          "descriptor": "(Ljava/io/File;Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)Z"
+        } ]
+      },
+      "uuSerializeToFileMethod": {
+        "owner": "@serialize.UUSerialize",
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)Z"
       }
     },
     "deformer-color.json": {
