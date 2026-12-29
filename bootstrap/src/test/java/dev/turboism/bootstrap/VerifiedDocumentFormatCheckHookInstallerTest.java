@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
 import dev.turboism.adapter.cubism.archive.DocumentFormatCheckTransformer;
-import dev.turboism.bootstrap.contributor.DocumentFormatCheckHookContributor;
-import dev.turboism.bootstrap.installer.VerifiedDocumentFormatCheckHookInstaller;
+import dev.turboism.bootstrap.contributor.archive.DocumentFormatCheckHookContributor;
+import dev.turboism.bootstrap.installer.archive.VerifiedDocumentFormatCheckHookInstaller;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

@@ -1,4 +1,4 @@
-package dev.turboism.bootstrap.installer;
+package dev.turboism.bootstrap.installer.archive;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
 import dev.turboism.adapter.cubism.archive.DocumentFormatCheckTransformer;
