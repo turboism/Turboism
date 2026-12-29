@@ -9,7 +9,12 @@ import java.util.Objects;
  */
 public final class AnimationParameterGroupVetoedException extends IllegalStateException {
 
+    private static final long serialVersionUID = 1L;
+
+    /** Vetoed parameter-group or frame-step operation kind. */
     private final AnimationParameterGroupLifecycleEvent.Operation operation;
+
+    /** Non-null cancellation reason reported by the vetoing subscriber. */
     private final String vetoReason;
 
     AnimationParameterGroupVetoedException(
