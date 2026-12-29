@@ -1377,7 +1377,7 @@ final class NativePhysicsSimulationEngine {
         }
 
         void readScratchOutputsInto(
-                final NativePhysicsTransientAuditor.OutputChannelBinding[] channels,
+                final NativePhysicsTransientSupport.OutputChannelBinding[] channels,
                 final float[] destination,
                 final float[] fallbacks) {
             if (scratchOutputs.isEmpty()) {
@@ -1387,7 +1387,7 @@ final class NativePhysicsSimulationEngine {
                 return;
             }
             for (int i = 0; i < channels.length; i++) {
-                final NativePhysicsTransientAuditor.OutputChannelBinding channel = channels[i];
+                final NativePhysicsTransientSupport.OutputChannelBinding channel = channels[i];
                 Object raw = channel.resolvedScratchKey != null ? scratchOutputs.get(channel.resolvedScratchKey) : null;
                 if (raw == null && channel.rawIdKey() != null && channel.rawIdKey() != channel.resolvedScratchKey) {
                     raw = scratchOutputs.get(channel.rawIdKey());

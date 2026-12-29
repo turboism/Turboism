@@ -793,87 +793,20 @@ public final class NativePhysicsSimulatorBridge {
                     readFloat(invoke(rawVertex, GET_ACCELERATION), DEFAULT_ACCELERATION),
                     Math.max(0.0F, readFloat(invoke(rawVertex, GET_RADIUS), DEFAULT_RADIUS))));
         }
-        return new PhysicsSettingsSource() {
-            @Override
-            public String id() {
-                return id;
-            }
-
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public boolean enabled() {
-                return enabled;
-            }
-
-            @Override
-            public float totalAngle() {
-                return totalAngle;
-            }
-
-            @Override
-            public int inputCount() {
-                return inputs.size();
-            }
-
-            @Override
-            public int outputCount() {
-                return outputs.size();
-            }
-
-            @Override
-            public int vertexCount() {
-                return vertices.size();
-            }
-
-            @Override
-            public float normalizationPositionMin() {
-                return positionMin;
-            }
-
-            @Override
-            public float normalizationPositionDefault() {
-                return positionDefault;
-            }
-
-            @Override
-            public float normalizationPositionMax() {
-                return positionMax;
-            }
-
-            @Override
-            public float normalizationAngleMin() {
-                return angleMin;
-            }
-
-            @Override
-            public float normalizationAngleDefault() {
-                return angleDefault;
-            }
-
-            @Override
-            public float normalizationAngleMax() {
-                return angleMax;
-            }
-
-            @Override
-            public List<PhysicsSettings.InputBinding> inputs() {
-                return List.copyOf(inputs);
-            }
-
-            @Override
-            public List<PhysicsSettings.OutputBinding> outputs() {
-                return List.copyOf(outputs);
-            }
-
-            @Override
-            public List<PhysicsSettings.PendulumVertex> vertices() {
-                return List.copyOf(vertices);
-            }
-        };
+        return new SnapshotPhysicsSettingsSource(
+                id,
+                name,
+                enabled,
+                totalAngle,
+                positionMin,
+                positionDefault,
+                positionMax,
+                angleMin,
+                angleDefault,
+                angleMax,
+                List.copyOf(inputs),
+                List.copyOf(outputs),
+                List.copyOf(vertices));
     }
 
     static String guidValue(final Object rawGuid) {

@@ -807,33 +807,17 @@ public interface PhysicsSimulatorService {
          */
         public TransientSimulationRequest {
             groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
-            mode = mode == null || mode.isBlank() ? MODE_TRANSIENT : mode;
-            if (!MODE_TRANSIENT.equals(mode) && !MODE_RELEASE_RESPONSE.equals(mode)) {
-                throw new IllegalArgumentException(
-                        "mode must be '" + MODE_TRANSIENT + "' or '" + MODE_RELEASE_RESPONSE + "'.");
-            }
+            mode = PhysicsSimulatorRequestValidation.validateTransientRequest(
+                    mode,
+                    warmupFrames,
+                    excitationFrames,
+                    decayFrames,
+                    excitationAmplitude,
+                    maxSaturationTimeRatio,
+                    maxResidualAfter2sPercent,
+                    traceSampleInterval,
+                    maxTotalFrames);
             scenarios = scenarios == null ? List.of() : List.copyOf(scenarios);
-            if (warmupFrames < 0 || excitationFrames <= 0 || decayFrames <= 0) {
-                throw new IllegalArgumentException(
-                        "warmupFrames must be >= 0 and excitationFrames/decayFrames must be > 0.");
-            }
-            if (!Float.isFinite(excitationAmplitude) || excitationAmplitude <= 0.0F) {
-                throw new IllegalArgumentException("excitationAmplitude must be a positive finite number.");
-            }
-            if (!Float.isFinite(maxSaturationTimeRatio)
-                    || maxSaturationTimeRatio <= 0.0F
-                    || maxSaturationTimeRatio > 1.0F) {
-                throw new IllegalArgumentException("maxSaturationTimeRatio must be in (0, 1].");
-            }
-            if (!Float.isFinite(maxResidualAfter2sPercent) || maxResidualAfter2sPercent <= 0.0F) {
-                throw new IllegalArgumentException("maxResidualAfter2sPercent must be a positive finite number.");
-            }
-            if (traceSampleInterval <= 0) {
-                throw new IllegalArgumentException("traceSampleInterval must be positive.");
-            }
-            if (maxTotalFrames <= 0 || maxTotalFrames > HARD_MAX_TOTAL_FRAMES) {
-                throw new IllegalArgumentException("maxTotalFrames must be in 1.." + HARD_MAX_TOTAL_FRAMES + ".");
-            }
         }
     }
 
@@ -1625,30 +1609,7 @@ public interface PhysicsSimulatorService {
          * @return the closed
          */
         public static SimulatorWindowState closed(final boolean available) {
-            return new SimulatorWindowState(
-                    available,
-                    false,
-                    SimulatorTab.PHYSICS,
-                    "",
-                    true,
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    true,
-                    null,
-                    1.0F,
-                    PreviewMode.MODE_A,
-                    false,
-                    false,
-                    false,
-                    FadeType.NONE,
-                    1000,
-                    0,
-                    "",
-                    "");
+            return PhysicsSimulatorRequestValidation.closedWindowState(available);
         }
     }
 
