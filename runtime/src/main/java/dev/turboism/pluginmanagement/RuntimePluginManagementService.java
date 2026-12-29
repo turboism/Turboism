@@ -14,6 +14,7 @@ import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.pluginmanagement.install.InstallThreadFactory;
 import dev.turboism.pluginmanagement.install.PluginInstallOrchestrator;
 import dev.turboism.pluginmanagement.lifecycle.BatchTargets;
+import dev.turboism.pluginmanagement.lifecycle.FrameworkRecoveryCheck;
 import dev.turboism.pluginmanagement.lifecycle.InstalledPluginSummaryCache;
 import dev.turboism.pluginmanagement.lifecycle.LocalDependencyCheck;
 import dev.turboism.pluginmanagement.lifecycle.PluginBatchLifecycleCoordinator;
@@ -943,7 +944,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         if (plugin.core()) return Optional.of(PluginMetadataProjection.coreDetails(plugin));
         return installedArchive(pluginId)
                 .flatMap(path -> PluginArchiveMetadata.read(path, metadataLocale.get(), metadataDiagnostics))
-                .map(metadata -> details(plugin, metadata))
+                .map(metadata -> metadata.toDetails(plugin))
                 .or(() -> Optional.of(PluginDetails.summary(plugin)));
     }
 
@@ -1420,7 +1421,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
         synchronized (PluginUpdateGate.rootLock(home)) {
             final PendingChanges snapshot = pending.pendingChanges();
-            return frameworkRecoveryPending()
+            return FrameworkRecoveryCheck.isPending(home)
                     ? new PendingChanges(snapshot.snapshot(), "PLUGIN_FRAMEWORK_RECOVERY_PENDING", snapshot.changes())
                     : snapshot;
         }
@@ -1439,7 +1440,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             synchronized (PluginUpdateGate.rootLock(home)) {
                 if (!active.get())
                     return OperationResult.rejected("PLUGIN_PENDING_UNAVAILABLE", "Plugin management is closed.");
-                if (frameworkRecoveryPending()) {
+                if (FrameworkRecoveryCheck.isPending(home)) {
                     return OperationResult.rejected(
                             "PLUGIN_FRAMEWORK_RECOVERY_PENDING",
                             "Restart through the managed launcher to finish framework recovery before cancelling plugin intent.");
@@ -1447,24 +1448,6 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 return pending.discardPendingChanges(expectedSnapshot);
             }
         }
-    }
-
-    private boolean frameworkRecoveryPending() {
-        final Path work = dev.turboism.update.FrameworkUpdateHealth.workDirectory(home);
-        for (String name : List.of("pending.json", "journal.json")) {
-            try {
-                Files.readAttributes(
-                        work.resolve(name),
-                        java.nio.file.attribute.BasicFileAttributes.class,
-                        LinkOption.NOFOLLOW_LINKS);
-                return true;
-            } catch (java.nio.file.NoSuchFileException absent) {
-                // Neither queued framework intent nor a health/rollback transaction may be cancelled here.
-            } catch (IOException | RuntimeException uncertain) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override
@@ -1501,29 +1484,6 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private static Map<String, String> safeMap(final Supplier<Map<String, String>> supplier) {
         final Map<String, String> values = supplier.get();
         return values == null ? Map.of() : values;
-    }
-
-    private static PluginDetails details(final PluginInfo plugin, final PluginArchiveMetadata metadata) {
-        return new PluginDetails(
-                plugin,
-                metadata.turboismApi(),
-                metadata.authors(),
-                metadata.license(),
-                metadata.website(),
-                metadata.dependencies(),
-                metadata.permissions(),
-                metadata.capabilities(),
-                metadata.requiresCubism(),
-                metadata.ui(),
-                metadata.entrypoints(),
-                metadata.resources(),
-                metadata.i18nBaseName(),
-                metadata.locales(),
-                metadata.eventExports(),
-                metadata.eventImports(),
-                metadata.readme(),
-                metadata.hotReload(),
-                metadata.cubismCompatibility());
     }
 
     static void configurePluginJarChooser(final JFileChooser chooser) {
