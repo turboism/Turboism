@@ -1376,6 +1376,7 @@ def check_gates(
     )
     assert "checkPythonLint" in dev_check, "Python lint and formatting must run in devCheck"
     assert "checkPythonTypecheck" in dev_check, "Python static typecheck must run in devCheck"
+    assert "checkScriptRatchets" in dev_check, "script size ratchet gate must run in devCheck"
     assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
     assert ":runtime:updateUiRegressionTest" in dev_check, (
         "devCheck must cover update and UI regressions"

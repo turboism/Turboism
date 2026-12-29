@@ -38,6 +38,7 @@ TYPECHECK_TARGETS: tuple[str, ...] = (
     "scripts/reviewed_releases",
     "scripts/check_reviewed_releases.py",
     "scripts/check_cubism_version_coverage.py",
+    "scripts/check_script_ratchets.py",
 )
 
 

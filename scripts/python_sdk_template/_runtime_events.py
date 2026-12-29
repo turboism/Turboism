@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import inspect
 import re
 import types
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, Protocol, TypeVar, cast
 
 from ._runtime_handles import (
     SdkEnum,
@@ -175,7 +176,7 @@ def _load_known_event_types() -> frozenset[str] | None:
     if _KNOWN_EVENT_TYPES_CACHE is not False:
         return _KNOWN_EVENT_TYPES_CACHE if isinstance(_KNOWN_EVENT_TYPES_CACHE, frozenset) else None
     try:
-        from turboism import _dispatch_table  # type: ignore[attr-defined]
+        _dispatch_table = importlib.import_module("turboism._dispatch_table")
 
         raw_types = getattr(_dispatch_table, "EVENT_TYPES", None)
         if isinstance(raw_types, (frozenset, set, tuple, list)) and raw_types:
@@ -465,14 +466,15 @@ def subscribe_event(
         def custom_decorator(fn: _EventHandlerT) -> _EventHandlerT:
             """Attach Turboism custom event subscription metadata to the decorated callback function."""
             _validate_event_subscriber_callable(fn, bound=False)
-            fn.__turboism_subscribe_event__ = _PLUGIN_CUSTOM_EVENT_TYPE  # type: ignore[attr-defined]
-            fn.__turboism_subscribe_custom__ = topic  # type: ignore[attr-defined]
-            fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
-            fn.__turboism_subscribe_thread_affinity__ = resolved_thread_affinity  # type: ignore[attr-defined]
-            if resolved_boundary is not None:
-                fn.__turboism_failure_boundary__ = resolved_boundary  # type: ignore[attr-defined]
-            if no_intercept_flag:
-                fn.__turboism_no_failure_interception__ = True  # type: ignore[attr-defined]
+            _attach_subscription_metadata(
+                fn,
+                event_type=_PLUGIN_CUSTOM_EVENT_TYPE,
+                priority=resolved_priority,
+                thread_affinity=resolved_thread_affinity,
+                boundary=resolved_boundary,
+                no_intercept=no_intercept_flag,
+                custom_topic=topic,
+            )
             return fn
 
         return custom_decorator
@@ -482,16 +484,51 @@ def subscribe_event(
     def decorator(fn: _EventHandlerT) -> _EventHandlerT:
         """Attach Turboism event subscription metadata to the decorated callback function."""
         _validate_event_subscriber_callable(fn, bound=False)
-        fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
-        fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
-        fn.__turboism_subscribe_thread_affinity__ = resolved_thread_affinity  # type: ignore[attr-defined]
-        if resolved_boundary is not None:
-            fn.__turboism_failure_boundary__ = resolved_boundary  # type: ignore[attr-defined]
-        if no_intercept_flag:
-            fn.__turboism_no_failure_interception__ = True  # type: ignore[attr-defined]
+        _attach_subscription_metadata(
+            fn,
+            event_type=type_name,
+            priority=resolved_priority,
+            thread_affinity=resolved_thread_affinity,
+            boundary=resolved_boundary,
+            no_intercept=no_intercept_flag,
+        )
         return fn
 
     return decorator
+
+
+class _SubscribedEventHandler(Protocol):
+    """Internal protocol describing Turboism event subscription metadata attributes."""
+
+    __turboism_subscribe_event__: str
+    __turboism_subscribe_custom__: tuple[str, str]
+    __turboism_subscribe_priority__: SdkEnum
+    __turboism_subscribe_thread_affinity__: SdkEnum
+    __turboism_failure_boundary__: str
+    __turboism_no_failure_interception__: bool
+
+
+def _attach_subscription_metadata(
+    fn: Callable[..., None],
+    *,
+    event_type: str,
+    priority: SdkEnum,
+    thread_affinity: SdkEnum,
+    boundary: str | None,
+    no_intercept: bool,
+    custom_topic: tuple[str, str] | None = None,
+) -> None:
+    """Attach Turboism event subscription metadata attributes to a validated callback."""
+    target = cast(_SubscribedEventHandler, fn)
+    target.__turboism_subscribe_event__ = event_type
+    if custom_topic is not None:
+        target.__turboism_subscribe_custom__ = custom_topic
+    target.__turboism_subscribe_priority__ = priority
+    target.__turboism_subscribe_thread_affinity__ = thread_affinity
+    if boundary is not None:
+        target.__turboism_failure_boundary__ = boundary
+    if no_intercept:
+        target.__turboism_no_failure_interception__ = True
 
 
 def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
