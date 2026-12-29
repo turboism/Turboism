@@ -767,19 +767,6 @@ final class VerifiedEditorFileCommandOperations {
 
     record ActiveModelingContext(Object viewContext, Object modelingDocument, Object modelSource) {}
 
-    Object activeModelingDocument() {
-        final Object app = appInstance();
-        if (app == null) return null;
-        final Object viewContext =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
-        if (viewContext == null
-                || !resolver.isInstance(
-                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW, viewContext)) {
-            return null;
-        }
-        return resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC, viewContext);
-    }
-
     ActiveModelingContext activeModelingContext() {
         final Object app = appInstance();
         if (app == null) return null;
@@ -796,6 +783,11 @@ final class VerifiedEditorFileCommandOperations {
         final Object source = resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE, doc);
         if (source == null) return null;
         return new ActiveModelingContext(viewContext, doc, source);
+    }
+
+    Object activeModelingDocument() {
+        final ActiveModelingContext ctx = activeModelingContext();
+        return ctx == null ? null : ctx.modelingDocument();
     }
 
     Object activeModelSource() {
