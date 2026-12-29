@@ -6,10 +6,10 @@ import dev.turboism.plugin.virtualbonedeformer.export.IsolatedExportHostOperatio
 import dev.turboism.plugin.virtualbonedeformer.export.SdkIsolatedExportHostOperations;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneExportOrchestrator;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneRigCompilerFacade;
-import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneTargetBinder;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
+import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneTargetBinder;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneSessionState;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneTreeCoordinator;

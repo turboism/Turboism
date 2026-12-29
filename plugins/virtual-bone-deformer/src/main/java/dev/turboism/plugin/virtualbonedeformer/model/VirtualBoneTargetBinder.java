@@ -1,10 +1,5 @@
-package dev.turboism.plugin.virtualbonedeformer.export;
+package dev.turboism.plugin.virtualbonedeformer.model;
 
-import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
-import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
-import dev.turboism.plugin.virtualbonedeformer.model.SkinningMethod;
-import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
-import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
