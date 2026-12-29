@@ -109,6 +109,19 @@ abstract class VerifiedCommandBaseCallSites implements AutoCloseable {
     private final VerifiedMethodCallSite animationTrackGetGuid;
     private final VerifiedMethodCallSite animationTrackGetName;
     private final VerifiedMethodCallSite animationUndoFactoryCreate;
+    private final VerifiedMethodCallSite animationSceneDocAnimationContent;
+    private final VerifiedMethodCallSite animationContentSceneDocs;
+    private final VerifiedMethodCallSite animationSceneSourceSceneName;
+    private final VerifiedMethodCallSite animationSceneSourceGuid;
+    private final VerifiedMethodCallSite animationSceneSourceTimelineInfo;
+    private final VerifiedMethodCallSite animationSceneSourceGetTrackSource;
+    private final VerifiedMethodCallSite animationSceneEditModeSelector;
+    private final VerifiedMethodCallSite animationTrackSelectorSelectedGuids;
+    private final VerifiedMethodCallSite animationLive2dModelTrackModelSourceFile;
+    private final VerifiedMethodCallSite animationTimelineInfoActiveTrack;
+    private final VerifiedMethodCallSite animationTimelineInfoSelectedAttrs;
+    private final VerifiedMethodCallSite animationEffectCompanionKeyAttrFadeIn;
+    private final VerifiedMethodCallSite animationEffectCompanionKeyAttrFadeOut;
     private final VerifiedMethodCallSite canvasBeginEdit;
     private final VerifiedMethodCallSite canvasCanvas;
     private final VerifiedMethodCallSite canvasCompletePack;
@@ -393,6 +406,31 @@ abstract class VerifiedCommandBaseCallSites implements AutoCloseable {
         this.animationTrackGetGuid = bundle.bindOptional("cubism.editor-command.animation.track.get-guid");
         this.animationTrackGetName = bundle.bindOptional("cubism.editor-command.animation.track.get-name");
         this.animationUndoFactoryCreate = bundle.bindOptional("cubism.editor-command.animation.undo-factory.create");
+        this.animationSceneDocAnimationContent =
+                bundle.bindOptional("cubism.editor-command.animation.scene-doc.animation-content");
+        this.animationContentSceneDocs =
+                bundle.bindOptional("cubism.editor-command.animation.animation-content.scene-docs");
+        this.animationSceneSourceSceneName =
+                bundle.bindOptional("cubism.editor-command.animation.scene-source.scene-name");
+        this.animationSceneSourceGuid = bundle.bindOptional("cubism.editor-command.animation.scene-source.guid");
+        this.animationSceneSourceTimelineInfo =
+                bundle.bindOptional("cubism.editor-command.animation.scene-source.timeline-info");
+        this.animationSceneSourceGetTrackSource =
+                bundle.bindOptional("cubism.editor-command.animation.scene-source.get-track-source");
+        this.animationSceneEditModeSelector =
+                bundle.bindOptional("cubism.editor-command.animation.scene-edit-mode.selector");
+        this.animationTrackSelectorSelectedGuids =
+                bundle.bindOptional("cubism.editor-command.animation.track-selector.selected-guids");
+        this.animationLive2dModelTrackModelSourceFile =
+                bundle.bindOptional("cubism.editor-command.animation.live2d-model-track.model-source-file");
+        this.animationTimelineInfoActiveTrack =
+                bundle.bindOptional("cubism.editor-command.animation.timeline-info.active-track");
+        this.animationTimelineInfoSelectedAttrs =
+                bundle.bindOptional("cubism.editor-command.animation.timeline-info.selected-attrs");
+        this.animationEffectCompanionKeyAttrFadeIn =
+                bundle.bindOptional("cubism.editor-command.animation.effect.companion.key-attr-fade-in");
+        this.animationEffectCompanionKeyAttrFadeOut =
+                bundle.bindOptional("cubism.editor-command.animation.effect.companion.key-attr-fade-out");
         this.canvasBeginEdit = bundle.bindOptional("cubism.editor-command.canvas.begin-edit");
         this.canvasCanvas = bundle.bindOptional("cubism.editor-command.canvas.canvas");
         this.canvasCompletePack = bundle.bindOptional("cubism.editor-command.canvas.complete-pack");
@@ -647,6 +685,29 @@ abstract class VerifiedCommandBaseCallSites implements AutoCloseable {
         registerMethod("cubism.editor-command.animation.track.get-guid", animationTrackGetGuid);
         registerMethod("cubism.editor-command.animation.track.get-name", animationTrackGetName);
         registerMethod("cubism.editor-command.animation.undo-factory.create", animationUndoFactoryCreate);
+        registerMethod(
+                "cubism.editor-command.animation.scene-doc.animation-content", animationSceneDocAnimationContent);
+        registerMethod("cubism.editor-command.animation.animation-content.scene-docs", animationContentSceneDocs);
+        registerMethod("cubism.editor-command.animation.scene-source.scene-name", animationSceneSourceSceneName);
+        registerMethod("cubism.editor-command.animation.scene-source.guid", animationSceneSourceGuid);
+        registerMethod("cubism.editor-command.animation.scene-source.timeline-info", animationSceneSourceTimelineInfo);
+        registerMethod(
+                "cubism.editor-command.animation.scene-source.get-track-source", animationSceneSourceGetTrackSource);
+        registerMethod("cubism.editor-command.animation.scene-edit-mode.selector", animationSceneEditModeSelector);
+        registerMethod(
+                "cubism.editor-command.animation.track-selector.selected-guids", animationTrackSelectorSelectedGuids);
+        registerMethod(
+                "cubism.editor-command.animation.live2d-model-track.model-source-file",
+                animationLive2dModelTrackModelSourceFile);
+        registerMethod("cubism.editor-command.animation.timeline-info.active-track", animationTimelineInfoActiveTrack);
+        registerMethod(
+                "cubism.editor-command.animation.timeline-info.selected-attrs", animationTimelineInfoSelectedAttrs);
+        registerMethod(
+                "cubism.editor-command.animation.effect.companion.key-attr-fade-in",
+                animationEffectCompanionKeyAttrFadeIn);
+        registerMethod(
+                "cubism.editor-command.animation.effect.companion.key-attr-fade-out",
+                animationEffectCompanionKeyAttrFadeOut);
         registerMethod("cubism.editor-command.canvas.begin-edit", canvasBeginEdit);
         registerMethod("cubism.editor-command.canvas.canvas", canvasCanvas);
         registerMethod("cubism.editor-command.canvas.complete-pack", canvasCompletePack);
@@ -1299,6 +1360,68 @@ abstract class VerifiedCommandBaseCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite animationUndoFactoryCreate() {
         return require(animationUndoFactoryCreate, "cubism.editor-command.animation.undo-factory.create");
+    }
+
+    VerifiedMethodCallSite animationSceneDocAnimationContent() {
+        return require(
+                animationSceneDocAnimationContent, "cubism.editor-command.animation.scene-doc.animation-content");
+    }
+
+    VerifiedMethodCallSite animationContentSceneDocs() {
+        return require(animationContentSceneDocs, "cubism.editor-command.animation.animation-content.scene-docs");
+    }
+
+    VerifiedMethodCallSite animationSceneSourceSceneName() {
+        return require(animationSceneSourceSceneName, "cubism.editor-command.animation.scene-source.scene-name");
+    }
+
+    VerifiedMethodCallSite animationSceneSourceGuid() {
+        return require(animationSceneSourceGuid, "cubism.editor-command.animation.scene-source.guid");
+    }
+
+    VerifiedMethodCallSite animationSceneSourceTimelineInfo() {
+        return require(animationSceneSourceTimelineInfo, "cubism.editor-command.animation.scene-source.timeline-info");
+    }
+
+    VerifiedMethodCallSite animationSceneSourceGetTrackSource() {
+        return require(
+                animationSceneSourceGetTrackSource, "cubism.editor-command.animation.scene-source.get-track-source");
+    }
+
+    VerifiedMethodCallSite animationSceneEditModeSelector() {
+        return require(animationSceneEditModeSelector, "cubism.editor-command.animation.scene-edit-mode.selector");
+    }
+
+    VerifiedMethodCallSite animationTrackSelectorSelectedGuids() {
+        return require(
+                animationTrackSelectorSelectedGuids, "cubism.editor-command.animation.track-selector.selected-guids");
+    }
+
+    VerifiedMethodCallSite animationLive2dModelTrackModelSourceFile() {
+        return require(
+                animationLive2dModelTrackModelSourceFile,
+                "cubism.editor-command.animation.live2d-model-track.model-source-file");
+    }
+
+    VerifiedMethodCallSite animationTimelineInfoActiveTrack() {
+        return require(animationTimelineInfoActiveTrack, "cubism.editor-command.animation.timeline-info.active-track");
+    }
+
+    VerifiedMethodCallSite animationTimelineInfoSelectedAttrs() {
+        return require(
+                animationTimelineInfoSelectedAttrs, "cubism.editor-command.animation.timeline-info.selected-attrs");
+    }
+
+    VerifiedMethodCallSite animationEffectCompanionKeyAttrFadeIn() {
+        return require(
+                animationEffectCompanionKeyAttrFadeIn,
+                "cubism.editor-command.animation.effect.companion.key-attr-fade-in");
+    }
+
+    VerifiedMethodCallSite animationEffectCompanionKeyAttrFadeOut() {
+        return require(
+                animationEffectCompanionKeyAttrFadeOut,
+                "cubism.editor-command.animation.effect.companion.key-attr-fade-out");
     }
 
     VerifiedMethodCallSite canvasBeginEdit() {
