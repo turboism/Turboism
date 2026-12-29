@@ -2,6 +2,8 @@ package dev.turboism.shell.management;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.shell.ShellHtml;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -69,7 +71,10 @@ public final class PluginTableSupport {
             "PERMISSION_DENIED",
             "INVALID_DESCRIPTOR",
             "CLASSLOADER_FAILED",
-            "SHUTDOWN_FAILED");
+            "SHUTDOWN_FAILED",
+            "WORKER_CRASHED",
+            "DEPENDENCY_CRASHED");
+    private static final String FAILURE_STATUS_PREFIX = "⚠ ";
 
     private PluginTableSupport() {}
 
@@ -89,6 +94,7 @@ public final class PluginTableSupport {
         setColumnWidth(columns, PluginTableModelBase.COLUMN_NAME, 200, 140);
         setColumnWidth(columns, PluginTableModelBase.COLUMN_VERSION, 80, 65);
         setColumnWidth(columns, PluginTableModelBase.COLUMN_STATUS, 185, 120);
+        columns.getColumn(PluginTableModelBase.COLUMN_STATUS).setCellRenderer(statusCellRenderer());
         setColumnWidth(columns, PluginTableModelBase.COLUMN_CATEGORY, 105, 80);
         setColumnWidth(columns, PluginTableModelBase.COLUMN_RUNTIME, 75, 65);
         setColumnWidth(columns, PluginTableModelBase.COLUMN_AUTHOR, 150, 95);
@@ -121,6 +127,80 @@ public final class PluginTableSupport {
                 return checkBox;
             }
         };
+    }
+
+    private static TableCellRenderer statusCellRenderer() {
+        return new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(
+                    final JTable table,
+                    final Object value,
+                    final boolean isSelected,
+                    final boolean hasFocus,
+                    final int row,
+                    final int column) {
+                super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+                final String baseText = value == null ? "" : value.toString();
+                final CorePluginManagement.PluginInfo plugin = pluginAtViewRow(table, row);
+                if (plugin != null && isFailedPlugin(plugin)) {
+                    setText(baseText.isEmpty() ? baseText : FAILURE_STATUS_PREFIX + baseText);
+                    setForeground(
+                            isSelected
+                                    ? table.getSelectionForeground()
+                                    : TurboismThemeTokens.errorForeground(TurboismThemeTokens.isDark(table)));
+                    setToolTipText(formatFailureTooltip(baseText, plugin.failureDiagnostic()));
+                } else {
+                    setText(baseText);
+                    setForeground(isSelected ? table.getSelectionForeground() : table.getForeground());
+                    setToolTipText(null);
+                }
+                return this;
+            }
+        };
+    }
+
+    private static CorePluginManagement.PluginInfo pluginAtViewRow(final JTable table, final int viewRow) {
+        if (table == null || viewRow < 0 || !(table.getModel() instanceof PluginTableModelBase model)) {
+            return null;
+        }
+        final int modelRow = table.convertRowIndexToModel(viewRow);
+        if (modelRow < 0 || modelRow >= model.getRowCount()) {
+            return null;
+        }
+        return model.plugin(modelRow);
+    }
+
+    private static boolean isFailedPlugin(final CorePluginManagement.PluginInfo plugin) {
+        return plugin != null
+                && (isFailedState(plugin.effectiveState())
+                        || plugin.failureDiagnostic().isPresent());
+    }
+
+    /**
+     * Formats an HTML-escaped tooltip for a failed plugin row.
+     *
+     * @param statusLabel localized status text shown in the cell
+     * @param diagnostic optional structured failure diagnostic
+     * @return HTML tooltip string, or {@code null} when no text is available
+     */
+    public static String formatFailureTooltip(
+            final String statusLabel, final java.util.Optional<CorePluginManagement.FailureDiagnostic> diagnostic) {
+        final String safeStatus = statusLabel == null ? "" : statusLabel.strip();
+        final String summary = diagnostic == null
+                ? ""
+                : diagnostic
+                        .map(CorePluginManagement.FailureDiagnostic::summary)
+                        .orElse("");
+        if (safeStatus.isEmpty() && summary.isEmpty()) {
+            return null;
+        }
+        if (summary.isEmpty()) {
+            return "<html><b>" + ShellHtml.escape(safeStatus) + "</b></html>";
+        }
+        if (safeStatus.isEmpty()) {
+            return "<html>" + ShellHtml.escape(summary) + "</html>";
+        }
+        return "<html><b>" + ShellHtml.escape(safeStatus) + "</b><br>" + ShellHtml.escape(summary) + "</html>";
     }
 
     /**
@@ -255,6 +335,19 @@ public final class PluginTableSupport {
                         return true;
                     }
                 }
+                if (plugin.failureDiagnostic().isPresent()) {
+                    final CorePluginManagement.FailureDiagnostic diagnostic =
+                            plugin.failureDiagnostic().get();
+                    if (diagnostic.code().toLowerCase(Locale.ROOT).contains(normalized)
+                            || diagnostic.summary().toLowerCase(Locale.ROOT).contains(normalized)
+                            || diagnostic
+                                    .detail()
+                                    .map(detail ->
+                                            detail.toLowerCase(Locale.ROOT).contains(normalized))
+                                    .orElse(false)) {
+                        return true;
+                    }
+                }
                 return false;
             }
         };
@@ -283,14 +376,13 @@ public final class PluginTableSupport {
         }
         return switch (statusIdx) {
             case STATUS_FILTER_ALL -> true;
-            case STATUS_FILTER_ENABLED ->
-                "ENABLED".equals(plugin.desiredState()) && !isFailedState(plugin.effectiveState());
+            case STATUS_FILTER_ENABLED -> "ENABLED".equals(plugin.desiredState()) && !isFailedPlugin(plugin);
             case STATUS_FILTER_DISABLED -> "DISABLED".equals(plugin.desiredState());
-            case STATUS_FILTER_FAILED -> isFailedState(plugin.effectiveState());
+            case STATUS_FILTER_FAILED -> isFailedPlugin(plugin);
             case STATUS_FILTER_PENDING -> {
                 final boolean hasPendingOp = plugin.pendingOperation().isPresent()
                         && !plugin.pendingOperation().get().isBlank();
-                final boolean hasPendingStateChange = !isFailedState(plugin.effectiveState())
+                final boolean hasPendingStateChange = !isFailedPlugin(plugin)
                         && plugin.desiredState() != null
                         && !plugin.desiredState().isBlank()
                         && !plugin.desiredState().equals(plugin.effectiveState());
@@ -329,6 +421,8 @@ public final class PluginTableSupport {
                     case "SHUTDOWN" -> "plugins.state.shutdown";
                     case "SHUTDOWN_FAILED" -> "plugins.state.shutdown-failed";
                     case "UNLOADED" -> "plugins.state.unloaded";
+                    case "WORKER_CRASHED" -> "plugins.state.worker-crashed";
+                    case "DEPENDENCY_CRASHED" -> "plugins.state.dependency-crashed";
                     default -> null;
                 };
         return key != null && i18n.contains(key) ? i18n.text(key) : rawState;

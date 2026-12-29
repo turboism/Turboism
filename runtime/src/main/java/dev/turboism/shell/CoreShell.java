@@ -130,7 +130,8 @@ public final class CoreShell implements ShellHandle {
                 services.settingsContributions(),
                 plugins,
                 settingsWindows.controlRenderer(),
-                services.sessionSafeMode());
+                services.sessionSafeMode(),
+                infoWindows::showLogsFiltered);
         logger.info("Turboism core initialized");
         registerAction(
                 MainToolbarHomeEntryService.ACTION_ID,

@@ -6,6 +6,7 @@ import dev.turboism.internal.core.CorePluginManagement.Author;
 import dev.turboism.internal.core.CorePluginManagement.Dependency;
 import dev.turboism.internal.core.CorePluginManagement.EventExport;
 import dev.turboism.internal.core.CorePluginManagement.EventImport;
+import dev.turboism.internal.core.CorePluginManagement.FailureDiagnostic;
 import dev.turboism.internal.core.CorePluginManagement.Permission;
 import dev.turboism.internal.core.CorePluginManagement.PluginDetails;
 import dev.turboism.internal.core.CorePluginManagement.PluginInfo;
@@ -29,17 +30,17 @@ public final class PluginMetadataProjection {
      */
     public static PluginInfo withLoadFailureState(
             final PluginInfo plugin, final Map<String, String> failureCodes, final Map<String, String> failures) {
-        final String code = failureCodes.get(plugin.id());
+        final String code = failureCodes == null ? null : failureCodes.get(plugin.id());
+        final String detail = failures == null ? null : failures.get(plugin.id());
         final String resolvedState;
         if (code != null && !code.isBlank()) {
             resolvedState = code.strip();
-        } else {
-            final String detail = failures.get(plugin.id());
-            if (detail == null || detail.isBlank()) {
-                return plugin;
-            }
+        } else if (detail != null && !detail.isBlank()) {
             resolvedState = PluginLifecycleState.LOAD_FAILED.name();
+        } else {
+            return plugin;
         }
+        final FailureDiagnostic diagnostic = FailureDiagnostic.from(resolvedState, detail);
         return new PluginInfo(
                 plugin.id(),
                 plugin.name(),
@@ -52,7 +53,8 @@ public final class PluginMetadataProjection {
                 plugin.category(),
                 plugin.tags(),
                 plugin.authors(),
-                plugin.startupMetrics());
+                plugin.startupMetrics(),
+                Optional.of(diagnostic));
     }
 
     /**
@@ -78,7 +80,8 @@ public final class PluginMetadataProjection {
                 plugin.category(),
                 plugin.tags(),
                 plugin.authors(),
-                plugin.startupMetrics());
+                plugin.startupMetrics(),
+                plugin.failureDiagnostic());
     }
 
     /**
@@ -100,7 +103,8 @@ public final class PluginMetadataProjection {
                 plugin.category(),
                 plugin.tags(),
                 plugin.authors(),
-                plugin.startupMetrics());
+                plugin.startupMetrics(),
+                plugin.failureDiagnostic());
     }
 
     /**

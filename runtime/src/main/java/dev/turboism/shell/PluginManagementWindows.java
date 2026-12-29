@@ -136,6 +136,7 @@ final class PluginManagementWindows {
     private final CorePluginManagement plugins;
     private final SettingsContributionStore settingsStore;
     private final boolean sessionSafeMode;
+    private final Consumer<String> openPluginLogsHandler;
     private final ShellWindowHost.DialogSlot pluginsSlot;
     private final ShellWindowHost.DialogSlot pluginDetailsSlot;
     private final PluginSettingsWindow pluginSettingsWindow;
@@ -217,8 +218,27 @@ final class PluginManagementWindows {
             final SettingsContributionSource settingsContributions,
             final CorePluginManagement plugins,
             final PluginSettingsWindow.ControlRenderer controlRenderer,
+            final boolean sessionSafeMode,
+            final Consumer<String> openPluginLogsHandler) {
+        this(
+                windowHost,
+                i18n,
+                settingsContributions,
+                plugins,
+                controlRenderer,
+                marketServiceOf(plugins),
+                sessionSafeMode,
+                openPluginLogsHandler);
+    }
+
+    PluginManagementWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final PluginSettingsWindow.ControlRenderer controlRenderer,
             final PluginMarketService marketService) {
-        this(windowHost, i18n, settingsContributions, plugins, controlRenderer, marketService, false);
+        this(windowHost, i18n, settingsContributions, plugins, controlRenderer, marketService, false, ignored -> {});
     }
 
     PluginManagementWindows(
@@ -229,6 +249,26 @@ final class PluginManagementWindows {
             final PluginSettingsWindow.ControlRenderer controlRenderer,
             final PluginMarketService marketService,
             final boolean sessionSafeMode) {
+        this(
+                windowHost,
+                i18n,
+                settingsContributions,
+                plugins,
+                controlRenderer,
+                marketService,
+                sessionSafeMode,
+                ignored -> {});
+    }
+
+    PluginManagementWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final PluginSettingsWindow.ControlRenderer controlRenderer,
+            final PluginMarketService marketService,
+            final boolean sessionSafeMode,
+            final Consumer<String> openPluginLogsHandler) {
         this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
@@ -236,6 +276,7 @@ final class PluginManagementWindows {
         Objects.requireNonNull(controlRenderer, "controlRenderer");
         this.settingsStore = settingsContributions instanceof SettingsContributionStore store ? store : null;
         this.sessionSafeMode = sessionSafeMode;
+        this.openPluginLogsHandler = Objects.requireNonNull(openPluginLogsHandler, "openPluginLogsHandler");
         this.pluginsSlot = windowHost.dialogSlot();
         this.pluginDetailsSlot = windowHost.dialogSlot();
         this.pluginSettingsWindow = new PluginSettingsWindow(
@@ -1038,6 +1079,11 @@ final class PluginManagementWindows {
         @Override
         public void openExternal(final String url) {
             PluginManagementWindows.this.openExternal(url);
+        }
+
+        @Override
+        public void openPluginLogs(final String pluginId) {
+            openPluginLogsHandler.accept(pluginId);
         }
     }
 

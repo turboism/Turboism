@@ -340,6 +340,68 @@ public interface CorePluginManagement extends AutoCloseable {
     }
 
     /**
+     * Structured failure diagnostic captured for a plugin that failed during startup or crashed at runtime.
+     *
+     * @param code machine-readable failure code (for example {@code "DEPENDENCY_FAILED"} or {@code "WORKER_CRASHED"}),
+     *     not blank
+     * @param summary single-line human-readable summary of the failure; defaults to {@code code} when blank
+     * @param detail optional full diagnostic text (such as stack trace or worker stderr summary)
+     */
+    record FailureDiagnostic(String code, String summary, Optional<String> detail) {
+        /**
+         * Creates a new {@code FailureDiagnostic} instance.
+         *
+         * @param code machine-readable failure code, not blank
+         * @param summary single-line human-readable failure summary
+         * @param detail optional full diagnostic detail
+         */
+        public FailureDiagnostic {
+            if (code == null || code.isBlank()) {
+                throw new IllegalArgumentException("code must not be blank");
+            }
+            code = code.strip();
+            summary = summary == null || summary.isBlank() ? code : summary.strip();
+            detail = detail == null
+                    ? Optional.empty()
+                    : detail.map(String::strip).filter(value -> !value.isBlank());
+        }
+
+        /**
+         * Creates a new {@code FailureDiagnostic} instance without additional multi-line detail.
+         *
+         * @param code machine-readable failure code, not blank
+         * @param summary single-line human-readable failure summary
+         */
+        public FailureDiagnostic(final String code, final String summary) {
+            this(code, summary, Optional.empty());
+        }
+
+        /**
+         * Builds a {@code FailureDiagnostic} from a failure code and optional raw multi-line detail text.
+         *
+         * <p>The single-line summary is extracted from the first non-blank line of {@code rawDetail}, falling back to
+         * {@code code} when no detail text is provided.</p>
+         *
+         * @param code machine-readable failure code, not blank
+         * @param rawDetail optional raw failure detail text
+         * @return structured failure diagnostic
+         */
+        public static FailureDiagnostic from(final String code, final String rawDetail) {
+            if (rawDetail == null || rawDetail.isBlank()) {
+                return new FailureDiagnostic(code, code, Optional.empty());
+            }
+            final String normalizedDetail = rawDetail.strip();
+            final String firstLine = normalizedDetail
+                    .lines()
+                    .map(String::strip)
+                    .filter(line -> !line.isEmpty())
+                    .findFirst()
+                    .orElse(code);
+            return new FailureDiagnostic(code, firstLine, Optional.of(normalizedDetail));
+        }
+    }
+
+    /**
      * One plugin catalog row.
      *
      * @param id unique plugin id, not blank
@@ -356,6 +418,7 @@ public interface CorePluginManagement extends AutoCloseable {
      * @param tags descriptor tags, defensively copied
      * @param authors descriptor authors, defensively copied
      * @param startupMetrics startup timing metrics captured when this plugin was loaded, if available
+     * @param failureDiagnostic structured failure diagnostic when this plugin failed to load or crashed at runtime
      */
     record PluginInfo(
             String id,
@@ -369,7 +432,8 @@ public interface CorePluginManagement extends AutoCloseable {
             String category,
             List<String> tags,
             List<Author> authors,
-            Optional<StartupMetrics> startupMetrics) {
+            Optional<StartupMetrics> startupMetrics,
+            Optional<FailureDiagnostic> failureDiagnostic) {
         /** Canonical runtime kind identifier for Java JAR plugins. */
         public static final String RUNTIME_JAVA = "java";
         /** Canonical runtime kind identifier for Python plugins. */
@@ -390,6 +454,7 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param tags the tags
          * @param authors the authors
          * @param startupMetrics the startup timing metrics
+         * @param failureDiagnostic the structured failure diagnostic
          */
         public PluginInfo {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
@@ -403,6 +468,52 @@ public interface CorePluginManagement extends AutoCloseable {
             tags = tags == null ? List.of() : List.copyOf(tags);
             authors = authors == null ? List.of() : List.copyOf(authors);
             startupMetrics = startupMetrics == null ? Optional.empty() : startupMetrics;
+            failureDiagnostic = failureDiagnostic == null ? Optional.empty() : failureDiagnostic;
+        }
+
+        /**
+         * Creates a new {@code PluginInfo} instance without a failure diagnostic.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param version the version
+         * @param description the description
+         * @param effectiveState the effective state
+         * @param desiredState the desired state
+         * @param core the core
+         * @param pendingOperation the pending operation
+         * @param category the category
+         * @param tags the tags
+         * @param authors the authors
+         * @param startupMetrics the startup timing metrics
+         */
+        public PluginInfo(
+                final String id,
+                final String name,
+                final String version,
+                final String description,
+                final String effectiveState,
+                final String desiredState,
+                final boolean core,
+                final Optional<String> pendingOperation,
+                final String category,
+                final List<String> tags,
+                final List<Author> authors,
+                final Optional<StartupMetrics> startupMetrics) {
+            this(
+                    id,
+                    name,
+                    version,
+                    description,
+                    effectiveState,
+                    desiredState,
+                    core,
+                    pendingOperation,
+                    category,
+                    tags,
+                    authors,
+                    startupMetrics,
+                    Optional.empty());
         }
 
         /**
