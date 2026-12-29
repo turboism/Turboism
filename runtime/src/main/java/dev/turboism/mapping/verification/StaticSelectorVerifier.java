@@ -168,7 +168,8 @@ public final class StaticSelectorVerifier {
         }
 
         void verifyUnchanged() throws IOException {
-            final HostArtifactDigest current = currentDigest();
+            final HostArtifactDigest current =
+                    digestCache == null ? HostArtifactDigest.verifyCached(path) : digestCache.digest(path);
             if (!initialDigest.equals(current)) {
                 throw new IllegalStateException("host artifact changed during admission: " + path);
             }
@@ -296,7 +297,7 @@ public final class StaticSelectorVerifier {
                             report.results().stream()
                                     .map(StaticSelectorResult::selector)
                                     .toList());
-            final HostArtifactDigest endDigest = HostArtifactDigest.cached(artifact);
+            final HostArtifactDigest endDigest = HostArtifactDigest.verifyCached(artifact);
             if (!report.artifact().equals(endDigest)) {
                 throw new IllegalArgumentException("host artifact changed during runtime attestation");
             }

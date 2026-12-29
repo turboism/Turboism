@@ -206,6 +206,53 @@ public final class ArtifactJarSession implements AutoCloseable {
     }
 
     /**
+     * Returns the session-scoped verified digest snapshot for {@code artifact} when a session is
+     * active on the calling thread, or {@code null} outside a session.
+     *
+     * <p>On repeated calls within the same session while {@link ArchiveStamp} is unchanged, this
+     * returns the bound {@link HostArtifactDigest} without reopening a {@code FileChannel} for
+     * edge-byte sampling.</p>
+     */
+    static HostArtifactDigest cachedDigest(final Path artifact) throws IOException {
+        return cachedDigest(artifact, HostArtifactDigestCache.shared());
+    }
+
+    /** Test seam allowing deterministic verification with an injected {@link HostArtifactDigestCache}. */
+    static HostArtifactDigest cachedDigest(final Path artifact, final HostArtifactDigestCache cache)
+            throws IOException {
+        Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(cache, "cache");
+        final Binding active = CURRENT.get();
+        if (active == null) {
+            return null;
+        }
+        return active.state.cachedDigest(artifact, cache);
+    }
+
+    /**
+     * Explicitly re-verifies {@code artifact} through {@link HostArtifactDigestCache} (including
+     * edge-byte {@code FileStamp} sampling) and refreshes the active session snapshot if any.
+     */
+    static HostArtifactDigest verifyCachedDigest(final Path artifact) throws IOException {
+        return verifyCachedDigest(artifact, HostArtifactDigestCache.shared());
+    }
+
+    /** Test seam for explicit strong verification against an injected {@link HostArtifactDigestCache}. */
+    static HostArtifactDigest verifyCachedDigest(final Path artifact, final HostArtifactDigestCache cache)
+            throws IOException {
+        Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(cache, "cache");
+        final HostArtifactDigestCache.Entry measured = cache.digestEntry(artifact);
+        final Binding active = CURRENT.get();
+        if (active != null) {
+            final ArchiveStamp archiveStamp = ArchiveStamp.from(measured.realPath());
+            active.state.bindDigestSnapshot(
+                    measured.realPath(), new BoundDigest(archiveStamp, measured.stamp(), measured.digest()));
+        }
+        return measured.digest();
+    }
+
+    /**
      * Returns the session-scoped class-metadata map for {@code artifact}, or a fresh map when no
      * session is active.
      */
@@ -353,6 +400,8 @@ public final class ArtifactJarSession implements AutoCloseable {
         private final Map<Path, CachedArchive> archives = new ConcurrentHashMap<>();
         private final Map<JarFile, CachedArchive> archivesByJar = new ConcurrentHashMap<>();
         private final Map<Path, Path> realPathByNormalized = new ConcurrentHashMap<>();
+        private final Map<Path, BoundDigest> digestSnapshots = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<Path, PathLock> digestLocks = new ConcurrentHashMap<>();
         private final Object lifecycleLock = new Object();
         private ExecutorService verificationLane;
         private boolean closed;
@@ -386,37 +435,133 @@ public final class ArtifactJarSession implements AutoCloseable {
             }
         }
 
-        private CachedArchive acquire(final Path artifact) throws IOException {
+        private HostArtifactDigest cachedDigest(final Path artifact, final HostArtifactDigestCache cache)
+                throws IOException {
+            final ResolvedArchive resolved = resolveArchive(artifact);
+            final Path realPath = resolved.realPath();
+            final ArchiveStamp stamp = resolved.stamp();
+            final HostArtifactDigest fast = lookupBoundDigest(realPath, stamp);
+            if (fast != null) {
+                return fast;
+            }
+            final PathLock lock = acquireDigestLock(realPath);
+            try {
+                synchronized (lock) {
+                    final HostArtifactDigest existing = lookupBoundDigest(realPath, stamp);
+                    if (existing != null) {
+                        return existing;
+                    }
+                    final HostArtifactDigestCache.Entry measured = cache.digestEntry(realPath);
+                    final BoundDigest snapshot = new BoundDigest(stamp, measured.stamp(), measured.digest());
+                    bindDigestSnapshot(realPath, snapshot);
+                    return measured.digest();
+                }
+            } finally {
+                releaseDigestLock(realPath, lock);
+            }
+        }
+
+        private HostArtifactDigest lookupBoundDigest(final Path realPath, final ArchiveStamp stamp) {
+            final CachedArchive archive = archives.get(realPath);
+            if (archive != null && archive.stamp.equals(stamp)) {
+                final BoundDigest archiveDigest = archive.digestSnapshot;
+                if (archiveDigest != null && archiveDigest.archiveStamp().equals(stamp)) {
+                    return archiveDigest.digest();
+                }
+            }
+            final BoundDigest snapshot = digestSnapshots.get(realPath);
+            if (snapshot != null && snapshot.archiveStamp().equals(stamp)) {
+                if (archive != null && archive.stamp.equals(stamp)) {
+                    archive.digestSnapshot = snapshot;
+                }
+                return snapshot.digest();
+            }
+            return null;
+        }
+
+        private void bindDigestSnapshot(final Path realPath, final BoundDigest snapshot) {
+            digestSnapshots.put(realPath, snapshot);
+            final CachedArchive archive = archives.get(realPath);
+            if (archive != null && archive.stamp.equals(snapshot.archiveStamp())) {
+                archive.digestSnapshot = snapshot;
+            }
+        }
+
+        private PathLock acquireDigestLock(final Path realPath) {
+            return digestLocks.compute(realPath, (ignored, existing) -> {
+                final PathLock lock = existing != null ? existing : new PathLock();
+                lock.waiters++;
+                return lock;
+            });
+        }
+
+        private void releaseDigestLock(final Path realPath, final PathLock lock) {
+            digestLocks.computeIfPresent(realPath, (ignored, existing) -> {
+                if (existing != lock) {
+                    return existing;
+                }
+                existing.waiters--;
+                return existing.waiters == 0 ? null : existing;
+            });
+        }
+
+        private ResolvedArchive resolveArchive(final Path artifact) throws IOException {
             final Path normalized = artifact.toAbsolutePath().normalize();
             final boolean symlink = Files.isSymbolicLink(normalized);
             Path realPath = symlink ? null : realPathByNormalized.get(normalized);
-            final ArchiveStamp stamp;
             if (realPath == null) {
-                realPath = artifact.toRealPath();
+                try {
+                    realPath = artifact.toRealPath();
+                } catch (IOException missing) {
+                    realPathByNormalized.remove(normalized);
+                    throw missing;
+                }
                 if (!symlink) {
                     realPathByNormalized.put(normalized, realPath);
                 } else {
                     realPathByNormalized.remove(normalized);
                 }
-                stamp = ArchiveStamp.from(realPath);
-            } else {
-                ArchiveStamp resolvedStamp;
-                try {
-                    resolvedStamp = ArchiveStamp.from(normalized);
-                } catch (IOException stalePath) {
-                    realPath = artifact.toRealPath();
-                    realPathByNormalized.put(normalized, realPath);
-                    resolvedStamp = ArchiveStamp.from(realPath);
-                }
-                final CachedArchive fast = archives.get(realPath);
-                if (fast != null && fast.stamp.equals(resolvedStamp)) {
-                    return fast;
-                }
-                // Stamp changed or archive not yet open: re-resolve in case a parent directory symlink moved.
-                realPath = artifact.toRealPath();
-                realPathByNormalized.put(normalized, realPath);
-                stamp = ArchiveStamp.from(realPath);
+                return new ResolvedArchive(realPath, ArchiveStamp.from(realPath));
             }
+            ArchiveStamp resolvedStamp = null;
+            try {
+                resolvedStamp = ArchiveStamp.from(normalized);
+            } catch (IOException stalePath) {
+                // Path may have been deleted or a parent directory symlink retargeted.
+            }
+            if (resolvedStamp != null) {
+                final CachedArchive fastArchive = archives.get(realPath);
+                if (fastArchive != null && fastArchive.stamp.equals(resolvedStamp)) {
+                    return new ResolvedArchive(realPath, resolvedStamp);
+                }
+                final BoundDigest fastDigest = digestSnapshots.get(realPath);
+                if (fastDigest != null && fastDigest.archiveStamp().equals(resolvedStamp)) {
+                    return new ResolvedArchive(realPath, resolvedStamp);
+                }
+            }
+            // Stamp changed or entry absent: re-resolve in case a parent directory symlink moved.
+            final Path refreshedReal;
+            try {
+                refreshedReal = artifact.toRealPath();
+            } catch (IOException missing) {
+                realPathByNormalized.remove(normalized);
+                throw missing;
+            }
+            if (!Files.isSymbolicLink(normalized)) {
+                realPathByNormalized.put(normalized, refreshedReal);
+            } else {
+                realPathByNormalized.remove(normalized);
+            }
+            final ArchiveStamp refreshedStamp = (resolvedStamp != null && refreshedReal.equals(realPath))
+                    ? resolvedStamp
+                    : ArchiveStamp.from(refreshedReal);
+            return new ResolvedArchive(refreshedReal, refreshedStamp);
+        }
+
+        private CachedArchive acquire(final Path artifact) throws IOException {
+            final ResolvedArchive resolved = resolveArchive(artifact);
+            final Path realPath = resolved.realPath();
+            final ArchiveStamp stamp = resolved.stamp();
             final CachedArchive fast = archives.get(realPath);
             if (fast != null && fast.stamp.equals(stamp)) {
                 return fast;
@@ -429,10 +574,18 @@ public final class ArtifactJarSession implements AutoCloseable {
                 if (existing != null) {
                     archives.remove(realPath);
                     archivesByJar.remove(existing.jar);
+                    final BoundDigest priorDigest = digestSnapshots.get(realPath);
+                    if (priorDigest != null && !priorDigest.archiveStamp().equals(stamp)) {
+                        digestSnapshots.remove(realPath, priorDigest);
+                    }
                     existing.close();
                 }
                 final JarFile openedJar = new JarFile(realPath.toFile(), false);
                 final CachedArchive opened = new CachedArchive(stamp, openedJar);
+                final BoundDigest matchingDigest = digestSnapshots.get(realPath);
+                if (matchingDigest != null && matchingDigest.archiveStamp().equals(stamp)) {
+                    opened.digestSnapshot = matchingDigest;
+                }
                 archives.put(realPath, opened);
                 archivesByJar.put(openedJar, opened);
                 return opened;
@@ -467,6 +620,8 @@ public final class ArtifactJarSession implements AutoCloseable {
                 archives.clear();
                 archivesByJar.clear();
                 realPathByNormalized.clear();
+                digestSnapshots.clear();
+                digestLocks.clear();
             }
             if (failure != null) {
                 if (failure instanceof IOException ioe) {
@@ -500,6 +655,7 @@ public final class ArtifactJarSession implements AutoCloseable {
         private final AtomicInteger streamReadCount = new AtomicInteger();
         private final Map<ClassLoader, Set<String>> attestedOwnersByLoader =
                 Collections.synchronizedMap(new IdentityHashMap<>());
+        private volatile BoundDigest digestSnapshot;
         private volatile boolean closed;
 
         private CachedArchive(final ArchiveStamp stamp, final JarFile jar) {
@@ -553,9 +709,19 @@ public final class ArtifactJarSession implements AutoCloseable {
                 metadataCache.clear();
                 classBytesCache.clear();
                 attestedOwnersByLoader.clear();
+                digestSnapshot = null;
             }
         }
     }
+
+    private static final class PathLock {
+        private int waiters;
+    }
+
+    private record ResolvedArchive(Path realPath, ArchiveStamp stamp) {}
+
+    private record BoundDigest(
+            ArchiveStamp archiveStamp, HostArtifactDigestCache.FileStamp fileStamp, HostArtifactDigest digest) {}
 
     private record ArchiveStamp(long size, FileTime modified, Object fileKey) {
         private static ArchiveStamp from(final Path path) throws IOException {
