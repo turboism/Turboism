@@ -56,7 +56,6 @@ FILE_COMMAND_RECORDS = (FILE_COMMAND_RECORD, MODEL_TEMPLATE_RECORD)
 ENUM_DIR = Path("sdk/src/main/java/dev/turboism/sdk/cubism/command")
 
 BOUNDARY_PREFIX = "command:"
-ALIAS_PREFIX = "cubism.editor-command."
 MENU_ENUMS = ("EditorCommand", "EditorParameterizedCommand")
 FILE_COMMAND_ENUM = "EditorFileCommand"
 ENUMS = (*MENU_ENUMS, FILE_COMMAND_ENUM)

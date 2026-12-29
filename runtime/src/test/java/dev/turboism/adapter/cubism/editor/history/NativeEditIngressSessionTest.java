@@ -477,6 +477,58 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
+    void afterOnlyLifecycleSubscriptionsKeepBeforeDemandFalse() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final Fixture fixture = new Fixture();
+            fixture.session.attachEventBroker(broker);
+            try {
+                assertTrue(fixture.session.bind(1L, fixture.resolver));
+                final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("command-palette-and-mcp");
+                final var s1 = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, event -> {});
+                final var s2 = broker.subscribe(
+                        owner.key(),
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After.class,
+                        event -> {});
+                final var s3 = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class, event -> {});
+                final var s4 = broker.subscribe(
+                        owner.key(),
+                        dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class,
+                        event -> {});
+                owner.activate();
+
+                assertFalse(
+                        fixture.session.hasBeforeDemand(),
+                        "After-only lifecycle subscriptions must not enable native edit-begin hook demand");
+                assertFalse(NativeEditBeginBridge.isDemandEnabled());
+
+                // Subscribing to parent HistoryLifecycleEvent.class (which includes Before) DOES enable Before demand.
+                final var parentSub = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, event -> {});
+                assertTrue(fixture.session.hasBeforeDemand());
+                assertTrue(NativeEditBeginBridge.isDemandEnabled());
+
+                parentSub.close();
+                assertFalse(fixture.session.hasBeforeDemand());
+                assertFalse(NativeEditBeginBridge.isDemandEnabled());
+
+                s4.close();
+                s3.close();
+                s2.close();
+                s1.close();
+            } finally {
+                fixture.session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void completelyDormantSessionWakesUpWithSynchronousBarrierAndPublishesImmediateCommit() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         try {

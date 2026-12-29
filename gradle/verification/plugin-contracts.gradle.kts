@@ -192,6 +192,35 @@ val checkOfficialPluginReadmes by
         commandLine("python3", "scripts/test/check_official_plugin_readmes.py")
     }
 
+val checkMarkdownLinksSelfTest by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description = "Tests the offline Markdown relative link validator."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/test/check_markdown_links.py",
+            "scripts/test/test_check_markdown_links.py",
+        )
+        commandLine("python3", "-m", "unittest", "scripts.test.test_check_markdown_links")
+        VerificationStamps.apply(this)
+    }
+
+val checkMarkdownLinks by
+    tasks.registering(Exec::class) {
+        dependsOn(checkMarkdownLinksSelfTest)
+        group = "verification"
+        description =
+            "Verifies all local relative Markdown links under docs/ and plugins/*/README*.md resolve."
+        workingDir(rootDir)
+        inputs.file("scripts/test/check_markdown_links.py")
+        inputs.files(
+            fileTree("docs") { include("**/*.md") },
+            fileTree("plugins") { include("*/README*.md") },
+        )
+        VerificationStamps.apply(this)
+        commandLine("python3", "scripts/test/check_markdown_links.py")
+    }
+
 /*
  * A mesh-toolbar icon without DPI variants makes the host enlarge the 32px bitmap on a scaled
  * display, so the button turns blurry. The check is cheap: it reads only descriptors and PNG

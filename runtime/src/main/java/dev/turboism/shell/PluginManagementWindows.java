@@ -76,33 +76,17 @@ final class PluginManagementWindows {
     private static final int BUTTON_GAP = 6;
     private static final int BORDER_SMALL = 4;
     private static final int BORDER_MEDIUM = 8;
-    private static final int FILTER_COLUMNS = 16;
     private static final int DOUBLE_CLICK_COUNT = 2;
     private static final String DETAILS_THREAD_NAME = "turboism-plugin-details";
     private static final String DETAILS_ACTION_KEY = "plugin-details";
     private static final String COMMON_TURBOISM_KEY = "common.turboism";
-    private static final String COMMON_REFRESH_KEY = "common.refresh";
     private static final String WINDOW_PLUGINS_TITLE_KEY = "window.plugins.title";
     private static final String PLUGINS_COUNT_KEY = "plugins.count";
     private static final String PLUGINS_COUNT_FILTERED_KEY = "plugins.count.filtered";
     private static final String PLUGINS_DETAILS_HINT_KEY = "plugins.details.hint";
     private static final String PLUGINS_RESTART_HINT_KEY = "plugins.restart-hint";
-    private static final String PLUGINS_FILTER_KEY = "plugins.filter";
-    private static final String PLUGINS_FILTER_TOOLTIP_KEY = "plugins.filter.tooltip";
-    private static final String PLUGINS_STATUS_FILTER_ALL_KEY = "plugins.status-filter.all";
-    private static final String PLUGINS_STATUS_FILTER_ENABLED_KEY = "plugins.status-filter.enabled";
-    private static final String PLUGINS_STATUS_FILTER_DISABLED_KEY = "plugins.status-filter.disabled";
-    private static final String PLUGINS_STATUS_FILTER_FAILED_KEY = "plugins.status-filter.failed";
-    private static final String PLUGINS_STATUS_FILTER_PENDING_KEY = "plugins.status-filter.pending";
-    private static final String PLUGINS_STATUS_FILTER_TOOLTIP_KEY = "plugins.status-filter.tooltip";
-    private static final String PLUGINS_UPDATES_CHECK_KEY = "plugins.updates.check";
-    private static final String PLUGINS_UPDATES_UPDATE_ALL_KEY = "plugins.updates.update-all";
     private static final String PLUGINS_MARKET_OPEN_KEY = "plugins.market.open";
     private static final String PLUGINS_INSTALL_KEY = "plugins.install";
-    private static final String PLUGINS_ENABLE_KEY = "plugins.enable";
-    private static final String PLUGINS_DISABLE_KEY = "plugins.disable";
-    private static final String PLUGINS_DISABLE_ALL_KEY = "plugins.disable-all";
-    private static final String PLUGINS_RESTRICTED_MODE_TOGGLE_NAME = "plugins.restricted-mode.toggle";
     private static final String PLUGINS_RESTRICTED_MODE_ENABLE_KEY = "plugins.restricted-mode.enable";
     private static final String PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY = "plugins.restricted-mode.enable.tooltip";
     private static final String PLUGINS_RESTRICTED_MODE_ENABLE_CONFIRM_KEY = "plugins.restricted-mode.enable.confirm";
@@ -111,8 +95,6 @@ final class PluginManagementWindows {
     private static final String PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY = "plugins.restricted-mode.load-enabled";
     private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
     private static final String PLUGINS_UNINSTALL_BATCH_CONFIRM_KEY = "plugins.uninstall.batch.confirm";
-    private static final String PLUGINS_SETTINGS_KEY = "plugins.settings";
-    private static final String PLUGINS_DETAILS_KEY = "plugins.details";
     private static final String PLUGINS_DETAILS_LOADING_KEY = "plugins.details.loading";
     private static final String PLUGINS_DETAILS_LOAD_FAILED_KEY = "plugins.details.load-failed";
     private static final String PLUGINS_DETAILS_OPEN_FAILED_KEY = "plugins.details.open-failed";
@@ -356,11 +338,6 @@ final class PluginManagementWindows {
 
     private static PluginMarketService marketServiceOf(final CorePluginManagement plugins) {
         return plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null;
-    }
-
-    void setBulkPermissionConfirmer(final Predicate<List<PluginMarketReasonView.BulkPermissionItem>> confirmer) {
-        this.bulkPermissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
-        this.customBulkPermissionConfirmer = true;
     }
 
     void setBulkUpdatePreviewConfirmer(

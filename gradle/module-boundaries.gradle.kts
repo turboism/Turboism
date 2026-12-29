@@ -219,6 +219,7 @@ private val pluginSubPackageSpecs =
             allowedRootFiles = spec.allowedRootFiles(),
             classifiedSubPackages = spec.classifiedSubPackages(),
             rules = spec.rules().map { it.compile() },
+            nestedPackages = spec.nestedPackages(),
         )
     }
 private val pluginSubPackageWaivers = pluginRulesConfig.subPackageWaivers()
@@ -229,12 +230,15 @@ private class CompiledPluginSubPackageSpec(
     val allowedRootFiles: Set<String>,
     val classifiedSubPackages: Set<String>,
     val rules: List<CompiledSubPackageRule>,
+    val nestedPackages: Map<String, BoundaryConfigLoader.NestedPackageSpec>,
 ) {
     val rootPackageSlash: String = rootPackage.replace('.', '/')
     val rootPackageDotPrefix: String = "$rootPackage."
 }
 
 private val pluginBoundaryProjects = rootProject.subprojects.filter { isDeployablePlugin(it.path) }
+private val sharedPluginLibraryProjects =
+    rootProject.subprojects.filter { isSharedPluginLibrary(it.path) }
 
 tasks.register("checkModuleBoundaries") {
     group = "verification"
@@ -302,8 +306,12 @@ tasks.register("checkPluginBoundaries") {
             inputs.files(fileTree(dir) { include("**/*.java") })
         }
     }
+    sharedPluginLibraryProjects.forEach { sharedLib ->
+        inputs.file(sharedLib.file("build.gradle.kts"))
+        inputs.files(fileTree(sharedLib.file("src/main/java")) { include("**/*.java") })
+    }
     doLast {
-        checkPluginBoundaries(rootProject, pluginBoundaryProjects)
+        checkPluginBoundaries(rootProject, pluginBoundaryProjects, sharedPluginLibraryProjects)
     }
     VerificationStamps.apply(this)
 }
@@ -1221,103 +1229,24 @@ private fun checkKernelModuleBytecode(
         }
 }
 
-private val mcpDomainClassifiedSubPackages =
-    setOf("animation", "common", "keyform", "mesh", "session", "validation", "visual")
-private val mcpDomainAllowedRootFiles =
-    setOf("McpEventBusBridge.java", "McpServerLauncher.java", "package-info.java")
-private val maxMcpDomainRootFiles = 3
-private val maxMcpDomainRootFileLines = 1500
-private val maxMcpDomainSubPackageFileLines = 2970
-private val maxMcpGeometryFileLines = 1850
-private val maxMcpOtherSubPackageFileLines = 1850
-
-private fun checkMcpDomainAndLineRatchets(root: Project, state: BoundaryState) {
-    val mcpRoot = root.file("plugins/mcp/src/main/java/dev/turboism/plugin/mcp")
-    if (!mcpRoot.isDirectory) return
-    val domainRoot = java.io.File(mcpRoot, "domain")
-    if (domainRoot.isDirectory) {
-        domainRoot
-            .listFiles()
-            ?.filter { it.isDirectory }
-            ?.map { it.name }
-            ?.sorted()
-            ?.filterNot { it in mcpDomainClassifiedSubPackages }
-            ?.forEach { subPkg ->
-                state.reject(
-                    "Unclassified :plugins:mcp domain sub-package dev.turboism.plugin.mcp.domain.$subPkg: " +
-                        "classify it in mcpDomainClassifiedSubPackages inside " +
-                        "gradle/module-boundaries.gradle.kts and gradle/boundaries/plugin-rules.json"
-                )
-            }
-        val directDomainJavaFiles =
-            domainRoot
-                .listFiles()
-                ?.filter { it.isFile && it.extension == "java" }
-                ?.sortedBy { it.name }
-                .orEmpty()
-        if (directDomainJavaFiles.size > maxMcpDomainRootFiles) {
-            state.reject(
-                "MCP domain root package file-count ratchet exceeded: " +
-                    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain contains " +
-                    "${directDomainJavaFiles.size} direct .java files (limit: $maxMcpDomainRootFiles); " +
-                    "place new domain classes in a classified domain/<subpkg> sub-package " +
-                    "(${mcpDomainClassifiedSubPackages.sorted().joinToString(", ")})"
-            )
-        }
-        directDomainJavaFiles.forEach { file ->
-            if (file.name !in mcpDomainAllowedRootFiles) {
-                state.reject(
-                    "MCP domain root package backflow violation: " +
-                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/${file.name} is not an allowed " +
-                        "root assembly file; move it into a classified domain/<subpkg> sub-package " +
-                        "(${mcpDomainClassifiedSubPackages.sorted().joinToString(", ")})"
-                )
-            }
-            val lineCount = file.readLines().size
-            if (lineCount > maxMcpDomainRootFileLines) {
-                state.reject(
-                    "MCP domain root line-count ratchet exceeded: " +
-                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/${file.name} has " +
-                        "$lineCount lines (limit: $maxMcpDomainRootFileLines); " +
-                        "decompose collaborators instead of growing root assembly files"
-                )
-            }
-        }
-    }
-    mcpRoot
-        .walkTopDown()
-        .filter { it.isFile && it.extension == "java" }
-        .sortedBy { it.relativeTo(mcpRoot).invariantSeparatorsPath }
-        .forEach { file ->
-            val relPath = file.relativeTo(mcpRoot).invariantSeparatorsPath
-            if (relPath.startsWith("domain/") && relPath.count { it == '/' } == 1) {
-                return@forEach
-            }
-            val lineCount = file.readLines().size
-            val limit =
-                when {
-                    relPath.startsWith("domain/") -> maxMcpDomainSubPackageFileLines
-                    relPath.startsWith("geometry/") -> maxMcpGeometryFileLines
-                    else -> maxMcpOtherSubPackageFileLines
-                }
-            if (lineCount > limit) {
-                state.reject(
-                    "MCP sub-package line-count ratchet exceeded: " +
-                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/$relPath has " +
-                        "$lineCount lines (limit: $limit); " +
-                        "decompose monoliths into cohesive collaborators instead of exceeding the line ceiling"
-                )
-            }
-        }
-}
-
-private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
+private fun checkPluginBoundaries(
+    root: Project,
+    plugins: List<Project>,
+    sharedLibraries: List<Project>,
+) {
     val state = BoundaryState(root.logger)
+    val enforceExactEntries = root.name == "turboism-root"
     val deployableLimits = ratchetsConfig.deployablePlugins()
-    if (root.name == "turboism-root") {
+    val sharedLibraryLimits = ratchetsConfig.sharedPluginLibraries()
+    if (enforceExactEntries) {
         SourceRatchetEvaluator.verifyDeployablePluginRatchetCompleteness(
                 plugins.map { it.path }.toSet(),
                 deployableLimits,
+            )
+            .forEach(state::reject)
+        SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
+                sharedLibraries.map { it.path }.toSet(),
+                sharedLibraryLimits,
             )
             .forEach(state::reject)
     }
@@ -1326,16 +1255,27 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
         checkPluginBytecodeReferences(root, plugin, state)
         checkPluginForbiddenSourceTokens(root, plugin, state)
         checkPluginSubPackageBoundaries(root, plugin, state)
-        if (plugin.path == ":plugins:mcp") {
-            checkMcpDomainAndLineRatchets(root, state)
-        }
-        val lineLimit = deployableLimits[plugin.path]
-        if (lineLimit != null) {
+        val lineRatchet = deployableLimits[plugin.path]
+        if (lineRatchet != null) {
             SourceRatchetEvaluator.evaluatePluginLineRatchet(
                     plugin.path,
                     root.projectDir.toPath(),
                     plugin.file("src/main/java").toPath(),
-                    lineLimit,
+                    lineRatchet,
+                    enforceExactEntries,
+                )
+                .forEach(state::reject)
+        }
+    }
+    sharedLibraries.forEach { sharedLib ->
+        val lineRatchet = sharedLibraryLimits[sharedLib.path]
+        if (lineRatchet != null) {
+            SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                    sharedLib.path,
+                    root.projectDir.toPath(),
+                    sharedLib.file("src/main/java").toPath(),
+                    lineRatchet,
+                    enforceExactEntries,
                 )
                 .forEach(state::reject)
         }
@@ -1344,7 +1284,9 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
     if (state.failed) {
         throw GradleException("Plugin boundary checks failed.")
     }
-    root.logger.lifecycle("Plugin boundary checks passed for ${plugins.size} plugins.")
+    root.logger.lifecycle(
+        "Plugin boundary checks passed for ${plugins.size} plugins and ${sharedLibraries.size} shared libraries."
+    )
 }
 
 private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, state: BoundaryState) {
@@ -1386,6 +1328,42 @@ private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, stat
                         "classify it in gradle/boundaries/plugin-rules.json"
                 )
             }
+        spec.nestedPackages.forEach { (nestedRel, nestedSpec) ->
+            val nestedDir = java.io.File(pkgRoot, nestedRel)
+            if (!nestedDir.isDirectory) {
+                return@forEach
+            }
+            val nestedDotted = "${spec.rootPackage}.${nestedRel.replace('/', '.')}"
+            nestedDir
+                .listFiles()
+                ?.filter { it.isDirectory }
+                ?.map { it.name }
+                ?.sorted()
+                ?.filterNot { it in nestedSpec.classifiedSubPackages() }
+                ?.forEach { subPkg ->
+                    state.reject(
+                        "Unclassified ${plugin.path} nested sub-package $nestedDotted.$subPkg: " +
+                            "classify it in gradle/boundaries/plugin-rules.json"
+                    )
+                }
+            nestedDir
+                .listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".java") }
+                ?.sortedBy { it.name }
+                ?.forEach { directFile ->
+                    if (
+                        directFile.name != "package-info.java" &&
+                            directFile.name !in nestedSpec.allowedRootFiles()
+                    ) {
+                        state.reject(
+                            "Plugin nested-package backflow violation in ${plugin.path} " +
+                                "($nestedDotted/${directFile.name}): non-entrypoint production classes " +
+                                "must live in a classified sub-package " +
+                                "(${nestedSpec.classifiedSubPackages().sorted().joinToString(", ")})"
+                        )
+                    }
+                }
+        }
         pkgRoot
             .walkTopDown()
             .filter { it.isFile && it.name.endsWith(".java") }

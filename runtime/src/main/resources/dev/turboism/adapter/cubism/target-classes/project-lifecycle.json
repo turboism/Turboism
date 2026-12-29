@@ -4,9 +4,9 @@
   "default": [ "@cubism.CEAppCtrl", "@cubism.doc.modeling.CModelingDocument", "@cubism.doc.animation.CAnimationFileContent" ],
   "values": {
     "default": {
-      "appOwner": "com/live2d/cubism/CEAppCtrl",
-      "modelOwner": "com/live2d/cubism/doc/modeling/CModelingDocument",
-      "animationOwner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+      "appOwner": "@cubism.CEAppCtrl",
+      "modelOwner": "@cubism.doc.modeling.CModelingDocument",
+      "animationOwner": "@cubism.doc.animation.CAnimationFileContent",
       "modelOpenMethod": "openModelDocument",
       "modelOpenDescriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;ZL@{util.a.a};)Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
       "animationOpenMethod": "openAnimationContent",
