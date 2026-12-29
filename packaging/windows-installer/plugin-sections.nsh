@@ -547,7 +547,7 @@ LangString PLUGIN_DESC_dev_turboism_plugin_texture_atlas_nesting ${LANG_JAPANESE
 LangString PLUGIN_NAME_dev_turboism_plugin_texture_atlas_nesting ${LANG_KOREAN} "Bitmask Nesting 윤곽 배치 0.68.6"
 LangString PLUGIN_DESC_dev_turboism_plugin_texture_atlas_nesting ${LANG_KOREAN} "오목한 윤곽과 여러 회전 각도를 사용해 텍스처를 조밀하게 배치합니다."
 LangString PLUGIN_NAME_dev_turboism_plugin_texture_atlas_stats ${LANG_ENGLISH} "Texture Atlas Statistics 0.68.9"
-LangString PLUGIN_DESC_dev_turboism_plugin_texture_atlas_stats ${LANG_ENGLISH} "Shows model-image counts, page occupancy, and per-ArtMesh texel density diagnostics in the native texture-atlas editor window."
+LangString PLUGIN_DESC_dev_turboism_plugin_texture_atlas_stats ${LANG_ENGLISH} "Shows model-image counts, page occupancy, and per-ArtMesh texel density diagnostics in a compact footer strip and standalone statistics window."
 LangString PLUGIN_NAME_dev_turboism_plugin_texture_atlas_stats ${LANG_SIMPCHINESE} "纹理图集统计 0.68.9"
 LangString PLUGIN_DESC_dev_turboism_plugin_texture_atlas_stats ${LANG_SIMPCHINESE} "Turboism 的纹理图集统计。"
 LangString PLUGIN_NAME_dev_turboism_plugin_texture_atlas_stats ${LANG_JAPANESE} "テクスチャアトラス統計 0.68.9"
