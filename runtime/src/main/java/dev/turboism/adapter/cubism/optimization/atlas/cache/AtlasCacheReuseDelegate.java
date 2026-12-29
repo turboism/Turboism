@@ -409,13 +409,19 @@ public final class AtlasCacheReuseDelegate {
                     PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
                     return report(atlas, "miss:signature-changed");
                 }
-                final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
-                if (current == null) {
+                final SharedSignatureResult sigResult = buildSignatureWithSharedCache(metadata, epoch);
+                if (sigResult.status == SharedSignatureStatus.UNREADABLE) {
                     nextGeneration(atlas);
                     RECORDS.remove(atlas);
                     return report(atlas, "miss:unreadable-signature");
                 }
-                publishSourceDigests(epoch, metadata, current);
+                if (sigResult.status == SharedSignatureStatus.EDT_BUDGET_EXCEEDED) {
+                    nextGeneration(atlas);
+                    RECORDS.remove(atlas);
+                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                    return report(atlas, "miss:edt-pixel-budget");
+                }
+                final AtlasSignature current = sigResult.signature;
                 if (current.equals(stored.signature)) {
                     host.setDirty.invokeExact(atlas, false);
                     return report(atlas, "reuse");
@@ -987,7 +993,7 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Synchronous EDT pixel-scan protection threshold for unknown-instance single-page reuse:
+     * Synchronous EDT pixel-scan protection threshold for single-page reuse:
      * an explicit {@code turboism.atlasCacheReuse.maxEdtScanPixels} wins; otherwise 1M pixels.
      */
     static long edtScanPixelBudget() {
@@ -1202,7 +1208,7 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Builds an input signature on single-page unknown-instance paths by reusing the document-scoped
+     * Builds an input signature on single-page reuse paths by reusing the document-scoped
      * source image digest cache and bounding synchronous uncached pixel scans on the calling thread.
      */
     private static SharedSignatureResult buildSignatureWithSharedCache(
