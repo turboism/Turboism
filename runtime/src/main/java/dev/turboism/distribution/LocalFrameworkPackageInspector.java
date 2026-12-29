@@ -6,13 +6,13 @@ import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.TempFiles;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -125,22 +125,9 @@ public final class LocalFrameworkPackageInspector implements FrameworkPackageIns
     }
 
     private static Path createPrivateSnapshot(byte[] bytes) throws IOException {
-        Path path;
-        try {
-            path = Files.createTempFile(
-                    "turboism-package-inspection-",
-                    ".zip",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException exception) {
-            path = Files.createTempFile("turboism-package-inspection-", ".zip");
-        }
-        boolean complete = false;
-        try {
-            Files.write(path, bytes);
-            complete = true;
-            return path;
-        } finally {
-            if (!complete) Files.deleteIfExists(path);
+        try (TempFiles.Handle snapshot = TempFiles.createPrivate("turboism-package-inspection-", ".zip")) {
+            Files.write(snapshot.path(), bytes);
+            return snapshot.retain();
         }
     }
 

@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -217,7 +217,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(sharedHandles, "sharedHandles");
         this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
-        this.warpDeformerClass = HostHandleBinder.forLoader(TABLE, loader).loadClass("warpDeformer");
+        this.warpDeformerClass = HostTableHandleBinder.forLoader(TABLE, loader).loadClass("warpDeformer");
         final SubtreeParallelExecutor executor = new SubtreeParallelExecutor();
         try {
             this.subtreeHandles = sharedHandles;
@@ -971,7 +971,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
 
     private static EditSubtreeCompiledAccessors.KeyformOps tryCreateFallbackKeyformOps(final ClassLoader loader) {
         try {
-            final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
             final MethodType boolUnary = MethodType.methodType(boolean.class, Object.class);
             final MethodType floatUnary = MethodType.methodType(float.class, Object.class);

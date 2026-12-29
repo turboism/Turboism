@@ -48,7 +48,7 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 
 ### 第一方插件
 
-标准发行包内置 **42 个第一方插件**。部分插件（如 `parameter-lock`）不随标准包发布，可通过插件市场下载。各插件的版本要求和实机测试结果见[插件兼容矩阵](../../compatibility/cubism/plugins_zh.md)。
+标准发行包内置 **44 个第一方插件**。这些插件也会通过插件市场独立发布和更新。各插件的版本要求和实机测试结果见[插件兼容矩阵](../../compatibility/cubism/plugins_zh.md)。
 
 | 用途 | 内置插件 |
 | --- | --- |
@@ -61,6 +61,7 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 | 重开最近项目、浏览撤销历史、查看蒙版、性能和工时 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | WebDAV 备份与受保护导出 | `webdav-backup`, `protected-export` |
 | 通过本地 MCP 服务自动编辑，或与 ACP 智能体对话 | `mcp`, `acp` |
+| 自由角度建模参考线与参数防误改锁定 | `modeling-guide`, `parameter-lock` |
 
 ### GraalVM 与 Python SDK
 

@@ -14,6 +14,7 @@ import java.awt.image.DataBufferInt;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.ref.SoftReference;
 import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -102,20 +103,27 @@ public final class AtlasCacheReuseDelegate {
     /** System property overriding the retained atlas image byte budget. */
     static final String RETAINED_IMAGE_BYTES_PROPERTY = "turboism.atlasCacheReuse.retainedImageBytes";
 
+    /** System property overriding the synchronous EDT pixel-scan protection threshold. */
+    static final String EDT_SCAN_PIXELS_PROPERTY = "turboism.atlasCacheReuse.maxEdtScanPixels";
+
     private static final int MAX_OUTPUTS = 128;
     private static final int INITIAL_OUTPUTS_CAPACITY = 64;
     private static final float OUTPUTS_LOAD_FACTOR = 0.75f;
-    private static final long DEFAULT_MAX_RETAINED_BYTES = 1024L * 1024L * 1024L;
-    private static final long MAX_HEAP_DIVISOR = 8L;
+    private static final long DEFAULT_MAX_RETAINED_BYTES = 256L * 1024L * 1024L;
+    private static final long MAX_HEAP_DIVISOR = 16L;
+    private static final long DEFAULT_MAX_EDT_SCAN_PIXELS = 1024L * 1024L;
     private static final int AFFINE_MATRIX_LENGTH = 6;
     private static final int HEX_DIGITS_PER_LONG = 16;
     private static final int HEX_RADIX = 16;
     private static final int NIBBLE_BITS = 4;
     private static final int NIBBLE_MASK = 0xF;
 
-    private static final long MAX_RETAINED_BYTES = retainedBudget();
+    private static volatile long maxRetainedBytes = retainedBudget();
+    private static volatile long maxEdtScanPixels = edtScanPixelBudget();
     private static final Map<Object, Output> OUTPUTS =
-            new LinkedHashMap<>(INITIAL_OUTPUTS_CAPACITY, OUTPUTS_LOAD_FACTOR, false);
+            new LinkedHashMap<>(INITIAL_OUTPUTS_CAPACITY, OUTPUTS_LOAD_FACTOR, true);
+    private static final Map<Object, Object> PAGE_LATEST_SIGNATURES = new WeakHashMap<>();
+    private static final Map<BufferedImage, VersionedDigest> DOCUMENT_SOURCE_DIGESTS = new WeakHashMap<>();
     private static long retainedBytes;
 
     private static volatile HostAccess access;
@@ -191,6 +199,7 @@ public final class AtlasCacheReuseDelegate {
             final boolean privatePath,
             final BatchDigestCache batchCache) {
         try {
+            final long epoch = DOCUMENT_EPOCH.get();
             final HostAccess host = resolve(hostClass);
             final MetadataSnapshot metadata = captureMetadata(host, atlas, privatePath);
             if (metadata == null) {
@@ -209,7 +218,8 @@ public final class AtlasCacheReuseDelegate {
                     return PreparedPageReuse.miss(
                             hostClass, atlas, privatePath, PreparedPageReuse.Kind.UNREADABLE, null, null, batchCache);
                 }
-                final Output output = output(current);
+                publishSourceDigests(epoch, metadata, current);
+                final OutputSnapshot output = output(current);
                 if (output != null && output.image != null) {
                     final Object copy = copyWritableImage(host, output.image);
                     if (copy != null) {
@@ -229,6 +239,7 @@ public final class AtlasCacheReuseDelegate {
                     return PreparedPageReuse.miss(
                             hostClass, atlas, privatePath, PreparedPageReuse.Kind.UNREADABLE, null, null, batchCache);
                 }
+                publishSourceDigests(epoch, metadata, current);
                 if (current.equals(stored.signature)) {
                     return PreparedPageReuse.verifiedHit(
                             hostClass, atlas, privatePath, PreparedPageReuse.Kind.HIT, cache, current);
@@ -245,7 +256,8 @@ public final class AtlasCacheReuseDelegate {
                 return PreparedPageReuse.miss(
                         hostClass, atlas, privatePath, PreparedPageReuse.Kind.UNREADABLE, null, null, batchCache);
             }
-            final Output output = output(current);
+            publishSourceDigests(epoch, metadata, current);
+            final OutputSnapshot output = output(current);
             if (output == null) {
                 return PreparedPageReuse.miss(
                         hostClass, atlas, privatePath, PreparedPageReuse.Kind.MISS, current, metadata, batchCache);
@@ -345,6 +357,7 @@ public final class AtlasCacheReuseDelegate {
                     return fastResult;
                 }
             }
+            final long epoch = DOCUMENT_EPOCH.get();
             final MetadataSnapshot metadata = captureMetadata(host, atlas, privatePath);
             if (metadata == null) {
                 nextGeneration(atlas);
@@ -358,13 +371,20 @@ public final class AtlasCacheReuseDelegate {
                 // for the same inputs still retains its output image, install a copy of
                 // it — the rebuild would reproduce those exact pixels.
                 if (hasOutputs()) {
-                    final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
-                    if (current == null) {
+                    final SharedSignatureResult sigResult = buildSignatureWithSharedCache(metadata, epoch);
+                    if (sigResult.status == SharedSignatureStatus.UNREADABLE) {
                         nextGeneration(atlas);
                         RECORDS.remove(atlas);
                         return report(atlas, "miss:unreadable-signature");
                     }
-                    final Output output = output(current);
+                    if (sigResult.status == SharedSignatureStatus.EDT_BUDGET_EXCEEDED) {
+                        nextGeneration(atlas);
+                        RECORDS.remove(atlas);
+                        PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                        return report(atlas, "miss:edt-pixel-budget");
+                    }
+                    final AtlasSignature current = sigResult.signature;
+                    final OutputSnapshot output = output(current);
                     if (output != null && output.image != null && supply(host, atlas, output.image)) {
                         nextGeneration(atlas);
                         RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), current));
@@ -395,6 +415,7 @@ public final class AtlasCacheReuseDelegate {
                     RECORDS.remove(atlas);
                     return report(atlas, "miss:unreadable-signature");
                 }
+                publishSourceDigests(epoch, metadata, current);
                 if (current.equals(stored.signature)) {
                     host.setDirty.invokeExact(atlas, false);
                     return report(atlas, "reuse");
@@ -408,12 +429,18 @@ public final class AtlasCacheReuseDelegate {
             // source's pixels. Look up OUTPUTS first (matching prepareReuseOffEdt) so
             // an unrecorded build never pays for scanning the installed atlas page.
             if (hasOutputs()) {
-                final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
-                if (current == null) {
+                final SharedSignatureResult sigResult = buildSignatureWithSharedCache(metadata, epoch);
+                if (sigResult.status == SharedSignatureStatus.UNREADABLE) {
                     nextGeneration(atlas);
                     return report(atlas, "miss:unreadable-signature");
                 }
-                final Output output = output(current);
+                if (sigResult.status == SharedSignatureStatus.EDT_BUDGET_EXCEEDED) {
+                    nextGeneration(atlas);
+                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                    return report(atlas, "miss:edt-pixel-budget");
+                }
+                final AtlasSignature current = sigResult.signature;
+                final OutputSnapshot output = output(current);
                 if (output == null) {
                     nextGeneration(atlas);
                     PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
@@ -421,6 +448,15 @@ public final class AtlasCacheReuseDelegate {
                 }
                 if (output.digest != null) {
                     final BufferedImage installed = bufferedImage(host, cache);
+                    final long installedPixels =
+                            installed == null ? 0L : (long) installed.getWidth() * installed.getHeight();
+                    if (installed != null
+                            && installedPixels > 0L
+                            && sigResult.uncachedPixels + installedPixels > maxEdtScanPixels) {
+                        nextGeneration(atlas);
+                        PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                        return report(atlas, "miss:edt-pixel-budget");
+                    }
                     final String installedDigest = installed == null ? null : pixelDigest(installed);
                     if (output.digest.equals(installedDigest)) {
                         nextGeneration(atlas);
@@ -485,6 +521,9 @@ public final class AtlasCacheReuseDelegate {
                     : captureMetadata(host, atlas, privatePath);
             if (metadata == null) {
                 return;
+            }
+            if (privatePath) {
+                invalidateSourceDigests(metadata);
             }
             final Object resWritable = host.resImage.invokeExact(cache);
             final BufferedImage produced = resWritable == null ? null : bufferedImageFromWritable(host, resWritable);
@@ -571,6 +610,13 @@ public final class AtlasCacheReuseDelegate {
                 digestCache.seedUnmodifiedFrom(prepared.preDigestCache, null);
             } else if (prepared.edgeFillTracked) {
                 digestCache.seedUnmodifiedFrom(prepared.preDigestCache, prepared.edgeFillModifiedSources);
+            }
+        }
+        if (prepared.privatePath) {
+            if (prepared.edgeFillTracked) {
+                invalidateSourceDigests(prepared.edgeFillModifiedSources);
+            } else {
+                invalidateSourceDigests(metadata);
             }
         }
         submitAsyncRecord(
@@ -675,6 +721,7 @@ public final class AtlasCacheReuseDelegate {
         if (DOCUMENT_EPOCH.get() != epoch || currentGeneration(atlas) != generation) {
             return null;
         }
+        publishSourceDigests(epoch, metadata, signature);
         final String outputDigest = produced == null ? null : pixelDigest(produced);
         final long outputBytes =
                 produced == null ? 0L : (long) produced.getWidth() * produced.getHeight() * BYTES_PER_PIXEL;
@@ -688,7 +735,7 @@ public final class AtlasCacheReuseDelegate {
             final Record record = new Record(cache, signature);
             RECORDS.put(atlas, record);
             if (produced != null) {
-                recordOutputLocked(signature, outputDigest, resWritable, outputBytes);
+                recordOutputLocked(atlas, signature, outputDigest, resWritable, outputBytes);
             }
             return record;
         }
@@ -804,36 +851,86 @@ public final class AtlasCacheReuseDelegate {
         }
     }
 
-    private static Output output(final Object signature) {
+    private static OutputSnapshot output(final Object signature) {
         synchronized (OUTPUTS) {
-            return OUTPUTS.get(signature);
+            final Output found = OUTPUTS.get(signature);
+            if (found == null) {
+                return null;
+            }
+            final Object retained = found.retainedImage();
+            if (found.hasImageRef() && retained == null) {
+                retainedBytes = Math.max(0L, retainedBytes - found.bytes);
+                OUTPUTS.put(signature, new Output(found.digest, (SoftReference<Object>) null, 0L));
+            }
+            return new OutputSnapshot(found.digest, retained);
         }
     }
 
     /**
      * Records the output a build produced while holding the {@link #OUTPUTS} monitor, retaining
-     * the {@code CWritableImage} so a later instance with the same signature can be supplied a
-     * copy. Retained bytes are bounded by {@link #retainedBudget()} ({@code MAX_RETAINED_BYTES});
-     * an image that alone exceeds the budget is not retained (its digest still is).
+     * a {@link SoftReference} to the {@code CWritableImage} so a later instance with the same
+     * signature can be supplied a copy while still allowing GC reclamation under memory pressure.
+     * Rebuilding the same atlas page with a new signature immediately releases that page's prior
+     * retained image while preserving its lightweight digest. Retained bytes are bounded by
+     * {@link #retainedBudget()} and evicted in LRU access order.
      */
     private static void recordOutputLocked(
-            final Object signature, final String digest, final Object image, final long bytes) {
+            final Object atlas, final Object signature, final String digest, final Object image, final long bytes) {
+        Object supersededSignature = null;
+        if (atlas != null) {
+            final Object previousSig = PAGE_LATEST_SIGNATURES.put(atlas, signature);
+            if (previousSig != null
+                    && !previousSig.equals(signature)
+                    && !PAGE_LATEST_SIGNATURES.containsValue(previousSig)) {
+                supersededSignature = previousSig;
+            }
+        }
+        sweepOutputsLocked(supersededSignature);
         final Output previous = OUTPUTS.remove(signature);
-        if (previous != null) retainedBytes -= previous.bytes;
-        final boolean retain = image != null && bytes <= MAX_RETAINED_BYTES;
-        OUTPUTS.put(signature, new Output(digest, retain ? image : null, retain ? bytes : 0));
-        if (retain) retainedBytes += bytes;
+        if (previous != null) {
+            retainedBytes = Math.max(0L, retainedBytes - previous.bytes);
+            previous.clearImageRef();
+        }
+        final long budget = maxRetainedBytes;
+        final boolean retain = image != null && bytes <= budget;
+        OUTPUTS.put(signature, new Output(digest, retain ? image : null, retain ? bytes : 0L));
+        if (retain) {
+            retainedBytes += bytes;
+        }
         final Iterator<Map.Entry<Object, Output>> eldest = OUTPUTS.entrySet().iterator();
-        while (retainedBytes > MAX_RETAINED_BYTES && eldest.hasNext()) {
+        while (retainedBytes > budget && eldest.hasNext()) {
             final Map.Entry<Object, Output> entry = eldest.next();
-            if (entry.getValue().image == null) continue;
-            retainedBytes -= entry.getValue().bytes;
-            entry.setValue(new Output(entry.getValue().digest, null, 0));
+            final Output val = entry.getValue();
+            if (!val.hasImageRef()) {
+                continue;
+            }
+            retainedBytes = Math.max(0L, retainedBytes - val.bytes);
+            val.clearImageRef();
+            entry.setValue(new Output(val.digest, (SoftReference<Object>) null, 0L));
         }
         final Iterator<Map.Entry<Object, Output>> excess = OUTPUTS.entrySet().iterator();
         while (OUTPUTS.size() > MAX_OUTPUTS && excess.hasNext()) {
-            retainedBytes -= excess.next().getValue().bytes;
+            final Map.Entry<Object, Output> entry = excess.next();
+            final Output val = entry.getValue();
+            if (val.hasImageRef()) {
+                retainedBytes = Math.max(0L, retainedBytes - val.bytes);
+                val.clearImageRef();
+            }
             excess.remove();
+        }
+    }
+
+    private static void sweepOutputsLocked(final Object releaseSignature) {
+        for (final Map.Entry<Object, Output> entry : OUTPUTS.entrySet()) {
+            final Output val = entry.getValue();
+            if (!val.hasImageRef()) {
+                continue;
+            }
+            if ((releaseSignature != null && releaseSignature.equals(entry.getKey())) || val.retainedImage() == null) {
+                retainedBytes = Math.max(0L, retainedBytes - val.bytes);
+                val.clearImageRef();
+                entry.setValue(new Output(val.digest, (SoftReference<Object>) null, 0L));
+            }
         }
     }
 
@@ -879,7 +976,7 @@ public final class AtlasCacheReuseDelegate {
 
     /**
      * Retained-pixel ceiling: an explicit {@code turboism.atlasCacheReuse.retainedImageBytes}
-     * wins; otherwise one eighth of the maximum heap, capped at 1 GiB. The retained pages
+     * wins; otherwise one sixteenth of the maximum heap, capped at 256 MiB. The retained pages
      * only accelerate a rebuild that the host can always perform, so they must never be a
      * meaningful share of the heap the document itself needs.
      */
@@ -890,17 +987,32 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Drops every retained page output. Retained pixels are per-document reuse state: the
-     * {@code CTextureAtlas} instances they were produced for are reachable only from the open
-     * document, so keeping the copies afterwards pins a closed document's images. Called
-     * when a model document closes and when the installation is closed; the per-instance
-     * signature records stay, so an atlas that is still alive keeps hitting its own cache.
+     * Synchronous EDT pixel-scan protection threshold for unknown-instance single-page reuse:
+     * an explicit {@code turboism.atlasCacheReuse.maxEdtScanPixels} wins; otherwise 1M pixels.
+     */
+    static long edtScanPixelBudget() {
+        final String override = System.getProperty(EDT_SCAN_PIXELS_PROPERTY);
+        if (override != null) return Math.max(0L, Long.parseLong(override));
+        return DEFAULT_MAX_EDT_SCAN_PIXELS;
+    }
+
+    /**
+     * Drops every retained page output and document-scoped source digest cache. Retained pixels
+     * are per-document reuse state: the {@code CTextureAtlas} instances they were produced for are
+     * reachable only from the open document, so keeping the copies afterwards pins a closed
+     * document's images. Called when a model document closes and when the installation is closed;
+     * the per-instance signature records stay, so an atlas that is still alive keeps hitting its
+     * own cache.
      */
     public static void releaseRetainedOutputs() {
         synchronized (OUTPUTS) {
             DOCUMENT_EPOCH.incrementAndGet();
             OUTPUTS.clear();
+            PAGE_LATEST_SIGNATURES.clear();
             retainedBytes = 0;
+        }
+        synchronized (DOCUMENT_SOURCE_DIGESTS) {
+            DOCUMENT_SOURCE_DIGESTS.clear();
         }
         cancelAllInFlightRecords();
     }
@@ -917,11 +1029,61 @@ public final class AtlasCacheReuseDelegate {
         }
     }
 
+    /** Test-only visibility into the currently tracked retained image byte total. */
+    static long retainedBytes() {
+        synchronized (OUTPUTS) {
+            sweepOutputsLocked(null);
+            return retainedBytes;
+        }
+    }
+
+    /** Test-only visibility into how many outputs currently retain a live soft image reference. */
+    static int retainedImageCount() {
+        synchronized (OUTPUTS) {
+            sweepOutputsLocked(null);
+            int count = 0;
+            for (final Output output : OUTPUTS.values()) {
+                if (output.retainedImage() != null) {
+                    count++;
+                }
+            }
+            return count;
+        }
+    }
+
+    /** Test-only visibility into the document-scoped source image digest cache size. */
+    static int sourceDigestCacheSize() {
+        synchronized (DOCUMENT_SOURCE_DIGESTS) {
+            return DOCUMENT_SOURCE_DIGESTS.size();
+        }
+    }
+
+    /** Test-only simulation of GC clearing all soft-referenced retained atlas images. */
+    static void clearSoftImageRefsForTest() {
+        synchronized (OUTPUTS) {
+            for (final Output output : OUTPUTS.values()) {
+                output.clearImageRef();
+            }
+        }
+    }
+
+    /** Test-only override of the retained image byte ceiling. */
+    static void setMaxRetainedBytesForTest(final long bytes) {
+        maxRetainedBytes = Math.max(0L, bytes);
+    }
+
+    /** Test-only override of the synchronous EDT pixel-scan threshold. */
+    static void setMaxEdtScanPixelsForTest(final long pixels) {
+        maxEdtScanPixels = Math.max(0L, pixels);
+    }
+
     /** Test-only removal of all recorded signatures. */
     static void clearRecords() {
         RECORDS.clear();
         releaseRetainedOutputs();
         PENDING_SINGLE_PAGE.remove();
+        maxRetainedBytes = retainedBudget();
+        maxEdtScanPixels = edtScanPixelBudget();
     }
 
     /** Barrier waiting for all currently submitted async cache-record tasks to finish. */
@@ -1037,6 +1199,132 @@ public final class AtlasCacheReuseDelegate {
             }
         }
         return true;
+    }
+
+    /**
+     * Builds an input signature on single-page unknown-instance paths by reusing the document-scoped
+     * source image digest cache and bounding synchronous uncached pixel scans on the calling thread.
+     */
+    private static SharedSignatureResult buildSignatureWithSharedCache(
+            final MetadataSnapshot metadata, final long epoch) {
+        if (metadata == null) {
+            return SharedSignatureResult.unreadable();
+        }
+        final Map<BufferedImage, Long> resolved = new IdentityHashMap<>(metadata.entries.size());
+        final Map<BufferedImage, EntrySnapshot> uncached = new IdentityHashMap<>();
+        long uncachedPixels = 0L;
+        final long budget = maxEdtScanPixels;
+        for (final EntrySnapshot snapshot : metadata.entries) {
+            final BufferedImage img = snapshot.pixels;
+            if (img == null || resolved.containsKey(img) || uncached.containsKey(img)) {
+                continue;
+            }
+            final Long cached = lookupDocumentSourceDigest(img, snapshot.version, snapshot.width, snapshot.height);
+            if (cached != null) {
+                resolved.put(img, cached);
+                continue;
+            }
+            final long pixels = (long) snapshot.width * snapshot.height;
+            if (pixels <= 0L || pixels > MAX_PIXELS) {
+                return SharedSignatureResult.unreadable();
+            }
+            uncachedPixels += pixels;
+            if (uncachedPixels > budget) {
+                return SharedSignatureResult.edtBudgetExceeded();
+            }
+            uncached.put(img, snapshot);
+        }
+        if (!uncached.isEmpty()) {
+            final BatchDigestCache localCache = newBatchDigestCache();
+            for (final Map.Entry<BufferedImage, EntrySnapshot> entry : uncached.entrySet()) {
+                final Long digest = localCache.digestOf(entry.getKey());
+                if (digest == null) {
+                    return SharedSignatureResult.unreadable();
+                }
+                resolved.put(entry.getKey(), digest);
+            }
+        }
+        final List<EntryTerm> terms = new ArrayList<>(metadata.entries.size());
+        for (final EntrySnapshot snapshot : metadata.entries) {
+            final ModelImageTerm imageTerm;
+            if (snapshot.pixels == null) {
+                imageTerm = null;
+            } else {
+                final Long digest = resolved.get(snapshot.pixels);
+                if (digest == null) {
+                    return SharedSignatureResult.unreadable();
+                }
+                imageTerm = new ModelImageTerm(snapshot.version, snapshot.width, snapshot.height, digest);
+            }
+            terms.add(new EntryTerm(snapshot.guid, snapshot.transform, imageTerm));
+        }
+        final AtlasSignature signature =
+                new AtlasSignature(metadata.width, metadata.height, metadata.privatePath, List.copyOf(terms));
+        if (!uncached.isEmpty()) {
+            publishSourceDigests(epoch, metadata, signature);
+        }
+        return SharedSignatureResult.ready(signature, uncachedPixels);
+    }
+
+    private static Long lookupDocumentSourceDigest(
+            final BufferedImage image, final Object version, final int width, final int height) {
+        synchronized (DOCUMENT_SOURCE_DIGESTS) {
+            final VersionedDigest entry = DOCUMENT_SOURCE_DIGESTS.get(image);
+            if (entry != null
+                    && Objects.equals(entry.version, version)
+                    && entry.width == width
+                    && entry.height == height) {
+                return entry.digest;
+            }
+            return null;
+        }
+    }
+
+    private static void publishSourceDigests(
+            final long epoch, final MetadataSnapshot metadata, final AtlasSignature signature) {
+        if (metadata == null || signature == null || metadata.entries.size() != signature.entries.size()) {
+            return;
+        }
+        synchronized (DOCUMENT_SOURCE_DIGESTS) {
+            if (DOCUMENT_EPOCH.get() != epoch) {
+                return;
+            }
+            for (int i = 0; i < metadata.entries.size(); i++) {
+                final EntrySnapshot snap = metadata.entries.get(i);
+                final EntryTerm term = signature.entries.get(i);
+                if (snap.pixels != null && term.modelImage != null) {
+                    DOCUMENT_SOURCE_DIGESTS.put(
+                            snap.pixels,
+                            new VersionedDigest(snap.version, snap.width, snap.height, term.modelImage.pixelDigest));
+                }
+            }
+        }
+    }
+
+    private static void invalidateSourceDigests(final MetadataSnapshot metadata) {
+        if (metadata == null || metadata.entries.isEmpty()) {
+            return;
+        }
+        synchronized (DOCUMENT_SOURCE_DIGESTS) {
+            for (final EntrySnapshot snapshot : metadata.entries) {
+                if (snapshot.pixels != null) {
+                    DOCUMENT_SOURCE_DIGESTS.remove(snapshot.pixels);
+                }
+            }
+        }
+    }
+
+    private static void invalidateSourceDigests(final Set<BufferedImage> modifiedSources) {
+        if (modifiedSources == null || modifiedSources.isEmpty()) {
+            return;
+        }
+        synchronized (DOCUMENT_SOURCE_DIGESTS) {
+            for (final BufferedImage img : modifiedSources) {
+                if (img != null) {
+                    DOCUMENT_SOURCE_DIGESTS.remove(img);
+                }
+            }
+        }
     }
 
     /**
@@ -1348,22 +1636,67 @@ public final class AtlasCacheReuseDelegate {
         }
     }
 
+    private record VersionedDigest(Object version, int width, int height, long digest) {}
+
+    private record OutputSnapshot(String digest, Object image) {}
+
+    private enum SharedSignatureStatus {
+        READY,
+        UNREADABLE,
+        EDT_BUDGET_EXCEEDED
+    }
+
+    private record SharedSignatureResult(SharedSignatureStatus status, AtlasSignature signature, long uncachedPixels) {
+        private static SharedSignatureResult ready(final AtlasSignature signature, final long uncachedPixels) {
+            return new SharedSignatureResult(SharedSignatureStatus.READY, signature, uncachedPixels);
+        }
+
+        private static SharedSignatureResult unreadable() {
+            return new SharedSignatureResult(SharedSignatureStatus.UNREADABLE, null, 0L);
+        }
+
+        private static SharedSignatureResult edtBudgetExceeded() {
+            return new SharedSignatureResult(SharedSignatureStatus.EDT_BUDGET_EXCEEDED, null, 0L);
+        }
+    }
+
     /**
-     * One recorded build output: the produced pixels' digest plus the produced
-     * {@code CWritableImage} while retained. {@code image} is nulled on byte-budget
-     * eviction; the digest then still serves content-verified reuse. A null digest
-     * means the produced image itself was uncomputable — it can then only be
-     * {@code reuse:supplied} to a signature-matched instance, never content-verified.
+     * One recorded build output: the produced pixels' digest plus a {@link SoftReference} to the
+     * produced {@code CWritableImage} while retained. {@code imageRef} is cleared on byte-budget
+     * eviction, per-page supersession, or GC memory pressure; the digest then still serves
+     * content-verified reuse. A null digest means the produced image itself was uncomputable — it
+     * can then only be {@code reuse:supplied} to a signature-matched instance, never
+     * content-verified.
      */
     private static final class Output {
         private final String digest;
-        private final Object image;
+        private final SoftReference<Object> imageRef;
         private final long bytes;
 
         private Output(final String digest, final Object image, final long bytes) {
             this.digest = digest;
-            this.image = image;
-            this.bytes = bytes;
+            this.imageRef = image == null ? null : new SoftReference<>(image);
+            this.bytes = image == null ? 0L : bytes;
+        }
+
+        private Output(final String digest, final SoftReference<Object> imageRef, final long bytes) {
+            this.digest = digest;
+            this.imageRef = imageRef;
+            this.bytes = imageRef == null ? 0L : bytes;
+        }
+
+        private Object retainedImage() {
+            return imageRef == null ? null : imageRef.get();
+        }
+
+        private boolean hasImageRef() {
+            return imageRef != null;
+        }
+
+        private void clearImageRef() {
+            if (imageRef != null) {
+                imageRef.clear();
+            }
         }
     }
 

@@ -18,10 +18,12 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ArtMeshFormListUndoDecoderTest {
@@ -997,6 +999,316 @@ class ArtMeshFormListUndoDecoderTest {
         assertEquals("history.form-scope-unresolved", result.diagnosticId());
     }
 
+    @Test
+    void cachesMorphTargetIndexPerSourceForMaxScaleNonMorphAndMixedFormLists() {
+        final int count = NativeHistoryDecodeContext.MAX_NODES;
+        final Parameter angleX = new Parameter(new HostId("ParamAngleX"), "Angle X");
+        final Binding stdBinding = new Binding(angleX);
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+
+        // 1) Pure non-morph list with F = 64 forms and T = 64 morph targets on a shared source.
+        final MorphAccessCounters nonMorphCounters = new MorphAccessCounters();
+        final Map<String, List<KeyformOnGrid>> gridRows = new HashMap<>();
+        final List<MorphTarget> morphTargets = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            gridRows.put(
+                    "form-grid-" + i,
+                    List.of(new KeyformOnGrid(new AccessKey(List.of(new KeyOnParameter(stdBinding, (float) i))))));
+            morphTargets.add(new MorphTarget(new Guid("form-morph-" + i), 1.0F, blendParam, nonMorphCounters));
+        }
+        final Source nonMorphSource = new Source(
+                new HostId("ArtMesh1"),
+                "Face",
+                new Grid(List.of(stdBinding), gridRows),
+                new MorphTargetSet(morphTargets, nonMorphCounters),
+                nonMorphCounters);
+        final List<Form> nonMorphBefore = new ArrayList<>(count);
+        final List<Form> nonMorphAfter = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            nonMorphBefore.add(form(nonMorphSource, "form-grid-" + i, color(1, 1, 1), color(0, 0, 0)));
+            nonMorphAfter.add(form(
+                    nonMorphSource, "form-grid-" + i, i == 0 ? color(0.5F, 1, 1) : color(1, 1, 1), color(0, 0, 0)));
+        }
+
+        final var nonMorphDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(nonMorphBefore, nonMorphAfter), "Edit Grid")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, nonMorphDetail.detailLevel());
+        assertEquals(1, nonMorphDetail.changes().size());
+        assertEquals(
+                HistoryEditContext.Kind.KEYFORM,
+                nonMorphDetail.changes().get(0).context().kind());
+        assertEquals(1, nonMorphCounters.morphTargetSetCalls.get());
+        assertEquals(1, nonMorphCounters.morphTargetsCalls.get());
+        assertEquals(count, nonMorphCounters.keyformGuidCalls.get());
+        assertEquals(0, nonMorphCounters.keyValueCalls.get());
+        assertEquals(0, nonMorphCounters.parameterSourceCalls.get());
+
+        // 2) Mixed list with F = 64 forms (32 grid + 32 morph) and T = 64 morph targets on a shared source.
+        final MorphAccessCounters mixedCounters = new MorphAccessCounters();
+        final List<MorphTarget> mixedMorphTargets = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            mixedMorphTargets.add(
+                    new MorphTarget(new Guid("form-morph-" + i), (i + 1) * 0.01F, blendParam, mixedCounters));
+        }
+        final Source mixedSource = new Source(
+                new HostId("ArtMesh1"),
+                "Face",
+                new Grid(List.of(stdBinding), gridRows),
+                new MorphTargetSet(mixedMorphTargets, mixedCounters),
+                mixedCounters);
+        final List<Form> mixedBefore = new ArrayList<>(count);
+        final List<Form> mixedAfter = new ArrayList<>(count);
+        for (int i = 0; i < count / 2; i++) {
+            mixedBefore.add(form(mixedSource, "form-grid-" + i, color(1, 1, 1), color(0, 0, 0)));
+            mixedAfter.add(
+                    form(mixedSource, "form-grid-" + i, i == 0 ? color(0.2F, 1, 1) : color(1, 1, 1), color(0, 0, 0)));
+            mixedBefore.add(form(mixedSource, "form-morph-" + i, color(1, 1, 1), color(0, 0, 0)));
+            mixedAfter.add(
+                    form(mixedSource, "form-morph-" + i, i == 0 ? color(1, 0.2F, 1) : color(1, 1, 1), color(0, 0, 0)));
+        }
+
+        final var mixedDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(mixedBefore, mixedAfter), "Edit Mixed")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mixedDetail.detailLevel());
+        assertEquals(2, mixedDetail.changes().size());
+        assertEquals(
+                HistoryEditContext.Kind.KEYFORM,
+                mixedDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                mixedDetail.changes().get(1).context().kind());
+        assertEquals(1, mixedCounters.morphTargetSetCalls.get());
+        assertEquals(1, mixedCounters.morphTargetsCalls.get());
+        assertEquals(count, mixedCounters.keyformGuidCalls.get());
+        // Each of the 32 matched morph forms is resolved once and reused for both before and after.
+        assertEquals(count / 2, mixedCounters.keyValueCalls.get());
+        assertEquals(count / 2, mixedCounters.parameterSourceCalls.get());
+    }
+
+    @Test
+    void duplicateMorphTargetGuidDegradesOnlyDuplicatedFormIdWithoutAffectingOtherForms() {
+        final Parameter angleX = new Parameter(new HostId("ParamAngleX"), "Angle X");
+        final Binding stdBinding = new Binding(angleX);
+        final Grid grid = new Grid(
+                List.of(stdBinding),
+                Map.of(
+                        "form-normal",
+                        List.of(new KeyformOnGrid(new AccessKey(List.of(new KeyOnParameter(stdBinding, 0.0F)))))));
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final MorphTargetSet morphSet = new MorphTargetSet(List.of(
+                new MorphTarget(new Guid("form-morph-dup"), 0.5F, blendParam),
+                new MorphTarget(new Guid("form-morph-dup"), 1.0F, blendParam),
+                new MorphTarget(new Guid("form-morph-unique"), 0.75F, blendParam)));
+        final Source source = new Source("ArtMesh1", "Mouth", grid, morphSet);
+
+        final List<Form> before = List.of(
+                form(source, "form-normal", color(1, 1, 1), color(0, 0, 0)),
+                form(source, "form-morph-unique", color(1, 1, 1), color(0, 0, 0)),
+                form(source, "form-morph-dup", color(1, 1, 1), color(0, 0, 0)));
+        final List<Form> after = List.of(
+                form(source, "form-normal", color(0.8F, 1, 1), color(0, 0, 0)),
+                form(source, "form-morph-unique", color(1, 0.8F, 1), color(0, 0, 0)),
+                form(source, "form-morph-dup", color(1, 1, 0.8F), color(0, 0, 0)));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(before, after), "Edit Mixed With Duplicate")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals("history.form-scope-unresolved", detail.degradationCode().orElseThrow());
+        assertEquals(3, detail.changes().size());
+        assertEquals(
+                HistoryEditContext.Kind.KEYFORM,
+                detail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                detail.changes().get(1).context().kind());
+        assertEquals(
+                HistoryEditContext.Kind.UNKNOWN,
+                detail.changes().get(2).context().kind());
+
+        // Editing only the non-duplicated forms on the same source must NOT degrade.
+        final var cleanDetail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(
+                                List.of(
+                                        form(source, "form-normal", color(1, 1, 1), color(0, 0, 0)),
+                                        form(source, "form-morph-unique", color(1, 1, 1), color(0, 0, 0))),
+                                List.of(
+                                        form(source, "form-normal", color(0.8F, 1, 1), color(0, 0, 0)),
+                                        form(source, "form-morph-unique", color(1, 0.8F, 1), color(0, 0, 0)))),
+                        "Edit Non-Duplicated Forms")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, cleanDetail.detailLevel());
+        assertEquals(Optional.empty(), cleanDetail.degradationCode());
+    }
+
+    @Test
+    void morphTargetListExceedingMaxNodesFailsClosedOncePerSource() {
+        final MorphAccessCounters counters = new MorphAccessCounters();
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final List<MorphTarget> tooManyTargets = new ArrayList<>(NativeHistoryDecodeContext.MAX_NODES + 1);
+        for (int i = 0; i <= NativeHistoryDecodeContext.MAX_NODES; i++) {
+            tooManyTargets.add(new MorphTarget(new Guid("form-morph-" + i), 1.0F, blendParam, counters));
+        }
+        final Source source = new Source(
+                new HostId("ArtMesh1"),
+                "Mouth",
+                new Grid(List.of(), Map.of()),
+                new MorphTargetSet(tooManyTargets, counters),
+                counters);
+        final List<Form> before = List.of(
+                form(source, "form-0", color(1, 1, 1), color(0, 0, 0)),
+                form(source, "form-1", color(1, 1, 1), color(0, 0, 0)));
+        final List<Form> after = List.of(
+                form(source, "form-0", color(0.5F, 1, 1), color(0, 0, 0)),
+                form(source, "form-1", color(1, 0.5F, 1), color(0, 0, 0)));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(true), new ListEntry(before, after), "Edit Overflow Morph Targets")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals("history.form-scope-unresolved", detail.degradationCode().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.UNKNOWN,
+                detail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryEditContext.Kind.UNKNOWN,
+                detail.changes().get(1).context().kind());
+        assertEquals(1, counters.morphTargetSetCalls.get());
+        assertEquals(1, counters.morphTargetsCalls.get());
+        assertEquals(0, counters.keyformGuidCalls.get());
+    }
+
+    @Test
+    void distinctBeforeAndAfterSourcesKeepMorphTargetIndexesIsolatedWithoutCallingEqualsOrHashCode() {
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final MorphAccessCounters beforeCounters = new MorphAccessCounters();
+        final MorphAccessCounters afterCounters = new MorphAccessCounters();
+        final Grid emptyGrid = new Grid(List.of(), Map.of());
+
+        final Source beforeSource = new Source(
+                new HostId("ArtMesh1"),
+                "Mouth",
+                emptyGrid,
+                new MorphTargetSet(
+                        List.of(new MorphTarget(new Guid("form-morph-1"), 0.5F, blendParam, beforeCounters)),
+                        beforeCounters),
+                beforeCounters,
+                true);
+        final Source afterSource = new Source(
+                new HostId("ArtMesh1"),
+                "Mouth",
+                emptyGrid,
+                new MorphTargetSet(
+                        List.of(
+                                new MorphTarget(new Guid("form-morph-1"), 0.5F, blendParam, afterCounters),
+                                new MorphTarget(new Guid("form-morph-added"), 1.0F, blendParam, afterCounters)),
+                        afterCounters),
+                afterCounters,
+                true);
+
+        final Form beforeDefault = form(beforeSource, "form-default", color(1, 1, 1), color(0, 0, 0));
+        final Form afterDefault = form(afterSource, "form-default", color(1, 1, 1), color(0, 0, 0));
+        final Form beforeMorph = form(beforeSource, "form-morph-1", color(1, 1, 1), color(0, 0, 0));
+        final Form afterMorph = form(afterSource, "form-morph-1", color(0.7F, 1, 1), color(0, 0, 0));
+        final Form addedMorph = form(afterSource, "form-morph-added", color(1, 1, 1), color(0, 0, 0));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(
+                                List.of(beforeDefault, beforeMorph), List.of(afterDefault, afterMorph, addedMorph)),
+                        "Edit And Add Morph Across Snapshots")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals(2, detail.changes().size());
+        assertEquals(HistoryChange.Operation.SET, detail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                detail.changes().get(0).context().kind());
+        assertEquals(HistoryChange.Operation.ADD, detail.changes().get(1).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                detail.changes().get(1).context().kind());
+        assertEquals(
+                Optional.of("form-morph-added"),
+                detail.changes().get(1).context().formId());
+        assertEquals(1, beforeCounters.morphTargetSetCalls.get());
+        assertEquals(1, beforeCounters.morphTargetsCalls.get());
+        assertEquals(1, beforeCounters.keyformGuidCalls.get());
+        assertEquals(1, afterCounters.morphTargetSetCalls.get());
+        assertEquals(1, afterCounters.morphTargetsCalls.get());
+        assertEquals(2, afterCounters.keyformGuidCalls.get());
+    }
+
+    @Test
+    void corruptMetadataOnUnmatchedMorphTargetDoesNotDegradeNormalKeyforms() {
+        final MorphAccessCounters counters = new MorphAccessCounters();
+        final Parameter validParam = new Parameter(new HostId("ParamBlendSmile"), "Blend Smile");
+        final MorphTargetSet morphSet = new MorphTargetSet(
+                List.of(
+                        new MorphTarget(new Guid("form-morph-corrupt"), Float.NaN, null, counters),
+                        new MorphTarget(new Guid("form-morph-valid"), 1.0F, validParam, counters)),
+                counters);
+        final Source source =
+                new Source(new HostId("ArtMesh1"), "Mouth", new Grid(List.of(), Map.of()), morphSet, counters);
+
+        final var normalDetail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(
+                                List.of(
+                                        form(source, "form-default", color(1, 1, 1), color(0, 0, 0)),
+                                        form(source, "form-morph-valid", color(1, 1, 1), color(0, 0, 0))),
+                                List.of(
+                                        form(source, "form-default", color(0.6F, 1, 1), color(0, 0, 0)),
+                                        form(source, "form-morph-valid", color(1, 0.6F, 1), color(0, 0, 0)))),
+                        "Edit Default And Valid Morph")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, normalDetail.detailLevel());
+        assertEquals(Optional.empty(), normalDetail.degradationCode());
+        assertEquals(
+                HistoryEditContext.Kind.DEFAULT_FORM,
+                normalDetail.changes().get(0).context().kind());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                normalDetail.changes().get(1).context().kind());
+        // Corrupt unmatched target must never have its keyValue/parameterSource queried.
+        assertEquals(1, counters.keyValueCalls.get());
+        assertEquals(1, counters.parameterSourceCalls.get());
+
+        // Matching the corrupt morph target still fails closed.
+        final var corruptDetail = new NativeHistoryDecoderRegistry()
+                .decode(
+                        resolverWithMorph(true),
+                        new ListEntry(
+                                List.of(form(source, "form-morph-corrupt", color(1, 1, 1), color(0, 0, 0))),
+                                List.of(form(source, "form-morph-corrupt", color(0.6F, 1, 1), color(0, 0, 0)))),
+                        "Edit Corrupt Morph")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, corruptDetail.detailLevel());
+        assertEquals(
+                "history.form-scope-unresolved", corruptDetail.degradationCode().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.UNKNOWN,
+                corruptDetail.changes().get(0).context().kind());
+    }
+
     private static void assertWithheldLiveWriter(final HistoryEntryDetail detail) {
         assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
         assertEquals(
@@ -1186,19 +1498,157 @@ class ArtMeshFormListUndoDecoderTest {
     record Form(
             Source source, Guid guid, float opacity, int drawOrder, Color multiply, Color screen, float[] positions) {}
 
-    record Source(HostId id, String name, Grid grid, MorphTargetSet morphTargetSet) {
+    static final class MorphAccessCounters {
+        final AtomicInteger morphTargetSetCalls = new AtomicInteger();
+        final AtomicInteger morphTargetsCalls = new AtomicInteger();
+        final AtomicInteger keyformGuidCalls = new AtomicInteger();
+        final AtomicInteger keyValueCalls = new AtomicInteger();
+        final AtomicInteger parameterSourceCalls = new AtomicInteger();
+    }
+
+    static final class Source {
+        private final HostId id;
+        private final String name;
+        private final Grid grid;
+        private final MorphTargetSet morphTargetSet;
+        private final MorphAccessCounters counters;
+        private final boolean forbidEqualsAndHashCode;
+
         Source(final String id, final String name, final Grid grid) {
-            this(new HostId(id), name, grid, null);
+            this(new HostId(id), name, grid, null, null, false);
         }
 
         Source(final String id, final String name, final Grid grid, final MorphTargetSet morphTargetSet) {
-            this(new HostId(id), name, grid, morphTargetSet);
+            this(new HostId(id), name, grid, morphTargetSet, null, false);
+        }
+
+        Source(final HostId id, final String name, final Grid grid, final MorphTargetSet morphTargetSet) {
+            this(id, name, grid, morphTargetSet, null, false);
+        }
+
+        Source(
+                final HostId id,
+                final String name,
+                final Grid grid,
+                final MorphTargetSet morphTargetSet,
+                final MorphAccessCounters counters) {
+            this(id, name, grid, morphTargetSet, counters, false);
+        }
+
+        Source(
+                final HostId id,
+                final String name,
+                final Grid grid,
+                final MorphTargetSet morphTargetSet,
+                final MorphAccessCounters counters,
+                final boolean forbidEqualsAndHashCode) {
+            this.id = id;
+            this.name = name;
+            this.grid = grid;
+            this.morphTargetSet = morphTargetSet;
+            this.counters = counters;
+            this.forbidEqualsAndHashCode = forbidEqualsAndHashCode;
+        }
+
+        public HostId id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public Grid grid() {
+            return grid;
+        }
+
+        public MorphTargetSet morphTargetSet() {
+            if (counters != null) {
+                counters.morphTargetSetCalls.incrementAndGet();
+            }
+            return morphTargetSet;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (forbidEqualsAndHashCode) {
+                throw new AssertionError("Source.equals must not be invoked by MorphTargetIndex cache");
+            }
+            return super.equals(other);
+        }
+
+        @Override
+        public int hashCode() {
+            if (forbidEqualsAndHashCode) {
+                throw new AssertionError("Source.hashCode must not be invoked by MorphTargetIndex cache");
+            }
+            return super.hashCode();
         }
     }
 
-    record MorphTargetSet(List<MorphTarget> targets) {}
+    static final class MorphTargetSet {
+        private final List<MorphTarget> targets;
+        private final MorphAccessCounters counters;
 
-    record MorphTarget(Guid keyformGuid, float keyValue, Parameter parameterSource) {}
+        MorphTargetSet(final List<MorphTarget> targets) {
+            this(targets, null);
+        }
+
+        MorphTargetSet(final List<MorphTarget> targets, final MorphAccessCounters counters) {
+            this.targets = targets;
+            this.counters = counters;
+        }
+
+        public List<MorphTarget> targets() {
+            if (counters != null) {
+                counters.morphTargetsCalls.incrementAndGet();
+            }
+            return targets;
+        }
+    }
+
+    static final class MorphTarget {
+        private final Guid keyformGuid;
+        private final float keyValue;
+        private final Parameter parameterSource;
+        private final MorphAccessCounters counters;
+
+        MorphTarget(final Guid keyformGuid, final float keyValue, final Parameter parameterSource) {
+            this(keyformGuid, keyValue, parameterSource, null);
+        }
+
+        MorphTarget(
+                final Guid keyformGuid,
+                final float keyValue,
+                final Parameter parameterSource,
+                final MorphAccessCounters counters) {
+            this.keyformGuid = keyformGuid;
+            this.keyValue = keyValue;
+            this.parameterSource = parameterSource;
+            this.counters = counters;
+        }
+
+        public Guid keyformGuid() {
+            if (counters != null) {
+                counters.keyformGuidCalls.incrementAndGet();
+            }
+            return keyformGuid;
+        }
+
+        public float keyValue() {
+            if (counters != null) {
+                counters.keyValueCalls.incrementAndGet();
+            }
+            return keyValue;
+        }
+
+        public Parameter parameterSource() {
+            if (counters != null) {
+                counters.parameterSourceCalls.incrementAndGet();
+            }
+            return parameterSource;
+        }
+    }
 
     record Guid(String value) {}
 

@@ -4,8 +4,11 @@ import java.util.Set;
 
 /** Exact-version trust roots for the typed Editor file commands. */
 public final class EditorFileCommandsVerificationManifest {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.0.00-editor-file-commands.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-ui.file-commands";
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-command.file.app-controller.instance",
             "cubism.editor-command.canvas.current-view-context",
@@ -81,6 +84,7 @@ public final class EditorFileCommandsVerificationManifest {
     public static final Set<String> RESET_ALL_VIEW_CONTEXT_V52_ALIASES =
             Set.of("cubism.editor-command.file.scene-document.reset-all-view-context");
 
+    /** Selector alias set {@code IMPORT_SCENE_ALIASES}. */
     public static final Set<String> IMPORT_SCENE_ALIASES = Set.of(
             "cubism.editor-command.file.import-scene.instance",
             "cubism.editor-command.file.import-scene.rebind-resources",

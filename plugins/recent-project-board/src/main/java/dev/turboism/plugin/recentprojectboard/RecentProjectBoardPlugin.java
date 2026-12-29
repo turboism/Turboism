@@ -1,6 +1,5 @@
 package dev.turboism.plugin.recentprojectboard;
 
-import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -40,7 +39,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 
 /**
  * Renders a recent-project board over the empty Cubism modeling viewport.
@@ -185,44 +183,21 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
             logger.warn("Recent project board disabled: the UI host service is unavailable");
             return;
         }
-        registerAction(
-                OPEN_ACTION_ID,
-                localization.text("board.open.label", "Open"),
-                actionContext -> actionContext.uiEvent().ifPresent(event -> open(event.sourceId())));
-        registerAction(
-                CREATE_ACTION_ID,
-                localization.text("board.create", "Create New Project"),
-                ignored -> createNewProject());
-        registerAction(
-                CREATE_ANIMATION_ACTION_ID,
-                localization.text("board.createAnimation", "Create New Animation Project"),
-                ignored -> createAnimationProject());
-        registerAction(
-                LAYOUT_ACTION_ID, localization.text("board.layout.action", "Change layout"), ignored -> cycleLayout());
-        registerAction(
-                DELETE_ACTION_ID,
-                localization.text("board.delete.action", "Delete preview"),
-                actionContext -> actionContext.uiEvent().ifPresent(event -> deletePreview(event.sourceId())));
-        registerAction(
-                PIN_ACTION_ID,
-                localization.text("board.pin.action", "Pin project"),
-                actionContext -> actionContext.uiEvent().ifPresent(event -> togglePin(event.sourceId())));
-        registerAction(
-                SEARCH_ACTION_ID,
-                localization.text("board.filter.search.label", "Search"),
-                actionContext -> actionContext.uiEvent().ifPresent(this::handleSearchEvent));
-        registerAction(
-                TYPE_FILTER_ACTION_ID,
-                localization.text("board.filter.type.label", "Type"),
-                actionContext -> actionContext.uiEvent().ifPresent(this::handleTypeFilterEvent));
-        registerAction(
-                CLEAR_FILTER_ACTION_ID,
-                localization.text("board.filter.clear", "Clear Filters"),
-                ignored -> clearFilters());
-        registerAction(
-                PRUNE_PINS_ACTION_ID,
-                localization.text("board.pinned.prune", "Clean up unavailable pins"),
-                ignored -> pruneMissingPins());
+        RecentProjectBoardActions.registerAll(
+                context,
+                localization,
+                logger,
+                new RecentProjectBoardActions.Handlers(
+                        this::open,
+                        this::createNewProject,
+                        this::createAnimationProject,
+                        this::cycleLayout,
+                        this::deletePreview,
+                        this::togglePin,
+                        this::handleSearchEvent,
+                        this::handleTypeFilterEvent,
+                        this::clearFilters,
+                        this::pruneMissingPins));
         dispatchRefresh();
         requestCachedPreviews();
         subscribeHostReadiness();
@@ -1037,18 +1012,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     /** Test hook: the current layout. */
     BoardLayout layout() {
         return layout;
-    }
-
-    /** Registers one board action and enrolls it in the plugin's disposable scope. */
-    private void registerAction(
-            final String actionId, final String label, final Consumer<ActionRegistry.ActionContext> handler) {
-        try {
-            context.disposableScope()
-                    .register(context.actions().register(actionId, ActionRegistry.Action.of(actionId, label, handler)));
-        } catch (RuntimeException failure) {
-            logger.warn("Recent project board action registration failed: "
-                    + failure.getClass().getSimpleName());
-        }
     }
 
     /** Whether the host currently admits {@code command} for this plugin. */

@@ -188,6 +188,12 @@ public final class NativeUndoManagerBridge {
      * Answers the injected entry veto decision without enqueueing an observation: {@code true} when
      * this entry must not run.
      *
+     * <p>History move entries ({@link Operation#UNDO_REDO_TO}, {@link Operation#UNDO}, and
+     * {@link Operation#REDO}) are allowed through without consulting the veto channel while the
+     * calling thread is already inside an SDK-initiated move on {@code manager}, because
+     * {@link EditorHistorySnapshotProvider} already consulted {@link HistoryLifecycleEvent.BeforeVeto}
+     * with the exact operation kind and target position.</p>
+     *
      * @param manager {@code CUndoManager} instance about to mutate its state
      * @param payload the {@code addEdit} argument or the operation token of a void entry
      * @return {@code true} when a subscriber vetoed the entry
@@ -201,11 +207,18 @@ public final class NativeUndoManagerBridge {
             if (operation == null) {
                 return false;
             }
+            if (isMoveOperation(operation) && NativeEditIngress.isSdkMoveActiveOnCurrentThread(manager)) {
+                return false;
+            }
             return consultVeto(operation);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return false;
         }
+    }
+
+    private static boolean isMoveOperation(final Operation operation) {
+        return operation == Operation.UNDO_REDO_TO || operation == Operation.UNDO || operation == Operation.REDO;
     }
 
     /**

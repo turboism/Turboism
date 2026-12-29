@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpgrid;
 import dev.turboism.core.reflect.HostHandles.HostField;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -167,7 +167,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
      */
     public static WarpGridInterpolationBridge open(final ClassLoader hostLoader) {
         try {
-            final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, hostLoader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, hostLoader);
             final Class<?> utilsClass = binder.loadClass("utils");
             final HostField singletonField = binder.field("utilsSingletonField");
             final MethodHandle transformHandle = binder.virtual(
@@ -193,7 +193,8 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         }
     }
 
-    private static void verifyDeformerContracts(final HostHandleBinder binder) throws ReflectiveOperationException {
+    private static void verifyDeformerContracts(final HostTableHandleBinder binder)
+            throws ReflectiveOperationException {
         binder.virtual("warpDeformerGetCalculatedForm", MethodType.methodType(Object.class, Object.class));
         binder.virtual("warpDeformerGetSource", MethodType.methodType(Object.class, Object.class));
         binder.virtual("warpFormGetPositions", MethodType.methodType(float[].class, Object.class));
@@ -1162,7 +1163,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
         private static final MethodType OBJ_TO_LONG = MethodType.methodType(long.class, Object.class);
 
-        private static BorderGridHandles bind(final HostHandleBinder binder) throws ReflectiveOperationException {
+        private static BorderGridHandles bind(final HostTableHandleBinder binder) throws ReflectiveOperationException {
             return new BorderGridHandles(
                     binder.virtual("vecGetX", OBJ_TO_FLOAT),
                     binder.virtual("vecGetY", OBJ_TO_FLOAT),
