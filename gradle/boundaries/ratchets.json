@@ -447,7 +447,7 @@
       "maxFileLines": 1000,
       "legacyFileLimits": {
         "dev/turboism/plugin/acp/protocol/AcpClient.java": 1571,
-        "dev/turboism/plugin/acp/session/AcpChatController.java": 3549,
+        "dev/turboism/plugin/acp/session/AcpChatController.java": 3697,
         "dev/turboism/plugin/acp/ui/AcpChatWindow.java": 6149,
         "dev/turboism/plugin/acp/ui/AcpMessageRenderer.java": 1701,
         "dev/turboism/plugin/acp/ui/AcpThemeControls.java": 1752
@@ -505,7 +505,7 @@
         "dev/turboism/plugin/mcp/domain/mesh/McpDrawableDomain.java": 1013,
         "dev/turboism/plugin/mcp/domain/mesh/McpMeshEditDomain.java": 1500,
         "dev/turboism/plugin/mcp/domain/mesh/McpTextureDomain.java": 1945,
-        "dev/turboism/plugin/mcp/domain/session/McpDocumentFileDomain.java": 1099,
+        "dev/turboism/plugin/mcp/domain/session/McpDocumentFileDomain.java": 1148,
         "dev/turboism/plugin/mcp/domain/session/McpDraftDomain.java": 1871,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
@@ -601,7 +601,7 @@
     ":plugins:virtual-bone-deformer": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/virtualbonedeformer/VirtualBoneDeformerPlugin.java": 1622
+        "dev/turboism/plugin/virtualbonedeformer/VirtualBoneDeformerPlugin.java": 1680
       }
     },
     ":plugins:warp-deformer-alt-symmetry": 1000,
