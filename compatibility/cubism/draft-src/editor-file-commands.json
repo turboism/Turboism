@@ -170,6 +170,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.complete-pack.update-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.copy-param.create": [
       {
         "versions": "5.0.03-5.3.05",
@@ -200,13 +206,181 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.csv.apply-param": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.apply-param-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.collect-object-rows": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.filter-create-v50": [
+      {
+        "versions": "5.0.00-5.2.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.filter-create-v53": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.handler.apply": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.object-header": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.object-row.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.object-row.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.object-row.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.object-row.type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-header": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.max": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.min": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.param-row.type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.parse-object-row": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.parse-param-row": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.refresh-document": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.csv.type-handlers": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.group-undo.add-edit": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
+    "cubism.editor-command.file.group-undo.undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.guid.value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.id-table.all-ids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.id-validator.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.id-validator.is-valid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -221,6 +395,12 @@
     "cubism.editor-command.file.import-scene.rebind-resources": [
       {
         "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.label-color.type": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
@@ -440,6 +620,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.model-handler.id-table": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.model.all-objects": [
       {
         "versions": "5.0.00-5.3.05",
@@ -458,7 +644,31 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.model.handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.model.root-part": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.model.update-param-instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.modeling-doc.complete-pack": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.modeling-doc.edit-mode": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -548,6 +758,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.object.get-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.object.get-id": [
       {
         "versions": "5.0.00-5.3.05",
@@ -567,6 +783,78 @@
       }
     ],
     "cubism.editor-command.file.open-model": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group-guid.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group-guid.root": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group-id.id-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.label-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-group.visibility-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-id.id-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-set.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-set.groups": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param-set.params": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -608,7 +896,19 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.param.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.param.is-repeat": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.param.parent-group": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -861,6 +1161,12 @@
       }
     ],
     "cubism.editor-command.file.part-package.serializer-write-file": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.part.children": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
