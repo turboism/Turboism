@@ -129,7 +129,10 @@ class SourceRatchetEvaluatorTest {
     @Test
     void enforcesDeployablePluginCompletenessAndLineLimits(@TempDir Path tempDir) throws IOException {
         List<String> completenessViolations = SourceRatchetEvaluator.verifyDeployablePluginRatchetCompleteness(
-                Set.of(":plugins:a", ":plugins:b"), Map.of(":plugins:a", 1000, ":plugins:removed", 1000));
+                Set.of(":plugins:a", ":plugins:b"),
+                Map.of(
+                        ":plugins:a", new SourceRatchetEvaluator.PluginLineRatchet(1000),
+                        ":plugins:removed", new SourceRatchetEvaluator.PluginLineRatchet(1000)));
         assertEquals(
                 List.of(
                         "Missing deployable plugin line-count ratchet for :plugins:b: register it in gradle/boundaries/ratchets.json",
@@ -140,11 +143,15 @@ class SourceRatchetEvaluatorTest {
         Files.createDirectories(pluginSrc);
         writeLines(pluginSrc.resolve("BigPlugin.java"), 1005);
         List<String> lineViolations = SourceRatchetEvaluator.evaluatePluginLineRatchet(
-                ":plugins:a", tempDir, tempDir.resolve("plugins/a/src/main/java"), 1000);
+                ":plugins:a",
+                tempDir,
+                tempDir.resolve("plugins/a/src/main/java"),
+                new SourceRatchetEvaluator.PluginLineRatchet(1000));
         assertEquals(
                 List.of("Plugin line-count ratchet exceeded in :plugins:a: "
                         + "plugins/a/src/main/java/dev/turboism/plugin/a/BigPlugin.java has 1005 lines (limit: 1000); "
-                        + "decompose collaborators instead of exceeding the baseline ceiling"),
+                        + "decompose into package-private collaborators instead of exceeding the baseline ceiling"
+                        + " in gradle/boundaries/ratchets.json"),
                 lineViolations);
     }
 
@@ -278,10 +285,6 @@ class SourceRatchetEvaluatorTest {
                 ":core-contract", "core/contract/src/main/java",
                 ":event-processor", "core/event-processor/src/main/java",
                 ":persistence-core", "core/persistence/src/main/java",
-                ":plugins:shared:declarative-mesh", "plugins/shared/declarative-mesh/src/main/java",
-                ":plugins:shared:io-utils", "plugins/shared/io-utils/src/main/java",
-                ":plugins:shared:psd", "plugins/shared/psd/src/main/java",
-                ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java",
                 ":sdk", "sdk/src/main/java");
         assertEquals(
                 List.of(),
@@ -299,6 +302,82 @@ class SourceRatchetEvaluatorTest {
                             true),
                     "Module ratchet failed: " + entry.getKey());
         }
+        Map<String, String> sharedLibDirs = Map.of(
+                ":plugins:shared:declarative-mesh", "plugins/shared/declarative-mesh/src/main/java",
+                ":plugins:shared:io-utils", "plugins/shared/io-utils/src/main/java",
+                ":plugins:shared:psd", "plugins/shared/psd/src/main/java",
+                ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java");
+        assertEquals(
+                List.of(),
+                SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
+                        sharedLibDirs.keySet(), ratchets.sharedPluginLibraries()),
+                "Shared plugin library ratchet completeness failed");
+        for (Map.Entry<String, String> entry : sharedLibDirs.entrySet()) {
+            assertEquals(
+                    List.of(),
+                    SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                            entry.getKey(),
+                            repoRoot,
+                            repoRoot.resolve(entry.getValue()),
+                            ratchets.sharedPluginLibraries().get(entry.getKey()),
+                            true),
+                    "Shared plugin library ratchet failed: " + entry.getKey());
+        }
+    }
+
+    @Test
+    void enforcesPerFilePluginLegacyLimitsAndRejectsNormalOverflowStaleTightenableAndDeletedEntries(
+            @TempDir Path tempDir) throws IOException {
+        Path pluginSrc = tempDir.resolve("plugins/big/src/main/java/dev/turboism/plugin/big");
+        Files.createDirectories(pluginSrc);
+        writeLines(pluginSrc.resolve("NormalOk.java"), 900);
+        writeLines(pluginSrc.resolve("NormalOverflow.java"), 1001);
+        writeLines(pluginSrc.resolve("LegacyExact.java"), 1500);
+        writeLines(pluginSrc.resolve("LegacyExceeded.java"), 1502);
+        writeLines(pluginSrc.resolve("LegacyTightenable.java"), 1200);
+        writeLines(pluginSrc.resolve("LegacyShrunkBelowDefault.java"), 950);
+
+        SourceRatchetEvaluator.PluginLineRatchet ratchet = new SourceRatchetEvaluator.PluginLineRatchet(
+                1000,
+                Map.of(
+                        "dev/turboism/plugin/big/LegacyExact.java", 1500,
+                        "dev/turboism/plugin/big/LegacyExceeded.java", 1501,
+                        "dev/turboism/plugin/big/LegacyTightenable.java", 1300,
+                        "dev/turboism/plugin/big/LegacyShrunkBelowDefault.java", 1100,
+                        "dev/turboism/plugin/big/LegacyDeleted.java", 1250));
+
+        List<String> violations = SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                ":plugins:big", tempDir, tempDir.resolve("plugins/big/src/main/java"), ratchet, true);
+        assertEquals(5, violations.size());
+        assertTrue(violations.stream().anyMatch(v -> v.contains("LegacyExceeded.java has 1502 lines (limit: 1501)")));
+        assertTrue(violations.stream()
+                .anyMatch(v -> v.contains("allowlist entry is stale")
+                        && v.contains("LegacyShrunkBelowDefault.java now has 950 lines (<= default ceiling 1000)")));
+        assertTrue(violations.stream()
+                .anyMatch(v -> v.contains("allowlist entry can be tightened")
+                        && v.contains("LegacyTightenable.java now has 1200 lines (< legacy limit 1300)")));
+        assertTrue(violations.stream().anyMatch(v -> v.contains("NormalOverflow.java has 1001 lines (limit: 1000)")));
+        assertTrue(violations.stream()
+                .anyMatch(v ->
+                        v.contains("allowlist entry is stale") && v.contains("LegacyDeleted.java no longer exists")));
+
+        List<String> fixtureViolations = SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                ":plugins:big", tempDir, tempDir.resolve("plugins/big/src/main/java"), ratchet, false);
+        assertEquals(4, fixtureViolations.size());
+    }
+
+    @Test
+    void enforcesSharedPluginLibraryCompleteness() {
+        List<String> violations = SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
+                Set.of(":plugins:shared:declarative-mesh", ":plugins:shared:io-utils"),
+                Map.of(
+                        ":plugins:shared:declarative-mesh", new SourceRatchetEvaluator.PluginLineRatchet(1000),
+                        ":plugins:shared:removed", new SourceRatchetEvaluator.PluginLineRatchet(1000)));
+        assertEquals(
+                List.of(
+                        "Missing shared plugin library line-count ratchet for :plugins:shared:io-utils: register it in gradle/boundaries/ratchets.json",
+                        "Stale shared plugin library ratchet in gradle/boundaries/ratchets.json: :plugins:shared:removed is not a shared plugin library in settings.gradle.kts"),
+                violations);
     }
 
     private static void writeLines(Path file, int count) throws IOException {

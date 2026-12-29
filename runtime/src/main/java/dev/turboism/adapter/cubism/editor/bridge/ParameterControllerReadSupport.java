@@ -16,7 +16,9 @@ import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -367,28 +369,32 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         if (bakeUtils == null) {
             throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
         }
+        final Object rawCalcGroups = handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, scene);
+        final List<Object> groups = new ArrayList<>();
+        final List<String> headGuids = new ArrayList<>();
+        if (rawCalcGroups instanceof List<?> calcGroups && !calcGroups.isEmpty()) {
+            final Set<Object> seenGroups = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (final Object info : calcGroups) {
+                if (info == null) continue;
+                final Object group =
+                        handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
+                if (group == null || !seenGroups.add(group)) continue;
+                groups.add(group);
+                final String headGuid =
+                        guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
+                if (headGuid != null) {
+                    headGuids.add(headGuid);
+                }
+            }
+        }
+        if (groups.isEmpty()) {
+            modelGuard.requireCurrent(identity, model);
+            return new ParameterControllers.PreviewBakeResult(0, List.of(), true);
+        }
         final AnimationBakingBridge.SessionToken sessionToken =
                 AnimationBakingBridge.enterBakeSession(scene, AnimationBakingBridge.BakeKind.SCENE_BAKE);
         final ParameterControllers.PreviewBakeResult result;
         try {
-            final Object rawCalcGroups =
-                    handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, scene);
-            final List<Object> groups = new ArrayList<>();
-            final List<String> headGuids = new ArrayList<>();
-            if (rawCalcGroups instanceof List<?> calcGroups) {
-                for (final Object info : calcGroups) {
-                    if (info == null) continue;
-                    final Object group =
-                            handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
-                    if (group == null) continue;
-                    groups.add(group);
-                    final String headGuid = guidValue(
-                            resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
-                    if (headGuid != null) {
-                        headGuids.add(headGuid);
-                    }
-                }
-            }
             final Object rawResult =
                     handles().paramCtrlBakeUtilsPreviewBake().invoke(bakeUtils, scene, groups, Boolean.TRUE);
             final boolean succeeded = Boolean.TRUE.equals(rawResult);

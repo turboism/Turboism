@@ -4,9 +4,9 @@
   "default": [ "@cubism.doc.model.CModelSource", "@cubism.doc.ACEditMode", "@undo.CUndoManager" ],
   "values": {
     "default": {
-      "modelSourceOwner": "com/live2d/cubism/doc/model/CModelSource",
-      "editModeOwner": "com/live2d/cubism/doc/ACEditMode",
-      "undoManagerOwner": "com/live2d/undo/CUndoManager",
+      "modelSourceOwner": "@cubism.doc.model.CModelSource",
+      "editModeOwner": "@cubism.doc.ACEditMode",
+      "undoManagerOwner": "@undo.CUndoManager",
       "updateMethod": "updateModelInstances",
       "updateDesc": "()V",
       "beginEditMethod": "beginEdit",

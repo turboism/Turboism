@@ -219,6 +219,7 @@ private val pluginSubPackageSpecs =
             allowedRootFiles = spec.allowedRootFiles(),
             classifiedSubPackages = spec.classifiedSubPackages(),
             rules = spec.rules().map { it.compile() },
+            nestedPackages = spec.nestedPackages(),
         )
     }
 private val pluginSubPackageWaivers = pluginRulesConfig.subPackageWaivers()
@@ -229,12 +230,15 @@ private class CompiledPluginSubPackageSpec(
     val allowedRootFiles: Set<String>,
     val classifiedSubPackages: Set<String>,
     val rules: List<CompiledSubPackageRule>,
+    val nestedPackages: Map<String, BoundaryConfigLoader.NestedPackageSpec>,
 ) {
     val rootPackageSlash: String = rootPackage.replace('.', '/')
     val rootPackageDotPrefix: String = "$rootPackage."
 }
 
 private val pluginBoundaryProjects = rootProject.subprojects.filter { isDeployablePlugin(it.path) }
+private val sharedPluginLibraryProjects =
+    rootProject.subprojects.filter { isSharedPluginLibrary(it.path) }
 
 tasks.register("checkModuleBoundaries") {
     group = "verification"
@@ -302,8 +306,12 @@ tasks.register("checkPluginBoundaries") {
             inputs.files(fileTree(dir) { include("**/*.java") })
         }
     }
+    sharedPluginLibraryProjects.forEach { sharedLib ->
+        inputs.file(sharedLib.file("build.gradle.kts"))
+        inputs.files(fileTree(sharedLib.file("src/main/java")) { include("**/*.java") })
+    }
     doLast {
-        checkPluginBoundaries(rootProject, pluginBoundaryProjects)
+        checkPluginBoundaries(rootProject, pluginBoundaryProjects, sharedPluginLibraryProjects)
     }
     VerificationStamps.apply(this)
 }
@@ -362,7 +370,8 @@ private fun isGovernedProductionModule(project: Project): Boolean {
         path == ":runtime" ||
             path == ":plugins" ||
             path == ":plugins:shared" ||
-            isDeployablePlugin(path)
+            isDeployablePlugin(path) ||
+            isSharedPluginLibrary(path)
     ) {
         return false
     }
@@ -1158,15 +1167,25 @@ private fun checkKernelModuleBytecode(
         }
 }
 
-private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
+private fun checkPluginBoundaries(
+    root: Project,
+    plugins: List<Project>,
+    sharedLibraries: List<Project>,
+) {
     val state = BoundaryState(root.logger)
     val rootPath = root.projectDir.toPath()
     val enforceExactEntries = root.name == "turboism-root"
     val deployableLimits = ratchetsConfig.deployablePlugins()
+    val sharedLibraryLimits = ratchetsConfig.sharedPluginLibraries()
     if (enforceExactEntries) {
         SourceRatchetEvaluator.verifyDeployablePluginRatchetCompleteness(
                 plugins.map { it.path }.toSet(),
                 deployableLimits,
+            )
+            .forEach(state::reject)
+        SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
+                sharedLibraries.map { it.path }.toSet(),
+                sharedLibraryLimits,
             )
             .forEach(state::reject)
     }
@@ -1184,13 +1203,27 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
                 SourceRatchetEvaluator.evaluateDirectoryRatchet(rootPath, spec, enforceExactEntries)
                     .forEach(state::reject)
             }
-        val lineLimit = deployableLimits[plugin.path]
-        if (lineLimit != null) {
+        val lineRatchet = deployableLimits[plugin.path]
+        if (lineRatchet != null) {
             SourceRatchetEvaluator.evaluatePluginLineRatchet(
                     plugin.path,
                     rootPath,
                     plugin.file("src/main/java").toPath(),
-                    lineLimit,
+                    lineRatchet,
+                    enforceExactEntries,
+                )
+                .forEach(state::reject)
+        }
+    }
+    sharedLibraries.forEach { sharedLib ->
+        val lineRatchet = sharedLibraryLimits[sharedLib.path]
+        if (lineRatchet != null) {
+            SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                    sharedLib.path,
+                    root.projectDir.toPath(),
+                    sharedLib.file("src/main/java").toPath(),
+                    lineRatchet,
+                    enforceExactEntries,
                 )
                 .forEach(state::reject)
         }
@@ -1199,7 +1232,9 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
     if (state.failed) {
         throw GradleException("Plugin boundary checks failed.")
     }
-    root.logger.lifecycle("Plugin boundary checks passed for ${plugins.size} plugins.")
+    root.logger.lifecycle(
+        "Plugin boundary checks passed for ${plugins.size} plugins and ${sharedLibraries.size} shared libraries."
+    )
 }
 
 private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, state: BoundaryState) {
@@ -1241,6 +1276,42 @@ private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, stat
                         "classify it in gradle/boundaries/plugin-rules.json"
                 )
             }
+        spec.nestedPackages.forEach { (nestedRel, nestedSpec) ->
+            val nestedDir = java.io.File(pkgRoot, nestedRel)
+            if (!nestedDir.isDirectory) {
+                return@forEach
+            }
+            val nestedDotted = "${spec.rootPackage}.${nestedRel.replace('/', '.')}"
+            nestedDir
+                .listFiles()
+                ?.filter { it.isDirectory }
+                ?.map { it.name }
+                ?.sorted()
+                ?.filterNot { it in nestedSpec.classifiedSubPackages() }
+                ?.forEach { subPkg ->
+                    state.reject(
+                        "Unclassified ${plugin.path} nested sub-package $nestedDotted.$subPkg: " +
+                            "classify it in gradle/boundaries/plugin-rules.json"
+                    )
+                }
+            nestedDir
+                .listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".java") }
+                ?.sortedBy { it.name }
+                ?.forEach { directFile ->
+                    if (
+                        directFile.name != "package-info.java" &&
+                            directFile.name !in nestedSpec.allowedRootFiles()
+                    ) {
+                        state.reject(
+                            "Plugin nested-package backflow violation in ${plugin.path} " +
+                                "($nestedDotted/${directFile.name}): non-entrypoint production classes " +
+                                "must live in a classified sub-package " +
+                                "(${nestedSpec.classifiedSubPackages().sorted().joinToString(", ")})"
+                        )
+                    }
+                }
+        }
         pkgRoot
             .walkTopDown()
             .filter { it.isFile && it.name.endsWith(".java") }
