@@ -2330,8 +2330,8 @@ class McpAnimationDomainTest {
 
                 private boolean freezeMode;
                 private boolean shyMode;
-                private dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType adaptType =
-                        dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.UNDEFINED;
+                private dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType =
+                        dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.UNDEFINED;
                 private boolean repeat;
                 private double repeatMin = -30.0;
                 private double repeatMax = 30.0;
@@ -2370,12 +2370,12 @@ class McpAnimationDomainTest {
                 }
 
                 @Override
-                public dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType adaptType() {
+                public dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType() {
                     return adaptType;
                 }
 
                 @Override
-                public void setAdaptType(final dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType adaptType) {
+                public void setAdaptType(final dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType) {
                     this.adaptType = adaptType;
                     calls.add("attr.setAdaptType:" + adaptType.name());
                 }

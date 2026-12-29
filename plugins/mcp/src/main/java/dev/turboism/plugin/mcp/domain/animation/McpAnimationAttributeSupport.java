@@ -5,7 +5,6 @@ import static dev.turboism.plugin.mcp.domain.animation.McpAnimationValueCodec.re
 import static dev.turboism.plugin.mcp.domain.animation.McpAnimationValueCodec.requireText;
 
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
-import dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType;
 import java.util.Map;
 import java.util.OptionalDouble;
 
@@ -86,10 +85,10 @@ final class McpAnimationAttributeSupport {
         }
     }
 
-    static AnimationAttributeAdaptType parseAdaptType(final Object raw) {
+    static AnimationAttribute.AdaptType parseAdaptType(final Object raw) {
         final String name = requireText(raw, "adaptType");
         try {
-            return AnimationAttributeAdaptType.valueOf(name);
+            return AnimationAttribute.AdaptType.valueOf(name);
         } catch (IllegalArgumentException failure) {
             throw new IllegalArgumentException("Invalid adaptType: " + name, failure);
         }

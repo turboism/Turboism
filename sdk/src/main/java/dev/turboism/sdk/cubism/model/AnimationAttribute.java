@@ -161,12 +161,28 @@ public interface AnimationAttribute {
     }
 
     /**
+     * Adaptation mode recorded on an {@link AnimationAttribute} ({@code ICMvAttr.AdaptType}).
+     *
+     * <p>Controls how the host applies this attribute's animated values relative to base parameter
+     * or property values.</p>
+     */
+    @CubismEditor
+    enum AdaptType {
+        /** Host default / unspecified adaptation mode ({@code ICMvAttr.AdaptType.Undefined}). */
+        UNDEFINED,
+        /** Absolute value adaptation mode ({@code ICMvAttr.AdaptType.Absolute}). */
+        ABSOLUTE,
+        /** Relative value adaptation mode ({@code ICMvAttr.AdaptType.Relative}). */
+        RELATIVE
+    }
+
+    /**
      * Adaptation mode ({@code ICMvAttr.getAdaptType()}) configured on this attribute.
      *
      * @return the attribute's adaptation mode
      */
-    default AnimationAttributeAdaptType adaptType() {
-        return AnimationAttributeAdaptType.UNDEFINED;
+    default AdaptType adaptType() {
+        return AdaptType.UNDEFINED;
     }
 
     /**
@@ -176,7 +192,7 @@ public interface AnimationAttribute {
      * @throws NullPointerException when {@code adaptType} is {@code null}
      * @throws UnsupportedOperationException when attribute property writes lack exact verified host evidence
      */
-    default void setAdaptType(final AnimationAttributeAdaptType adaptType) {
+    default void setAdaptType(final AdaptType adaptType) {
         Objects.requireNonNull(adaptType, "adaptType");
         throw unavailable("Animation attribute property editing");
     }

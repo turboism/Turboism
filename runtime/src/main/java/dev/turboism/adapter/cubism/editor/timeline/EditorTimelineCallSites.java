@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
+import dev.turboism.adapter.cubism.editor.timeline.attribute.TimelineAttributePropertiesCallSites;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
@@ -104,12 +105,8 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         };
     }
 
-    VerifiedFieldHandle adaptTypeHandle(final dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType adaptType) {
-        return switch (adaptType) {
-            case UNDEFINED -> attributeProperties.attrAdaptTypeUndefined();
-            case ABSOLUTE -> attributeProperties.attrAdaptTypeAbsolute();
-            case RELATIVE -> attributeProperties.attrAdaptTypeRelative();
-        };
+    VerifiedFieldHandle adaptTypeHandle(final dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType) {
+        return attributeProperties.adaptTypeHandle(adaptType);
     }
 
     VerifiedFieldHandle staticFieldHandle(final String alias) {

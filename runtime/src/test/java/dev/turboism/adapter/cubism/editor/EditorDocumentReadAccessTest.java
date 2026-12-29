@@ -1422,11 +1422,11 @@ class EditorDocumentReadAccessTest {
         floatAttr.setShyMode(false);
         assertFalse(floatAttr.shyMode());
 
-        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.UNDEFINED, floatAttr.adaptType());
-        floatAttr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.ABSOLUTE);
-        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.ABSOLUTE, floatAttr.adaptType());
-        floatAttr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.RELATIVE);
-        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.RELATIVE, floatAttr.adaptType());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.UNDEFINED, floatAttr.adaptType());
+        floatAttr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.ABSOLUTE);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.ABSOLUTE, floatAttr.adaptType());
+        floatAttr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.RELATIVE);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.RELATIVE, floatAttr.adaptType());
         assertThrows(NullPointerException.class, () -> floatAttr.setAdaptType(null));
 
         // CMvAttrF repeat, repeatMin, repeatMax, setRepeatRange, readOnly

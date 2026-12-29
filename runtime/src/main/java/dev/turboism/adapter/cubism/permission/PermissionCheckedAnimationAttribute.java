@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.permission;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
-import dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
@@ -130,13 +129,13 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     }
 
     @Override
-    public AnimationAttributeAdaptType adaptType() {
+    public AdaptType adaptType() {
         facade.requireModelRead("model.animationAttribute.adaptType");
         return delegate.adaptType();
     }
 
     @Override
-    public void setAdaptType(final AnimationAttributeAdaptType adaptType) {
+    public void setAdaptType(final AdaptType adaptType) {
         facade.requireModelWrite("model.animationAttribute.setAdaptType");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setAdaptType(adaptType));

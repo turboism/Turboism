@@ -54892,7 +54892,7 @@
                 "is_async": false,
                 "kind": "method",
                 "params": [],
-                "return_annotation": "AnimationAttributeAdaptType"
+                "return_annotation": "AnimationAttribute.AdaptType"
               }
             ],
             "apply_curve_type": [
@@ -55252,7 +55252,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "AnimationAttributeAdaptType",
+                    "annotation": "AnimationAttribute.AdaptType",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "adapt_type"
@@ -55646,35 +55646,35 @@
             ]
           }
         },
-        "AnimationAttributeAdaptType": {
+        "AnimationAttribute.AdaptType": {
           "bases": [
             "SdkEnum"
           ],
           "fields": {
             "ABSOLUTE": {
-              "annotation": "AnimationAttributeAdaptType",
+              "annotation": "AnimationAttribute.AdaptType",
               "has_default": false,
               "order": 1,
               "value": [
-                "dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType",
+                "dev.turboism.sdk.cubism.model.AnimationAttribute$AdaptType",
                 "ABSOLUTE"
               ]
             },
             "RELATIVE": {
-              "annotation": "AnimationAttributeAdaptType",
+              "annotation": "AnimationAttribute.AdaptType",
               "has_default": false,
               "order": 2,
               "value": [
-                "dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType",
+                "dev.turboism.sdk.cubism.model.AnimationAttribute$AdaptType",
                 "RELATIVE"
               ]
             },
             "UNDEFINED": {
-              "annotation": "AnimationAttributeAdaptType",
+              "annotation": "AnimationAttribute.AdaptType",
               "has_default": false,
               "order": 0,
               "value": [
-                "dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType",
+                "dev.turboism.sdk.cubism.model.AnimationAttribute$AdaptType",
                 "UNDEFINED"
               ]
             }
@@ -87902,6 +87902,9 @@
         }
       },
       "constants": {
+        "AdaptType": {
+          "annotation": null
+        },
         "AdjacentHandleUpdate": {
           "annotation": null
         },
@@ -88240,6 +88243,7 @@
         }
       },
       "exports": [
+        "AdaptType",
         "AdjacentHandleUpdate",
         "Alias",
         "AliasAuthoringSnapshot",
@@ -88249,7 +88253,6 @@
         "Aliases",
         "AlphaComposition",
         "AnimationAttribute",
-        "AnimationAttributeAdaptType",
         "AnimationAttributeKind",
         "AnimationBezierHandle",
         "AnimationBezierHandlePair",

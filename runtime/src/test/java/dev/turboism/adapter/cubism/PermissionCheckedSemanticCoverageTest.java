@@ -523,7 +523,7 @@ class PermissionCheckedSemanticCoverageTest {
             runAndAwait(lifecycle, () -> attr.setShyMode(true));
             runAndAwait(
                     lifecycle,
-                    () -> attr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.RELATIVE));
+                    () -> attr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.RELATIVE));
             runAndAwait(lifecycle, () -> attr.setRepeat(true));
             runAndAwait(lifecycle, () -> attr.setRepeatRange(-10.0f, 10.0f));
             runAndAwait(lifecycle, () -> attr.setReadOnly(true));

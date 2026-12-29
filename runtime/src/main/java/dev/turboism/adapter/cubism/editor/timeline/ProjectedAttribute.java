@@ -4,10 +4,10 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.attribute.ProjectedAttributePropertiesSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
-import dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
@@ -188,74 +188,96 @@ final class ProjectedAttribute implements AnimationAttribute {
         return editable;
     }
 
+    private ProjectedAttributePropertiesSupport properties() {
+        return new ProjectedAttributePropertiesSupport(
+                new ProjectedAttributePropertiesSupport.HostAccess(
+                        core::requireCurrent,
+                        core::requireWriteAuthorization,
+                        attr -> core.requireInstance(
+                                "cubism.editor-model.attr.class", attr, "Editor animation attribute is invalid."),
+                        core::flag,
+                        core::unavailable,
+                        (label, mutation, verifier) -> core.write(
+                                core.sceneDocument(fileContent, sceneSource),
+                                attribute,
+                                label,
+                                attributeMutation(mutation),
+                                verifier),
+                        () -> core.handles().attributeProperties(),
+                        () -> core.handles().trackCurve().attrSetFreezeMode(),
+                        () -> core.handles().trackCurve().attrFReadOnly()),
+                attribute,
+                kind);
+    }
+
     @Override
     public void setEditable(final boolean editable) {
-        ProjectedAttributePropertiesSupport.of(this).setEditable(editable);
+        properties().setEditable(editable);
     }
 
     @Override
     public boolean freezeMode() {
-        return ProjectedAttributePropertiesSupport.of(this).freezeMode();
+        return properties().freezeMode();
     }
 
     @Override
     public void setFreezeMode(final boolean freezeMode) {
-        ProjectedAttributePropertiesSupport.of(this).setFreezeMode(freezeMode);
+        properties().setFreezeMode(freezeMode);
     }
 
     @Override
     public boolean shyMode() {
-        return ProjectedAttributePropertiesSupport.of(this).shyMode();
+        return properties().shyMode();
     }
 
     @Override
     public void setShyMode(final boolean shyMode) {
-        ProjectedAttributePropertiesSupport.of(this).setShyMode(shyMode);
+        properties().setShyMode(shyMode);
     }
 
     @Override
-    public AnimationAttributeAdaptType adaptType() {
-        return ProjectedAttributePropertiesSupport.of(this).adaptType();
+    public AdaptType adaptType() {
+        return properties().adaptType();
     }
 
     @Override
-    public void setAdaptType(final AnimationAttributeAdaptType adaptType) {
-        ProjectedAttributePropertiesSupport.of(this).setAdaptType(adaptType);
+    public void setAdaptType(final AdaptType adaptType) {
+        properties().setAdaptType(adaptType);
     }
 
     @Override
     public boolean repeat() {
-        return ProjectedAttributePropertiesSupport.of(this).repeat();
+        return properties().repeat();
     }
 
     @Override
     public void setRepeat(final boolean repeat) {
-        ProjectedAttributePropertiesSupport.of(this).setRepeat(repeat);
+        properties().setRepeat(repeat);
     }
 
     @Override
     public OptionalDouble repeatMin() {
-        return ProjectedAttributePropertiesSupport.of(this).repeatMin();
+        return properties().repeatMin();
     }
 
     @Override
     public OptionalDouble repeatMax() {
-        return ProjectedAttributePropertiesSupport.of(this).repeatMax();
+        return properties().repeatMax();
     }
 
     @Override
     public void setRepeatRange(final float min, final float max) {
-        ProjectedAttributePropertiesSupport.of(this).setRepeatRange(min, max);
+        properties().setRepeatRange(min, max);
     }
 
     @Override
     public boolean readOnly() {
-        return ProjectedAttributePropertiesSupport.of(this).readOnly();
+        return properties().readOnly();
     }
 
     @Override
     public void setReadOnly(final boolean readOnly) {
-        ProjectedAttributePropertiesSupport.of(this).setReadOnly(readOnly);
+        properties().setReadOnly(readOnly);
     }
 
     @Override

@@ -5742,7 +5742,7 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#adaptType()Ldev/turboism/sdk/cubism/model/AnimationAttributeAdaptType;",
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#adaptType()Ldev/turboism/sdk/cubism/model/AnimationAttribute$AdaptType;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -6032,7 +6032,7 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setAdaptType(Ldev/turboism/sdk/cubism/model/AnimationAttributeAdaptType;)V",
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setAdaptType(Ldev/turboism/sdk/cubism/model/AnimationAttribute$AdaptType;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
