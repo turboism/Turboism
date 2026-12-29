@@ -104,6 +104,15 @@ class PythonPropertyPromotionExceptionEntry:
 
 
 @dataclass(frozen=True)
+class JavaNarrowingExceptionEntry:
+    """One audited Java SDK surface narrowing exception (e.g. replacing mismatched native options)."""
+
+    symbol: str
+    kind: str  # one of {"method", "constructor", "record_component"}
+    rationale: str
+
+
+@dataclass(frozen=True)
 class PythonNarrowingExceptionEntry:
     """One audited Python SDK surface narrowing exception (e.g. moving misplaced base methods)."""
 
@@ -131,6 +140,7 @@ class CompatPolicy:
     python_constant_exceptions: tuple[PythonConstantExceptionEntry, ...] = ()
     python_property_promotion_exceptions: tuple[PythonPropertyPromotionExceptionEntry, ...] = ()
     python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
+    java_narrowing_exceptions: tuple[JavaNarrowingExceptionEntry, ...] = ()
     python_param_narrowing_exceptions: tuple[PythonParamNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
@@ -168,6 +178,13 @@ class CompatPolicy:
     def is_python_narrowing_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python SDK narrowing exception."""
         return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
+
+    def is_java_narrowing_exception(self, symbol: str, kind: str) -> bool:
+        """Return whether *symbol* and *kind* have an audited Java SDK narrowing exception."""
+        return any(
+            entry.symbol == symbol and entry.kind == kind
+            for entry in self.java_narrowing_exceptions
+        )
 
     def is_python_param_narrowing_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python parameter narrowing exception."""

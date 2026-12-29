@@ -572,7 +572,17 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorModelTrackTarget.byId("moc3-guid-1"),
                 EditorModelTrackTarget.byId("Moc3Avatar"))) {
             Path out = tempDir.resolve("moc3-out-" + target.hashCode() + ".motion3.json");
-            var exportOpts = new EditorMotionExportOptions(target, false, 0, 60, 30, 3, 3, true, false, false);
+            var exportOpts = new EditorMotionExportOptions(
+                    target,
+                    false,
+                    EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                    EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                    EditorMotionExportOptions.CurveExportMode.EXPORT,
+                    EditorMotionExportOptions.CurveExportMode.EXPORT,
+                    EditorMotionExportOptions.CurveExportMode.EXPORT,
+                    true,
+                    false,
+                    false);
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     ops.execute(new ResolvedEditorFileCommand(
@@ -636,11 +646,11 @@ class VerifiedEditorFileCommandOperationsTest {
                                 java.util.Optional.of(new EditorMotionExportOptions(
                                         EditorModelTrackTarget.byIndex(0),
                                         false,
-                                        0,
-                                        60,
-                                        30,
-                                        3,
-                                        3,
+                                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                                        EditorMotionExportOptions.CurveExportMode.EXPORT,
                                         true,
                                         false,
                                         false))))
@@ -658,11 +668,11 @@ class VerifiedEditorFileCommandOperationsTest {
                                 java.util.Optional.of(new EditorMotionExportOptions(
                                         EditorModelTrackTarget.byIndex(1),
                                         false,
-                                        0,
-                                        60,
-                                        30,
-                                        3,
-                                        3,
+                                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                                        EditorMotionExportOptions.CurveExportMode.EXPORT,
                                         true,
                                         false,
                                         false))))
@@ -978,6 +988,17 @@ class VerifiedEditorFileCommandOperationsTest {
                     resolved(EditorFileCommand.IMPORT_MOTION, incomingJson, Optional.of(overlayOptions)));
 
             assertEquals(EditorCommandResult.Status.EXECUTED, overlayResult.status());
+            assertFalse(FakeHost.FakeV53MotionExporter.lastOutputWorkArea);
+            assertEquals(0, FakeHost.FakeV53MotionExporter.lastParameterExportMode);
+            assertEquals(0, FakeHost.FakeV53MotionExporter.lastPartOpacityExportMode);
+            assertEquals(0, FakeHost.FakeV53MotionExporter.lastModelOpacityExportMode);
+            assertEquals(0, FakeHost.FakeV53MotionExporter.lastLipSyncExportMode);
+            assertEquals(0, FakeHost.FakeV53MotionExporter.lastEyeBlinkExportMode);
+            assertTrue(FakeHost.FakeV53MotionExporter.lastExportEvents);
+            assertFalse(FakeHost.FakeV53MotionExporter.lastBakeLipSyncAndEyeBlink);
+            assertFalse(
+                    FakeHost.FakeV53MotionExporter.lastApplyFrameStepping,
+                    "overlay baseline snapshot must not enable frame stepping");
             assertFalse(motionIo.anyCallOnEdt, "overlay read, merge, temp write, and cleanup must stay off the EDT");
             assertTrue(motionIo.edtRanDuringRead);
             assertEquals(1, motionIo.temporaryWrites, "overlay merge must write one temporary merged .motion3.json");
@@ -1067,10 +1088,41 @@ class VerifiedEditorFileCommandOperationsTest {
         // Switch to scene view context with two Live2D model tracks
         host.app.viewContext = host.sceneView;
 
-        // Export motion targeting second track by index with custom 9 parameters
+        // Export motion with default options: verify exact (false, 0, 0, 0, 0, 0, true, false, false) native args
+        Path defaultMotion = tempDir.resolve("default.motion3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_MOTION,
+                                defaultMotion,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                false,
+                                java.util.Optional.of(EditorMotionExportOptions.defaults())))
+                        .status());
+        assertEquals(host.track, FakeHost.FakeV53MotionExporter.lastTrack);
+        assertEquals(false, FakeHost.FakeV53MotionExporter.lastOutputWorkArea);
+        assertEquals(0, FakeHost.FakeV53MotionExporter.lastParameterExportMode);
+        assertEquals(0, FakeHost.FakeV53MotionExporter.lastPartOpacityExportMode);
+        assertEquals(0, FakeHost.FakeV53MotionExporter.lastModelOpacityExportMode);
+        assertEquals(0, FakeHost.FakeV53MotionExporter.lastLipSyncExportMode);
+        assertEquals(0, FakeHost.FakeV53MotionExporter.lastEyeBlinkExportMode);
+        assertEquals(true, FakeHost.FakeV53MotionExporter.lastExportEvents);
+        assertEquals(false, FakeHost.FakeV53MotionExporter.lastBakeLipSyncAndEyeBlink);
+        assertEquals(false, FakeHost.FakeV53MotionExporter.lastApplyFrameStepping);
+
+        // Export motion targeting second track by index with custom 9 native parameters
         Path customMotion = tempDir.resolve("track2.motion3.json");
         var motionOpts = new EditorMotionExportOptions(
-                EditorModelTrackTarget.byIndex(1), true, 10, 80, 60, 4, 2, false, true, true);
+                EditorModelTrackTarget.byIndex(1),
+                true,
+                EditorMotionExportOptions.ParameterExportMode.NON_FREEZE_PARAMETERS,
+                EditorMotionExportOptions.PartOpacityExportMode.NON_SHY_PARTS,
+                EditorMotionExportOptions.CurveExportMode.ONLY_WHEN_KEY_EXISTS,
+                EditorMotionExportOptions.CurveExportMode.NOT_OUTPUT,
+                EditorMotionExportOptions.CurveExportMode.ONLY_WHEN_KEY_EXISTS,
+                false,
+                true,
+                true);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(new ResolvedEditorFileCommand(
@@ -1081,15 +1133,15 @@ class VerifiedEditorFileCommandOperationsTest {
                                 java.util.Optional.of(motionOpts)))
                         .status());
         assertEquals(host.track2, FakeHost.FakeV53MotionExporter.lastTrack);
-        assertEquals(true, FakeHost.FakeV53MotionExporter.lastBakeCurves);
-        assertEquals(10, FakeHost.FakeV53MotionExporter.lastStartFrame);
-        assertEquals(80, FakeHost.FakeV53MotionExporter.lastEndFrame);
-        assertEquals(60, FakeHost.FakeV53MotionExporter.lastFps);
-        assertEquals(4, FakeHost.FakeV53MotionExporter.lastPrecision);
-        assertEquals(2, FakeHost.FakeV53MotionExporter.lastFadeTimePrecision);
-        assertEquals(false, FakeHost.FakeV53MotionExporter.lastExportUserData);
-        assertEquals(true, FakeHost.FakeV53MotionExporter.lastExportMotionMeta);
-        assertEquals(true, FakeHost.FakeV53MotionExporter.lastExportAudioEvents);
+        assertEquals(true, FakeHost.FakeV53MotionExporter.lastOutputWorkArea);
+        assertEquals(4, FakeHost.FakeV53MotionExporter.lastParameterExportMode);
+        assertEquals(3, FakeHost.FakeV53MotionExporter.lastPartOpacityExportMode);
+        assertEquals(1, FakeHost.FakeV53MotionExporter.lastModelOpacityExportMode);
+        assertEquals(2, FakeHost.FakeV53MotionExporter.lastLipSyncExportMode);
+        assertEquals(1, FakeHost.FakeV53MotionExporter.lastEyeBlinkExportMode);
+        assertEquals(false, FakeHost.FakeV53MotionExporter.lastExportEvents);
+        assertEquals(true, FakeHost.FakeV53MotionExporter.lastBakeLipSyncAndEyeBlink);
+        assertEquals(true, FakeHost.FakeV53MotionExporter.lastApplyFrameStepping);
 
         // Replace model on second track by GUID
         Path repByGuid = tempDir.resolve("rep-guid.cmo3");
@@ -6172,39 +6224,39 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeV53MotionExporter {
             static FakeMotionExportableTrack lastTrack;
-            static boolean lastBakeCurves;
-            static int lastFps;
-            static int lastStartFrame;
-            static int lastEndFrame;
-            static int lastPrecision;
-            static int lastFadeTimePrecision;
-            static boolean lastExportUserData;
-            static boolean lastExportMotionMeta;
-            static boolean lastExportAudioEvents;
+            static boolean lastOutputWorkArea;
+            static int lastParameterExportMode;
+            static int lastPartOpacityExportMode;
+            static int lastModelOpacityExportMode;
+            static int lastLipSyncExportMode;
+            static int lastEyeBlinkExportMode;
+            static boolean lastExportEvents;
+            static boolean lastBakeLipSyncAndEyeBlink;
+            static boolean lastApplyFrameStepping;
             static String nextExportJson;
 
             public FakeV53MotionResult export(
                     FakeSceneDoc scene,
                     FakeMotionExportableTrack track,
-                    boolean a,
-                    int b,
-                    int c,
-                    int d,
-                    int e,
-                    int f,
-                    boolean g,
-                    boolean h,
-                    boolean i) {
+                    boolean outputWorkArea,
+                    int parameterExportMode,
+                    int partOpacityExportMode,
+                    int modelOpacityExportMode,
+                    int lipSyncExportMode,
+                    int eyeBlinkExportMode,
+                    boolean exportEvents,
+                    boolean bakeLipSyncAndEyeBlink,
+                    boolean applyFrameStepping) {
                 lastTrack = track;
-                lastBakeCurves = a;
-                lastStartFrame = b;
-                lastEndFrame = c;
-                lastFps = d;
-                lastPrecision = e;
-                lastFadeTimePrecision = f;
-                lastExportUserData = g;
-                lastExportMotionMeta = h;
-                lastExportAudioEvents = i;
+                lastOutputWorkArea = outputWorkArea;
+                lastParameterExportMode = parameterExportMode;
+                lastPartOpacityExportMode = partOpacityExportMode;
+                lastModelOpacityExportMode = modelOpacityExportMode;
+                lastLipSyncExportMode = lipSyncExportMode;
+                lastEyeBlinkExportMode = eyeBlinkExportMode;
+                lastExportEvents = exportEvents;
+                lastBakeLipSyncAndEyeBlink = bakeLipSyncAndEyeBlink;
+                lastApplyFrameStepping = applyFrameStepping;
                 String payload = nextExportJson != null
                         ? nextExportJson
                         : "{\"Version\":3,\"Meta\":{\"Source\":\"v53-motion\"}}";
