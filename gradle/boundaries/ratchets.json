@@ -35,7 +35,6 @@
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2060,
       "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2161,
       "optimization/modelopen/DirectTextureUploadBridge.java": 2094,
-      "optimization/renderpass/RenderPassTraversalTransformer.java": 2035,
       "optimization/triangulation/TriangulationSpatialIndex.java": 2013,
       "optimization/warpdeform/EditSubtreeCoordinator.java": 2240,
       "physics/PhysicsEditorCoordinator.java": 2065,
@@ -394,7 +393,6 @@
         "PluginMarketWindow.java": 1179,
         "PluginSettingsWindow.java": 1164,
         "ProfileTransferController.java": 1002,
-        "SettingsControlRenderer.java": 1052,
         "market/MarketDetailPresenter.java": 1238,
         "market/MarketOperationCoordinator.java": 1015
       }

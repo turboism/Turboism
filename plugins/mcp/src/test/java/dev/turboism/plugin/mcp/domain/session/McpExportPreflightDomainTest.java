@@ -46,8 +46,46 @@ class McpExportPreflightDomainTest {
         assertEquals("V5_03_00", result.get("targetFormat"));
         assertEquals(0, ((Number) result.get("errorCount")).intValue());
         assertEquals(Boolean.FALSE, result.get("truncated"));
+        assertEquals(List.of(), result.get("fidelityLosses"));
+        final Map<?, ?> fidelitySummary = (Map<?, ?>) result.get("fidelitySummary");
+        assertEquals(Boolean.TRUE, fidelitySummary.get("lossless"));
+        assertEquals(0, ((Number) fidelitySummary.get("totalLossCount")).intValue());
         final List<?> stages = (List<?>) result.get("stages");
         assertEquals(10, stages.size());
+    }
+
+    @Test
+    void preflightToolProjectsFidelityLossesSummaryAndRespectsMaxFindings() {
+        final McpExportPreflightDomain domain =
+                new McpExportPreflightDomain(fakeCubismWithAdvancedFeatures(), directBridge());
+        final McpToolCatalog catalog = domain.tools();
+
+        final Map<String, Object> v53 = invoke(catalog, Map.of("targetFormat", "V5_03_00", "stages", List.of("moc3")));
+        assertEquals(Boolean.TRUE, v53.get("ok"), v53.toString());
+        assertEquals(List.of(), v53.get("fidelityLosses"));
+        final Map<?, ?> v53Summary = (Map<?, ?>) v53.get("fidelitySummary");
+        assertEquals(Boolean.TRUE, v53Summary.get("lossless"));
+        assertEquals(0, ((Number) v53Summary.get("totalLossCount")).intValue());
+
+        final Map<String, Object> v42 = invoke(catalog, Map.of("targetFormat", "V4_02_00", "stages", List.of("moc3")));
+        assertEquals(Boolean.TRUE, v42.get("ok"), v42.toString());
+        final List<?> losses = (List<?>) v42.get("fidelityLosses");
+        assertEquals(2, losses.size(), losses.toString());
+        final Map<?, ?> v42Summary = (Map<?, ?>) v42.get("fidelitySummary");
+        assertEquals(Boolean.FALSE, v42Summary.get("lossless"));
+        assertEquals(2, ((Number) v42Summary.get("totalLossCount")).intValue());
+        assertEquals(0, ((Number) v42Summary.get("bakedCount")).intValue());
+        assertEquals(1, ((Number) v42Summary.get("approximatedCount")).intValue());
+        assertEquals(1, ((Number) v42Summary.get("droppedCount")).intValue());
+        assertEquals(Boolean.FALSE, v42Summary.get("truncated"));
+
+        final Map<String, Object> truncated =
+                invoke(catalog, Map.of("targetFormat", "V4_02_00", "stages", List.of("moc3"), "maxFindings", 1));
+        assertEquals(1, ((List<?>) truncated.get("fidelityLosses")).size());
+        final Map<?, ?> truncSummary = (Map<?, ?>) truncated.get("fidelitySummary");
+        assertEquals(Boolean.TRUE, truncSummary.get("truncated"));
+        assertEquals(2, ((Number) truncSummary.get("totalLossCount")).intValue());
+        assertEquals(losses.get(0), ((List<?>) truncated.get("fidelityLosses")).get(0));
     }
 
     @Test
@@ -138,6 +176,102 @@ class McpExportPreflightDomainTest {
             @Override
             public boolean isHostPresent() {
                 return hasModel;
+            }
+
+            @Override
+            public CubismModelAccess model() {
+                return access;
+            }
+        };
+    }
+
+    private static CubismFacade fakeCubismWithAdvancedFeatures() {
+        final List<Parameter> params = List.of(proxy(Parameter.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ParameterId("ParamBlendSmile");
+            case "name" -> Optional.of("Blend Smile");
+            case "getMinimumValue" -> 0.0f;
+            case "getMaximumValue" -> 1.0f;
+            case "getDefaultValue" -> 0.0f;
+            case "type" -> ParameterType.BLEND_SHAPE;
+            case "repeat" -> Optional.of(false);
+            default -> throw new UnsupportedOperationException(m.getName());
+        }));
+        final List<Drawable> drawables = List.of(proxy(Drawable.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ArtMeshId("ArtMeshAdv");
+            case "name" -> "Advanced Mesh";
+            case "blendMode" -> BlendMode.ADVANCED;
+            case "multiplyColor" -> new Color(1.0f, 1.0f, 1.0f, 1.0f);
+            case "screenColor" -> new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            case "invertedMask" -> false;
+            case "maskIds" -> List.of();
+            case "parameterIds" -> List.of(new ParameterId("ParamBlendSmile"));
+            case "userData" -> "";
+            case "parentDeformerId" -> Optional.<DeformerId>empty();
+            default -> throw new UnsupportedOperationException(m.getName());
+        }));
+        final Parameters paramsProxy = proxy(Parameters.class, (m, a) -> params);
+        final Drawables drawablesProxy = proxy(Drawables.class, (m, a) -> drawables);
+        final Deformers deformersProxy = proxy(Deformers.class, (m, a) -> List.of());
+        final Parts partsProxy = proxy(Parts.class, (m, a) -> List.of());
+        final Glues gluesProxy = proxy(Glues.class, (m, a) -> List.of());
+        final Aliases aliasesProxy = proxy(Aliases.class, (m, a) -> List.of());
+        final ArtPaths artPathsProxy = proxy(ArtPaths.class, (m, a) -> List.of());
+        final ParameterGroups groupsProxy = proxy(ParameterGroups.class, (m, a) -> List.of());
+        final ModelTextures texturesProxy = proxy(ModelTextures.class, (m, a) -> switch (m.getName()) {
+            case "textureAtlases" -> List.of();
+            case "modelImages" -> List.of();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+        final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ModelId("model-adv");
+            case "name" -> "AdvancedModel";
+            case "parameters" -> paramsProxy;
+            case "drawables" -> drawablesProxy;
+            case "deformers" -> deformersProxy;
+            case "parts" -> partsProxy;
+            case "glues" -> gluesProxy;
+            case "aliases" -> aliasesProxy;
+            case "artPaths" -> artPathsProxy;
+            case "parameterGroups" -> groupsProxy;
+            case "textures" -> texturesProxy;
+            case "targetVersion" -> Optional.of(ModelTargetVersion.CUBISM_5_3);
+            case "animationDocuments" -> List.of();
+            case "openReadScope" -> (CubismModel.ReadScope) () -> {};
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+        final CubismModelAccess access = () -> model;
+        return new CubismFacade() {
+            @Override
+            public CubismRuntimeSnapshot runtime() {
+                return new CubismRuntimeSnapshot(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty()),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+            }
+
+            @Override
+            public Optional<ProjectSnapshot> activeProject() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<DocumentSnapshot> activeDocument() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<ModelSnapshot> activeModel() {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean isHostPresent() {
+                return true;
             }
 
             @Override

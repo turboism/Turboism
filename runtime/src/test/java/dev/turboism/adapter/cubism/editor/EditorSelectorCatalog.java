@@ -71,6 +71,11 @@ public final class EditorSelectorCatalog {
                         "()V"),
                 StaticSelector.classSelector("cubism.editor-model.update-manager.class", internal(UpdateManager.class)),
                 method(
+                        "cubism.editor-model.update-manager.clear-selection",
+                        UpdateManager.class,
+                        "clearSelection",
+                        "(Ljava/lang/Object;ZZ)V"),
+                method(
                         "cubism.editor-model.update-manager.set-selection",
                         UpdateManager.class,
                         "setSelection",
