@@ -109,7 +109,7 @@ public final class McpTools {
             "destructiveHint", false,
             "idempotentHint", true);
 
-    private final ModelObjectService service;
+    final ModelObjectService service;
     private final CubismFacade cubism;
     private final ModelHierarchyQueryService hierarchyQuery;
     private final SelectionQueryService selectionQuery;

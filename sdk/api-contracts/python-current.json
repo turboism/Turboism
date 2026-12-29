@@ -75437,6 +75437,36 @@
                 "return_annotation": "list[ModelObjectDescriptor]"
               }
             ],
+            "preview_delete": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model_relations.ModelObjectDeletePreviewRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model_relations.ModelObjectDeletePreview"
+              }
+            ],
+            "query_relations": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model_relations.ModelReferenceQuery",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "query"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_model_relations.ModelReferencePage"
+              }
+            ],
             "rename": [
               {
                 "is_async": false,
@@ -88419,7 +88449,965 @@
         "WeightLimit",
         "WriteTargetKind",
         "YureDeformConfig",
-        "YureRootDirection"
+        "YureRootDirection",
+        "relations"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.model.relations": {
+      "classes": {
+        "ModelObjectDeleteImpactCategory": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CLIP_MASK": {
+              "annotation": "ModelObjectDeleteImpactCategory",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactCategory",
+                "CLIP_MASK"
+              ]
+            },
+            "GLUE": {
+              "annotation": "ModelObjectDeleteImpactCategory",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactCategory",
+                "GLUE"
+              ]
+            },
+            "PARAMETER_BINDING": {
+              "annotation": "ModelObjectDeleteImpactCategory",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactCategory",
+                "PARAMETER_BINDING"
+              ]
+            },
+            "PHYSICS": {
+              "annotation": "ModelObjectDeleteImpactCategory",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactCategory",
+                "PHYSICS"
+              ]
+            },
+            "REMOVED": {
+              "annotation": "ModelObjectDeleteImpactCategory",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactCategory",
+                "REMOVED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelObjectDeleteImpactItem": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "category": {
+              "annotation": "ModelObjectDeleteImpactCategory",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "node": {
+              "annotation": "ModelReferenceNode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "role": {
+              "annotation": "ModelReferenceRole",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelObjectDeletePreview": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "block_reasons": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "counts_by_category": {
+              "annotation": "dict[ModelObjectDeleteImpactCategory, int]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "items": {
+              "annotation": "list[ModelObjectDeleteImpactItem]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "next_cursor": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "policy": {
+              "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "state_token": {
+              "annotation": "ModelObjectStateToken | None",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "status": {
+              "annotation": "ModelObjectDeleteStatus",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "total_impact_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "unavailable_extractors": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelObjectDeletePreviewRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "DEFAULT_LIMIT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 50
+            },
+            "MAX_LIMIT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6,
+              "value": 200
+            },
+            "categories": {
+              "annotation": "set[ModelObjectDeleteImpactCategory] | list[ModelObjectDeleteImpactCategory]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "cursor": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "limit": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "policy": {
+              "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "policy"
+                  }
+                ],
+                "return_annotation": "ModelObjectDeletePreviewRequest"
+              }
+            ]
+          }
+        },
+        "ModelObjectDeleteStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BLOCKED": {
+              "annotation": "ModelObjectDeleteStatus",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteStatus",
+                "BLOCKED"
+              ]
+            },
+            "NEEDS_CONFIRMATION": {
+              "annotation": "ModelObjectDeleteStatus",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteStatus",
+                "NEEDS_CONFIRMATION"
+              ]
+            },
+            "READY": {
+              "annotation": "ModelObjectDeleteStatus",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteStatus",
+                "READY"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelObjectReferenceGraph": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "find_node": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelReferenceNodeKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  }
+                ],
+                "return_annotation": "ModelReferenceNode | None"
+              }
+            ],
+            "from_model": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  }
+                ],
+                "return_annotation": "ModelObjectReferenceGraph"
+              }
+            ],
+            "preview_delete": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectDeletePreviewRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  },
+                  {
+                    "annotation": "ModelObjectStateToken | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "state_token"
+                  }
+                ],
+                "return_annotation": "ModelObjectDeletePreview"
+              }
+            ],
+            "query_relations": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelReferenceQuery",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "query"
+                  }
+                ],
+                "return_annotation": "ModelReferencePage"
+              }
+            ],
+            "unavailable_extractors": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[str]"
+              }
+            ]
+          }
+        },
+        "ModelObjectStateToken": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "document_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "history_generation": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "history_revision": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelReferenceDirection": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BOTH": {
+              "annotation": "ModelReferenceDirection",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceDirection",
+                "BOTH"
+              ]
+            },
+            "INCOMING": {
+              "annotation": "ModelReferenceDirection",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceDirection",
+                "INCOMING"
+              ]
+            },
+            "OUTGOING": {
+              "annotation": "ModelReferenceDirection",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceDirection",
+                "OUTGOING"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelReferenceEdge": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "role": {
+              "annotation": "ModelReferenceRole",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source": {
+              "annotation": "ModelReferenceNode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target": {
+              "annotation": "ModelReferenceNode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelReferenceNode": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "kind": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "ModelReferenceNode"
+              }
+            ],
+            "to_model_object_reference": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectReference | None"
+              }
+            ]
+          }
+        },
+        "ModelReferenceNodeKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIAS": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "ALIAS"
+              ]
+            },
+            "ART_MESH": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "ART_MESH"
+              ]
+            },
+            "ART_PATH": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "ART_PATH"
+              ]
+            },
+            "GLUE": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "GLUE"
+              ]
+            },
+            "PARAMETER": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "PARAMETER"
+              ]
+            },
+            "PART": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "PART"
+              ]
+            },
+            "PHYSICS_GROUP": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "PHYSICS_GROUP"
+              ]
+            },
+            "ROTATION_DEFORMER": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "ROTATION_DEFORMER"
+              ]
+            },
+            "WARP_DEFORMER": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind",
+                "WARP_DEFORMER"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "from_model_object_kind": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  }
+                ],
+                "return_annotation": "ModelReferenceNodeKind"
+              }
+            ],
+            "to_model_object_kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectKind | None"
+              }
+            ]
+          }
+        },
+        "ModelReferencePage": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "counts_by_role": {
+              "annotation": "dict[ModelReferenceRole, int]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "direction": {
+              "annotation": "ModelReferenceDirection",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "edges": {
+              "annotation": "list[ModelReferenceEdge]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "next_cursor": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "role_filter": {
+              "annotation": "set[ModelReferenceRole] | list[ModelReferenceRole]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "subject": {
+              "annotation": "ModelReferenceNode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "total_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "unavailable_extractors": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelReferenceQuery": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "DEFAULT_LIMIT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6,
+              "value": 50
+            },
+            "MAX_LIMIT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": 200
+            },
+            "cursor": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "direction": {
+              "annotation": "ModelReferenceDirection",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "kind": {
+              "annotation": "ModelReferenceNodeKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "limit": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "roles": {
+              "annotation": "set[ModelReferenceRole] | list[ModelReferenceRole]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reference"
+                  },
+                  {
+                    "annotation": "ModelReferenceDirection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "direction"
+                  }
+                ],
+                "return_annotation": "ModelReferenceQuery"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelReferenceNodeKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "ModelReferenceDirection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "direction"
+                  }
+                ],
+                "return_annotation": "ModelReferenceQuery"
+              }
+            ]
+          }
+        },
+        "ModelReferenceRole": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIAS_TARGET": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "ALIAS_TARGET"
+              ]
+            },
+            "CLIP_MASK": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "CLIP_MASK"
+              ]
+            },
+            "GLUE_TARGET": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "GLUE_TARGET"
+              ]
+            },
+            "HIERARCHY_PARENT": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "HIERARCHY_PARENT"
+              ]
+            },
+            "PARAMETER_BINDING": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "PARAMETER_BINDING"
+              ]
+            },
+            "PHYSICS_INPUT": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "PHYSICS_INPUT"
+              ]
+            },
+            "PHYSICS_OUTPUT": {
+              "annotation": "ModelReferenceRole",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.relations.ModelReferenceRole",
+                "PHYSICS_OUTPUT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {},
+      "exports": [
+        "ClosableSdkObject",
+        "ModelObjectDeleteImpactCategory",
+        "ModelObjectDeleteImpactItem",
+        "ModelObjectDeletePreview",
+        "ModelObjectDeletePreviewRequest",
+        "ModelObjectDeleteStatus",
+        "ModelObjectReferenceGraph",
+        "ModelObjectStateToken",
+        "ModelReferenceDirection",
+        "ModelReferenceEdge",
+        "ModelReferenceNode",
+        "ModelReferenceNodeKind",
+        "ModelReferencePage",
+        "ModelReferenceQuery",
+        "ModelReferenceRole",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
       ],
       "functions": {}
     },

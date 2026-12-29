@@ -4718,6 +4718,26 @@
     "method": "committedReference",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/relations/ModelObjectReferenceGraph",
+    "method": "findNode",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/relations/ModelObjectReferenceGraph",
+    "method": "fromModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/relations/ModelObjectReferenceGraph",
+    "method": "previewDelete",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/relations/ModelObjectReferenceGraph",
+    "method": "queryRelations",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/relations/ModelObjectReferenceGraph",
+    "method": "unavailableExtractors",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
     "method": "create",
     "readOnly": false
@@ -4728,6 +4748,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
     "method": "list",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
+    "method": "previewDelete",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
+    "method": "queryRelations",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",

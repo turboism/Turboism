@@ -13,6 +13,7 @@ import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpReferenceGraphSupport;
 import dev.turboism.plugin.mcp.support.McpSchemas;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -21,6 +22,15 @@ import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.relations.ModelObjectDeletePreview;
+import dev.turboism.sdk.cubism.model.relations.ModelObjectDeletePreviewRequest;
+import dev.turboism.sdk.cubism.model.relations.ModelReferenceNodeKind;
+import dev.turboism.sdk.cubism.model.relations.ModelReferencePage;
+import dev.turboism.sdk.cubism.model.relations.ModelReferenceQuery;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -247,10 +257,51 @@ public final class McpProductionDomainCatalog {
                                     entry("object", found)),
                             false);
                 }
-                default -> toolResult(readFailure("INVALID_ARGUMENT", "operation must be list or get"), true);
+                case "preview_delete" -> {
+                    final ModelObjectKind kind = McpReferenceGraphSupport.parseObjectKind(
+                            McpToolArgParsers.requiredNonBlankString(checked, "kind"));
+                    final String id = McpToolArgParsers.requiredNonBlankString(checked, "id");
+                    final ModelObjectDeletePolicy policy = McpReferenceGraphSupport.parsePolicy(
+                            checked.get("policy"), ModelObjectDeletePolicy.REJECT_REFERENCED);
+                    final ModelObjectDeletePreviewRequest request = new ModelObjectDeletePreviewRequest(
+                            new ModelObjectReference(kind, id),
+                            policy,
+                            McpReferenceGraphSupport.parseCategories(checked.get("categories")),
+                            McpReferenceGraphSupport.parseCursor(checked.get("cursor")),
+                            McpReferenceGraphSupport.parseLimit(checked.get("limit")));
+                    final ModelObjectDeletePreview preview = legacyTools.service.previewDelete(request);
+                    final LinkedHashMap<String, Object> payload = linked(
+                            entry("ok", true), entry("operation", "preview_delete"), entry("state", state.toMap()));
+                    payload.putAll(McpReferenceGraphSupport.projectDeletePreview(preview));
+                    yield toolResult(payload, false);
+                }
+                case "relations" -> {
+                    final ModelReferenceNodeKind kind = McpReferenceGraphSupport.parseNodeKind(
+                            McpToolArgParsers.requiredNonBlankString(checked, "kind"));
+                    final String id = McpToolArgParsers.requiredNonBlankString(checked, "id");
+                    final ModelReferenceQuery query = new ModelReferenceQuery(
+                            kind,
+                            id,
+                            McpReferenceGraphSupport.parseDirection(checked.get("direction")),
+                            McpReferenceGraphSupport.parseRoles(checked.get("roles")),
+                            McpReferenceGraphSupport.parseCursor(checked.get("cursor")),
+                            McpReferenceGraphSupport.parseLimit(checked.get("limit")));
+                    final ModelReferencePage page = legacyTools.service.queryRelations(query);
+                    final LinkedHashMap<String, Object> payload =
+                            linked(entry("ok", true), entry("operation", "relations"), entry("state", state.toMap()));
+                    payload.putAll(McpReferenceGraphSupport.projectRelationPage(page));
+                    yield toolResult(payload, false);
+                }
+                default ->
+                    toolResult(
+                            readFailure(
+                                    "INVALID_ARGUMENT", "operation must be list, get, preview_delete, or relations"),
+                            true);
             };
         } catch (McpExpectedState.ValidationException failure) {
             return toolResult(readFailure(failure.code(), failure.getMessage()), true);
+        } catch (ModelObjectOperationException failure) {
+            return toolResult(readFailure(failure.code().name(), McpJsonSupport.safeMessage(failure)), true);
         } catch (IllegalArgumentException failure) {
             return toolResult(readFailure("INVALID_ARGUMENT", McpJsonSupport.safeMessage(failure)), true);
         } catch (RuntimeException failure) {
@@ -503,7 +554,21 @@ public final class McpProductionDomainCatalog {
                                 true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 SUPPORTED_VERSIONS,
-                                "Typed UI-thread model object lookup.")));
+                                "Typed UI-thread model object lookup."),
+                        McpVersionSupport.OperationSupport.available(
+                                "preview_delete",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Read-only revision-bound deletion impact preview."),
+                        McpVersionSupport.OperationSupport.available(
+                                "relations",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                SUPPORTED_VERSIONS,
+                                "Read-only paginated bidirectional reference graph query.")));
     }
 
     private static McpVersionSupport writeVersionSupport() {
@@ -529,8 +594,10 @@ public final class McpProductionDomainCatalog {
                 entry("title", "Read model objects"),
                 entry(
                         "description",
-                        "Lists or looks up Parts, ArtMeshes, Warp Deformers, and Rotation Deformers in the active "
-                                + "Cubism model together with a compare-and-swap state token for turboism.model_objects.write."),
+                        "Lists or looks up Parts, ArtMeshes, Warp Deformers, and Rotation Deformers, previews "
+                                + "deletion impacts (preview_delete), or queries bidirectional object/parameter/"
+                                + "physics reference graphs (relations) in the active Cubism model together with a "
+                                + "compare-and-swap state token for turboism.model_objects.write."),
                 entry("inputSchema", readInputSchema()),
                 entry("outputSchema", readOutputSchema()),
                 entry(
@@ -575,6 +642,26 @@ public final class McpProductionDomainCatalog {
                                         entry("operation", enumSchema(List.of("get"))),
                                         entry("kind", readKindSchema()),
                                         entry("id", stringSchema())),
+                                List.of("operation", "kind", "id")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("preview_delete"))),
+                                        entry("kind", McpReferenceGraphSupport.objectKindSchema()),
+                                        entry("id", stringSchema()),
+                                        entry("policy", McpReferenceGraphSupport.policySchema()),
+                                        entry("categories", McpReferenceGraphSupport.categoriesArraySchema()),
+                                        entry("cursor", McpReferenceGraphSupport.cursorSchema()),
+                                        entry("limit", McpReferenceGraphSupport.limitSchema())),
+                                List.of("operation", "kind", "id")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("relations"))),
+                                        entry("kind", McpReferenceGraphSupport.nodeKindSchema()),
+                                        entry("id", stringSchema()),
+                                        entry("direction", McpReferenceGraphSupport.directionSchema()),
+                                        entry("roles", McpReferenceGraphSupport.rolesArraySchema()),
+                                        entry("cursor", McpReferenceGraphSupport.cursorSchema()),
+                                        entry("limit", McpReferenceGraphSupport.limitSchema())),
                                 List.of("operation", "kind", "id")))));
     }
 
@@ -594,6 +681,9 @@ public final class McpProductionDomainCatalog {
                         entry("state", McpExpectedState.schema()),
                         entry("object", descriptorSchema())),
                 List.of("ok", "operation", "state", "object"));
+        final Map<String, Object> previewDeleteOk =
+                McpReferenceGraphSupport.deletePreviewOutputSchema("preview_delete");
+        final Map<String, Object> relationsOk = McpReferenceGraphSupport.relationsOutputSchema();
         final Map<String, Object> failure = McpSchemas.object(
                 linked(
                         entry("ok", linked(entry("type", "boolean"), entry("const", false))),
@@ -602,7 +692,7 @@ public final class McpProductionDomainCatalog {
                 List.of("ok", "code", "message"));
         return linked(
                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry("oneOf", List.of(listOk, getOk, failure)));
+                entry("oneOf", List.of(listOk, getOk, previewDeleteOk, relationsOk, failure)));
     }
 
     private static Map<String, Object> writeInputSchema() {

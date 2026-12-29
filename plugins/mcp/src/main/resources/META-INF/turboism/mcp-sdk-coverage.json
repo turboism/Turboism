@@ -12172,6 +12172,26 @@
     "supportedVersions": [ ],
     "reason": "Authoritative object listing; availability is determined by the active runtime provider."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelObjectService#previewDelete(Ldev/turboism/sdk/cubism/model/relations/ModelObjectDeletePreviewRequest;)Ldev/turboism/sdk/cubism/model/relations/ModelObjectDeletePreview;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.model_objects.read",
+    "operation": "preview_delete",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Read-only revision-bound deletion impact preview over turboism.model_objects.read preview_delete."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelObjectService#queryRelations(Ldev/turboism/sdk/cubism/model/relations/ModelReferenceQuery;)Ldev/turboism/sdk/cubism/model/relations/ModelReferencePage;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.model_objects.read",
+    "operation": "relations",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Read-only paginated bidirectional reference graph query over turboism.model_objects.read relations."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelObjectService#rename(Ldev/turboism/sdk/cubism/model/ModelObjectReference;Ljava/lang/String;)Ldev/turboism/sdk/cubism/model/ModelObjectDescriptor;",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.model_objects.write",

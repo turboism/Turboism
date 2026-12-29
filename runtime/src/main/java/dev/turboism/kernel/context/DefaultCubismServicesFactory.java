@@ -545,7 +545,11 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 new ModelHierarchyQueryServiceImpl(facade, permissionGate),
                 readCapabilityService,
                 new dev.turboism.adapter.cubism.model.RuntimeModelObjectService(
-                        pluginModelAccess, permissionChecker, () -> !scopeClosed.get(), modelObjectLifecycleEvents),
+                        pluginModelAccess,
+                        permissionChecker,
+                        () -> !scopeClosed.get(),
+                        modelObjectLifecycleEvents,
+                        () -> captureModelObjectStateToken(facade)),
                 new dev.turboism.adapter.cubism.model.RuntimeModelSelectionService(
                         new dev.turboism.adapter.cubism.editor.object.selection.EditorSelectionWriteAccess(
                                 editorModelResolver),
@@ -663,5 +667,31 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         return result.value()
                 .orElseThrow()
                 .map(snapshot -> new dev.turboism.sdk.cubism.id.DocumentId(snapshot.documentId()));
+    }
+
+    private static java.util.Optional<dev.turboism.sdk.cubism.model.relations.ModelObjectStateToken>
+            captureModelObjectStateToken(final dev.turboism.sdk.cubism.CubismFacade facade) {
+        final java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot> document = facade.activeDocument();
+        if (document.isEmpty() || !document.orElseThrow().isModelDocument()) {
+            return java.util.Optional.empty();
+        }
+        final dev.turboism.sdk.cubism.DocumentSnapshot doc = document.orElseThrow();
+        final java.util.Optional<dev.turboism.sdk.cubism.ModelSnapshot> model = doc.model();
+        if (model.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            final dev.turboism.sdk.cubism.history.HistorySnapshot history =
+                    facade.history().snapshot();
+            if (history == null
+                    || history.availability()
+                            != dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE) {
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(new dev.turboism.sdk.cubism.model.relations.ModelObjectStateToken(
+                    doc.documentId(), model.orElseThrow().modelId(), history.generation(), history.revision()));
+        } catch (RuntimeException unavailable) {
+            return java.util.Optional.empty();
+        }
     }
 }
