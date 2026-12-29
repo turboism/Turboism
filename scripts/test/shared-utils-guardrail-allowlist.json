@@ -1,6 +1,11 @@
 {
   "description": "Audited exceptions for the shared-utils guardrail (raw StandardCopyOption.ATOMIC_MOVE, handwritten deleteRecursively, raw MessageDigest.getInstance, and handwritten JSON parsers). Every entry requires a category, rationale, and exact max_matches count; stale entries fail closed.",
   "entries": {
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/support/McpBridgeHelpCodec.java": {
+      "category": "standalone-bridge-json-parser",
+      "max_matches": 1,
+      "rationale": "Assembled into the standalone zero-dependency TurboismMcpBridge.java (java.base only) for offline help-catalog.json parsing."
+    },
     "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginAtomicFiles.java": {
       "category": "canonical-atomic-file-utility",
       "max_matches": 1,
