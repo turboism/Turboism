@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -34,6 +35,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
     private final AuthoringHistoryPort history;
     private final Object editLock = new Object();
     private final Map<Object, Object> editModes = new IdentityHashMap<>();
+    private volatile GeneratedEditorTransactionCallSites callSites;
 
     /**
      * Creates a host over one reviewed Editor-model resolver.
@@ -102,12 +104,41 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                 : HistorySnapshot.unavailable();
     }
 
+    private GeneratedEditorTransactionCallSites callSites() {
+        GeneratedEditorTransactionCallSites bound = this.callSites;
+        if (bound == null) {
+            synchronized (editLock) {
+                bound = this.callSites;
+                if (bound == null) {
+                    bound = GeneratedEditorTransactionCallSites.bind(resolver);
+                    this.callSites = bound;
+                }
+            }
+        }
+        return bound;
+    }
+
+    private static VerifiedMethodCallSite require(final VerifiedMethodCallSite site, final String alias) {
+        if (site == null) {
+            throw new VerifiedAccessException(
+                    alias,
+                    VerifiedAccessException.FailureKind.RESOLUTION,
+                    "Verified host method could not be resolved.",
+                    null);
+        }
+        return site;
+    }
+
     @Override
     public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
         EditorHostThread.requireHostThread("Cubism authoring edit begin");
         final NativeBinding active = currentFor(binding);
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", active.document());
-        final Object edit = resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, label);
+        final GeneratedEditorTransactionCallSites sites = callSites();
+        final Object editMode = require(
+                        sites.modelingDocumentEditMode(), "cubism.editor-model.modeling-document.edit-mode")
+                .invoke(active.document());
+        final Object edit = require(sites.editModeBegin(), "cubism.editor-model.edit-mode.begin")
+                .invoke(editMode, label);
         if (edit == null) {
             throw new IllegalStateException("Editor authoring edit did not begin");
         }
@@ -130,7 +161,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (editMode == null) {
             throw new IllegalArgumentException("Editor authoring edit token is invalid or closed");
         }
-        resolver.invoke("cubism.editor-model.edit-mode.end", editMode, abort, null);
+        require(callSites().editModeEnd(), "cubism.editor-model.edit-mode.end").invoke(editMode, abort, null);
     }
 
     @Override
@@ -142,7 +173,8 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                 throw new IllegalArgumentException("Editor authoring edit token is invalid or closed");
             }
         }
-        resolver.invoke("cubism.editor-model.undo.group-undo", edit);
+        require(callSites().undoGroupUndo(), "cubism.editor-model.undo.group-undo")
+                .invoke(edit);
     }
 
     @Override
@@ -152,38 +184,48 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         final NativeBinding active = currentFor(binding);
         final Set<EditorRefreshRequirement> requested =
                 Set.copyOf(Objects.requireNonNull(requirements, "requirements"));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        final GeneratedEditorTransactionCallSites sites = callSites();
+        final Object app = require(sites.appControllerInstance(), "cubism.editor-model.app-controller.instance")
+                .invokeStatic();
+        final Object completePack = require(
+                        sites.appControllerCompletePack(), "cubism.editor-model.app-controller.complete-pack")
+                .invoke(app);
         if (requested.contains(EditorRefreshRequirement.MODEL_SETUP_AND_VERIFY)) {
             setupAndVerifyModelSource(active.source());
         }
         if (requested.contains(EditorRefreshRequirement.MODEL_INSTANCES)) {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", active.source());
+            require(sites.modelSourceUpdateInstances(), "cubism.editor-model.model-source.update-instances")
+                    .invoke(active.source());
         }
         if (requested.contains(EditorRefreshRequirement.PARAMETER_PALETTE)
                 || requested.contains(EditorRefreshRequirement.PARAMETER_STRUCTURE)) {
-            resolver.invoke(
-                    "cubism.editor-model.complete-pack.update-parameter",
-                    completePack,
-                    requested.contains(EditorRefreshRequirement.PARAMETER_STRUCTURE));
+            require(sites.completePackUpdateParameter(), "cubism.editor-model.complete-pack.update-parameter")
+                    .invoke(completePack, requested.contains(EditorRefreshRequirement.PARAMETER_STRUCTURE));
         }
         if (requested.contains(EditorRefreshRequirement.PROJECT_PALETTE)) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
+            require(sites.completePackUpdateProject(), "cubism.editor-model.complete-pack.update-project")
+                    .invoke(completePack);
         }
         if (requested.contains(EditorRefreshRequirement.PART_PALETTE)) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
+            require(sites.completePackUpdatePartPalette(), "cubism.editor-model.complete-pack.update-part-palette")
+                    .invoke(completePack, Boolean.TRUE);
         }
         if (requested.contains(EditorRefreshRequirement.DEFORMER_PALETTE)) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
+            require(
+                            sites.completePackUpdateDeformerPalette(),
+                            "cubism.editor-model.complete-pack.update-deformer-palette")
+                    .invoke(completePack, Boolean.TRUE);
         }
         if (requested.contains(EditorRefreshRequirement.INSPECTOR)) {
             refreshInspectorIfPresent(completePack);
         }
         if (requested.contains(EditorRefreshRequirement.MARK_DIRTY)) {
-            resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", active.document());
+            require(sites.modelingDocumentMarkDirty(), "cubism.editor-model.modeling-document.mark-dirty")
+                    .invoke(active.document());
         }
         if (requested.contains(EditorRefreshRequirement.CANVAS)) {
-            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+            require(sites.completePackRepaintCanvas(), "cubism.editor-model.complete-pack.repaint-canvas")
+                    .invoke(completePack, Boolean.TRUE);
         }
     }
 
@@ -310,13 +352,20 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
             return Optional.empty();
         }
         final NativeBinding active = currentFor(binding);
-        final Object manager = resolver.invoke("cubism.editor-history.document.undo-manager", active.document());
-        final Object rawEntries = resolver.invoke("cubism.editor-history.manager.entries", manager);
+        final GeneratedEditorTransactionCallSites sites = callSites();
+        final var undoManagerSite = sites.historyDocumentUndoManager();
+        final var entriesSite = sites.historyManagerEntries();
+        final var presentationNameSite = sites.historyEntryPresentationName();
+        if (undoManagerSite == null || entriesSite == null || presentationNameSite == null) {
+            return Optional.empty();
+        }
+        final Object manager = undoManagerSite.invoke(active.document());
+        final Object rawEntries = entriesSite.invoke(manager);
         if (!(rawEntries instanceof List<?> nativeEntries) || nativeEntries.size() != committed.size()) {
             return Optional.empty();
         }
         final Object nativeEntry = nativeEntries.get(appendedIndex);
-        final Object nativeLabel = resolver.invoke("cubism.editor-history.entry.presentation-name", nativeEntry);
+        final Object nativeLabel = presentationNameSite.invoke(nativeEntry);
         if (!label.equals(nativeLabel)) return Optional.empty();
         if (detail.isPresent()) {
             history.registerTransaction(nativeEntry, transactionId, detail.orElseThrow(), action);

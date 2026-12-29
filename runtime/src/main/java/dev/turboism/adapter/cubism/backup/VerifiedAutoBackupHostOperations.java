@@ -84,6 +84,8 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
     };
 
     private final VerifiedMemberResolver resolver;
+    private final Object callSitesLock = new Object();
+    private volatile GeneratedAutoBackupCallSites callSites;
 
     /**
      * Creates a new {@code VerifiedAutoBackupHostOperations} instance.
@@ -92,6 +94,20 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
      */
     public VerifiedAutoBackupHostOperations(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    private GeneratedAutoBackupCallSites callSites() {
+        GeneratedAutoBackupCallSites bound = this.callSites;
+        if (bound == null) {
+            synchronized (callSitesLock) {
+                bound = this.callSites;
+                if (bound == null) {
+                    bound = GeneratedAutoBackupCallSites.bind(resolver);
+                    this.callSites = bound;
+                }
+            }
+        }
+        return bound;
     }
 
     @Override
@@ -103,11 +119,16 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 AutoBackupAliases.GET_INTERVAL_MINUTE,
                 AutoBackupAliases.GET_MAX_MB,
                 AutoBackupAliases.BACKUP_DIR);
-        final Object manager = manager();
-        final boolean enabled = (Boolean) resolver.invoke(AutoBackupAliases.IS_ENABLED, manager);
-        final int interval = (Integer) resolver.invoke(AutoBackupAliases.GET_INTERVAL_MINUTE, manager);
-        final int maxMB = (Integer) resolver.invoke(AutoBackupAliases.GET_MAX_MB, manager);
-        final File backupDir = (File) resolver.invoke(AutoBackupAliases.BACKUP_DIR, manager);
+        final GeneratedAutoBackupCallSites sites = callSites();
+        final Object manager = manager(sites);
+        final boolean enabled = (Boolean)
+                requireHandle(sites.isEnabled(), AutoBackupAliases.IS_ENABLED).invoke(manager);
+        final int interval = (Integer) requireHandle(sites.getIntervalMinute(), AutoBackupAliases.GET_INTERVAL_MINUTE)
+                .invoke(manager);
+        final int maxMB = (Integer)
+                requireHandle(sites.getMaxMb(), AutoBackupAliases.GET_MAX_MB).invoke(manager);
+        final File backupDir = (File)
+                requireHandle(sites.backupDir(), AutoBackupAliases.BACKUP_DIR).invoke(manager);
         return new AutoBackupAdapter.Snapshot(enabled, interval, maxMB, backupDir);
     }
 
@@ -124,10 +145,12 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 AutoBackupAliases.SET_MAX_MB,
                 AutoBackupAliases.GET_MAX_MB,
                 AutoBackupAliases.BACKUP_DIR);
-        final Object manager = manager();
-        resolver.invoke(AutoBackupAliases.SET_ENABLED, manager, target.enabled());
-        resolver.invoke(AutoBackupAliases.SET_INTERVAL_MINUTE, manager, target.intervalMinutes());
-        resolver.invoke(AutoBackupAliases.SET_MAX_MB, manager, target.maxMB());
+        final GeneratedAutoBackupCallSites sites = callSites();
+        final Object manager = manager(sites);
+        requireHandle(sites.setEnabled(), AutoBackupAliases.SET_ENABLED).invoke(manager, target.enabled());
+        requireHandle(sites.setIntervalMinute(), AutoBackupAliases.SET_INTERVAL_MINUTE)
+                .invoke(manager, target.intervalMinutes());
+        requireHandle(sites.setMaxMb(), AutoBackupAliases.SET_MAX_MB).invoke(manager, target.maxMB());
         final AutoBackupAdapter.Snapshot readback = settings();
         if (!matches(target, readback)) {
             throw new IllegalStateException("auto-backup settings readback does not match the applied target");
@@ -150,30 +173,41 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 AutoBackupAliases.FILE_CONTENT_MODIFIED_AFTER_SAVING,
                 AutoBackupAliases.FILE_CONTENT_FILE,
                 AutoBackupAliases.APP_CONTROLLER_INSTANCE);
-        final Object app = resolver.invokeStatic(AutoBackupAliases.APP_CONTROLLER_INSTANCE);
+        final GeneratedAutoBackupCallSites sites = callSites();
+        final Object app = requireHandle(sites.appControllerInstance(), AutoBackupAliases.APP_CONTROLLER_INSTANCE)
+                .invokeStatic();
         if (app == null) {
             return List.of();
         }
-        final Object pack = resolver.invoke(AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK, app);
+        final Object pack = requireHandle(
+                        sites.appControllerGetCompletePack(), AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK)
+                .invoke(app);
         if (pack == null) {
             return List.of();
         }
-        final List<?> contents = (List<?>) resolver.invoke(AutoBackupAliases.COMPLETE_PACK_FILE_CONTENTS, pack);
+        final List<?> contents =
+                (List<?>) requireHandle(sites.completePackFileContents(), AutoBackupAliases.COMPLETE_PACK_FILE_CONTENTS)
+                        .invoke(pack);
         if (contents == null) {
             return List.of();
         }
+        final var fileSite = requireHandle(sites.fileContentFile(), AutoBackupAliases.FILE_CONTENT_FILE);
+        final var lastAutoBackupSite = requireHandle(
+                sites.fileContentLastAutoBackupTime(), AutoBackupAliases.FILE_CONTENT_LAST_AUTO_BACKUP_TIME);
+        final var lastSavedSite =
+                requireHandle(sites.fileContentLastSavedTime(), AutoBackupAliases.FILE_CONTENT_LAST_SAVED_TIME);
+        final var modifiedSite = requireHandle(
+                sites.fileContentModifiedAfterSaving(), AutoBackupAliases.FILE_CONTENT_MODIFIED_AFTER_SAVING);
         final List<AutoBackupAdapter.Document> documents = new ArrayList<>();
         for (Object content : contents) {
             if (content == null) {
                 continue;
             }
-            final File file = (File) resolver.invoke(AutoBackupAliases.FILE_CONTENT_FILE, content);
+            final File file = (File) fileSite.invoke(content);
             final String name = file == null ? "unnamed" : file.getName();
-            final long lastAutoBackup =
-                    (Long) resolver.invoke(AutoBackupAliases.FILE_CONTENT_LAST_AUTO_BACKUP_TIME, content);
-            final long lastSaved = (Long) resolver.invoke(AutoBackupAliases.FILE_CONTENT_LAST_SAVED_TIME, content);
-            final boolean modified =
-                    (Boolean) resolver.invoke(AutoBackupAliases.FILE_CONTENT_MODIFIED_AFTER_SAVING, content);
+            final long lastAutoBackup = (Long) lastAutoBackupSite.invoke(content);
+            final long lastSaved = (Long) lastSavedSite.invoke(content);
+            final boolean modified = (Boolean) modifiedSite.invoke(content);
             documents.add(new AutoBackupAdapter.Document(name, file, lastAutoBackup, lastSaved, modified));
         }
         return List.copyOf(documents);
@@ -190,16 +224,22 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK,
                 AutoBackupAliases.COMPLETE_PACK_CLASS,
                 AutoBackupAliases.APP_CONTROLLER_INSTANCE);
-        final Object app = resolver.invokeStatic(AutoBackupAliases.APP_CONTROLLER_INSTANCE);
-        final Object pack =
-                app == null ? null : resolver.invoke(AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK, app);
+        final GeneratedAutoBackupCallSites sites = callSites();
+        final Object app = requireHandle(sites.appControllerInstance(), AutoBackupAliases.APP_CONTROLLER_INSTANCE)
+                .invokeStatic();
+        final Object pack = app == null
+                ? null
+                : requireHandle(
+                                sites.appControllerGetCompletePack(),
+                                AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK)
+                        .invoke(app);
         if (pack == null) {
             throw new IllegalStateException("auto-backup cannot trigger without an attached complete pack");
         }
         // Idempotent attach: the host manager ignores a pack that is already mounted.
-        final Object manager = manager();
-        resolver.invoke(AutoBackupAliases.ATTACH_PACK, manager, pack);
-        resolver.invoke(AutoBackupAliases.UPDATE, manager);
+        final Object manager = manager(sites);
+        requireHandle(sites.attachPack(), AutoBackupAliases.ATTACH_PACK).invoke(manager, pack);
+        requireHandle(sites.update(), AutoBackupAliases.UPDATE).invoke(manager);
     }
 
     @Override
@@ -219,16 +259,25 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 AutoBackupAliases.FILE_CONTENT_CLASS,
                 AutoBackupAliases.FILE_CONTENT_FILE,
                 AutoBackupAliases.APP_CONTROLLER_INSTANCE);
-        final Object app = resolver.invokeStatic(AutoBackupAliases.APP_CONTROLLER_INSTANCE);
-        final Object pack =
-                app == null ? null : resolver.invoke(AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK, app);
+        final GeneratedAutoBackupCallSites sites = callSites();
+        final Object app = requireHandle(sites.appControllerInstance(), AutoBackupAliases.APP_CONTROLLER_INSTANCE)
+                .invokeStatic();
+        final Object pack = app == null
+                ? null
+                : requireHandle(
+                                sites.appControllerGetCompletePack(),
+                                AutoBackupAliases.APP_CONTROLLER_GET_COMPLETE_PACK)
+                        .invoke(app);
         if (pack == null) {
             throw new IllegalStateException("auto-backup save-triggered backup requires an attached complete pack");
         }
-        final List<?> contents = (List<?>) resolver.invoke(AutoBackupAliases.COMPLETE_PACK_FILE_CONTENTS, pack);
+        final List<?> contents =
+                (List<?>) requireHandle(sites.completePackFileContents(), AutoBackupAliases.COMPLETE_PACK_FILE_CONTENTS)
+                        .invoke(pack);
         if (contents == null) {
             return null;
         }
+        final var fileSite = requireHandle(sites.fileContentFile(), AutoBackupAliases.FILE_CONTENT_FILE);
         if (!documentUids.isEmpty()) {
             // UID matching first: the saved snapshot carries stable document UIDs
             // (host getDocumentUID), while the pack file base name can differ
@@ -237,8 +286,8 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 if (content == null) {
                     continue;
                 }
-                if (uidMatches(content, documentUids)) {
-                    final File source = (File) resolver.invoke(AutoBackupAliases.FILE_CONTENT_FILE, content);
+                if (uidMatches(sites, content, documentUids)) {
+                    final File source = (File) fileSite.invoke(content);
                     if (source == null) {
                         throw new IllegalStateException("auto-backup source file is unavailable: <null>");
                     }
@@ -251,7 +300,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
             if (content == null) {
                 continue;
             }
-            final File file = (File) resolver.invoke(AutoBackupAliases.FILE_CONTENT_FILE, content);
+            final File file = (File) fileSite.invoke(content);
             if (!matches(file, matchFile)) {
                 continue;
             }
@@ -267,23 +316,30 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
      * (5.0.x) or each scene's UID from {@code getSceneDocs} (5.1.00+); game-data has
      * no UID mapping and never matches here.
      */
-    private boolean uidMatches(final Object content, final List<String> documentUids) {
+    private boolean uidMatches(
+            final GeneratedAutoBackupCallSites sites, final Object content, final List<String> documentUids) {
         if (isOwnerInstance(AutoBackupAliases.DOCUMENT_UID_MODELING, content)) {
-            final String uid = extractUidString(resolver.invoke(AutoBackupAliases.DOCUMENT_UID_MODELING, content));
+            final String uid =
+                    extractUidString(requireHandle(sites.documentUidModeling(), AutoBackupAliases.DOCUMENT_UID_MODELING)
+                            .invoke(content));
             return uid != null && documentUids.contains(uid);
         }
         if (isOwnerInstance(AutoBackupAliases.DOCUMENT_UID_SCENE, content)) {
-            final String uid = extractUidString(resolver.invoke(AutoBackupAliases.DOCUMENT_UID_SCENE, content));
+            final String uid =
+                    extractUidString(requireHandle(sites.documentUidScene(), AutoBackupAliases.DOCUMENT_UID_SCENE)
+                            .invoke(content));
             return uid != null && documentUids.contains(uid);
         }
         if (isOwnerInstance(AutoBackupAliases.SCENE_DOCS, content)) {
-            final Object sceneDocs = resolver.invoke(AutoBackupAliases.SCENE_DOCS, content);
+            final Object sceneDocs = requireHandle(sites.sceneDocs(), AutoBackupAliases.SCENE_DOCS)
+                    .invoke(content);
             if (sceneDocs instanceof Iterable<?> iterable) {
+                final var sceneUidSite = requireHandle(sites.documentUidScene(), AutoBackupAliases.DOCUMENT_UID_SCENE);
                 for (Object scene : iterable) {
                     if (scene == null) {
                         continue;
                     }
-                    final String uid = extractUidString(resolver.invoke(AutoBackupAliases.DOCUMENT_UID_SCENE, scene));
+                    final String uid = extractUidString(sceneUidSite.invoke(scene));
                     if (uid != null && documentUids.contains(uid)) {
                         return true;
                     }
@@ -526,8 +582,17 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
         return value.replace('\\', '/').toLowerCase(Locale.ROOT);
     }
 
-    private Object manager() {
-        return resolver.readStaticField(AutoBackupAliases.MANAGER_INSTANCE);
+    private Object manager(final GeneratedAutoBackupCallSites sites) {
+        return requireHandle(sites.managerInstance(), AutoBackupAliases.MANAGER_INSTANCE)
+                .readStatic();
+    }
+
+    private <T> T requireHandle(final T handle, final String alias) {
+        if (handle == null) {
+            resolver.verifiedSelector(alias);
+            throw new IllegalStateException("verified auto-backup handle is unavailable for alias " + alias);
+        }
+        return handle;
     }
 
     private static boolean matches(final AutoBackupAdapter.Snapshot expected, final AutoBackupAdapter.Snapshot actual) {
@@ -556,7 +621,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                         throw new IllegalStateException(
                                 "instance-field alias is not supported by auto-backup operations: " + alias);
                     }
-                    resolver.readStaticField(alias);
+                    resolver.bindStaticField(alias);
                 }
                 case CONSTRUCTOR, CLASS -> {
                     try {

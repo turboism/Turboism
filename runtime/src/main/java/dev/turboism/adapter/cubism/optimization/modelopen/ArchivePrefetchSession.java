@@ -487,13 +487,9 @@ final class ArchivePrefetchSession {
             final Field inputField = HostHandleBinder.declaredField(readerClass, FIELD_INPUT);
             final Field headerField = HostHandleBinder.declaredField(readerClass, FIELD_HEADER);
             final Field pathMapField = HostHandleBinder.declaredField(readerClass, FIELD_PATH_TO_FILE_INFO_MAP);
-            inputField.setAccessible(true);
-            headerField.setAccessible(true);
-            pathMapField.setAccessible(true);
 
             final Class<?> randomAccessFileClass = HostClassCache.load(loader, RANDOM_ACCESS_FILE_IMPL, false);
             final Field fileField = HostHandleBinder.declaredField(randomAccessFileClass, FIELD_RANDOM_ACCESS_FILE);
-            fileField.setAccessible(true);
 
             final Class<?> entryClass = HostClassCache.load(loader, ARCHIVE_FORMAT_ENTRY, false);
             final Class<?> headerClass = HostClassCache.load(loader, ARCHIVE_FORMAT_HEADER, false);

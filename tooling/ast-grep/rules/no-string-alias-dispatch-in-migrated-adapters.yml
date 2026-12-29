@@ -3,6 +3,8 @@ language: Java
 severity: error
 message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver or wrapper *CallSites methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance, construct, newInstance).
 files:
+  - runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/artmesh/EditorArtMeshMorphAccess.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/NativeParameterControllerBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerHostSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerReadSupport.java
@@ -14,6 +16,10 @@ files:
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrack.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackParameterControllers.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineProjectionValues.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/transaction/VerifiedEditorAuthoringTransactionHost.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/temporarydeform/TemporaryDeformCoordinator.java
+  - runtime/src/main/java/dev/turboism/ui/appearance/control/VerifiedParameterEditingSource.java
+  - runtime/src/main/java/dev/turboism/ui/appearance/control/VerifiedParameterRowSource.java
 rule:
   any:
     - pattern: resolver.invoke($$$)
