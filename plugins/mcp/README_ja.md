@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 233 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 235 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -301,6 +301,8 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.expression_pose.pose` | アクティブな Cubism Original Workflow プロジェクト内のネイティブ `.pose3.json` 設定の読み取り・作成・インポート・更新・保存・別名保存（グラント経由）・削除を行います。 |
 | `turboism.expression_pose.window` | OWViewer の読み取り・開閉、承認済みファイルグラント経由の `.model3.json` プロジェクト開閉/保存、およびライブ表情/ポーズプレビューを実行します。 |
 | `turboism.animation.keyframe.batch_write` | 1 つのネイティブ Undo ステップで複数トラックにまたがるアニメーションキーフレーム・カーブ・属性を一括書き込みします。 |
+| `turboism.animation.selection.retime` | 1 つのネイティブ Undo ステップで複数トラックの明示選択キーフレーム・シーンマーカー・ユーザーデータイベントを `EARLIEST`/`LATEST` 基準でリタイムします（`dryRun` プレビュー対応）。 |
+| `turboism.animation.keyframe.paste` | 1 つのネイティブ Undo ステップでインカミングベジェセグメントまたはイージングプリセット付きキーフレームをオフセット貼り付けし、不足パラメータ属性を自動作成/有効化します（`dryRun` プレビュー対応）。 |
 | `turboism.animation.effects.read` | `.can3` シーン上のアクティブなアニメーショントラックエフェクト（まばたき、リップシンク、MotionSync 再生バインディング）を読み取ります。 |
 | `turboism.animation.effects.write` | ネイティブ Undo 対応で `.can3` シーン上のアニメーショントラックエフェクト設定を更新します。 |
 | `turboism.animation.bookmark.read` | アクティブな `.can3` アニメーションシーン上のタイムラインブックマークとマーカーを読み取ります。 |
@@ -552,7 +554,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 233 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 235 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
