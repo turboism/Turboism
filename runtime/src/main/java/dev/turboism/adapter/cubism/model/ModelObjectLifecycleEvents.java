@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.model;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -22,7 +22,8 @@ public final class ModelObjectLifecycleEvents {
 
     private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Model-object lifecycle events");
 
     /**
      * Returns whether the current thread is already inside an outer model-object lifecycle scope.
@@ -76,13 +77,14 @@ public final class ModelObjectLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("Model-object lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -110,31 +112,22 @@ public final class ModelObjectLifecycleEvents {
         Objects.requireNonNull(parent, "parent");
         Objects.requireNonNull(deletePolicy, "deletePolicy");
         Objects.requireNonNull(requestedName, "requestedName");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(ModelObjectLifecycleEvent.BeforeVeto.class, () -> {
-                final ModelObjectLifecycleEvent.BeforeVeto.Callback callback =
-                        ModelObjectLifecycleEvent.BeforeVeto.openCallback(
-                                operation, kind, target, parent, deletePolicy, requestedName);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public ModelObjectLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(ModelObjectLifecycleEvent.BeforeVeto.class, () -> {
+            final ModelObjectLifecycleEvent.BeforeVeto.Callback callback =
+                    ModelObjectLifecycleEvent.BeforeVeto.openCallback(
+                            operation, kind, target, parent, deletePolicy, requestedName);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public ModelObjectLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -154,7 +147,7 @@ public final class ModelObjectLifecycleEvents {
             final Optional<ModelObjectReference> parent,
             final Optional<ModelObjectDeletePolicy> deletePolicy,
             final Optional<String> requestedName) {
-        publishSync(new ModelObjectLifecycleEvent.Before(
+        publisher.publishSync(new ModelObjectLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(kind, "kind"),
                 Objects.requireNonNull(target, "target"),
@@ -180,7 +173,7 @@ public final class ModelObjectLifecycleEvents {
             final Optional<ModelObjectReference> parent,
             final Optional<ModelObjectDeletePolicy> deletePolicy,
             final Optional<String> resultSummary) {
-        publish(new ModelObjectLifecycleEvent.On(
+        publisher.publish(new ModelObjectLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(kind, "kind"),
                 Objects.requireNonNull(target, "target"),
@@ -208,7 +201,7 @@ public final class ModelObjectLifecycleEvents {
             final Optional<ModelObjectDeletePolicy> deletePolicy,
             final boolean succeeded,
             final Optional<String> resultSummary) {
-        publish(new ModelObjectLifecycleEvent.After(
+        publisher.publish(new ModelObjectLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(kind, "kind"),
                 Objects.requireNonNull(target, "target"),
@@ -216,29 +209,5 @@ public final class ModelObjectLifecycleEvents {
                 Objects.requireNonNull(deletePolicy, "deletePolicy"),
                 succeeded,
                 Objects.requireNonNull(resultSummary, "resultSummary")));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }
