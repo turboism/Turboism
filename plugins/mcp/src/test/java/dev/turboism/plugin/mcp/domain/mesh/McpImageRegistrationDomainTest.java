@@ -425,6 +425,65 @@ class McpImageRegistrationDomainTest {
         assertEquals(0, f.reads);
     }
 
+    @Test
+    void replaceBoundArtMeshUnderParentDeformerReportsUvAlphaCoverageAndRejectsUnboundBeforeGrantConsumption()
+            throws Exception {
+        final var boundInput = new dev.turboism.sdk.cubism.model.ArtMeshTextureInput(
+                new dev.turboism.sdk.cubism.id.ArtMeshId("mesh"),
+                new dev.turboism.sdk.cubism.id.ModelId("model"),
+                42,
+                dev.turboism.sdk.cubism.model.ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                Optional.of(new dev.turboism.sdk.cubism.id.ModelImageId("image-a")),
+                Optional.empty());
+        // 1. Unbound or locked target is rejected before consuming grant.
+        for (String kind : List.of("unbound", "locked")) {
+            var f = new Fixture();
+            if (kind.equals("locked")) {
+                f.model.locked = true;
+                f.model.input = Optional.of(boundInput);
+            }
+            var args = f.args("replace-reject-" + kind, f.grant("READ", List.of("png")));
+            f.call(McpImageRegistrationDomain.REPLACE, args);
+            f.worker.runNext();
+            assertEquals("NOT_APPLIED", f.result("replace-reject-" + kind).get("outcome"), kind);
+            assertEquals(0, f.reads);
+            assertEquals(0, f.model.writes);
+        }
+
+        // 2. Bound ArtMesh under a parent deformer succeeds and reports UV alpha coverage (uncovered alert).
+        var f = new Fixture();
+        f.model.parent = "parent-deformer";
+        f.model.input = Optional.of(boundInput);
+        // Geometry in Fixture is a single right triangle covering half of [0,1]x[0,1];
+        // solid opaque 16x16 texture leaves ~50% opaque pixels uncovered -> uncoveredExceeded=true.
+        int[] argb = new int[16 * 16];
+        Arrays.fill(argb, 0xFFFFFFFF);
+        f.model.pixels = Optional.of(new dev.turboism.sdk.cubism.model.TexturePixels(16, 16, argb));
+
+        var bytes = png();
+        var args = f.args("replace-ok", f.grant("READ", List.of("png")));
+        args.put("syncSourceUvs", false);
+        args.put("removePreviousInputs", true);
+        assertEquals("QUEUED", f.call(McpImageRegistrationDomain.REPLACE, args).get("phase"));
+        f.worker.runNext();
+        f.complete(bytes, false);
+        f.worker.runNext();
+
+        var result = f.result("replace-ok");
+        assertEquals("APPLIED", result.get("outcome"), result.toString());
+        var write = map(result.get("writeResult"));
+        assertEquals("raw-registered", write.get("rawImageId"));
+        assertEquals("registered", map(write.get("textureInput")).get("modelImageId"));
+        assertEquals(true, write.get("readbackVerified"));
+        var coverage = map(write.get("textureCoverage"));
+        assertNotNull(coverage, "textureCoverage must be populated after bound replacement");
+        assertEquals("ANALYZED", coverage.get("status"));
+        assertEquals(true, coverage.get("uncoveredExceeded"));
+        assertTrue(((Number) coverage.get("uncoveredOpaqueFraction")).doubleValue() > 0.3);
+        assertEquals(1, f.model.writes);
+        assertEquals(1, f.model.transactions);
+    }
+
     private static byte[] png() throws Exception {
         var out = new ByteArrayOutputStream();
         var image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);

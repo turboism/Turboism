@@ -519,7 +519,7 @@ final class LazyOverlayAndBakeOptimizationTest {
                     case "id" -> new DeformerId("D_WARP_2D");
                     case "evaluationSnapshot" -> evalSnapshot;
                     case "authoringSnapshot" -> snapshot;
-                    case "setOrdinaryKeyformPositions" -> {
+                    case "setOrdinaryKeyformCanvasPositions" -> {
                         writeCalls.incrementAndGet();
                         @SuppressWarnings("unchecked")
                         final List<WarpKeyformPositions> edits = (List<WarpKeyformPositions>) args[1];
@@ -545,7 +545,7 @@ final class LazyOverlayAndBakeOptimizationTest {
         assertEquals(3, plans.get(1).samples().size());
 
         // Each axis summary sample must reuse the exact neutral-slice controlPoints written to
-        // setOrdinaryKeyformPositions.
+        // setOrdinaryKeyformCanvasPositions.
         final Map<String, List<Point2>> writtenByForm = new LinkedHashMap<>();
         for (final WarpKeyformPositions edit : writtenEditsRef.get()) {
             writtenByForm.put(edit.formGuid(), edit.controlPoints());

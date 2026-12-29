@@ -230,6 +230,23 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             }
 
             @Override
+            public dev.turboism.sdk.cubism.model.ModelImageBinding registerImageAndRebind(
+                    final dev.turboism.sdk.cubism.model.AuthorizedImageContent image,
+                    final dev.turboism.sdk.cubism.id.ArtMeshId target,
+                    final boolean syncSourceUvs,
+                    final boolean removePreviousInputs) {
+                facade.requireModelWrite("model.textures.registerImageAndRebind");
+                final dev.turboism.sdk.cubism.model.ModelImageBinding[] bound =
+                        new dev.turboism.sdk.cubism.model.ModelImageBinding[1];
+                facade.runSemanticConfirmed(
+                        CubismOperation.REGISTER_MODEL_IMAGE,
+                        ownerModel.id().value(),
+                        () -> bound[0] =
+                                textures.registerImageAndRebind(image, target, syncSourceUvs, removePreviousInputs));
+                return bound[0];
+            }
+
+            @Override
             public dev.turboism.sdk.cubism.model.ModelImageBinding bindModelImage(
                     final dev.turboism.sdk.cubism.id.ModelImageId image,
                     final dev.turboism.sdk.cubism.id.ArtMeshId target) {
