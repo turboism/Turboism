@@ -111283,7 +111283,7 @@
               "value": null
             },
             "generation": {
-              "annotation": "Any",
+              "annotation": "int | None",
               "has_default": true,
               "order": 3,
               "value": null

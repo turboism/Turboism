@@ -118,6 +118,7 @@ _MUTATING_VERBS = (
     "flush",
     "focus",
     "hide",
+    "hotReload",
     "import",
     "insert",
     "install",
@@ -155,6 +156,7 @@ _MUTATING_VERBS = (
     "refresh",
     "register",
     "release",
+    "reload",
     "remove",
     "rename",
     "reparent",
@@ -604,9 +606,6 @@ def validate_static_permission_manifest(
 _DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH)
 _READ_ONLY_OVERRIDES = frozenset(
     key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if value
-)
-_MUTATING_OVERRIDES = frozenset(
-    key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if not value
 )
 
 # Nested class names that were previously unique in a Python module and therefore
