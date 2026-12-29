@@ -4,7 +4,9 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.DeformerRef;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.DeformerEvaluationMetadata;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -308,27 +310,31 @@ final class EditorWarpEvaluationAccess {
                 return null;
             }
 
-            final Object parentSource = resolver.invoke(TARGET_DEFORMER_SOURCE, source);
             final List<WarpKeyformPositions> localEdits;
-            if (parentSource == null) {
-                localEdits = input;
-            } else {
-                final List<String> sharedAxes = findSharedAncestorParameterAxes(parentSource, expected);
-                if (!sharedAxes.isEmpty()) {
-                    throw new IllegalStateException(
-                            "Cannot batch-write canvas-space keyforms when an ancestor deformer shares bound parameter axes with this WarpDeformer: "
-                                    + String.join(", ", sharedAxes)
-                                    + ". Evaluate and write each keyform at its parameter pose instead.");
+            try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+                final VerifiedMethodCallSite targetDeformerSource = bundle.bind(TARGET_DEFORMER_SOURCE);
+                final Object parentSource = targetDeformerSource.invoke(source);
+                if (parentSource == null) {
+                    localEdits = input;
+                } else {
+                    final List<String> sharedAxes =
+                            findSharedAncestorParameterAxes(bundle, targetDeformerSource, parentSource, expected);
+                    if (!sharedAxes.isEmpty()) {
+                        throw new IllegalStateException(
+                                "Cannot batch-write canvas-space keyforms when an ancestor deformer shares bound parameter axes with this WarpDeformer: "
+                                        + String.join(", ", sharedAxes)
+                                        + ". Evaluate and write each keyform at its parameter pose instead.");
+                    }
+                    final Object parentInstance = findDeformerInstance(model, parentSource);
+                    final List<WarpKeyformPositions> transformed = new ArrayList<>(input.size());
+                    for (int i = 0; i < input.size(); i++) {
+                        final WarpKeyformPositions edit = input.get(i);
+                        final float[] local = inverseAndVerify(parentInstance, flattenedInputs.get(i));
+                        final List<Point2> localPoints = points(local, expectedCount, "local");
+                        transformed.add(new WarpKeyformPositions(edit.coordinates(), edit.formGuid(), localPoints));
+                    }
+                    localEdits = List.copyOf(transformed);
                 }
-                final Object parentInstance = findDeformerInstance(model, parentSource);
-                final List<WarpKeyformPositions> transformed = new ArrayList<>(input.size());
-                for (int i = 0; i < input.size(); i++) {
-                    final WarpKeyformPositions edit = input.get(i);
-                    final float[] local = inverseAndVerify(parentInstance, flattenedInputs.get(i));
-                    final List<Point2> localPoints = points(local, expectedCount, "local");
-                    transformed.add(new WarpKeyformPositions(edit.coordinates(), edit.formGuid(), localPoints));
-                }
-                localEdits = List.copyOf(transformed);
             }
 
             EditorWarpKeyformAccess.writeBatch(
@@ -345,10 +351,17 @@ final class EditorWarpEvaluationAccess {
     }
 
     private List<String> findSharedAncestorParameterAxes(
-            final Object firstParentSource, final WarpAuthoringSnapshot expected) {
+            final VerifiedCallSiteBundle bundle,
+            final VerifiedMethodCallSite targetDeformerSource,
+            final Object firstParentSource,
+            final WarpAuthoringSnapshot expected) {
         if (expected.axes().isEmpty()) {
             return List.of();
         }
+        final VerifiedMethodCallSite keyformGrid = bundle.bind(KEYFORM_GRID);
+        final VerifiedMethodCallSite keyformGridBindings = bundle.bind(KEYFORM_GRID_BINDINGS);
+        final VerifiedMethodCallSite keyformBindingParamGuid = bundle.bind(KEYFORM_BINDING_PARAM_GUID);
+        final VerifiedMethodCallSite guidValue = bundle.bind(GUID_VALUE);
         final Map<String, String> axisIdByGuid = new LinkedHashMap<>();
         for (final WarpAuthoringSnapshot.Axis axis : expected.axes()) {
             axisIdByGuid.put(axis.parameterGuid(), axis.parameterId().value());
@@ -357,20 +370,19 @@ final class EditorWarpEvaluationAccess {
         final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         Object cursor = firstParentSource;
         while (cursor != null && visited.add(cursor)) {
-            final Object grid = resolver.invoke(KEYFORM_GRID, cursor);
+            final Object grid = keyformGrid.invoke(cursor);
             if (grid != null) {
                 final List<?> bindings = EditorAuthoringCoercions.copyList(
-                        resolver.invoke(KEYFORM_GRID_BINDINGS, grid),
-                        () -> new IllegalStateException("Expected native list"));
+                        keyformGridBindings.invoke(grid), () -> new IllegalStateException("Expected native list"));
                 for (final Object binding : bindings) {
-                    final Object rawGuid = resolver.invoke(KEYFORM_BINDING_PARAM_GUID, binding);
-                    final Object guidText = rawGuid == null ? null : resolver.invoke(GUID_VALUE, rawGuid);
+                    final Object rawGuid = keyformBindingParamGuid.invoke(binding);
+                    final Object guidText = rawGuid == null ? null : guidValue.invoke(rawGuid);
                     if (guidText instanceof String text && axisIdByGuid.containsKey(text)) {
                         sharedAxisIds.add(axisIdByGuid.get(text));
                     }
                 }
             }
-            cursor = resolver.invoke(TARGET_DEFORMER_SOURCE, cursor);
+            cursor = targetDeformerSource.invoke(cursor);
         }
         return List.copyOf(sharedAxisIds);
     }
