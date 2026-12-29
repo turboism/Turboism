@@ -3979,6 +3979,58 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertEqual(ns["MAX_PERMISSIONS"], java_reader_limit)
                 self.assertEqual(guide_doc_limit, java_reader_limit)
 
+                zip_installer_src = (
+                    ROOT
+                    / "runtime"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "dev"
+                    / "turboism"
+                    / "pluginmanagement"
+                    / "PythonPluginZipInstaller.java"
+                ).read_text(encoding="utf-8")
+                disallowed_match = re.search(
+                    r"DISALLOWED_ARCHIVE_EXTENSIONS\s*=\s*(?:List|Set)\.of\(([^)]+)\)",
+                    zip_installer_src,
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(
+                    disallowed_match,
+                    "Expected DISALLOWED_ARCHIVE_EXTENSIONS constant in PythonPluginZipInstaller.java",
+                )
+                assert disallowed_match is not None
+                java_disallowed_exts = tuple(re.findall(r'"([^"]+)"', disallowed_match.group(1)))
+
+                native_match = re.search(
+                    r"NATIVE_EXTENSION_SUFFIXES\s*=\s*(?:List|Set)\.of\(([^)]+)\)",
+                    zip_installer_src,
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(
+                    native_match,
+                    "Expected NATIVE_EXTENSION_SUFFIXES constant in PythonPluginZipInstaller.java",
+                )
+                assert native_match is not None
+                java_native_suffixes = tuple(re.findall(r'"([^"]+)"', native_match.group(1)))
+
+                self.assertEqual(
+                    frozenset(java_disallowed_exts),
+                    frozenset(contract_py["disallowedArchiveExtensions"]),
+                )
+                self.assertEqual(
+                    java_disallowed_exts,
+                    tuple(contract_py["disallowedArchiveExtensions"]),
+                )
+                self.assertEqual(
+                    frozenset(java_native_suffixes),
+                    frozenset(contract_py["nativeExtensionSuffixes"]),
+                )
+                self.assertEqual(
+                    java_native_suffixes,
+                    tuple(contract_py["nativeExtensionSuffixes"]),
+                )
+
                 # Cross-surface anti-drift for MAX_CUBISM_VERSIONS and lockfile integrity.
                 verifier_cubism_match = re.search(
                     r"public static final int MAX_CUBISM_VERSIONS\s*=\s*(\d+)\s*;",
