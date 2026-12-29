@@ -1,25 +1,17 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
-import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
-import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
-import dev.turboism.sdk.cubism.model.CubismModel;
-import java.io.File;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * Shared low-level helpers for domain-scoped verified parameterized command executors:
@@ -184,10 +176,10 @@ final class VerifiedCommandSupport implements AutoCloseable {
 
     /**
      * Admits a native {@code SimpleUndo} snapshot of {@code copyableTarget} into {@code groupUndo}
-     * before mutating {@code copyableTarget}. Fails closed when {@code groupUndo} or
-     * {@code copyableTarget} is absent.
+     * before mutating {@code copyableTarget} and returns the admitted undoable for optional listener wiring.
+     * Fails closed when {@code groupUndo} or {@code copyableTarget} is absent.
      */
-    void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
+    Object admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
         if (groupUndo == null) {
             throw new IllegalStateException("Active GroupUndo is required before mutating " + undoLabel);
         }
@@ -196,6 +188,21 @@ final class VerifiedCommandSupport implements AutoCloseable {
         }
         final Object undo = callSites(resolver).newCanvasSimpleUndo().construct(undoLabel, copyableTarget, null);
         callSites(resolver).canvasGroupAdd().invoke(groupUndo, undo);
+        return undo;
+    }
+
+    /**
+     * Admits a pre-constructed native {@code ACUndoable} (such as {@code Undo_atlasUpdate}) into
+     * {@code groupUndo}.
+     */
+    void admitUndoable(final Object groupUndo, final String undoLabel, final Object undoable) {
+        if (groupUndo == null) {
+            throw new IllegalStateException("Active GroupUndo is required before admitting " + undoLabel);
+        }
+        if (undoable == null) {
+            throw new IllegalStateException("Undoable must not be null for " + undoLabel);
+        }
+        callSites(resolver).canvasGroupAdd().invoke(groupUndo, undoable);
     }
 
     /**
@@ -365,15 +372,51 @@ final class VerifiedCommandSupport implements AutoCloseable {
             final String undoLabel,
             final ModelingEditAction action,
             final String... extraModelingAliases) {
+        return executeModelWideModelingEdit(
+                modelingCommandResolver, commandId, undoLabel, false, action, extraModelingAliases);
+    }
+
+    EditorCommandResult executeModelWideModelingEditRejectingFormAnimationView(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
+        return executeModelWideModelingEdit(
+                modelingCommandResolver, commandId, undoLabel, true, action, extraModelingAliases);
+    }
+
+    private EditorCommandResult executeModelWideModelingEdit(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final boolean rejectFormAnimationView,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
         requireCommonModelingSelectors(modelingCommandResolver, extraModelingAliases);
         requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
+        if (rejectFormAnimationView) {
+            requireResolvable(modelingCommandResolver, ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS);
+        }
         final ModelingContext context = openModelingContext();
+        if (rejectFormAnimationView) {
+            rejectFormAnimationView(modelingCommandResolver, context.viewContext());
+        }
         if (isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         return executeModelingEditTransaction(
                 modelingCommandResolver, context, List.of(), commandId, undoLabel, action);
+    }
+
+    void rejectFormAnimationView(final VerifiedMemberResolver modelingCommandResolver, final Object viewContext) {
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
+            if (bundle.bindClass(ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS)
+                    .isInstance(viewContext)) {
+                throw new VerifiedTypedEditorCommandOperations.InvalidState();
+            }
+        }
     }
 
     EditorCommandResult executeMeshEditorEdit(
@@ -725,254 +768,5 @@ final class VerifiedCommandSupport implements AutoCloseable {
                                 groupUndo));
             }
         };
-    }
-
-    static final class LazyAdapterState implements AutoCloseable {
-        private final String appInstanceAlias;
-        private final VerifiedMemberResolver resolver;
-        private final VerifiedMemberResolver fileCommandResolver;
-        private final VerifiedMemberResolver editorModelResolver;
-        private final VerifiedMemberResolver externalAppResolver;
-        private final VerifiedMemberResolver modelingCommandResolver;
-        private final VerifiedMemberResolver animationCommandResolver;
-        private final VerifiedMemberResolver exportCommandResolver;
-        private final VerifiedMemberResolver extendedCommandResolver;
-        private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
-        private final Consumer<File> templateApplier;
-        private final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
-        private final Supplier<CubismModel> activeModelSupplier;
-        private final BooleanSupplier headlessChecker;
-        private final Function<
-                        Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                        dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                autoDeformerCreator;
-        private final Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier;
-        private final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
-                animationResourceLifecycleEventsSupplier;
-        private final Object initLock = new Object();
-        private volatile boolean closed;
-        private volatile VerifiedCommandCallSites callSites;
-        private volatile VerifiedTypedEditorCommandOperations typed;
-        private volatile VerifiedTypedEditorCommandOperations typedFileCommands;
-        private volatile PsdTextureReplaceLifecycleEvents boundPsdLifecycleEvents;
-        private volatile Supplier<String> boundPsdModelIdentitySupplier;
-        private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle boundMeshEditLifecycle;
-
-        LazyAdapterState(
-                final String appInstanceAlias,
-                final VerifiedMemberResolver resolver,
-                final VerifiedMemberResolver editorModelResolver,
-                final VerifiedMemberResolver fileCommandResolver,
-                final VerifiedMemberResolver externalAppResolver,
-                final VerifiedMemberResolver modelingCommandResolver,
-                final VerifiedMemberResolver animationCommandResolver,
-                final VerifiedMemberResolver exportCommandResolver,
-                final VerifiedMemberResolver extendedCommandResolver,
-                final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
-                final Consumer<File> templateApplier,
-                final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
-                final Supplier<CubismModel> activeModelSupplier,
-                final BooleanSupplier headlessChecker,
-                final Function<
-                                Map<
-                                        dev.turboism.sdk.cubism.id.ArtMeshId,
-                                        dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                                dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                        autoDeformerCreator,
-                final Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
-                final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
-                        animationResourceLifecycleEventsSupplier) {
-            this.appInstanceAlias = appInstanceAlias;
-            this.resolver = resolver;
-            this.editorModelResolver = editorModelResolver;
-            this.fileCommandResolver = fileCommandResolver;
-            this.externalAppResolver = externalAppResolver;
-            this.modelingCommandResolver = modelingCommandResolver;
-            this.animationCommandResolver = animationCommandResolver;
-            this.exportCommandResolver = exportCommandResolver;
-            this.extendedCommandResolver = extendedCommandResolver;
-            this.authoringWriter = authoringWriter;
-            this.templateApplier = templateApplier;
-            this.templateExporter = templateExporter;
-            this.activeModelSupplier = activeModelSupplier;
-            this.headlessChecker = headlessChecker;
-            this.autoDeformerCreator = autoDeformerCreator;
-            this.autoYureApplier = autoYureApplier;
-            this.animationResourceLifecycleEventsSupplier = animationResourceLifecycleEventsSupplier;
-        }
-
-        boolean isCallSitesInitialized() {
-            return callSites != null;
-        }
-
-        boolean isTypedInitialized() {
-            return typed != null;
-        }
-
-        boolean isTypedFileCommandsInitialized() {
-            return typedFileCommands != null;
-        }
-
-        VerifiedCommandCallSites requireCallSites() {
-            if (closed) {
-                throw new VerifiedAccessException(
-                        appInstanceAlias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "VerifiedEditorCommandAdapter has been closed.",
-                        null);
-            }
-            VerifiedCommandCallSites current = callSites;
-            if (current != null) return current;
-            synchronized (initLock) {
-                if (closed) {
-                    throw new VerifiedAccessException(
-                            appInstanceAlias,
-                            VerifiedAccessException.FailureKind.RESOLUTION,
-                            "VerifiedEditorCommandAdapter has been closed.",
-                            null);
-                }
-                current = callSites;
-                if (current == null) {
-                    current = VerifiedCommandCallSites.open(resolver);
-                    callSites = current;
-                }
-                return current;
-            }
-        }
-
-        VerifiedTypedEditorCommandOperations typedOperations() {
-            if (resolver == null) return null;
-            if (closed) throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-            VerifiedTypedEditorCommandOperations current = typed;
-            if (current != null) return current;
-            synchronized (initLock) {
-                if (closed) throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-                current = typed;
-                if (current == null) {
-                    current = new VerifiedTypedEditorCommandOperations(
-                            resolver,
-                            editorModelResolver,
-                            appInstanceAlias,
-                            externalAppResolver,
-                            modelingCommandResolver,
-                            animationCommandResolver,
-                            exportCommandResolver,
-                            extendedCommandResolver,
-                            authoringWriter,
-                            templateApplier,
-                            templateExporter,
-                            activeModelSupplier,
-                            headlessChecker,
-                            autoDeformerCreator,
-                            autoYureApplier,
-                            animationResourceLifecycleEventsSupplier);
-                    applyBoundLifecycleEvents(current);
-                    typed = current;
-                }
-                return current;
-            }
-        }
-
-        VerifiedTypedEditorCommandOperations typedFileCommandOperations() {
-            if (fileCommandResolver == null) return null;
-            if (closed) throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-            VerifiedTypedEditorCommandOperations current = typedFileCommands;
-            if (current != null) return current;
-            synchronized (initLock) {
-                if (closed) throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-                current = typedFileCommands;
-                if (current == null) {
-                    current = new VerifiedTypedEditorCommandOperations(
-                            fileCommandResolver,
-                            editorModelResolver,
-                            Aliases.FILE_APP_INSTANCE,
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            authoringWriter,
-                            templateApplier,
-                            templateExporter,
-                            activeModelSupplier,
-                            headlessChecker,
-                            autoDeformerCreator,
-                            autoYureApplier,
-                            animationResourceLifecycleEventsSupplier);
-                    applyBoundLifecycleEvents(current);
-                    typedFileCommands = current;
-                }
-                return current;
-            }
-        }
-
-        private void applyBoundLifecycleEvents(final VerifiedTypedEditorCommandOperations operations) {
-            final PsdTextureReplaceLifecycleEvents psdEvents = boundPsdLifecycleEvents;
-            if (psdEvents != null) {
-                operations.bindPsdTextureReplaceLifecycleEvents(psdEvents, boundPsdModelIdentitySupplier);
-            }
-            final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshLifecycle = boundMeshEditLifecycle;
-            if (meshLifecycle != null) {
-                operations.bindMeshEditCommandLifecycle(meshLifecycle);
-            }
-        }
-
-        void bindPsdTextureReplaceLifecycleEvents(
-                final PsdTextureReplaceLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
-            Objects.requireNonNull(events, "events");
-            synchronized (initLock) {
-                boundPsdLifecycleEvents = events;
-                boundPsdModelIdentitySupplier = modelIdentitySupplier;
-                if (typed != null) typed.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
-                if (typedFileCommands != null) {
-                    typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
-                }
-            }
-        }
-
-        void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
-            Objects.requireNonNull(lifecycle, "lifecycle");
-            synchronized (initLock) {
-                boundMeshEditLifecycle = lifecycle;
-                if (typed != null) typed.bindMeshEditCommandLifecycle(lifecycle);
-                if (typedFileCommands != null) typedFileCommands.bindMeshEditCommandLifecycle(lifecycle);
-            }
-        }
-
-        @Override
-        public void close() {
-            final VerifiedCommandCallSites currentCallSites;
-            final VerifiedTypedEditorCommandOperations currentTyped;
-            final VerifiedTypedEditorCommandOperations currentTypedFileCommands;
-            synchronized (initLock) {
-                closed = true;
-                currentCallSites = callSites;
-                callSites = null;
-                currentTyped = typed;
-                typed = null;
-                currentTypedFileCommands = typedFileCommands;
-                typedFileCommands = null;
-                boundPsdLifecycleEvents = null;
-                boundPsdModelIdentitySupplier = null;
-                boundMeshEditLifecycle = null;
-            }
-            RuntimeException first = null;
-            for (AutoCloseable resource :
-                    new AutoCloseable[] {currentCallSites, currentTyped, currentTypedFileCommands}) {
-                if (resource == null) continue;
-                try {
-                    resource.close();
-                } catch (RuntimeException failure) {
-                    if (first == null) first = failure;
-                    else first.addSuppressed(failure);
-                } catch (Exception checked) {
-                    final RuntimeException wrapped =
-                            new IllegalStateException("Failed closing command adapter", checked);
-                    if (first == null) first = wrapped;
-                    else first.addSuppressed(wrapped);
-                }
-            }
-            if (first != null) throw first;
-        }
     }
 }

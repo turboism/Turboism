@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -39,7 +40,7 @@ final class ModelOpenMemoryBudgetAndSessionTest {
 
     @AfterEach
     void tearDown() {
-        ModelOpenFlowBridge.endDocumentLoad();
+        ModelOpenFlowBridge.abortDocumentLoad();
         DirectTextureUploadBridge.releaseRetainedState();
         ModelOpenMemoryBudget.setSharedForTest(null);
     }
@@ -78,8 +79,8 @@ final class ModelOpenMemoryBudgetAndSessionTest {
                     IMG_DIM, IMG_DIM, () -> queuedResourceDecodes.incrementAndGet(), new StubWritableImage(imgA));
             ImageDecodeBridge.schedulePredecodeWithPrepackForTest(queuedRes, 0, session1, pool);
 
-            // Immediately close document load before the queued task starts.
-            ModelOpenFlowBridge.endDocumentLoad();
+            // Immediately abort document load (exceptional exit) before the queued task starts.
+            ModelOpenFlowBridge.abortDocumentLoad();
             assertFalse(ModelOpenFlowBridge.isLoadSessionActive(session1));
             assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
             assertTrue(ModelOpenFlowBridge.loadSessionGeneration() > session1);
@@ -119,8 +120,8 @@ final class ModelOpenMemoryBudgetAndSessionTest {
                         }));
 
                 assertTrue(inSupplier.await(AWAIT_SECONDS, TimeUnit.SECONDS));
-                // Close session2 while offerPrepackedRgba is mid-flight.
-                ModelOpenFlowBridge.endDocumentLoad();
+                // Complete first frame while offerPrepackedRgba is mid-flight.
+                ModelOpenFlowBridge.onFirstFrameRenderCompleted();
                 allowSupplierFinish.countDown();
                 inFlight.get(AWAIT_SECONDS, TimeUnit.SECONDS);
             } finally {
@@ -195,7 +196,11 @@ final class ModelOpenMemoryBudgetAndSessionTest {
             assertEquals(1, DirectTextureUploadBridge.prepackedCacheEntryCount());
             assertEquals(IMG_BYTES, budget.peakTotalBytes(), "Combined peak must never exceed 1 image slot");
 
+            // Normal endDocumentLoad() retains res2 until first-frame completion releases it.
             ModelOpenFlowBridge.endDocumentLoad();
+            assertTrue(ModelOpenFlowBridge.isAwaitingFirstFrame());
+            assertEquals(1, DirectTextureUploadBridge.prepackedCacheEntryCount());
+            ModelOpenFlowBridge.onFirstFrameRenderCompleted();
             pool.shutdown();
             assertTrue(pool.awaitTermination(AWAIT_SECONDS, TimeUnit.SECONDS));
             assertEquals(0L, budget.totalUsedBytes());
@@ -305,6 +310,7 @@ final class ModelOpenMemoryBudgetAndSessionTest {
 
             ArchiveReadBridge.closeArchivePrefetch(fakeReader);
             ModelOpenFlowBridge.endDocumentLoad();
+            ModelOpenFlowBridge.onFirstFrameRenderCompleted();
             decodePool.shutdown();
             assertTrue(
                     decodePool.awaitTermination(AWAIT_SECONDS, TimeUnit.SECONDS),
@@ -356,8 +362,8 @@ final class ModelOpenMemoryBudgetAndSessionTest {
                     waiterAcquired.await(SHORT_WAIT_MILLIS, TimeUnit.MILLISECONDS),
                     "Upstream prefetch must wait while texture prepack holds unified budget");
 
-            // endDocumentLoad() -> releaseRetainedState() immediately frees budget and wakes upstream.
-            ModelOpenFlowBridge.endDocumentLoad();
+            // First-frame completion -> releaseRetainedState() immediately frees budget and wakes upstream.
+            ModelOpenFlowBridge.onFirstFrameRenderCompleted();
             assertTrue(future.get(AWAIT_SECONDS, TimeUnit.SECONDS));
             assertTrue(waiterAcquired.await(AWAIT_SECONDS, TimeUnit.SECONDS));
             assertEquals(0L, budget.totalUsedBytes());
@@ -365,6 +371,75 @@ final class ModelOpenMemoryBudgetAndSessionTest {
             cancelled.set(true);
             budget.signalAll();
             upstream.shutdownNow();
+        }
+    }
+
+    @Test
+    void consecutiveBeginFactoryOpenRecyclesPrepackedBuffersAndCancelsStaleTasks() throws Exception {
+        final ModelOpenMemoryBudget budget = new ModelOpenMemoryBudget(256L * 1024L);
+        ModelOpenMemoryBudget.setSharedForTest(budget);
+
+        final BufferedImage img1 = buildImage(IMG_DIM, IMG_DIM, 0xFF114477);
+        final BufferedImage img2 = buildImage(IMG_DIM, IMG_DIM, 0xFF225588);
+        final BufferedImage img3 = buildImage(IMG_DIM, IMG_DIM, 0xFF336699);
+
+        ModelOpenFlowBridge.beginFactoryOpen();
+        final long session1 = ModelOpenFlowBridge.loadSessionGeneration();
+        DirectTextureUploadBridge.offerPrepackedRgba(img1, IMG_DIM, IMG_DIM, false, session1);
+        DirectTextureUploadBridge.offerPrepackedRgba(img2, IMG_DIM, IMG_DIM, false, session1);
+        DirectTextureUploadBridge.offerPrepackedRgba(img3, IMG_DIM, IMG_DIM, false, session1);
+        ModelOpenFlowBridge.endDocumentLoad();
+        assertTrue(ModelOpenFlowBridge.isAwaitingFirstFrame());
+        assertEquals(3L * IMG_BYTES, budget.texturePrepackBytes());
+
+        final ExecutorService pool = ImageDecodeBridge.createPredecodePool(
+                1, ImageDecodeBridge.MAX_PREDECODE_QUEUE_CAPACITY, getClass().getClassLoader());
+        final CountDownLatch blockerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseBlocker = new CountDownLatch(1);
+        final AtomicInteger staleTaskRuns = new AtomicInteger();
+        try {
+            pool.execute(() -> {
+                blockerEntered.countDown();
+                try {
+                    releaseBlocker.await(AWAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(blockerEntered.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+
+            final StubImageResource staleRes = new StubImageResource(
+                    IMG_DIM, IMG_DIM, staleTaskRuns::incrementAndGet, new StubWritableImage(img1));
+            ImageDecodeBridge.schedulePredecodeWithPrepackForTest(staleRes, 0, session1, pool);
+
+            // Opening a second model before first-frame completion advances generation, cancels stale tasks,
+            // clears PREPACK_CACHE, and recycles up to MAX_POOLED_BUFFERS (2) direct buffers into the pool.
+            ModelOpenFlowBridge.beginFactoryOpen();
+            final long session2 = ModelOpenFlowBridge.loadSessionGeneration();
+            assertTrue(session2 > session1);
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive(session1));
+            assertTrue(ModelOpenFlowBridge.isLoadSessionActive(session2));
+            assertFalse(ModelOpenFlowBridge.isAwaitingFirstFrame());
+            assertEquals(0, DirectTextureUploadBridge.prepackedCacheEntryCount());
+            assertEquals(0L, budget.texturePrepackBytes());
+            assertEquals(2, DirectTextureUploadBridge.pooledBufferCount());
+            assertEquals(2L * IMG_BYTES, budget.directPoolBytes());
+
+            releaseBlocker.countDown();
+            final CountDownLatch drained = new CountDownLatch(1);
+            pool.execute(drained::countDown);
+            assertTrue(drained.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+            assertEquals(0, staleTaskRuns.get(), "Queued predecode task from prior session must be purged");
+
+            // Frame completion for session2 releases all remaining budget back to 0.
+            ModelOpenFlowBridge.endDocumentLoad();
+            GlFrameLifecycleHooks.notifyRenderFrameCompleted();
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
+            assertEquals(0L, budget.totalUsedBytes());
+            assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
+        } finally {
+            releaseBlocker.countDown();
+            pool.shutdownNow();
         }
     }
 

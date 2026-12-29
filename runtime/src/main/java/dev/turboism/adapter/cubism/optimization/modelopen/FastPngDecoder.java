@@ -2,7 +2,10 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
+import java.awt.image.ComponentSampleModel;
+import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
+import java.awt.image.WritableRaster;
 import java.lang.ref.SoftReference;
 import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -41,6 +44,10 @@ public final class FastPngDecoder {
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
+    private static final int ABGR_PIXEL_STRIDE = 4;
+    private static final int BGR_PIXEL_STRIDE = 3;
+    private static final int[] EXPECTED_ABGR_BANDS = {3, 2, 1, 0};
+    private static final int[] EXPECTED_BGR_BANDS = {2, 1, 0};
 
     private static final int MIN_INFLATER_POOL_CAPACITY = 1;
     private static final int MAX_INFLATER_POOL_CAPACITY = 8;
@@ -489,6 +496,121 @@ public final class FastPngDecoder {
                 | ((buf[offset + 1] & BYTE_MASK) << SHIFT_RED)
                 | ((buf[offset + 2] & BYTE_MASK) << SHIFT_GREEN)
                 | (buf[offset + 3] & BYTE_MASK);
+    }
+
+    static BufferedImage tryConvertToIntArgb(final BufferedImage src, final int targetType) {
+        if (src == null) {
+            return null;
+        }
+        final int srcType = src.getType();
+        if (targetType == -1 || srcType == targetType) {
+            return src;
+        }
+        if (targetType != BufferedImage.TYPE_INT_ARGB) {
+            return null;
+        }
+        if (srcType != BufferedImage.TYPE_4BYTE_ABGR && srcType != BufferedImage.TYPE_3BYTE_BGR) {
+            return null;
+        }
+        final int width = src.getWidth();
+        final int height = src.getHeight();
+        if (width <= 0 || height <= 0 || src.isAlphaPremultiplied()) {
+            return null;
+        }
+        if (src.getColorModel() == null || !src.getColorModel().getColorSpace().isCS_sRGB()) {
+            return null;
+        }
+        final WritableRaster raster = src.getRaster();
+        if (raster == null
+                || !(raster.getSampleModel() instanceof ComponentSampleModel sm)
+                || !(raster.getDataBuffer() instanceof DataBufferByte db)
+                || db.getNumBanks() != 1) {
+            return null;
+        }
+        final int expectedStride = srcType == BufferedImage.TYPE_4BYTE_ABGR ? ABGR_PIXEL_STRIDE : BGR_PIXEL_STRIDE;
+        final int[] expectedBands = srcType == BufferedImage.TYPE_4BYTE_ABGR ? EXPECTED_ABGR_BANDS : EXPECTED_BGR_BANDS;
+        if (sm.getPixelStride() != expectedStride || !Arrays.equals(sm.getBandOffsets(), expectedBands)) {
+            return null;
+        }
+
+        final BufferedImage dst = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] dstInts = ((DataBufferInt) dst.getRaster().getDataBuffer()).getData();
+        final byte[] srcBytes = db.getData();
+        final int scanStride = sm.getScanlineStride();
+        final int baseOffset = db.getOffset()
+                - raster.getSampleModelTranslateY() * scanStride
+                - raster.getSampleModelTranslateX() * expectedStride;
+        if (baseOffset < 0) {
+            return null;
+        }
+
+        if (srcType == BufferedImage.TYPE_4BYTE_ABGR) {
+            convertAbgrToArgb(srcBytes, dstInts, baseOffset, scanStride, width, height);
+        } else {
+            convertBgrToArgb(srcBytes, dstInts, baseOffset, scanStride, width, height);
+        }
+        src.flush();
+        return dst;
+    }
+
+    private static void convertAbgrToArgb(
+            final byte[] src,
+            final int[] dst,
+            final int baseOffset,
+            final int scanStride,
+            final int width,
+            final int height) {
+        if (baseOffset == 0 && scanStride == width * ABGR_PIXEL_STRIDE) {
+            final int total = width * height;
+            int s = 0;
+            for (int i = 0; i < total; i++, s += ABGR_PIXEL_STRIDE) {
+                dst[i] = ((src[s] & BYTE_MASK) << SHIFT_ALPHA)
+                        | ((src[s + 3] & BYTE_MASK) << SHIFT_RED)
+                        | ((src[s + 2] & BYTE_MASK) << SHIFT_GREEN)
+                        | (src[s + 1] & BYTE_MASK);
+            }
+            return;
+        }
+        int dstIdx = 0;
+        for (int y = 0; y < height; y++) {
+            int s = baseOffset + y * scanStride;
+            for (int x = 0; x < width; x++, s += ABGR_PIXEL_STRIDE) {
+                dst[dstIdx++] = ((src[s] & BYTE_MASK) << SHIFT_ALPHA)
+                        | ((src[s + 3] & BYTE_MASK) << SHIFT_RED)
+                        | ((src[s + 2] & BYTE_MASK) << SHIFT_GREEN)
+                        | (src[s + 1] & BYTE_MASK);
+            }
+        }
+    }
+
+    private static void convertBgrToArgb(
+            final byte[] src,
+            final int[] dst,
+            final int baseOffset,
+            final int scanStride,
+            final int width,
+            final int height) {
+        if (baseOffset == 0 && scanStride == width * BGR_PIXEL_STRIDE) {
+            final int total = width * height;
+            int s = 0;
+            for (int i = 0; i < total; i++, s += BGR_PIXEL_STRIDE) {
+                dst[i] = OPAQUE_ALPHA
+                        | ((src[s + 2] & BYTE_MASK) << SHIFT_RED)
+                        | ((src[s + 1] & BYTE_MASK) << SHIFT_GREEN)
+                        | (src[s] & BYTE_MASK);
+            }
+            return;
+        }
+        int dstIdx = 0;
+        for (int y = 0; y < height; y++) {
+            int s = baseOffset + y * scanStride;
+            for (int x = 0; x < width; x++, s += BGR_PIXEL_STRIDE) {
+                dst[dstIdx++] = OPAQUE_ALPHA
+                        | ((src[s + 2] & BYTE_MASK) << SHIFT_RED)
+                        | ((src[s + 1] & BYTE_MASK) << SHIFT_GREEN)
+                        | (src[s] & BYTE_MASK);
+            }
+        }
     }
 
     private static final class DecoderScratch {

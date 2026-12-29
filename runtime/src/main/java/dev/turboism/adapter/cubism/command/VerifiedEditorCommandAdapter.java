@@ -40,7 +40,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver fileCommandResolver;
     private final Set<EditorCommand> supported;
-    private final VerifiedCommandSupport.LazyAdapterState state;
+    private final VerifiedParameterizedCommandExecutor.LazyAdapterState state;
 
     /**
      * Creates a new {@code VerifiedEditorCommandAdapter} instance.
@@ -639,7 +639,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
                     animationResourceLifecycleEventsSupplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
-        this.state = new VerifiedCommandSupport.LazyAdapterState(
+        this.state = new VerifiedParameterizedCommandExecutor.LazyAdapterState(
                 APP_INSTANCE,
                 resolver,
                 editorModelResolver,
