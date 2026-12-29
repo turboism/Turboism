@@ -981,12 +981,7 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
             case "cubism.editor-model.part-source.children" -> partSourceChildren();
             case "cubism.editor-model.texture-manager.model-image-groups" -> textureManagerModelImageGroups();
             case "cubism.editor-model.model-image-group.model-images" -> modelImageGroupModelImages();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Unsupported registered collection alias: " + alias,
-                        null);
+            default -> throw resolutionError(alias, "Unsupported registered collection alias: " + alias);
         };
     }
 
@@ -994,12 +989,7 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.complete-pack.update-part-palette" -> completePackUpdatePartPalette();
             case "cubism.editor-model.complete-pack.update-deformer-palette" -> completePackUpdateDeformerPalette();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Unsupported palette refresh alias: " + alias,
-                        null);
+            default -> throw resolutionError(alias, "Unsupported palette refresh alias: " + alias);
         };
     }
 
@@ -1009,12 +999,7 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
             case "cubism.editor-model.drawable-source.set-id" -> drawableSourceSetId();
             case "cubism.editor-model.deformer-source.set-id" -> deformerSourceSetId();
             case "cubism.editor-model.glue-source.set-id" -> glueSourceSetId();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Unsupported object ID setter alias: " + alias,
-                        null);
+            default -> throw resolutionError(alias, "Unsupported object ID setter alias: " + alias);
         };
     }
 
@@ -1025,13 +1010,13 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
 
     private static <T> T require(final T handle, final String alias) {
         if (handle == null) {
-            throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Verified host selector is unavailable in the access plan.",
-                    null);
+            throw resolutionError(alias, "Verified host selector is unavailable in the access plan.");
         }
         return handle;
+    }
+
+    private static VerifiedAccessException resolutionError(final String alias, final String message) {
+        return new VerifiedAccessException(alias, VerifiedAccessException.FailureKind.RESOLUTION, message, null);
     }
 
     EditorObjectCallSites constructors() {

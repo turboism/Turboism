@@ -47,9 +47,7 @@ abstract class EditorObjectPropertyWriteSupport {
     Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
 
     EditorAuthoringWriter authoringWriter;
-
     EditorObjectCallSites sharedObjectCallSites;
-
     volatile EditorObjectWriteCallSites callSites;
 
     volatile boolean closed;
