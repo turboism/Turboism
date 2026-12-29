@@ -293,4 +293,3 @@ def r1_check(root: Path) -> list[str]:
                 f"admitted set is {sorted(canonical)} ({'; '.join(detail)})"
             )
     return violations
-

@@ -40,6 +40,7 @@ class Reader:
 
 class ConstantPool:
     """Parsed JVM class-file constant pool with tag-checked lookups."""
+
     def __init__(self, reader: Reader):
         count = reader.u2()
         self.entries: list[Any] = [None] * count

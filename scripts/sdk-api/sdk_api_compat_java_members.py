@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from sdk_api_compat_java_availability import (
-    _RetirementContext,
     _collect_cubism_hierarchy_types,
     _record_cubism_narrowing_if_any,
+    _RetirementContext,
     resolve_effective_field_cubism_availability,
     resolve_effective_method_cubism_availability,
     resolve_effective_record_component_cubism_availability,
@@ -17,11 +17,11 @@ from sdk_api_compat_java_models import (
     CompatibilityViolation,
     CompatPolicy,
     JavaApiSurface,
-    JavaClassRecord,
     JavaFieldRecord,
     JavaMethodRecord,
 )
 from sdk_api_compat_java_parse import _format_annotation_default
+
 
 def _find_inherited_field(surface: JavaApiSurface, owner: str, name: str) -> JavaFieldRecord | None:
     for parent in surface.supertypes_of(owner):

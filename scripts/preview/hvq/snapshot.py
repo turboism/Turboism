@@ -27,8 +27,10 @@ from .common import (
     canonical_json,
     digest_json,
     process_identity,
-    sha256_file as file_digest,
     storage_lock,
+)
+from .common import (
+    sha256_file as file_digest,
 )
 
 if TYPE_CHECKING:

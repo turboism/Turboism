@@ -13,9 +13,6 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from turboism_dev.java_source import strip_java_comments_and_strings as strip_java_noise
-from turboism_dev.versions import GENERIC_VERSION, cubism_version_key
-
 from sdk_api_compat_java_models import (
     _SKIPPED_PLUGIN_DIRS,
     COMPAT_POLICY_SCHEMA_VERSION,
@@ -41,6 +38,9 @@ from sdk_api_compat_java_models import (
     RetirementManifestError,
     _parse_semver,
 )
+from turboism_dev.java_source import strip_java_comments_and_strings as strip_java_noise
+from turboism_dev.versions import GENERIC_VERSION, cubism_version_key
+
 
 def _is_well_formed_cubism_version(version: str) -> bool:
     return isinstance(version, str) and GENERIC_VERSION.fullmatch(version.strip()) is not None

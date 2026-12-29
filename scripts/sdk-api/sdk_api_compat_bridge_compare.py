@@ -3,20 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
 
 from sdk_api_compat_bridge_contract import (
-    BRIDGE_CONTRACT_FORMAT,
     BRIDGE_CONTRACT_SCHEMA_VERSION,
     PYTHON_BRIDGE_CONTRACT_REL,
     PYTHON_GATEWAY_SESSION_REL,
     PYTHON_HOST_MANAGER_REL,
-    PYTHON_MSGPACK_CODEC_REL,
     PYTHON_RUNTIME_REL,
-    BridgeContractError,
-    load_bridge_contract,
-    parse_bridge_contract,
 )
 from sdk_api_compat_bridge_java_facts import (
     extract_java_gateway_facts,
@@ -24,10 +18,9 @@ from sdk_api_compat_bridge_java_facts import (
 )
 from sdk_api_compat_bridge_python import (
     extract_python_bridge_facts,
-    load_java_package_sources,
-    load_python_runtime_sources,
 )
 from sdk_api_compat_java import CompatibilityViolation
+
 
 def validate_bridge_wire_contract(
     contract: dict[str, Any],

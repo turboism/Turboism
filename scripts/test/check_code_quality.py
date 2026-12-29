@@ -34,7 +34,6 @@ from code_quality.common import (  # noqa: E402, F401
     JAVADOC_KIND_TO_RULE,
     JAVADOC_MODULES,
     JAVADOC_PLUGIN_BACKLOG_PATH,
-    JAVADOC_SCAN_RULES,
     PLUGIN_ROOT,
     PRODUCTION_ROOTS,
     RETIRED_ASSET_TOKENS,
@@ -133,6 +132,9 @@ from code_quality.ratchet import (  # noqa: E402, F401
     main,
 )
 from code_quality.source_rules import (  # noqa: E402, F401
+    _PYTHON_SHARED_JSON_NAMES,
+    _PYTHON_SHARED_SHA256_NAMES,
+    _PYTHON_SHARED_STRIP_NAMES,
     CONTROL_CHAR_JAVA_ROOTS,
     CONTROL_CHAR_PATTERN,
     DELEGATING_RECURSIVE_DELETE_PATTERN,
@@ -157,9 +159,6 @@ from code_quality.source_rules import (  # noqa: E402, F401
     STARTUP_DIALOG_SIGNATURE,
     TIMER_GUARDRAIL_ALLOWLIST_PATH,
     TURBOISM_DEV_PKG_DIR,
-    _PYTHON_SHARED_JSON_NAMES,
-    _PYTHON_SHARED_SHA256_NAMES,
-    _PYTHON_SHARED_STRIP_NAMES,
     _ast_calls_attr,
     _check_python_shared_utils,
     _extract_java_brace_block,
@@ -185,7 +184,6 @@ from code_quality.source_rules import (  # noqa: E402, F401
 )
 from turboism_dev.java_source import (  # noqa: E402, F401
     strip_java_comments as _strip_java_comments,
-    strip_java_comments_and_strings as _strip_java_comments_and_strings,
 )
 
 # Ratchet ceiling tables live directly in this entry-point module so

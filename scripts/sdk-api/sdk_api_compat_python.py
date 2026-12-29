@@ -6,17 +6,14 @@ submodules through a single stable module boundary.
 
 from __future__ import annotations
 
-from sdk_api_compat_python_compare import (
+from sdk_api_compat_python_compare import (  # noqa: F401
     _check_python_deprecations,
     _resolve_transitive_bases,
     check_python_compatibility,
     find_record_interface_method_collisions,
     validate_python_compat_policy,
 )
-from sdk_api_compat_python_extract import (
-    PUBLIC_DUNDERS,
-    PYTHON_SURFACE_FORMAT,
-    PYTHON_SURFACE_SCHEMA_VERSION,
+from sdk_api_compat_python_extract import (  # noqa: F401
     _DATACLASS_OPTION_DEFAULTS,
     _ENUM_BASE_NAMES,
     _FOR_REMOVAL_RE,
@@ -24,6 +21,9 @@ from sdk_api_compat_python_extract import (
     _IGNORED_IMPORT_MODULES,
     _SINCE_RE,
     _SYNTHETIC_PARAM_NAME_RE,
+    PUBLIC_DUNDERS,
+    PYTHON_SURFACE_FORMAT,
+    PYTHON_SURFACE_SCHEMA_VERSION,
     _attr_chain,
     _const_bool,
     _const_str,
@@ -54,7 +54,7 @@ from sdk_api_compat_python_extract import (
     _unparse_opt,
     extract_python_module_from_source,
 )
-from sdk_api_compat_python_surface import (
+from sdk_api_compat_python_surface import (  # noqa: F401
     _check_stub_runtime_callable_consistency,
     _discover_public_python_modules,
     _non_typing_bases,
@@ -62,7 +62,7 @@ from sdk_api_compat_python_surface import (
     extract_python_package_surface,
     serialize_python_surface,
 )
-from sdk_api_compat_python_types import (
+from sdk_api_compat_python_types import (  # noqa: F401
     _COVARIANT_SAME_BASE,
     _FIRST_ARG_COVARIANT_SUPERTYPES,
     _STRIPPED_QUALIFIERS,

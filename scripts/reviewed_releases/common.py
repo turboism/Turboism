@@ -65,4 +65,3 @@ def compact_to_dotted(token: str) -> str:
         return _compact_to_dotted(token)
     except ValueError as exc:
         raise ReleaseCheckError(str(exc)) from exc
-

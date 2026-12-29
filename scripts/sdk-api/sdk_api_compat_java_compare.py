@@ -10,13 +10,11 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from turboism_dev.versions import cubism_version_key
-
 from sdk_api_compat_java_availability import (
-    _RetirementContext,
     _deprecation_window_elapsed,
     _parse_semver,
     _record_cubism_narrowing_if_any,
+    _RetirementContext,
     resolve_effective_class_cubism_availability,
 )
 from sdk_api_compat_java_members import (
@@ -33,7 +31,6 @@ from sdk_api_compat_java_models import (
     CompatibilityViolation,
     CompatPolicy,
     JavaApiSurface,
-    JavaClassRecord,
     RetirementManifest,
 )
 from sdk_api_compat_java_parse import (
@@ -41,6 +38,8 @@ from sdk_api_compat_java_parse import (
     parse_retention_policy_annotation,
     parse_target_annotation,
 )
+from turboism_dev.versions import cubism_version_key
+
 
 def check_java_compatibility(
     baseline: JavaApiSurface,

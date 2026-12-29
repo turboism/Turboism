@@ -46,9 +46,8 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from turboism_dev.java_source import strip_java_noise as strip_java
-
 from compat_matrix.extract import parse_sdk_annotations
+from turboism_dev.java_source import strip_java_noise as strip_java
 from turboism_dev.json_io import read_json, write_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key

@@ -11,29 +11,25 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from turboism_dev.versions import cubism_version_key
-
 from sdk_api_compat_java_models import (
     MIN_DEPRECATION_MINOR_WINDOW,
-    SEMVER_RE,
     CompatibilityViolation,
     CompatPolicy,
     CubismEditorInfo,
     CubismNarrowingExceptionEntry,
-    DeprecatedInfo,
     EffectiveCubismAvailability,
     JavaApiSurface,
-    JavaClassRecord,
     JavaFieldRecord,
     JavaMethodRecord,
     JavaRecordComponentRecord,
-    RetirementEntry,
     RetirementManifest,
     _deprecation_window_elapsed,
     _parse_semver,
 )
 from sdk_api_compat_java_parse import parse_cubism_editor_annotation, parse_deprecated_annotation
 from sdk_api_compat_java_policy import find_plugin_callers
+from turboism_dev.versions import cubism_version_key
+
 
 def _lexical_enclosing_types(class_name: str) -> tuple[str, ...]:
     if "$" not in class_name:

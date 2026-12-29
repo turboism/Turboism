@@ -8,21 +8,14 @@ from typing import Any
 
 from sdk_api_compat_bridge_contract import (
     _HANDSHAKE_FRAME_TYPES,
-    _JAVA_DESCMAP_GET_RE,
-    _JAVA_EVENT_BUS_BRANCH_RE,
     _JAVA_FRAME_GET_RE,
-    _JAVA_HANDLE_OVERLOAD_INTERNAL_RE,
     _JAVA_OUT_WRITE_KEY_RE,
     _JAVA_PREENCODED_KEY_RE,
-    _JAVA_PUT_KEY_RE,
     _JAVA_PUT_TYPE_RE,
-    _JAVA_RESPONSE_GET_RE,
-    _JAVA_STRING_LITERAL_RE,
     _JAVA_TYPE_COMPARISON_METHODS,
     PYTHON_MSGPACK_CODEC_REL,
-    _JavaToken,
-    _decode_java_string,
     _find_matching_token,
+    _JavaToken,
     _split_top_level_args,
     _tokenize_java,
 )
@@ -54,6 +47,7 @@ def _slice_java_method_bodies(source: str, signature: str | re.Pattern[str]) -> 
 def _slice_java_method_body(source: str, signature: str | re.Pattern[str]) -> str:
     bodies = _slice_java_method_bodies(source, signature)
     return bodies[0] if bodies else ""
+
 
 def _slice_java_brace_block(source: str, brace_start: int) -> tuple[str, int]:
     """Slice a balanced ``{ ... }`` block starting at ``brace_start``, ignoring strings/comments."""

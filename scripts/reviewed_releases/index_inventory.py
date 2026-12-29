@@ -125,7 +125,6 @@ def index_check(root: Path) -> list[str]:
     return violations
 
 
-
 INVENTORY_PATH = Path("compatibility/cubism/host-mapping-inventory.md")
 INVENTORY_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|[^|]*\|[^|]*\|[^|]*\|\s*([^|]+?)\s*\|")
 INVENTORY_MIGRATED_MARKERS = re.compile(
@@ -174,4 +173,3 @@ def inventory_check(root: Path) -> list[str]:
                     "but already uses declarative target-table or verified-manifest backing"
                 )
     return violations
-

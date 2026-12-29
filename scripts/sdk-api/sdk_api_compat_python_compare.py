@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import ast
 from typing import Any
 
 from sdk_api_compat_java import (
     MIN_DEPRECATION_MINOR_WINDOW,
     CompatibilityViolation,
     CompatPolicy,
-    JavaApiSurface,
     _deprecation_window_elapsed,
     _parse_semver,
 )
@@ -19,15 +17,13 @@ from sdk_api_compat_python_extract import (
     _is_enum_class,
     _is_initvar_annotation,
     _literal_values_equal,
-    _unparse_opt,
 )
 from sdk_api_compat_python_types import (
     _check_callable_overloads,
     _matching_baseline_sig_deprecation,
-    _param_type_compatible,
     _return_type_compatible,
-    _signature_incompatible_reason,
 )
+
 
 def _check_python_deprecations(
     baseline: dict[str, Any],

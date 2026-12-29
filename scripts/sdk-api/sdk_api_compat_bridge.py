@@ -6,19 +6,11 @@ and comparison submodules through a single stable module boundary.
 
 from __future__ import annotations
 
-from sdk_api_compat_bridge_compare import (
+from sdk_api_compat_bridge_compare import (  # noqa: F401
     check_bridge_wire_compatibility,
     validate_bridge_wire_contract,
 )
-from sdk_api_compat_bridge_contract import (
-    BRIDGE_CONTRACT_FORMAT,
-    BRIDGE_CONTRACT_SCHEMA_VERSION,
-    PYTHON_BRIDGE_CONTRACT_REL,
-    PYTHON_GATEWAY_SESSION_REL,
-    PYTHON_HOST_MANAGER_REL,
-    PYTHON_MSGPACK_CODEC_REL,
-    PYTHON_RUNTIME_REL,
-    SUPPORTED_BRIDGE_CONTRACT_SCHEMA_VERSIONS,
+from sdk_api_compat_bridge_contract import (  # noqa: F401
     _HANDSHAKE_FRAME_TYPES,
     _JAVA_ARGS_LEN_RE,
     _JAVA_DESCMAP_GET_RE,
@@ -42,10 +34,18 @@ from sdk_api_compat_bridge_contract import (
     _SNAKE_CASE_RE,
     _VALID_DIRECTIONS,
     _VALID_SIDES,
+    BRIDGE_CONTRACT_FORMAT,
+    BRIDGE_CONTRACT_SCHEMA_VERSION,
+    PYTHON_BRIDGE_CONTRACT_REL,
+    PYTHON_GATEWAY_SESSION_REL,
+    PYTHON_HOST_MANAGER_REL,
+    PYTHON_MSGPACK_CODEC_REL,
+    PYTHON_RUNTIME_REL,
+    SUPPORTED_BRIDGE_CONTRACT_SCHEMA_VERSIONS,
     BridgeContractError,
-    _JavaToken,
     _decode_java_string,
     _find_matching_token,
+    _JavaToken,
     _require_int_list,
     _require_str_list,
     _split_top_level_args,
@@ -53,7 +53,7 @@ from sdk_api_compat_bridge_contract import (
     load_bridge_contract,
     parse_bridge_contract,
 )
-from sdk_api_compat_bridge_java_facts import (
+from sdk_api_compat_bridge_java_facts import (  # noqa: F401
     _extract_java_envelope_fields,
     _extract_java_exception_fields,
     _extract_java_exception_fields_from_body,
@@ -63,7 +63,7 @@ from sdk_api_compat_bridge_java_facts import (
     extract_java_gateway_facts,
     extract_java_host_facts,
 )
-from sdk_api_compat_bridge_java_frames import (
+from sdk_api_compat_bridge_java_frames import (  # noqa: F401
     _extract_java_direct_response_fields,
     _extract_java_puts_with_depth,
     _extract_java_sent_frames,
@@ -73,10 +73,10 @@ from sdk_api_compat_bridge_java_frames import (
     _resolve_java_codec_source,
     _slice_java_brace_block,
 )
-from sdk_api_compat_bridge_python import (
+from sdk_api_compat_bridge_python import (  # noqa: F401
+    _GENERATED_PLUGIN_CLI_DATA_FILENAME,
     PYTHON_PLUGIN_CLI_SUBMODULE_FILENAMES,
     PYTHON_RUNTIME_SUBMODULE_FILENAMES,
-    _GENERATED_PLUGIN_CLI_DATA_FILENAME,
     _collect_python_dict_reads,
     _collect_python_dict_writes,
     _const_int,

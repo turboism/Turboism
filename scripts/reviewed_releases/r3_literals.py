@@ -210,7 +210,6 @@ def r3_check(root: Path) -> list[str]:
     return problems
 
 
-
 r3_PREFIX_CHECK = re.compile(r'\.startsWith\(\s*"5\.')
 # A minor-line prefix literal states the same version selection without a startsWith call,
 # so a named constant such as PREFIX = "5.3." would otherwise escape the prefix check.
@@ -292,4 +291,3 @@ def r3_check_version_constant_gates(root: Path) -> list[str]:
                     "derive version-varying capability/scope/target data from JSON tables or verification manifests"
                 )
     return violations
-

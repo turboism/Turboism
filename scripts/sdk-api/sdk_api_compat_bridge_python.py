@@ -7,7 +7,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from sdk_api_compat_bridge_contract import _HANDSHAKE_FRAME_TYPES, BridgeContractError
+from sdk_api_compat_bridge_contract import _HANDSHAKE_FRAME_TYPES
+
 
 def _const_str(node: ast.AST | None) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):

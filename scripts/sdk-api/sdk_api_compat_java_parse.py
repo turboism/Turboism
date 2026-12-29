@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import urllib.parse
-from typing import Any
-
 from sdk_api_compat_java_models import (
     CUBISM_EDITOR_DESCRIPTOR,
     DEPRECATED_DESCRIPTOR,
     RETENTION_DESCRIPTOR,
     RETENTION_POLICY_RANK,
     TARGET_DESCRIPTOR,
-    VISIBILITY_RANK,
     CubismEditorInfo,
     DeprecatedInfo,
     JavaApiSurface,
@@ -20,6 +16,7 @@ from sdk_api_compat_java_models import (
     JavaMethodRecord,
     JavaRecordComponentRecord,
 )
+
 
 def _visibility_of(flags: frozenset[str]) -> str:
     for level in ("public", "protected", "private"):

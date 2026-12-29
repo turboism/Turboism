@@ -105,7 +105,6 @@ RUNTIME_JAVADOC_NAMED_SUBDOMAINS = (
 RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
 
 
-
 JAVADOC_PLUGIN_BACKLOG_PATH = Path(__file__).resolve().parents[1] / "javadoc-plugin-backlog.json"
 
 

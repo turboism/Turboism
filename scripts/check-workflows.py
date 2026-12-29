@@ -15,6 +15,8 @@ if _SCRIPTS_DIR not in sys.path:
 
 from turboism_dev.java_source import (
     strip_inline_comment,
+)
+from turboism_dev.java_source import (
     strip_kotlin_comments as _strip_kotlin_comments,
 )
 

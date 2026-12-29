@@ -3406,7 +3406,9 @@ def case_python_docstrings_covers_turboism_dev_and_sdk_api(root: Path) -> None:
         '"""Sample compat helper."""\nclass MissingClassDoc:\n    pass\n',
     )
     res = run(root, "python-runtime-docstrings")
-    assert res.returncode == 1, f"expected failure, got rc={res.returncode}\n{res.stdout}\n{res.stderr}"
+    assert res.returncode == 1, (
+        f"expected failure, got rc={res.returncode}\n{res.stdout}\n{res.stderr}"
+    )
     assert "scripts/turboism_dev/sample_util.py" in res.stdout, res.stdout
     assert "missing_doc" in res.stdout, res.stdout
     assert "scripts/sdk-api/sample_compat.py" in res.stdout, res.stdout
@@ -3444,7 +3446,9 @@ def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
         ),
     )
     res = run(root, "shared-utils")
-    assert res.returncode == 1, f"expected failure, got rc={res.returncode}\n{res.stdout}\n{res.stderr}"
+    assert res.returncode == 1, (
+        f"expected failure, got rc={res.returncode}\n{res.stdout}\n{res.stderr}"
+    )
     assert "turboism_dev.hashing" in res.stdout, res.stdout
     assert "turboism_dev.java_source" in res.stdout, res.stdout
     assert "turboism_dev.json_io" in res.stdout, res.stdout

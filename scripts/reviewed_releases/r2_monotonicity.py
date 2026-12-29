@@ -617,4 +617,3 @@ def r2_check(root: Path) -> tuple[list[r2_Finding], list[r2_Finding]]:
     suppressed, remainder = r2_apply_exceptions(findings, exceptions)
     live.extend(remainder)
     return suppressed, live
-

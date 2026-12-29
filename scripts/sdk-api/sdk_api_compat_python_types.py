@@ -8,9 +8,9 @@ from typing import Any
 from sdk_api_compat_java import CompatibilityViolation
 from sdk_api_compat_python_extract import (
     _SYNTHETIC_PARAM_NAME_RE,
-    _literal_values_equal,
     _normalize_base_name,
 )
+
 
 def _split_union_types(annotation: str) -> set[str]:
     """Split top-level ``A | B`` or ``Union[A, B]`` into member type strings."""

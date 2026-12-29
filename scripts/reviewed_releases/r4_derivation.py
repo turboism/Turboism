@@ -375,4 +375,3 @@ def r4_update(root: Path = r4_ROOT) -> int:
     )
     print(f"updated {r4_MANIFEST_PATH} with {len(derived)} derived task(s)")
     return 0
-

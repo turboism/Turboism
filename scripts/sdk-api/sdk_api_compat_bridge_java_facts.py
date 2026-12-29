@@ -9,9 +9,7 @@ from sdk_api_compat_bridge_contract import (
     _JAVA_ARGS_LEN_RE,
     _JAVA_DESCMAP_GET_RE,
     _JAVA_ENCODE_EXCEPTION_FIELDS_RE,
-    _JAVA_ERR_PUT_RE,
     _JAVA_EVENT_BUS_BRANCH_RE,
-    _JAVA_FIELDS_PUT_RE,
     _JAVA_FRAME_GET_RE,
     _JAVA_HANDLE_OVERLOAD_INTERNAL_RE,
     _JAVA_HOST_CAPABILITIES_RE,
@@ -30,12 +28,11 @@ from sdk_api_compat_bridge_java_frames import (
     _extract_java_puts_with_depth,
     _extract_java_sent_frames,
     _extract_java_type_branches,
-    _parse_java_map_of_call,
-    _resolve_java_codec_source,
     _slice_java_brace_block,
     _slice_java_method_bodies,
     _slice_java_method_body,
 )
+
 
 def _extract_java_received_frames(host_manager_source: str) -> dict[str, Any]:
     """Extract Java-received runtime frames and accessed keys from ``PythonHostManager.java``."""

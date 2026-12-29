@@ -22,9 +22,16 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[2])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from turboism_dev.hashing import (  # noqa: F401
+    sha256_bytes,
+    sha256_file,
+)
+from turboism_dev.hashing import (  # noqa: F401
+    sha256_json as digest_json,
+)
+from turboism_dev.json_io import atomic_write_json, read_json  # noqa: F401
+
 from hvq.hostos import HostOs
-from turboism_dev.hashing import sha256_bytes, sha256_file, sha256_json as digest_json
-from turboism_dev.json_io import atomic_write_json, read_json
 
 # Re-exported for callers and tests that inspect the available lock backends.
 fcntl = HostOs.fcntl

@@ -4,24 +4,20 @@ from __future__ import annotations
 
 import ast
 import json
-import re
 from pathlib import Path
 from typing import Any
 
 from sdk_api_compat_bridge import resolve_python_plugin_cli_files, resolve_python_runtime_files
-from sdk_api_compat_java import CompatibilityViolation, CompatPolicy
 from sdk_api_compat_python_extract import (
     _DATACLASS_OPTION_DEFAULTS,
-    _SYNTHETIC_PARAM_NAME_RE,
     PYTHON_SURFACE_FORMAT,
     PYTHON_SURFACE_SCHEMA_VERSION,
     _extract_module_ast,
     _is_classvar_annotation,
-    _literal_values_equal,
     _merge_deprecation,
     _normalize_base_name,
-    extract_python_module_from_source,
 )
+
 
 def _non_typing_bases(bases: list[str]) -> set[str]:
     """Return runtime-significant base classes, ignoring typing-only ``Generic[...]`` bases."""

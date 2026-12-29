@@ -6,13 +6,13 @@ and comparison submodules through a single stable module boundary.
 
 from __future__ import annotations
 
-from sdk_api_compat_java_availability import (
-    _compare_cubism_availability,
+from sdk_api_compat_java_availability import (  # noqa: F401
     _collect_class_cubism_declarations,
     _collect_cubism_hierarchy_types,
     _collect_field_cubism_declarations,
     _collect_method_cubism_declarations,
     _collect_record_component_cubism_declarations,
+    _compare_cubism_availability,
     _deprecation_window_elapsed,
     _is_cubism_narrowing_exempted,
     _lexical_enclosing_types,
@@ -25,13 +25,13 @@ from sdk_api_compat_java_availability import (
     resolve_effective_method_cubism_availability,
     resolve_effective_record_component_cubism_availability,
 )
-from sdk_api_compat_java_compare import (
+from sdk_api_compat_java_compare import (  # noqa: F401
     _check_classes,
     _check_deprecation_lifecycle,
     _enclosing_retired_type_annotations,
     check_java_compatibility,
 )
-from sdk_api_compat_java_members import (
+from sdk_api_compat_java_members import (  # noqa: F401
     _check_added_abstract_methods,
     _check_fields,
     _check_methods,
@@ -43,7 +43,7 @@ from sdk_api_compat_java_members import (
     _unimplemented_abstract_methods,
     format_violations,
 )
-from sdk_api_compat_java_models import (
+from sdk_api_compat_java_models import (  # noqa: F401
     _SKIPPED_PLUGIN_DIRS,
     COMPAT_POLICY_SCHEMA_VERSION,
     CUBISM_EDITOR_DESCRIPTOR,
@@ -82,7 +82,7 @@ from sdk_api_compat_java_models import (
     RetirementManifest,
     RetirementManifestError,
 )
-from sdk_api_compat_java_parse import (
+from sdk_api_compat_java_parse import (  # noqa: F401
     _decode_encoded_enum_constant,
     _decode_encoded_string_array,
     _format_annotation_default,
@@ -97,7 +97,7 @@ from sdk_api_compat_java_parse import (
     parse_retention_policy_annotation,
     parse_target_annotation,
 )
-from sdk_api_compat_java_policy import (
+from sdk_api_compat_java_policy import (  # noqa: F401
     _is_sealed_lifecycle_event_type,
     _is_strict_int,
     _is_well_formed_cubism_version,
