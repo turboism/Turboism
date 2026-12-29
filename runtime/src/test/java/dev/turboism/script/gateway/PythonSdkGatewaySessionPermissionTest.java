@@ -793,7 +793,7 @@ final class PythonSdkGatewaySessionPermissionTest {
     @Test
     void everyUiHostCapabilityServiceMethodHasExactPermissionEnforcementAndCompleteness() throws Exception {
         final Set<String> expectedUnprivileged =
-                Set.of("currentColorMode", "hostLocale", "onUiHostReady", "themeTokens");
+                Set.of("canvasOverlayCapabilities", "currentColorMode", "hostLocale", "onUiHostReady", "themeTokens");
         final Map<String, String> expectedPrivileged = Map.ofEntries(
                 Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),
                 Map.entry("viewport", PermissionIds.TURBOISM_UI_VIEWPORT_READ),
@@ -805,6 +805,7 @@ final class PythonSdkGatewaySessionPermissionTest {
                 Map.entry("notifyDismissibleCanvasHint", PermissionIds.TURBOISM_UI_CANVAS_HINT),
                 Map.entry("showCanvasHintWhile", PermissionIds.TURBOISM_UI_CANVAS_HINT),
                 Map.entry("contributeOverlay", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
+                Map.entry("openCanvasOverlay", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
                 Map.entry("contributeBoundingBoxOverlayButton", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
                 Map.entry("openDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
                 Map.entry("confirmDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),

@@ -53,6 +53,7 @@ import dev.turboism.bootstrap.contributor.TriangulationEdgeIndexHookContributor;
 import dev.turboism.bootstrap.contributor.TriangulationSpatialIndexHookContributor;
 import dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor;
 import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor;
+import dev.turboism.bootstrap.contributor.ui.CanvasOverlayHookContributor;
 import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -146,6 +147,7 @@ final class HookManifestTest {
                         // Rewrites the preview model holder class on load, which happens after install.
                         PhysicsOpenHookContributor.class,
                         BoundingBoxOverlayHookContributor.class,
+                        CanvasOverlayHookContributor.class,
                         ControlAppearanceHookContributor.class,
                         // Measurement-only: no behaviour, no ordering constraints.
                         DeclarativeHookContributor.class,

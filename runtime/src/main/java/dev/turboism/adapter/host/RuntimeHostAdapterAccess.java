@@ -292,6 +292,14 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver();
 
     /**
+     * @return the verified member resolver backing host canvas overlays, or empty when the
+     *     active connection cannot supply one
+     */
+    default java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> canvasOverlayResolver() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * @return the verified member resolver backing editor-model operations, or empty when no
      *     connection is active
      */
@@ -399,6 +407,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             boundingBoxOverlayResolver;
     private final java.util.function.Supplier<
                     java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+            canvasOverlayResolver;
+    private final java.util.function.Supplier<
+                    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
             editorModelResolver;
     private final AppearanceCoordinator appearanceCoordinator;
     private final dev.turboism.sdk.ui.table.SceneTableService sceneTable;
@@ -461,6 +472,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
             final java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>
                     boundingBoxOverlayResolver,
+            final java.util.function.Supplier<
+                            java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                    canvasOverlayResolver,
             final java.util.function.Supplier<
                             java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
                     editorModelResolver,
@@ -530,6 +544,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.dockMaintenance = java.util.Objects.requireNonNull(dockMaintenance, "dockMaintenance");
         this.boundingBoxOverlayResolver =
                 java.util.Objects.requireNonNull(boundingBoxOverlayResolver, "boundingBoxOverlayResolver");
+        this.canvasOverlayResolver = java.util.Objects.requireNonNull(canvasOverlayResolver, "canvasOverlayResolver");
         this.editorModelResolver = java.util.Objects.requireNonNull(editorModelResolver, "editorModelResolver");
         this.appearanceCoordinator = java.util.Objects.requireNonNull(appearanceCoordinator, "appearanceCoordinator");
         this.sceneTable = java.util.Objects.requireNonNull(sceneTable, "sceneTable");
@@ -748,6 +763,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver() {
         return boundingBoxOverlayResolver;
+    }
+
+    @Override
+    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> canvasOverlayResolver() {
+        return canvasOverlayResolver.get();
     }
 
     @Override

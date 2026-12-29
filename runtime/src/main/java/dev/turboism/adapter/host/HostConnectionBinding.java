@@ -646,6 +646,18 @@ final class HostConnectionBinding {
         }
     }
 
+    /** @return the canvas overlay resolver, or empty when none is published or resolvable */
+    Optional<VerifiedMemberResolver> canvasOverlayResolver() {
+        synchronized (monitor) {
+            if (active == null) return Optional.empty();
+            try {
+                return Optional.of(active.canvasOverlayResolver());
+            } catch (IllegalStateException unavailable) {
+                return Optional.empty();
+            }
+        }
+    }
+
     /** @return the admitted capabilities minus the ones the live Editor model cannot serve */
     Set<String> admittedCubismCapabilities() {
         return publishedSnapshot.effectiveCapabilities();
@@ -921,6 +933,7 @@ final class HostConnectionBinding {
                         evidence.controlAppearance(),
                         evidence.externalAppIntegration(),
                         evidence.boundingBoxOverlayButton(),
+                        evidence.canvasOverlay(),
                         evidence.workspaceControl(),
                         evidence.statusBar(),
                         evidence.autoBackup(),

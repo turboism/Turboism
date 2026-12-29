@@ -586,6 +586,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return binding.boundingBoxOverlayResolver();
     }
 
+    @Override
+    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> canvasOverlayResolver() {
+        return binding.canvasOverlayResolver();
+    }
+
     private java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> safeEditorModelResolver() {
         try {
             return java.util.Optional.ofNullable(editorModelResolver());
@@ -635,6 +640,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 parameterPointMenuHandler(),
                 dockMaintenance(),
                 boundingBoxOverlayResolver(),
+                this::canvasOverlayResolver,
                 this::safeEditorModelResolver,
                 appearanceCoordinator(),
                 sceneTable(),

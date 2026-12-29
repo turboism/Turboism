@@ -13,6 +13,8 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.BoundingBoxOverlayButton;
 import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.CanvasHintNotification;
+import dev.turboism.sdk.ui.CanvasOverlayCapabilityStatus;
+import dev.turboism.sdk.ui.CanvasOverlaySurface;
 import dev.turboism.sdk.ui.CardWindowRequest;
 import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.CollapsibleSectionContribution;
@@ -643,6 +645,19 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         permissionChecker.check(UI_OVERLAY_CONTRIBUTE, "ui.overlay.contribute");
         return authoritativeRegistration(
                 EditorUiFamily.OVERLAY_STATUS, contribution.id(), contribution.priority(), contribution, overlays);
+    }
+
+    @Override
+    public CanvasOverlayCapabilityStatus canvasOverlayCapabilities() {
+        return RuntimeCanvasOverlaySupport.canvasOverlayCapabilities(contributionAuthority);
+    }
+
+    @Override
+    public CanvasOverlaySurface openCanvasOverlay(final OverlayContribution contribution) {
+        Objects.requireNonNull(contribution, "contribution");
+        permissionChecker.check(UI_OVERLAY_CONTRIBUTE, "ui.overlay.contribute");
+        return RuntimeCanvasOverlaySupport.openCanvasOverlay(
+                pluginId, contribution, contributionAuthority, overlays, disposableScope);
     }
 
     @Override
@@ -1537,43 +1552,16 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
 
     private MainToolbarRegistry.MainToolbarContribution resolveMainToolbarLabel(
             final MainToolbarRegistry.MainToolbarContribution contribution) {
-        if (localization == null) {
-            return contribution;
-        }
-        return new MainToolbarRegistry.MainToolbarContribution(
-                contribution.contributionId(),
-                contribution.actionId(),
-                localization.text(Requirements.text(contribution.labelKey(), "labelKey")),
-                contribution.iconResourcePath(),
-                contribution.anchor(),
-                contribution.order());
+        return RuntimeCanvasOverlaySupport.resolveMainToolbarLabel(localization, contribution);
     }
 
     private PaletteToolbarRegistry.PaletteToolbarContribution resolvePaletteToolbarLabel(
             final PaletteToolbarRegistry.PaletteToolbarContribution contribution) {
-        if (localization == null) {
-            return contribution;
-        }
-        return new PaletteToolbarRegistry.PaletteToolbarContribution(
-                contribution.contributionId(),
-                contribution.actionId(),
-                localization.text(Requirements.text(contribution.labelKey(), "labelKey")),
-                contribution.iconResourcePath(),
-                contribution.paletteId(),
-                contribution.anchor(),
-                contribution.order(),
-                contribution.nativeIcon());
+        return RuntimeCanvasOverlaySupport.resolvePaletteToolbarLabel(localization, contribution);
     }
 
     private PaletteFilterRegistry.PaletteFilterContribution resolvePaletteFilterPlaceholder(
             final PaletteFilterRegistry.PaletteFilterContribution contribution) {
-        if (localization == null) {
-            return contribution;
-        }
-        return new PaletteFilterRegistry.PaletteFilterContribution(
-                contribution.contributionId(),
-                contribution.paletteId(),
-                localization.text(Requirements.text(contribution.placeholderKey(), "placeholderKey")),
-                contribution.order());
+        return RuntimeCanvasOverlaySupport.resolvePaletteFilterPlaceholder(localization, contribution);
     }
 }

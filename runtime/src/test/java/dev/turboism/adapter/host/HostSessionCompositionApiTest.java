@@ -107,6 +107,7 @@ class HostSessionCompositionApiTest {
                         "mirrorRelations():dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator",
                         "editorUiLifecycle():dev.turboism.ui.host.EditorUiHostLifecycle",
                         "editorUiContributions():dev.turboism.ui.contribution.EditorUiContributionAuthority",
+                        "canvasOverlayResolver():java.util.Optional",
                         "embeddedPanelActivation():dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator",
                         "editorUiActionRouter():dev.turboism.ui.action.RuntimeEditorUiActionRouter",
                         "editorUiPluginResources():dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry",
