@@ -507,7 +507,7 @@
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
         "dev/turboism/plugin/mcp/domain/session/McpParameterDomain.java": 1539,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1238,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1228,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1047,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/domain/session/McpTools.java": 1821,
