@@ -14,7 +14,7 @@ import java.util.function.Supplier;
  * Live verified projection of a host {@code CMvParameter_Group} entry owned by a
  * {@code CMvEffect_Live2DParameter} effect.
  *
- * <p>All reads and writes run on the host EDT through prebound {@link TimelineTrackCurveCallSites}.
+ * <p>All reads and writes run on the host EDT through prebound {@link TimelineParameterGroupCallSites}.
  * Property mutations use {@code SimpleUndo} on the host group; native frame-step mutations
  * construct and register host {@code UndoAddOrRemove_StepFrame} undo entries inside the owning
  * scene's {@code ACEditMode} transaction.</p>
@@ -58,7 +58,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
         return EditorHostThread.dispatch("Cubism animation parameter group shyMode read", () -> {
             core.requireCurrent();
             return core.flag(
-                    core.handles().trackCurve().mvParameterGroupShyMode().invoke(hostGroup),
+                    core.handles().parameterGroup().mvParameterGroupShyMode().invoke(hostGroup),
                     "Editor animation parameter group shyMode");
         });
     }
@@ -80,7 +80,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             boolean succeeded = false;
             try {
                 final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+                final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
                 core.write(
                         sceneDocument,
                         hostGroup,
@@ -109,7 +109,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
         return EditorHostThread.dispatch("Cubism animation parameter group freezeMode read", () -> {
             core.requireCurrent();
             return core.flag(
-                    core.handles().trackCurve().mvParameterGroupFreezeMode().invoke(hostGroup),
+                    core.handles().parameterGroup().mvParameterGroupFreezeMode().invoke(hostGroup),
                     "Editor animation parameter group freezeMode");
         });
     }
@@ -131,7 +131,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             boolean succeeded = false;
             try {
                 final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+                final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
                 core.write(
                         sceneDocument,
                         hostGroup,
@@ -160,7 +160,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
         return EditorHostThread.dispatch("Cubism animation parameter group expanded read", () -> {
             core.requireCurrent();
             final Object raw =
-                    core.handles().trackCurve().mvParameterGroupExpanded().invoke(hostGroup);
+                    core.handles().parameterGroup().mvParameterGroupExpanded().invoke(hostGroup);
             return raw == null
                     ? Optional.empty()
                     : Optional.of(core.flag(raw, "Editor animation parameter group expanded"));
@@ -184,7 +184,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             boolean succeeded = false;
             try {
                 final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+                final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
                 core.write(
                         sceneDocument,
                         hostGroup,
@@ -209,8 +209,10 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
     public Optional<AnimationAttribute> frameStepAttribute() {
         return EditorHostThread.dispatch("Cubism animation parameter group frame-step read", () -> {
             core.requireCurrent();
-            final Object rawAttr =
-                    core.handles().trackCurve().mvParameterGroupAttrFrameStep().invoke(hostGroup);
+            final Object rawAttr = core.handles()
+                    .parameterGroup()
+                    .mvParameterGroupAttrFrameStep()
+                    .invoke(hostGroup);
             if (rawAttr == null) {
                 return Optional.empty();
             }
@@ -224,7 +226,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
         return EditorHostThread.dispatch("Cubism animation parameter group frame-step create", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing != null) {
                 return ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(core, existing, effectId, track);
@@ -274,7 +276,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             core.requireWriteAuthorization();
             core.requireCurrent();
             final Object replacement = ProjectedTrackParameterGroupSupport.unwrapIntegerAttribute(core, attribute);
-            final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing == replacement) {
                 return null;
@@ -323,7 +325,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
         return EditorHostThread.dispatch("Cubism animation parameter group frame-step delete", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing == null) {
                 return Boolean.FALSE;

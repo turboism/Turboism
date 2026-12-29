@@ -22,6 +22,7 @@ final class ProjectedTrackParameterGroupSupport {
             final EditorTimelineAccessCore core = track.core;
             core.requireCurrent();
             final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object effectManager = tc.trackSourceEffectManager().invoke(track.trackSource);
             if (effectManager == null) {
                 return List.of();
@@ -31,9 +32,9 @@ final class ProjectedTrackParameterGroupSupport {
                     effectManager,
                     "Editor animation effect manager is invalid.");
             final List<Object> effects =
-                    core.objectArray(tc.effectManagerEffects().invoke(effectManager), "Editor animation effects");
+                    core.objectArray(pg.effectManagerEffects().invoke(effectManager), "Editor animation effects");
             for (final Object effect : effects) {
-                if (effect == null || !tc.effectParameterClass().isInstance(effect)) {
+                if (effect == null || !pg.effectParameterClass().isInstance(effect)) {
                     continue;
                 }
                 final String effectId = core.text(
@@ -42,7 +43,7 @@ final class ProjectedTrackParameterGroupSupport {
                                 .idValue()
                                 .invoke(tc.effectId().invoke(effect)),
                         "Editor animation parameter effect id");
-                final Object rawList = tc.effectParameterGroupList().invoke(effect);
+                final Object rawList = pg.effectParameterGroupList().invoke(effect);
                 if (rawList == null) {
                     return List.of();
                 }
@@ -60,9 +61,9 @@ final class ProjectedTrackParameterGroupSupport {
                             core.handles()
                                     .sceneMovie()
                                     .idValue()
-                                    .invoke(tc.mvParameterGroupId().invoke(group)),
+                                    .invoke(pg.mvParameterGroupId().invoke(group)),
                             "Editor animation parameter group id");
-                    final Object rawGuid = tc.mvParameterGroupGuid().invoke(group);
+                    final Object rawGuid = pg.mvParameterGroupGuid().invoke(group);
                     final Optional<String> guid = rawGuid == null
                             ? Optional.empty()
                             : Optional.of(core.guidValue(rawGuid, "Editor animation parameter group guid"));
@@ -79,11 +80,12 @@ final class ProjectedTrackParameterGroupSupport {
             final EditorTimelineAccessCore core = track.core;
             core.requireCurrent();
             final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
-            if (visualEffect == null || !tc.effectVisualDefaultClass().isInstance(visualEffect)) {
+            if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
                 return Optional.empty();
             }
-            final Object rawAttr = tc.effectVisualDefaultAttrFrameStep().invoke(visualEffect);
+            final Object rawAttr = pg.effectVisualDefaultAttrFrameStep().invoke(visualEffect);
             if (rawAttr == null) {
                 return Optional.empty();
             }
@@ -101,8 +103,9 @@ final class ProjectedTrackParameterGroupSupport {
             core.requireCurrent();
             final Object replacement = attribute == null ? null : unwrapIntegerAttribute(core, attribute);
             final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
-            if (visualEffect == null || !tc.effectVisualDefaultClass().isInstance(visualEffect)) {
+            if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
                 throw new UnsupportedOperationException(
                         "Track does not have a CMvEffect_VisualDefault effect: " + track.guid);
             }
@@ -122,8 +125,8 @@ final class ProjectedTrackParameterGroupSupport {
                         sceneDocument,
                         visualEffect,
                         "Turboism: Set Visual Track Frame Step",
-                        () -> tc.effectVisualDefaultSetAttrFrameStep().invoke(visualEffect, replacement),
-                        () -> tc.effectVisualDefaultAttrFrameStep().invoke(visualEffect) == replacement,
+                        () -> pg.effectVisualDefaultSetAttrFrameStep().invoke(visualEffect, replacement),
+                        () -> pg.effectVisualDefaultAttrFrameStep().invoke(visualEffect) == replacement,
                         events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
                 if (events != null) {
                     events.on(op, trackGuidOpt, groupIdOpt);
@@ -157,7 +160,7 @@ final class ProjectedTrackParameterGroupSupport {
                     "Frame-step attribute must have AnimationAttributeKind.INTEGER, not " + projected.kind);
         }
         final Object raw = projected.attribute;
-        if (raw == null || !core.handles().trackCurve().attrIClass().isInstance(raw)) {
+        if (raw == null || !core.handles().parameterGroup().attrIClass().isInstance(raw)) {
             throw new IllegalArgumentException("Frame-step attribute is not backed by a host CMvAttrI instance.");
         }
         return raw;

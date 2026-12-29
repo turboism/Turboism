@@ -16,6 +16,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     private final EditorTimelineDynamicCallSites dynamic;
     private final TimelineSceneMovieCallSites sceneMovie;
     private final TimelineTrackCurveCallSites trackCurve;
+    private final TimelineParameterGroupCallSites parameterGroup;
     private final TimelineEditLifecycleCallSites editLifecycle;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver) {
@@ -23,6 +24,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.dynamic = bundle.register(EditorTimelineDynamicCallSites.bind(resolver));
         this.sceneMovie = new TimelineSceneMovieCallSites(bundle);
         this.trackCurve = new TimelineTrackCurveCallSites(bundle);
+        this.parameterGroup = new TimelineParameterGroupCallSites(bundle);
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
     }
 
@@ -42,6 +44,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
 
     TimelineTrackCurveCallSites trackCurve() {
         return trackCurve;
+    }
+
+    TimelineParameterGroupCallSites parameterGroup() {
+        return parameterGroup;
     }
 
     TimelineEditLifecycleCallSites editLifecycle() {
@@ -128,10 +134,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.track-source.class" -> trackCurve.trackSourceClass();
             case "cubism.editor-model.vector2.class" -> sceneMovie.vector2Class();
             case "cubism.editor-model.param-ctrl-group-effect.class" -> editLifecycle.paramCtrlGroupEffectClass();
-            case "cubism.editor-model.effect-parameter.class" -> trackCurve.effectParameterClass();
-            case "cubism.editor-model.mv-parameter-group.class" -> trackCurve.mvParameterGroupClass();
-            case "cubism.editor-model.effect-visual-default.class" -> trackCurve.effectVisualDefaultClass();
-            case "cubism.editor-model.attr-i.class" -> trackCurve.attrIClass();
+            case "cubism.editor-model.effect-parameter.class" -> parameterGroup.effectParameterClass();
+            case "cubism.editor-model.mv-parameter-group.class" -> parameterGroup.mvParameterGroupClass();
+            case "cubism.editor-model.effect-visual-default.class" -> parameterGroup.effectVisualDefaultClass();
+            case "cubism.editor-model.attr-i.class" -> parameterGroup.attrIClass();
             default ->
                 throw new VerifiedAccessException(
                         alias,
