@@ -561,6 +561,28 @@ tasks.register<Exec>("checkPythonTypecheck") {
     commandLine("python3", "scripts/check_python_typecheck.py")
 }
 
+/*
+ * Fail-closed file and function size ratchet gate for scripts/ (.py and .sh).
+ * Blocks new oversized scripts (>1000 lines) and Python functions (>250 lines) while locking
+ * pre-existing legacy monoliths to monotonically decreasing ceilings.
+ */
+tasks.register<Exec>("checkScriptRatchets") {
+    group = "verification"
+    description =
+        "Enforces fail-closed file and Python function size ratchets across non-test scripts/ files."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/check_script_ratchets.py",
+        "scripts/boundaries/script-ratchets.json",
+        fileTree("scripts") {
+            include("**/*.py", "**/*.sh")
+            exclude("test/**", "**/__pycache__/**")
+        },
+    )
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/check_script_ratchets.py")
+}
+
 tasks.register<Exec>("checkFormattingCoverage") {
     group = "verification"
     description =

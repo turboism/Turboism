@@ -385,28 +385,15 @@ def _apply_linux_landlock(
     return abi
 
 
-def _install_runtime_sandbox(
-    sandbox_mode: str,
-    allowed_write_roots: tuple[Path, ...],
+def _configure_os_sandbox_backend(
     os_backend: str,
+    canonical_write_roots: tuple[Path, ...],
+    canonical_read_only_roots: tuple[Path, ...],
+    worker_perms: frozenset[str],
+    allowed_tcp_connect_ports: tuple[int, ...],
     *,
-    fail_closed: bool = False,
-    worker_perms: frozenset[str] = frozenset(),
-    workers_root: Path | None = None,
-    allowed_tcp_connect_ports: tuple[int, ...] = (),
-    read_only_roots: tuple[Path, ...] = (),
+    fail_closed: bool,
 ) -> tuple[bool, str]:
-    global _SANDBOX_INSTALLED
-    if _SANDBOX_INSTALLED or sandbox_mode != "enforced":
-        return (False, "disabled")
-    _SANDBOX_INSTALLED = True
-
-    canonical_write_roots = tuple(Path(os.path.realpath(str(p))) for p in allowed_write_roots)
-    canonical_workers_root = (
-        Path(os.path.realpath(str(workers_root))) if workers_root is not None else None
-    )
-    canonical_read_only_roots = tuple(Path(os.path.realpath(str(p))) for p in read_only_roots)
-
     os_confined = False
     active_backend = "audit-hook-only"
 
@@ -459,40 +446,24 @@ def _install_runtime_sandbox(
             f"Python worker OS sandbox backend '{os_backend}' is not confined and fail-closed policy is enabled"
         )
 
-    sealed_worker_perms = frozenset(str(p) for p in worker_perms)
-    allow_file_write = _PERM_FILE_WRITE in sealed_worker_perms
-    allow_network_fetch = _PERM_NETWORK_FETCH in sealed_worker_perms
-    allow_process_run = _PERM_PROCESS_RUN in sealed_worker_perms
-    native_load_events = _NATIVE_LOAD_AUDIT_EVENTS
-    subprocess_events = _SUBPROCESS_AUDIT_EVENTS
-    network_events = _NETWORK_AUDIT_EVENTS
-    fs_mutation_spec = dict(_FS_MUTATION_EVENT_SPEC)
-    fs_mutation_path_dir_fd_pairs = dict(_FS_MUTATION_PATH_DIR_FD_PAIRS)
-    fs_mutation_events = frozenset(fs_mutation_spec.keys())
-    fs_mutation_target_indices = dict(_FS_MUTATION_TARGET_INDICES)
-    write_open_flags = int(_WRITE_OPEN_FLAGS)
-    perm_file_write = _PERM_FILE_WRITE
-    perm_network_fetch = _PERM_NETWORK_FETCH
-    perm_process_run = _PERM_PROCESS_RUN
+    return (os_confined, active_backend)
+
+
+def _build_sealed_path_resolvers() -> tuple[Any, Any, Any, Any]:
     is_raw_int_fd = _is_raw_int_fd
-    is_within_roots = _is_within_roots
     path_cls = Path
     realpath_fn = os.path.realpath
-    abspath_fn = os.path.abspath
     readlink_fn = os.readlink
     fspath_fn = os.fspath
     fsdecode_fn = os.fsdecode
     isabs_fn = os.path.isabs
     join_fn = os.path.join
-    raw_os_open = os.open
     platform_str = sys.platform
     fcntl_fn = _fcntl.fcntl if _fcntl is not None else None
     f_getpath_cmd = getattr(_fcntl, "F_GETPATH", _DARWIN_F_GETPATH) if _fcntl is not None else None
     darwin_maxpathlen = _DARWIN_MAXPATHLEN
     deleted_fd_suffix = _LINUX_DELETED_FD_SUFFIX
     pathlike_cls = os.PathLike
-    symlink_src_types = (str, bytes, os.PathLike)
-    permission_error_cls = PermissionError
 
     def _sealed_resolve_fd_path(fd: int) -> Path | None:
         if not is_raw_int_fd(fd) or fd < 0:
@@ -597,11 +568,37 @@ def _install_runtime_sandbox(
             return not isabs_fn(candidate)
         return True
 
+    return (
+        _sealed_resolve_fd_path,
+        _sealed_resolve_audit_path,
+        _sealed_resolve_path_with_dir_fd,
+        _is_non_absolute_open_path,
+    )
+
+
+def _build_guarded_os_open(
+    canonical_write_roots: tuple[Path, ...],
+    canonical_workers_root: Path | None,
+    canonical_read_only_roots: tuple[Path, ...],
+    *,
+    allow_file_write: bool,
+    resolve_path_with_dir_fd: Any,
+) -> Any:
+    write_open_flags = int(_WRITE_OPEN_FLAGS)
+    perm_file_write = _PERM_FILE_WRITE
+    is_within_roots = _is_within_roots
+    abspath_fn = os.path.abspath
+    fspath_fn = os.fspath
+    isabs_fn = os.path.isabs
+    raw_os_open = os.open
+    pathlike_cls = os.PathLike
+    permission_error_cls = PermissionError
+
     def _guarded_os_open(
         path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
     ) -> int:
         if dir_fd is not None:
-            resolved = _sealed_resolve_path_with_dir_fd(path, dir_fd)
+            resolved = resolve_path_with_dir_fd(path, dir_fd)
             if resolved is None:
                 raise permission_error_cls(
                     f"Turboism sandbox blocked os.open({path!r}) with unverifiable dir_fd={dir_fd!r}: "
@@ -646,6 +643,272 @@ def _install_runtime_sandbox(
             norm_path = abspath_fn(norm_path)
         return raw_os_open(norm_path, flags, mode)
 
+    return _guarded_os_open
+
+
+def _build_audit_open_checker(
+    canonical_write_roots: tuple[Path, ...],
+    canonical_workers_root: Path | None,
+    canonical_read_only_roots: tuple[Path, ...],
+    *,
+    allow_file_write: bool,
+    resolve_fd_path: Any,
+    resolve_audit_path: Any,
+    is_non_absolute_open_path: Any,
+) -> Any:
+    write_open_flags = int(_WRITE_OPEN_FLAGS)
+    perm_file_write = _PERM_FILE_WRITE
+    is_raw_int_fd = _is_raw_int_fd
+    is_within_roots = _is_within_roots
+    permission_error_cls = PermissionError
+
+    def _check_open_event(args: tuple[Any, ...]) -> None:
+        raw_path, mode = args[0], args[1]
+        flags = args[2] if len(args) >= 3 and isinstance(args[2], int) else 0
+        is_write = (isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))) or bool(
+            flags & write_open_flags
+        )
+        if mode is None and not is_raw_int_fd(raw_path) and is_non_absolute_open_path(raw_path):
+            if is_write:
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked relative-path low-level open write ({raw_path!r}): "
+                    "cannot verify dir_fd target against workspace and read-only boundaries"
+                )
+            if canonical_workers_root is not None:
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked relative-path low-level open ({raw_path!r}): "
+                    "cannot verify dir_fd target against cross-worker isolation boundaries"
+                )
+        roots = canonical_write_roots
+        resolved_open = (
+            resolve_fd_path(raw_path) if is_raw_int_fd(raw_path) else resolve_audit_path(raw_path)
+        )
+        if (
+            canonical_workers_root is not None
+            and resolved_open is not None
+            and is_within_roots(resolved_open, (canonical_workers_root,))
+            and not is_within_roots(resolved_open, roots)
+        ):
+            raise permission_error_cls(
+                f"Turboism sandbox blocked cross-worker access ({resolved_open}): "
+                "sibling worker directories and SharedMemoryArena files are isolated"
+            )
+        if is_write and canonical_read_only_roots:
+            if is_raw_int_fd(raw_path) and resolved_open is None:
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked write via unverifiable integer file descriptor ({raw_path}): "
+                    "cannot verify read-only protected path boundaries"
+                )
+            if resolved_open is not None and is_within_roots(
+                resolved_open, canonical_read_only_roots
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
+                    "plugin install, vendor, and SDK directories are immutable"
+                )
+        if is_write and not allow_file_write:
+            if is_raw_int_fd(raw_path):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked write via unchecked integer file descriptor ({raw_path}): "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+            if resolved_open is None or not is_within_roots(resolved_open, roots):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem write outside workspace ({resolved_open or raw_path!r}): "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+
+    return _check_open_event
+
+
+def _build_audit_fs_mutation_checker(
+    canonical_write_roots: tuple[Path, ...],
+    canonical_workers_root: Path | None,
+    canonical_read_only_roots: tuple[Path, ...],
+    *,
+    allow_file_write: bool,
+    resolve_audit_path: Any,
+    resolve_path_with_dir_fd: Any,
+) -> Any:
+    fs_mutation_spec = dict(_FS_MUTATION_EVENT_SPEC)
+    fs_mutation_path_dir_fd_pairs = dict(_FS_MUTATION_PATH_DIR_FD_PAIRS)
+    fs_mutation_target_indices = dict(_FS_MUTATION_TARGET_INDICES)
+    perm_file_write = _PERM_FILE_WRITE
+    is_raw_int_fd = _is_raw_int_fd
+    is_within_roots = _is_within_roots
+    path_cls = Path
+    realpath_fn = os.path.realpath
+    fsdecode_fn = os.fsdecode
+    isabs_fn = os.path.isabs
+    join_fn = os.path.join
+    symlink_src_types = (str, bytes, os.PathLike)
+    permission_error_cls = PermissionError
+
+    def _check_fs_mutation_event(event: str, args: tuple[Any, ...]) -> None:
+        path_indices, dir_fd_indices = fs_mutation_spec[event]
+        pairs = fs_mutation_path_dir_fd_pairs.get(event, tuple((idx, None) for idx in path_indices))
+        mutated_indices = fs_mutation_target_indices.get(event, path_indices)
+        roots = canonical_write_roots
+        for idx, dir_fd_idx in pairs:
+            if idx >= len(args):
+                continue
+            arg = args[idx]
+            dir_fd_arg = (
+                args[dir_fd_idx] if dir_fd_idx is not None and dir_fd_idx < len(args) else None
+            )
+            has_dir_fd = dir_fd_arg is not None and (
+                not is_raw_int_fd(dir_fd_arg) or dir_fd_arg != -1
+            )
+            target = resolve_path_with_dir_fd(arg, dir_fd_arg)
+            is_mutated_arg = idx in mutated_indices
+            if target is None:
+                if (
+                    is_mutated_arg
+                    and (is_raw_int_fd(arg) or has_dir_fd)
+                    and (canonical_read_only_roots or canonical_workers_root is not None)
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked filesystem mutation ({event}) with unverifiable "
+                        "file descriptor or dir_fd: cannot verify read-only and cross-worker boundaries"
+                    )
+                continue
+            if (
+                canonical_workers_root is not None
+                and is_within_roots(target, (canonical_workers_root,))
+                and not is_within_roots(target, roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked cross-worker filesystem operation ({event}: {target}): "
+                    "sibling worker directories and SharedMemoryArena files are isolated"
+                )
+            if (
+                is_mutated_arg
+                and canonical_read_only_roots
+                and is_within_roots(target, canonical_read_only_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
+                    "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
+                )
+        if allow_file_write:
+            return
+        for idx in dir_fd_indices:
+            if idx < len(args) and is_raw_int_fd(args[idx]) and args[idx] >= 0:
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem mutation ({event}) with dir_fd={args[idx]}: "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+        for idx in path_indices:
+            if idx >= len(args):
+                continue
+            arg = args[idx]
+            if is_raw_int_fd(arg):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem mutation ({event}) on raw file descriptor {arg}: "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+            target = resolve_audit_path(arg)
+            if target is None or not is_within_roots(target, roots):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem mutation ({event}: {target or arg!r}): "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+        if event == "os.symlink" and len(args) >= 2:
+            raw_src, raw_dst = args[0], args[1]
+            dst_path = resolve_audit_path(raw_dst)
+            if dst_path is not None and isinstance(raw_src, symlink_src_types):
+                try:
+                    src_str = fsdecode_fn(raw_src)
+                    if isabs_fn(src_str):
+                        link_target = path_cls(realpath_fn(src_str))
+                    else:
+                        link_target = path_cls(realpath_fn(join_fn(str(dst_path.parent), src_str)))
+                except (TypeError, ValueError, OSError):
+                    link_target = None
+                if link_target is None or not is_within_roots(link_target, roots):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked symlink targeting path outside workspace ({link_target}): "
+                        f"missing declared permission '{perm_file_write}'"
+                    )
+
+    return _check_fs_mutation_event
+
+
+def _install_runtime_sandbox(
+    sandbox_mode: str,
+    allowed_write_roots: tuple[Path, ...],
+    os_backend: str,
+    *,
+    fail_closed: bool = False,
+    worker_perms: frozenset[str] = frozenset(),
+    workers_root: Path | None = None,
+    allowed_tcp_connect_ports: tuple[int, ...] = (),
+    read_only_roots: tuple[Path, ...] = (),
+) -> tuple[bool, str]:
+    global _SANDBOX_INSTALLED
+    if _SANDBOX_INSTALLED or sandbox_mode != "enforced":
+        return (False, "disabled")
+    _SANDBOX_INSTALLED = True
+
+    canonical_write_roots = tuple(Path(os.path.realpath(str(p))) for p in allowed_write_roots)
+    canonical_workers_root = (
+        Path(os.path.realpath(str(workers_root))) if workers_root is not None else None
+    )
+    canonical_read_only_roots = tuple(Path(os.path.realpath(str(p))) for p in read_only_roots)
+
+    os_confined, active_backend = _configure_os_sandbox_backend(
+        os_backend,
+        canonical_write_roots,
+        canonical_read_only_roots,
+        worker_perms,
+        allowed_tcp_connect_ports,
+        fail_closed=fail_closed,
+    )
+
+    sealed_worker_perms = frozenset(str(p) for p in worker_perms)
+    allow_file_write = _PERM_FILE_WRITE in sealed_worker_perms
+    allow_network_fetch = _PERM_NETWORK_FETCH in sealed_worker_perms
+    allow_process_run = _PERM_PROCESS_RUN in sealed_worker_perms
+    native_load_events = _NATIVE_LOAD_AUDIT_EVENTS
+    subprocess_events = _SUBPROCESS_AUDIT_EVENTS
+    network_events = _NETWORK_AUDIT_EVENTS
+    fs_mutation_events = frozenset(_FS_MUTATION_EVENT_SPEC.keys())
+    perm_network_fetch = _PERM_NETWORK_FETCH
+    perm_process_run = _PERM_PROCESS_RUN
+    permission_error_cls = PermissionError
+
+    (
+        resolve_fd_path,
+        resolve_audit_path,
+        resolve_path_with_dir_fd,
+        is_non_absolute_open_path,
+    ) = _build_sealed_path_resolvers()
+
+    _guarded_os_open = _build_guarded_os_open(
+        canonical_write_roots,
+        canonical_workers_root,
+        canonical_read_only_roots,
+        allow_file_write=allow_file_write,
+        resolve_path_with_dir_fd=resolve_path_with_dir_fd,
+    )
+    _check_open_event = _build_audit_open_checker(
+        canonical_write_roots,
+        canonical_workers_root,
+        canonical_read_only_roots,
+        allow_file_write=allow_file_write,
+        resolve_fd_path=resolve_fd_path,
+        resolve_audit_path=resolve_audit_path,
+        is_non_absolute_open_path=is_non_absolute_open_path,
+    )
+    _check_fs_mutation_event = _build_audit_fs_mutation_checker(
+        canonical_write_roots,
+        canonical_workers_root,
+        canonical_read_only_roots,
+        allow_file_write=allow_file_write,
+        resolve_audit_path=resolve_audit_path,
+        resolve_path_with_dir_fd=resolve_path_with_dir_fd,
+    )
+
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
         if event in native_load_events:
             raise permission_error_cls(
@@ -670,158 +933,11 @@ def _install_runtime_sandbox(
             return
 
         if event == "open" and len(args) >= 2:
-            raw_path, mode = args[0], args[1]
-            flags = args[2] if len(args) >= 3 and isinstance(args[2], int) else 0
-            is_write = (
-                isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))
-            ) or bool(flags & write_open_flags)
-            if (
-                mode is None
-                and not is_raw_int_fd(raw_path)
-                and _is_non_absolute_open_path(raw_path)
-            ):
-                if is_write:
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked relative-path low-level open write ({raw_path!r}): "
-                        "cannot verify dir_fd target against workspace and read-only boundaries"
-                    )
-                if canonical_workers_root is not None:
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked relative-path low-level open ({raw_path!r}): "
-                        "cannot verify dir_fd target against cross-worker isolation boundaries"
-                    )
-            roots = canonical_write_roots
-            resolved_open = (
-                _sealed_resolve_fd_path(raw_path)
-                if is_raw_int_fd(raw_path)
-                else _sealed_resolve_audit_path(raw_path)
-            )
-            if (
-                canonical_workers_root is not None
-                and resolved_open is not None
-                and is_within_roots(resolved_open, (canonical_workers_root,))
-                and not is_within_roots(resolved_open, roots)
-            ):
-                raise permission_error_cls(
-                    f"Turboism sandbox blocked cross-worker access ({resolved_open}): "
-                    "sibling worker directories and SharedMemoryArena files are isolated"
-                )
-            if is_write and canonical_read_only_roots:
-                if is_raw_int_fd(raw_path) and resolved_open is None:
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked write via unverifiable integer file descriptor ({raw_path}): "
-                        "cannot verify read-only protected path boundaries"
-                    )
-                if resolved_open is not None and is_within_roots(
-                    resolved_open, canonical_read_only_roots
-                ):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
-                        "plugin install, vendor, and SDK directories are immutable"
-                    )
-            if is_write and not allow_file_write:
-                if is_raw_int_fd(raw_path):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked write via unchecked integer file descriptor ({raw_path}): "
-                        f"missing declared permission '{perm_file_write}'"
-                    )
-                if resolved_open is None or not is_within_roots(resolved_open, roots):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked filesystem write outside workspace ({resolved_open or raw_path!r}): "
-                        f"missing declared permission '{perm_file_write}'"
-                    )
+            _check_open_event(args)
             return
 
         if event in fs_mutation_events:
-            path_indices, dir_fd_indices = fs_mutation_spec[event]
-            pairs = fs_mutation_path_dir_fd_pairs.get(
-                event, tuple((idx, None) for idx in path_indices)
-            )
-            mutated_indices = fs_mutation_target_indices.get(event, path_indices)
-            roots = canonical_write_roots
-            for idx, dir_fd_idx in pairs:
-                if idx >= len(args):
-                    continue
-                arg = args[idx]
-                dir_fd_arg = (
-                    args[dir_fd_idx] if dir_fd_idx is not None and dir_fd_idx < len(args) else None
-                )
-                has_dir_fd = dir_fd_arg is not None and (
-                    not is_raw_int_fd(dir_fd_arg) or dir_fd_arg != -1
-                )
-                target = _sealed_resolve_path_with_dir_fd(arg, dir_fd_arg)
-                is_mutated_arg = idx in mutated_indices
-                if target is None:
-                    if (
-                        is_mutated_arg
-                        and (is_raw_int_fd(arg) or has_dir_fd)
-                        and (canonical_read_only_roots or canonical_workers_root is not None)
-                    ):
-                        raise permission_error_cls(
-                            f"Turboism sandbox blocked filesystem mutation ({event}) with unverifiable "
-                            "file descriptor or dir_fd: cannot verify read-only and cross-worker boundaries"
-                        )
-                    continue
-                if (
-                    canonical_workers_root is not None
-                    and is_within_roots(target, (canonical_workers_root,))
-                    and not is_within_roots(target, roots)
-                ):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked cross-worker filesystem operation ({event}: {target}): "
-                        "sibling worker directories and SharedMemoryArena files are isolated"
-                    )
-                if (
-                    is_mutated_arg
-                    and canonical_read_only_roots
-                    and is_within_roots(target, canonical_read_only_roots)
-                ):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
-                        "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
-                    )
-            if allow_file_write:
-                return
-            for idx in dir_fd_indices:
-                if idx < len(args) and is_raw_int_fd(args[idx]) and args[idx] >= 0:
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked filesystem mutation ({event}) with dir_fd={args[idx]}: "
-                        f"missing declared permission '{perm_file_write}'"
-                    )
-            for idx in path_indices:
-                if idx >= len(args):
-                    continue
-                arg = args[idx]
-                if is_raw_int_fd(arg):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked filesystem mutation ({event}) on raw file descriptor {arg}: "
-                        f"missing declared permission '{perm_file_write}'"
-                    )
-                target = _sealed_resolve_audit_path(arg)
-                if target is None or not is_within_roots(target, roots):
-                    raise permission_error_cls(
-                        f"Turboism sandbox blocked filesystem mutation ({event}: {target or arg!r}): "
-                        f"missing declared permission '{perm_file_write}'"
-                    )
-            if event == "os.symlink" and len(args) >= 2:
-                raw_src, raw_dst = args[0], args[1]
-                dst_path = _sealed_resolve_audit_path(raw_dst)
-                if dst_path is not None and isinstance(raw_src, symlink_src_types):
-                    try:
-                        src_str = fsdecode_fn(raw_src)
-                        if isabs_fn(src_str):
-                            link_target = path_cls(realpath_fn(src_str))
-                        else:
-                            link_target = path_cls(
-                                realpath_fn(join_fn(str(dst_path.parent), src_str))
-                            )
-                    except (TypeError, ValueError, OSError):
-                        link_target = None
-                    if link_target is None or not is_within_roots(link_target, roots):
-                        raise permission_error_cls(
-                            f"Turboism sandbox blocked symlink targeting path outside workspace ({link_target}): "
-                            f"missing declared permission '{perm_file_write}'"
-                        )
+            _check_fs_mutation_event(event, args)
 
     os.open = _guarded_os_open  # type: ignore[assignment]
     for _native_mod_name in (os.name, "posix", "nt"):
