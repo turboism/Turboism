@@ -163,7 +163,7 @@
     ":plugins:external-psd-edit": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": 1844
+        "dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": 1842
       }
     },
     ":plugins:frame-animation-import": 1000,
@@ -202,7 +202,7 @@
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
         "dev/turboism/plugin/mcp/domain/session/McpParameterDomain.java": 2030,
         "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1238,
-        "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1047,
+        "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/domain/session/McpTools.java": 1821,
         "dev/turboism/plugin/mcp/domain/validation/McpGeometryValidationDomain.java": 1608,
