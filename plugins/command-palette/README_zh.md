@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.12` |
+| 版本 | `0.68.13` |
 | 插件 ID | `dev.turboism.plugin.command-palette` |
 | 分类 | `workflow` |
 | 标签 | launcher, commands, shortcut |
@@ -53,7 +53,7 @@ interface: swing
 
 ## 安装与启用
 
-随 Turboism 正式发行包捆绑提供。可在安装器中勾选或在 **插件管理** 中启用与禁用。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。可在安装器中勾选，或在**插件管理**中启用、禁用或卸载。
 
 ## 使用方法
 
@@ -117,6 +117,10 @@ interface: swing
 | 按 Enter 后命令或操作未执行 | 查看宿主日志；当执行被拒绝或失败时会记录结果状态。 |
 
 ## 更新日志
+
+### 0.68.13
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.12
 

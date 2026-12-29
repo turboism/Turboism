@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.deformer-batch-rename` |
 | 分类 | `modeling` |
 | 标签 | deformer, rename, batch-edit |
@@ -44,7 +44,7 @@ interface: swing
 
 ## 安装与启用
 
-运行 `./gradlew :plugins:deformer-batch-rename:jar` 构建，在 Turboism 插件管理中安装 JAR 并启用。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。
 
 ## 使用方法
 
@@ -98,6 +98,10 @@ interface: swing
 请先打开模型。预览期间若切换模型或修改层级、名称、参数绑定，请取消并重新打开预览；确认时发现预览已过期会拒绝本次修改。失败时查看插件日志中的事务结果。
 
 ## 更新日志
+
+### 0.68.9
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.1
 

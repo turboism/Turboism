@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.geometric-mesh-layout
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.geometric-mesh-layout` |
 | カテゴリ | `modeling` |
 | タグ | mesh, artmesh, editing |
@@ -44,7 +44,7 @@ Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
 
 ## インストールと有効化
 
-Turboism 公式配布パッケージに同梱されています。プラグイン管理で有効・無効を切り替えます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 
@@ -81,6 +81,10 @@ Turboism 公式配布パッケージに同梱されています。プラグイ�
 ボタンが表示されない場合は、単一のアートメッシュでメッシュ編集モードに入っていることを確認してください。
 
 ## 変更履歴
+
+### 0.68.8
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.1.0
 

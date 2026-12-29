@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Imports supported GLB, glTF, OBJ and model ZIP packages as native Cubism meshes 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.10` |
+| Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.model-import-3d` |
 | Category | `workflow` |
 | Tags | 3d, glb, gltf, obj, import |
@@ -93,7 +93,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Bundled with the official Turboism distribution; select **3D Model Import** in the installer or enable it in **Plugin Management**. For local builds, run `./gradlew :plugins:model-import-3d:jar --offline`. The JAR contains the SDK-only importer and excludes HostProbe, Turboism runtime and official Editor classes. Host validation uses isolated queued sessions. Unit tests that exercise large local 3D model fixtures (`artifacts/` and `build/model-import-3d-inputs/`) skip via JUnit `Assumptions` on clean checkouts; stage or symlink the directories (or set `TURBOISM_IMPORT_3D_ARTIFACTS` / `TURBOISM_IMPORT_3D_INPUTS`) to run them, and pass `-Pturboism.requireImport3dFixtures=true` (or `TURBOISM_REQUIRE_IMPORT_3D_FIXTURES=true`) to fail if any fixture is missing.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Select **3D Model Import** in the installer or enable it in **Plugin Management**. For local builds, run `./gradlew :plugins:model-import-3d:jar --offline`. The JAR contains the SDK-only importer and excludes HostProbe, Turboism runtime and official Editor classes. Host validation uses isolated queued sessions. Unit tests that exercise large local 3D model fixtures (`artifacts/` and `build/model-import-3d-inputs/`) skip via JUnit `Assumptions` on clean checkouts; stage or symlink the directories (or set `TURBOISM_IMPORT_3D_ARTIFACTS` / `TURBOISM_IMPORT_3D_INPUTS`) to run them, and pass `-Pturboism.requireImport3dFixtures=true` (or `TURBOISM_REQUIRE_IMPORT_3D_FIXTURES=true`) to fail if any fixture is missing.
 
 ## How to use
 
@@ -137,6 +137,10 @@ Plugin metadata names and descriptions have five language catalogs; the import d
 If the menu is missing, confirm that this development JAR is installed and enabled. If import is rejected, check the canvas size, file size and supported geometry/material limits above. Open the intended target model and start again after switching documents. At 0 / 0, adjust both angle parameters to see the side faces. File-picker cancellation makes no model changes.
 
 ## Changelog
+
+### 0.68.11
+
+- Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.10
 

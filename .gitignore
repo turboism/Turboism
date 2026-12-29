@@ -57,6 +57,11 @@ turboism.*.config.json
 .artifacts/
 .research-artifacts/
 
+# Temporary scratch files never enter the repository (`beta.tmp.json`, `range_en.tmp.md`)
+*.tmp
+*.tmp.*
+*.tmp/
+
 # Spec Kit / spec artifacts — local workflow, not repo contract
 .specify/
 .pi/

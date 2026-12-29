@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-folders
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Creates texture pages by top-level Part folders, recursively splitting overflowi
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-folders` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, auto-layout |
@@ -44,7 +44,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Install the plugin JAR through Turboism plugin management and enable Folder Atlas Layout. Enable a complete-atlas algorithm plugin, such as MaxRects-BSSF, Bitmask Nesting or Dalsoo.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall the installed plugin in **Plugin Management**. Enable a complete-atlas algorithm plugin, such as MaxRects-BSSF, Bitmask Nesting or Dalsoo.
 
 Bitmask Nesting and Dalsoo use material-local mesh contours when available, with an explicit full-image rectangle fallback for unsupported sources. Packing preserves source size without rotation. Folder order guides grouping; spare space is reused across folders and overflowing leaves are filled greedily before new pages are created.
 
@@ -83,6 +83,10 @@ Preview. Current-page-only algorithms are listed but disabled for complete-atlas
 If no algorithm is available, enable a compatible algorithm plugin. If no atlas is open, create or open one for the active model. Use Undo to restore the previous layout.
 
 ## Changelog
+
+### 0.68.7
+
+- Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
 
 ### 0.68.6
 

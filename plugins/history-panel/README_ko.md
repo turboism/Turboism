@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.16` |
+| 버전 | `0.68.17` |
 | 플러그인 ID | `dev.turboism.plugin.historypanel` |
 | 카테고리 | `workflow` |
 | 태그 | history, navigation, floating-window |
@@ -53,7 +53,7 @@ interface: embedded
 
 ## 설치 및 활성화
 
-Turboism Full 릴리스에 포함되어 있습니다. Full 패키지를 설치한 뒤 **플러그인 관리**에서 활성화하거나 비활성화하십시오.
+이 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. Full 패키지 또는 마켓 버전을 설치한 뒤 **플러그인 관리**에서 활성화하거나 비활성화하십시오.
 
 ## 사용 방법
 
@@ -117,6 +117,10 @@ Turboism Full 릴리스에 포함되어 있습니다. Full 패키지를 설치�
 | 패널이 깔끔하게 닫히지 않음 | 플러그인 로그에서 호스트 플로팅 프레임 정리 진단을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.17
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.16
 

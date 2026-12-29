@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.palette-label-style
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.palette-label-style` |
 | カテゴリー | `appearance` |
 | タグ | palette, labels, typography |
@@ -49,7 +49,7 @@ interface: embedded
 
 ## インストールと有効化
 
-この公式プラグインは、まだ公開ストアに掲載されていない**ストア候補**です。マーケットプレイスで公開されるまでの間は、Turboism の公式リリースパッケージを通じてインストールし、**Plugin Management** で有効化してください。このワークフローが不要な場合は、同じウィンドウから無効化またはアンインストールできます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 
@@ -117,6 +117,10 @@ interface: embedded
 | カスタムカラーが拒否される | 提供されるダイアログで、有効な 6 桁の RGB カラーを入力します。 |
 
 ## 変更履歴
+
+### 0.68.7
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.6
 

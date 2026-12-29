@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.42
+version: 0.68.43
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.42` |
+| 版本 | `0.68.43` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 235 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -60,7 +60,7 @@ interface: swing
 
 ## 安装与启用
 
-1. 通过 Turboism 的官方发布包和**插件管理**安装并启用插件。
+1. 通过 Turboism 的官方发布包、**插件市场**或**插件管理**安装并启用插件。
 2. 打开 **Turboism → MCP 连接**。该窗口集中显示当前本地地址以及有界的进程内连接/请求历史。
 3. 将 **stdio 客户端配置** 行复制到本地 MCP 客户端（推荐），将 HTTP **地址** 复制到直连 HTTP 客户端，或将 **给智能体的提示词** 复制给需要自行配置客户端的智能体。默认首选地址为 `http://127.0.0.1:43123/mcp`；若端口已被占用（例如同时运行多个 Cubism 实例），服务器会自动顺延至下一个空闲本地环回端口（可通过插件设置或 `-Dturboism.mcp.autoPortFallback=true|false`、`-Dturboism.mcp.maxPortProbeCount=64` 调整）。stdio 客户端无需感知令牌；直连 HTTP 客户端进行写操作工具调用或关闭会话时，必须携带 `Authorization: Bearer <令牌>`（即插件状态目录中 `mcp.token` 的内容）。
 4. 排查连接时可保持窗口打开，并点击**刷新**读取最新历史记录。
@@ -639,6 +639,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.43
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.42
 

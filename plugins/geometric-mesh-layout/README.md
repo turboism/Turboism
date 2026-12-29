@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.geometric-mesh-layout
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Contributes the Geometric Mesh Layout tool to the native mesh-editing toolbar. C
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.geometric-mesh-layout` |
 | Category | `modeling` |
 | Tags | mesh, artmesh, editing |
@@ -44,7 +44,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Bundled with the official Turboism distribution. Enable or disable it in Plugin Management.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall the installed plugin in **Plugin Management**.
 
 ## How to use
 
@@ -82,6 +82,10 @@ Operates exclusively within single-ArtMesh manual mesh-editing mode.
 If the tool button is not visible, ensure an ArtMesh is open in manual mesh-editing mode and the plugin is enabled.
 
 ## Changelog
+
+### 0.68.8
+
+- Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.7
 

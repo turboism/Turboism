@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor-group-batch
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.2` |
+| 版本 | `0.1.3` |
 | 插件 ID | `dev.turboism.plugin.physics-editor-group-batch` |
 | 分类 | `modeling` |
 | 标签 | physics, editing |
@@ -52,7 +52,7 @@ interface: swing
 
 ## 安装与启用
 
-1. 通过 Turboism 官方发行包或 **插件管理** 安装此插件。
+1. 通过 Turboism 官方发行包、**插件市场** 或 **插件管理** 安装此插件。
 2. 在 **插件管理** 中启用 **Physics Group Batch Control**。
 3. 在 Cubism Editor 中打开 **建模 → 物理/场景混合设置**。
 
@@ -105,6 +105,10 @@ interface: swing
 | 表头显示短横线 | 半选标记表示部分分组启用、部分停用。点击一次即可全部启用。 |
 
 ## 更新日志
+
+### 0.1.3
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.1.2
 

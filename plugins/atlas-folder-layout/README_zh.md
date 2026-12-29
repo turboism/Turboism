@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-folders
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-folders` |
 | 分类 | `modeling` |
 | 标签 | texture-atlas, packing, auto-layout |
@@ -44,7 +44,7 @@ interface: swing
 
 ## 安装与启用
 
-通过 Turboism 插件管理安装插件 JAR，启用文件夹排版插件，以及 MaxRects-BSSF、Bitmask Nesting 或 Dalsoo 等支持完整纹理集的算法插件。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。同时请启用 MaxRects-BSSF、Bitmask Nesting 或 Dalsoo 等支持完整纹理集的算法插件。
 
 Bitmask Nesting 与 Dalsoo 使用图片局部坐标下的网格轮廓；轮廓源不可用时保守回退到完整图片矩形。保持原始尺寸且不旋转。部件树顺序用于优先分组，允许跨文件夹利用剩余空间；叶子文件夹溢出时优先装满已有页，再创建新页。
 
@@ -83,6 +83,10 @@ Bitmask Nesting 与 Dalsoo 使用图片局部坐标下的网格轮廓；轮廓�
 没有可用算法时，先启用兼容的算法插件；没有纹理集时，先为当前模型创建或打开纹理集。使用撤销恢复上一次布局。
 
 ## 更新日志
+
+### 0.68.7
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.6
 

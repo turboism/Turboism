@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.uitheme` |
 | 카테고리 | `appearance` |
 | 태그 | theme, colors, user-interface |
@@ -109,6 +109,10 @@ interface: none
 | 재시작 후 테마가 사라짐 | `ui-theme/selection.cfg`를 확인하고 선택한 사용자 패키지가 플러그인 데이터에 여전히 존재하는지 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.8
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.7
 

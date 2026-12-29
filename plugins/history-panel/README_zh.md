@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.16` |
+| 版本 | `0.68.17` |
 | 插件 ID | `dev.turboism.plugin.historypanel` |
 | 类别 | `workflow` |
 | 标签 | history, navigation, floating-window |
@@ -50,7 +50,7 @@ interface: embedded
 
 ## 安装与启用
 
-本插件包含在 Turboism Full 发布包中。安装 Full 包后，可在**插件管理**中启用或禁用。原生历史操作仍取决于当前精确 Cubism 版本和活动文档是否提供面板显示的能力。
+本插件随 Turboism 捆绑发布，也可通过**插件市场**获取。安装 Full 包或市场版本后，可在**插件管理**中启用或禁用。原生历史操作仍取决于当前精确 Cubism 版本和活动文档是否提供面板显示的能力。
 
 ## 使用方法
 
@@ -114,6 +114,10 @@ interface: embedded
 | 面板无法正常关闭 | 检查插件日志中的宿主浮动窗口销毁诊断。 |
 
 ## 更新日志
+
+### 0.68.17
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.16
 

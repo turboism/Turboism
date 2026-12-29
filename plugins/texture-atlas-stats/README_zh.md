@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-stats` |
 | 类别 | `analysis` |
 | 标签 | texture-atlas, metrics, inspection |
@@ -49,7 +49,7 @@ interface: swing
 
 ## 安装与启用
 
-此官方插件是一个**商店候选项**，尚未作为商店列表发布。在市场发布前，请通过 Turboism 的官方发行包安装它，然后在**插件管理**中启用它。若不再需要此工作流，请在同一窗口中禁用或卸载它。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。
 
 ## 使用方法
 
@@ -103,6 +103,10 @@ interface: swing
 | 显示不可用文本 | 检查 Turboism 日志中是否存在纹理图集会话读取失败。 |
 
 ## 更新日志
+
+### 0.68.10
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.9
 

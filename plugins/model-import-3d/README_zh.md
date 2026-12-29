@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.10` |
+| 版本 | `0.68.11` |
 | 插件 ID | `dev.turboism.plugin.model-import-3d` |
 | 分类 | `workflow` |
 | 标签 | 3d, glb, gltf, obj, import |
@@ -81,7 +81,7 @@ Warp 路径采用密集参数采样；直接源顶点回退路径采用椭圆插
 
 ## 安装与启用
 
-随 Turboism 官方发行包捆绑提供；请在安装器中勾选 **3D 模型导入**，或在 **插件管理** 中启用。本地构建请运行 `./gradlew :plugins:model-import-3d:jar --offline`。构建产物 JAR 仅包含基于 SDK 的导入器，不包含 HostProbe、Turboism 运行时或官方 Editor 类。宿主验证使用隔离的排队会话。依赖本地大型 3D 模型夹具（`artifacts/` 与 `build/model-import-3d-inputs/`）的单元测试在干净检出环境下会通过 JUnit `Assumptions` 自动跳过；如需运行，可暂存或软链接这些目录（或设置 `TURBOISM_IMPORT_3D_ARTIFACTS` / `TURBOISM_IMPORT_3D_INPUTS`），并传入 `-Pturboism.requireImport3dFixtures=true`（或 `TURBOISM_REQUIRE_IMPORT_3D_FIXTURES=true`）以在夹具缺失时强制失败。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。请在安装器中勾选 **3D 模型导入**，或在**插件管理**中启用。本地构建请运行 `./gradlew :plugins:model-import-3d:jar --offline`。构建产物 JAR 仅包含基于 SDK 的导入器，不包含 HostProbe、Turboism 运行时或官方 Editor 类。宿主验证使用隔离的排队会话。依赖本地大型 3D 模型夹具（`artifacts/` 与 `build/model-import-3d-inputs/`）的单元测试在干净检出环境下会通过 JUnit `Assumptions` 自动跳过；如需运行，可暂存或软链接这些目录（或设置 `TURBOISM_IMPORT_3D_ARTIFACTS` / `TURBOISM_IMPORT_3D_INPUTS`），并传入 `-Pturboism.requireImport3dFixtures=true`（或 `TURBOISM_REQUIRE_IMPORT_3D_FIXTURES=true`）以在夹具缺失时强制失败。
 
 ## 使用方法
 
@@ -125,6 +125,10 @@ Warp 路径采用密集参数采样；直接源顶点回退路径采用椭圆插
 如果菜单未显示，请确认该开发 JAR 已安装并处于启用状态。如果导入被拒绝，请对照上文检查画布尺寸、文件大小以及受支持的几何与材质限制。切换文档后请先打开目标模型再重新发起导入。在 0 / 0 角度下，请同时调整两个角度参数以观察侧面。取消文件选择器不会对模型造成任何修改。
 
 ## 更新日志
+
+### 0.68.11
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.10
 

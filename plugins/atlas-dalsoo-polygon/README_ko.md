@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 5.4의 윤곽 패킹 스타일로 Cubism 텍스처 아틀라스 워크플
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | 카테고리 | `modeling` |
 | 태그 | texture-atlas, packing, polygon, auto-layout |
@@ -59,7 +59,7 @@ Cubism 5.4의 윤곽 패킹 스타일로 Cubism 텍스처 아틀라스 워크플
 
 ## 설치 및 활성화
 
-이 공식 플러그인은 **스토어 후보(store candidate)**입니다. Turboism 공식 릴리스 패키지를 통해 설치한 뒤 **플러그인 관리**에서 활성화하십시오.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치된 플러그인의 활성화, 비활성화 또는 제거는 **플러그인 관리(Plugin Management)**에서 수행할 수 있습니다.
 
 ## 사용 방법
 
@@ -141,6 +141,10 @@ Cubism 5.3.03, 동일한 500개 이미지 Geometry 픽스처, 8192×8192 페이�
 | 레이아웃이 적용되지 않음 | Turboism 로그에서 검증 실패 사유를 확인하십시오. 계획은 원자적으로 거부됩니다. |
 
 ## 변경 이력
+
+### 0.68.9
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.8
 

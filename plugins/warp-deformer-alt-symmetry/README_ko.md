@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ ArtMesh 편집에는 별도의 [ArtMesh 미러](../artmesh-mirror/README_ko.md) 
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, warp, editing, symmetry |
@@ -51,7 +51,7 @@ ArtMesh 편집에는 별도의 [ArtMesh 미러](../artmesh-mirror/README_ko.md) 
 
 ## 설치 및 활성화
 
-공식 Turboism 배포판에 포함되어 있습니다. 설치 프로그램에서 선택하거나 **플러그인 관리(Plugin Management)**에서 활성화 및 비활성화할 수 있습니다.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치 프로그램에서 선택하거나 **플러그인 관리(Plugin Management)**에서 활성화, 비활성화 또는 제거할 수 있습니다.
 
 ## 사용 방법
 
@@ -110,6 +110,10 @@ ArtMesh 편집에는 별도의 [ArtMesh 미러](../artmesh-mirror/README_ko.md) 
 | 힌트가 표시되지 않음 | 캔버스 힌트 권한이 부여되어 있고 호스트가 네이티브 힌트 영역을 노출하는지 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.8
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.7
 

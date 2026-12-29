@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.geometric-mesh-layout
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.geometric-mesh-layout` |
 | 分类 | `modeling` |
 | 标签 | mesh, artmesh, editing |
@@ -44,7 +44,7 @@ Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
 
 ## 安装与启用
 
-随 Turboism 官方发行包提供，可在插件管理中启用或停用。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。
 
 ## 使用方法
 
@@ -82,6 +82,10 @@ Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
 如果工具未显示，请确认已选中单个图形网格并进入网格编辑模式。
 
 ## 更新日志
+
+### 0.68.8
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.1.0
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.16` |
+| バージョン | `0.68.17` |
 | プラグイン ID | `dev.turboism.plugin.historypanel` |
 | カテゴリ | `workflow` |
 | タグ | history, navigation, floating-window |
@@ -50,7 +50,7 @@ interface: embedded
 
 ## インストールと有効化
 
-このプラグインは Turboism Full リリースに含まれます。Full パッケージをインストールし、**プラグイン管理**で有効化または無効化してください。ネイティブ履歴操作は、現在の厳密な Cubism バージョンとアクティブなドキュメントで利用可能な機能に従います。
+このプラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。Full パッケージまたはマーケット版をインストールし、**プラグイン管理**で有効化または無効化してください。ネイティブ履歴操作は、現在の厳密な Cubism バージョンとアクティブなドキュメントで利用可能な機能に従います。
 
 ## 使い方
 
@@ -114,6 +114,10 @@ interface: embedded
 | パネルを正常に閉じられない | ホストのフローティングウィンドウ破棄診断をプラグインログで確認してください。 |
 
 ## 変更履歴
+
+### 0.68.17
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.68.16
 

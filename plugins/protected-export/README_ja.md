@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.protected-export` |
 | カテゴリ | `workflow` |
 | タグ | export, protected, candidate |
@@ -50,7 +50,7 @@ interface: swing
 
 ## インストールと有効化
 
-この公式プラグインは**ストア候補**であり、まだストアでは公開されていません。公開までの間は、Turboism の公式リリースパッケージからインストールし、**プラグイン管理**で有効化してください。不要なときは同じ画面で無効化またはアンインストールできます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 
@@ -96,6 +96,10 @@ interface: swing
 - **復元の失敗や拒否**はフェーズ付きで記録されます。失敗箇所の前後にあるプラグインログでフェーズを特定してください。
 
 ## 変更履歴
+
+### 0.68.9
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.8
 

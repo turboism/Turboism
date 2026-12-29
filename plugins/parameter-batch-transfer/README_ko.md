@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.10` |
+| 버전 | `0.68.11` |
 | 플러그인 ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | 카테고리 | `modeling` |
 | 태그 | parameter, batch-edit, transfer |
@@ -109,6 +109,10 @@ interface: swing
 | 전송이 건너뛰어짐 | 대상 유효성, 선택 상태 및 거부된 행에 대한 상태 알림을 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.11
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.10
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.1` |
+| バージョン | `0.1.2` |
 | プラグイン ID | `dev.turboism.plugin.physics-gif-recorder` |
 | カテゴリ | `modeling` |
 | タグ | physics, simulation, recording |
@@ -53,7 +53,7 @@ interface: swing
 
 ## インストールと有効化
 
-1. Turboism 公式リリースパッケージまたは **プラグイン管理** からインストールします。
+1. Turboism 公式リリースパッケージ、**プラグインマーケット**、または **プラグイン管理** からインストールします。
 2. **プラグイン管理** で **Physics GIF Recorder** を有効にします。
 3. **モデリング → 物理演算・シーンブレンド設定** を開き、プレビュー領域にフォーカスを当てます。
 
@@ -111,6 +111,10 @@ interface: swing
 | ディスクや権限エラーで書き出しに失敗する | 書き込み可能な出力フォルダを選択してください。破棄またはプレビュー終了まで取得フレームは保持されます。 |
 
 ## 変更履歴
+
+### 0.1.2
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.1.1
 

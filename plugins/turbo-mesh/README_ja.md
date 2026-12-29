@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.5
+version: 0.1.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.5` |
+| バージョン | `0.1.6` |
 | プラグイン ID | `dev.turboism.plugin.turbo-mesh` |
 | カテゴリ | `modeling` |
 | タグ | mesh, artmesh, editing |
@@ -52,7 +52,7 @@ interface: embedded
 
 ## インストールと有効化
 
-この公式プラグインは **store candidate** であり、まだ公開されたストア掲載ではありません。マーケットプレイス公開までは Turboism の公式リリースパッケージ経由でインストールし、**プラグイン管理** で有効化してください。不要になった場合は同じウィンドウから無効化またはアンインストールできます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 

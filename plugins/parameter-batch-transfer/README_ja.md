@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.10` |
+| バージョン | `0.68.11` |
 | プラグイン ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | カテゴリー | `modeling` |
 | タグ | parameter, batch-edit, transfer |
@@ -49,7 +49,7 @@ interface: swing
 
 ## インストールと有効化
 
-この公式プラグインは、まだ公開ストアに掲載されていない**ストア候補**です。マーケットプレイスで公開されるまでの間は、Turboism の公式リリースパッケージを通じてインストールし、**Plugin Management** で有効化してください。このワークフローが不要な場合は、同じウィンドウから無効化またはアンインストールできます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 
@@ -109,6 +109,10 @@ interface: swing
 | 転送がスキップされる | 転送先の有効性、選択状態、状態通知にある拒否された行を確認します。 |
 
 ## 変更履歴
+
+### 0.68.11
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.10
 

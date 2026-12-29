@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.10` |
+| バージョン | `0.68.11` |
 | プラグイン ID | `dev.turboism.plugin.model-import-3d` |
 | カテゴリ | `workflow` |
 | タグ | 3d, glb, gltf, obj, import |
@@ -81,7 +81,7 @@ Warp パスは高密度パラメータサンプリングを使用します。直
 
 ## インストールと有効化
 
-Turboism 公式ディストリビューションに同梱されています。インストーラーで **3D モデルのインポート** を選択するか、**プラグイン管理** から有効化してください。ローカルビルドは `./gradlew :plugins:model-import-3d:jar --offline` を実行します。JAR には SDK のみに依存するインポーターが含まれ、HostProbe、Turboism ランタイム、公式 Editor クラスは含まれません。大規模ローカル 3D フィクスチャ（`artifacts/` および `build/model-import-3d-inputs/`）を使う単体テストは、クリーンチェックアウト環境では JUnit `Assumptions` によりスキップされます。実行する場合はディレクトリを配置・シンボリックリンク（または `TURBOISM_IMPORT_3D_ARTIFACTS` / `TURBOISM_IMPORT_3D_INPUTS` を設定）し、欠落時に失敗させたい場合は `-Pturboism.requireImport3dFixtures=true`（または `TURBOISM_REQUIRE_IMPORT_3D_FIXTURES=true`）を指定してください。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストーラーで **3D モデルのインポート** を選択するか、**プラグイン管理**から有効化してください。ローカルビルドは `./gradlew :plugins:model-import-3d:jar --offline` を実行します。JAR には SDK のみに依存するインポーターが含まれ、HostProbe、Turboism ランタイム、公式 Editor クラスは含まれません。大規模ローカル 3D フィクスチャ（`artifacts/` および `build/model-import-3d-inputs/`）を使う単体テストは、クリーンチェックアウト環境では JUnit `Assumptions` によりスキップされます。実行する場合はディレクトリを配置・シンボリックリンク（または `TURBOISM_IMPORT_3D_ARTIFACTS` / `TURBOISM_IMPORT_3D_INPUTS` を設定）し、欠落時に失敗させたい場合は `-Pturboism.requireImport3dFixtures=true`（または `TURBOISM_REQUIRE_IMPORT_3D_FIXTURES=true`）を指定してください。
 
 ## 使い方
 
@@ -125,6 +125,10 @@ Turboism 公式ディストリビューションに同梱されています。�
 メニューが表示されない場合は、この開発 JAR がインストール・有効化されているか確認してください。インポートが拒否される場合は、上記のキャンバスサイズ、ファイルサイズ、対応ジオメトリ／マテリアル制限を確認してください。ドキュメントを切り替えた後は、対象モデルを開き直してから再実行してください。角度 0 / 0 では両方の角度パラメータを動かすと側面を確認できます。ファイル選択をキャンセルした場合、モデルは一切変更されません。
 
 ## 変更履歴
+
+### 0.68.11
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.68.10
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, warp, editing, symmetry, boundingbox |
@@ -51,7 +51,7 @@ interface: none
 
 ## 설치 및 활성화
 
-Turboism 배포판에 기본 포함되어 있습니다. 플러그인 관리 화면에서 활성화하거나 비활성화할 수 있으며 활성화 상태에서만 오버레이 버튼이 표시됩니다.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. **플러그인 관리**에서 활성화, 비활성화 또는 제거할 수 있으며 활성화 상태에서만 오버레이 버튼이 표시됩니다.
 
 ## 사용 방법
 
@@ -88,6 +88,10 @@ Turboism 배포판에 기본 포함되어 있습니다. 플러그인 관리 화�
 - 대상이 차단으로 보고되면 알림에 표시된 타입화 사유(잠금 상태, Glue 존재, 보간 편집 컨텍스트, 보정 불가)를 확인하십시오.
 
 ## 변경 이력
+
+### 0.68.7
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.6
 

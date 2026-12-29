@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.protected-export` |
 | 카테고리 | `workflow` |
 | 태그 | export, protected, candidate |
@@ -100,6 +100,10 @@ interface: swing
 - **복원 실패 및 거부**는 해당 단계와 함께 기록됩니다. 실패한 단계 주변의 플러그인 로그 줄을 검토하세요.
 
 ## 변경 이력
+
+### 0.68.9
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.8
 

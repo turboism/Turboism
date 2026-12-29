@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.5
+version: 0.1.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 条目 | 值 |
 |---|---|
-| 版本 | `0.1.5` |
+| 版本 | `0.1.6` |
 | 插件 ID | `dev.turboism.plugin.turbo-mesh` |
 | 分类 | `modeling` |
 | 标签 | mesh, artmesh, editing |
@@ -52,7 +52,7 @@ interface: embedded
 
 ## 安装与启用
 
-本官方插件是 **store candidate**，尚未上架商店。在商店发布前，请通过 Turboism 官方发行包安装，然后在 **插件管理** 中启用。不需要该工作流时可在同一窗口禁用或卸载。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。
 
 ## 使用方法
 

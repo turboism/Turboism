@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.42
+version: 0.68.43
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.42` |
+| Version | `0.68.43` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 235 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -61,7 +61,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-1. Install and enable the plugin through Turboism's official release packaging and **Plugin Management**.
+1. Install and enable the plugin through Turboism's official release packaging, **Plugin Market**, or **Plugin Management**.
 2. Open **Turboism → MCP Connection**. This window shows the current local address and bounded process-local connection/request history.
 3. Copy the **Stdio client config** line into a local MCP client (recommended), the HTTP **Address** into a direct-HTTP client, or the **Agent prompt** into an agent that should configure the client itself. The preferred default is `http://127.0.0.1:43123/mcp`; if that port is already occupied (for example, when running multiple Cubism instances), the server automatically falls back to the next free consecutive loopback port (controlled by Plugin Settings or `-Dturboism.mcp.autoPortFallback=true|false` and `-Dturboism.mcp.maxPortProbeCount=64`). Stdio clients never see the token; direct-HTTP clients must send `Authorization: Bearer <token>` (contents of `mcp.token` in the plugin state directory) for mutating tool calls and session close.
 4. Keep the window open when diagnosing a client connection; use **Refresh** to load the newest history entries.
@@ -686,6 +686,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.43
+
+- Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.42
 

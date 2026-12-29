@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.geometric-mesh-layout
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.geometric-mesh-layout` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, artmesh, editing |
@@ -44,7 +44,7 @@ Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
 
 ## 설치 및 활성화
 
-Turboism 공식 배포 패키지에 포함되어 있으며 플러그인 관리에서 활성화하거나 비활성화할 수 있습니다.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치된 플러그인의 활성화, 비활성화 또는 제거는 **플러그인 관리(Plugin Management)**에서 수행할 수 있습니다.
 
 ## 사용 방법
 
@@ -81,6 +81,10 @@ Turboism 공식 배포 패키지에 포함되어 있으며 플러그인 관리�
 도구 버튼이 보이지 않으면 단일 아트메시로 메시 편집 모드에 들어갔는지 확인하십시오.
 
 ## 변경 이력
+
+### 0.68.8
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.1.0
 

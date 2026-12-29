@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.5
+version: 0.1.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Custom ArtMesh point placement: curvature-aware boundary resampling, autonomous 
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.5` |
+| Version | `0.1.6` |
 | Plugin ID | `dev.turboism.plugin.turbo-mesh` |
 | Category | `modeling` |
 | Tags | mesh, artmesh, editing |
@@ -52,7 +52,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-This official plugin is a **store candidate**, not yet a published store listing. Until marketplace publication, install it through Turboism's official release packaging, then enable it in **Plugin Management**. Disable or uninstall it from the same window when the workflow is not needed.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall the installed plugin in **Plugin Management**.
 
 ## How to use
 
@@ -150,6 +150,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Nothing changes on a mesh | Confirm the mesh has a valid triangle topology and is not locked. |
 
 ## Changelog
+
+### 0.1.6
+
+- Refresh the install-and-enable section so it states the bundled and Plugin Market delivery.
 
 ### 0.1.5
 

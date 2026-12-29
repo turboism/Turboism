@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.5` |
+| 버전 | `0.68.6` |
 | 플러그인 ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | 카테고리 | `appearance` |
 | 태그 | scene, palette, enhancement |
@@ -101,6 +101,10 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 | 새 행이 끝에 표시됨 | 저장된 수동 순서가 새로 생성된 씬 항목과 병합될 때 나타나는 정상 동작입니다. |
 
 ## 변경 이력
+
+### 0.68.6
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.5
 

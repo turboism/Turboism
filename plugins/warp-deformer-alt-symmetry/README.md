@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ ArtMesh editing has its own [ArtMesh Mirror](../artmesh-mirror/README.md) entry.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, symmetry |
@@ -57,8 +57,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Bundled with the official Turboism distribution. Select it in the installer or
-enable and disable it in **Plugin Management**.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Select it in the installer, or enable and disable it in **Plugin Management**.
 
 ## How to use
 
@@ -127,6 +126,10 @@ takes effect immediately and does not change mirror editing behavior.
 | Hint does not appear | Check that the canvas-hint permission is granted and the host exposes the native hint surface. |
 
 ## Changelog
+
+### 0.68.8
+
+- Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.7
 

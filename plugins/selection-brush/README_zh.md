@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.selection-brush` |
 | 分类 | `modeling` |
 | 标签 | mesh, selection, brush |
@@ -52,7 +52,7 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 
 ## 安装与启用
 
-使用 Turboism 官方 Full 或 Thin 安装器，或 Full 压缩包。在安装器中勾选选区笔刷，或通过插件管理启用。更改启用状态后重启编辑器，设置在下次启动时生效。交付状态为商店候选。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。可在安装器中勾选选区笔刷，或通过**插件管理**启用。更改启用状态后重启编辑器，设置在下次启动时生效。
 
 ## 使用方法
 
@@ -99,6 +99,10 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 | 半径没有立即改变 | 半径在笔画开始时锁定，新值用于下一笔。 |
 
 ## 更新日志
+
+### 0.68.6
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.5
 

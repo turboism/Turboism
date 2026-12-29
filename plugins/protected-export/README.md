@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.9` |
 | Plugin ID | `dev.turboism.plugin.protected-export` |
 | Category | `workflow` |
 | Tags | export, protected, candidate |
@@ -100,6 +100,10 @@ The plugin reads the active model in memory and writes export artifacts only to 
 - **Restore failures and vetoes** are logged with their phase; review the plugin log lines around the failure for the failing stage.
 
 ## Changelog
+
+### 0.68.9
+
+- Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
 
 ### 0.68.8
 

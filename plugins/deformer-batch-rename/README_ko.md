@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.deformer-batch-rename` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, rename, batch-edit |
@@ -44,7 +44,7 @@ Turboism 0.67.0 이상 버전과 열려 있는 Cubism 모델이 필요합니다.
 
 ## 설치 및 활성화
 
-`./gradlew :plugins:deformer-batch-rename:jar` 명령으로 빌드한 뒤, Turboism 플러그인 관리에서 JAR을 설치하고 활성화합니다.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치된 플러그인의 활성화, 비활성화 또는 제거는 **플러그인 관리(Plugin Management)**에서 수행할 수 있습니다.
 
 ## 사용 방법
 
@@ -98,6 +98,10 @@ Turboism 0.67.0 이상 버전과 열려 있는 Cubism 모델이 필요합니다.
 먼저 모델을 여세요. 미리 보기가 열려 있는 동안 모델을 전환하거나 계층 구조, 이름 또는 파라미터 바인딩을 변경한 경우 취소하고 다시 여세요. 오래된 미리 보기는 확인 시 거부됩니다. 트랜잭션 실패 시 플러그인 로그와 보고된 트랜잭션 결과를 확인하세요.
 
 ## 변경 이력
+
+### 0.68.9
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.1
 

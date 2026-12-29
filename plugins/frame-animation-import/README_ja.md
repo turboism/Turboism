@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 内容 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.frame-animation-import` |
 | カテゴリ | `modeling` (モデリング) |
 | タグ | animation, frame-animation, sprite-sheet, parameter |
@@ -52,7 +52,7 @@ interface: swing
 
 ## インストールと有効化
 
-本公式プラグインは**ストア候補 (Store Candidate)** です。マーケットプレイスでの正式公開までは、Turboism の公式リリースパッケージからインストールし、**プラグイン管理** で有効化してください。ワークフローが不要になった場合は、同画面から無効化またはアンインストールできます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 
@@ -114,6 +114,10 @@ interface: swing
 | インポートが失敗する | ステータス通知と実行ログを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.8
 

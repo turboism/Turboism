@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.protected-export` |
 | 分类 | `workflow` |
 | 标签 | export, protected, candidate |
@@ -53,7 +53,7 @@ interface: swing
 
 ## 安装与启用
 
-本官方插件为**商店候选**，尚未发布到商店。在市场上架前，请通过 Turboism 官方发行包安装，然后在**插件管理**中启用；不需要该工作流时，可在同一窗口禁用或卸载。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。
 
 ## 使用方法
 
@@ -100,6 +100,10 @@ interface: swing
 - **恢复失败与否决**会连同所处阶段一起记录；在失败点附近查看插件日志即可定位阶段。
 
 ## 更新日志
+
+### 0.68.9
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.8
 
