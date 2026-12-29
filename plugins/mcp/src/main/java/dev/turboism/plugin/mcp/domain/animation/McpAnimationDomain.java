@@ -239,42 +239,8 @@ public final class McpAnimationDomain {
                                                 "Atomically applies up to 4096 multi-track keyframe, curve type, Bezier handle, easing preset, handle tidying, and frame-step operations in a single scene Undo transaction."))),
                         execution,
                         this::keyframeBatchWrite),
-                McpRegisteredTool.typed(
-                        McpAnimationRetimePasteSupport.selectionRetimeDefinition(),
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.animation-timeline.write",
-                                allReviewedVersions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "animation_selection_retime",
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                allReviewedVersions,
-                                                "Atomically retimes an explicit multi-track selection of keyframes, markers, and user-data events in a single Undo transaction, with dryRun preview."))),
-                        execution,
-                        args -> McpAnimationRetimePasteSupport.handleSelectionRetime(this, args)),
-                McpRegisteredTool.typed(
-                        McpAnimationRetimePasteSupport.keyframePasteDefinition(),
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.animation-timeline.write",
-                                allReviewedVersions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "animation_keyframe_paste",
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                allReviewedVersions,
-                                                "Atomically pastes keyframes with Bezier segments or easing presets at an offset, auto-creating or activating missing parameter attributes, with dryRun preview."))),
-                        execution,
-                        args -> McpAnimationRetimePasteSupport.handleKeyframePaste(this, args)),
+                McpAnimationRetimePasteSupport.selectionRetimeTool(this, execution, allReviewedVersions),
+                McpAnimationRetimePasteSupport.keyframePasteTool(this, execution, allReviewedVersions),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.playbackDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -1900,13 +1866,9 @@ public final class McpAnimationDomain {
 
     AnimationDocument requireAnimationDocument() {
         final CubismModel activeModel = cubism.model().active();
-        if (activeModel == null) {
-            throw new NoActiveDocumentException();
-        }
+        if (activeModel == null) throw new NoActiveDocumentException();
         final List<AnimationDocument> documents = activeModel.animationDocuments();
-        if (documents.isEmpty()) {
-            throw new NoAnimationDocumentException();
-        }
+        if (documents.isEmpty()) throw new NoAnimationDocumentException();
         return documents.get(0);
     }
 
@@ -1925,9 +1887,7 @@ public final class McpAnimationDomain {
                 return scene;
             }
         }
-        if (!scenes.isEmpty()) {
-            return scenes.get(0);
-        }
+        if (!scenes.isEmpty()) return scenes.get(0);
         throw new NoSuchElementException("Animation document has no scenes");
     }
 

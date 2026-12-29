@@ -2,7 +2,12 @@ package dev.turboism.plugin.mcp.domain.animation;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
@@ -38,6 +43,55 @@ import java.util.Optional;
 final class McpAnimationRetimePasteSupport {
 
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
+
+    static McpRegisteredTool selectionRetimeTool(
+            final McpAnimationDomain domain,
+            final McpExecutionBridge execution,
+            final List<String> allReviewedVersions) {
+        return McpRegisteredTool.typed(
+                selectionRetimeDefinition(),
+                McpOperationEffect.UNDOABLE_WRITE,
+                McpExecutionAffinity.UI_THREAD,
+                false,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.animation-timeline.write",
+                        allReviewedVersions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        "animation_selection_retime",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        allReviewedVersions,
+                                        "Atomically retimes an explicit multi-track selection of keyframes, markers, and user-data events in a single Undo transaction, with dryRun preview."))),
+                execution,
+                args -> handleSelectionRetime(domain, args));
+    }
+
+    static McpRegisteredTool keyframePasteTool(
+            final McpAnimationDomain domain,
+            final McpExecutionBridge execution,
+            final List<String> allReviewedVersions) {
+        return McpRegisteredTool.typed(
+                keyframePasteDefinition(),
+                McpOperationEffect.UNDOABLE_WRITE,
+                McpExecutionAffinity.UI_THREAD,
+                false,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.animation-timeline.write",
+                        allReviewedVersions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        "animation_keyframe_paste",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        allReviewedVersions,
+                                        "Atomically pastes keyframes with Bezier segments or easing presets at an offset, auto-creating or activating missing parameter attributes, with dryRun preview."))),
+                execution,
+                args -> handleKeyframePaste(domain, args));
+    }
+
     private static final List<String> EASING_PRESETS = List.of(
             "LINEAR",
             "SINE_IN",
