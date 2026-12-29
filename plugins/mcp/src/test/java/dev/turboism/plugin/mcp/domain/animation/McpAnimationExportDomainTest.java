@@ -170,6 +170,8 @@ class McpAnimationExportDomainTest {
         assertEquals(59, videoOpts.endFrame());
 
         // 2. ANIMATED_GIF exactLoop with custom [10, 40) at 15fps -> native [10, 39], 15 frames
+        // Also verify extended GIF options (colorCount, dither, supersampling, frameOptimization,
+        // applyPhysicsAndMotionSync).
         final String gifGrant = f.grantFor(List.of("gif"));
         final Map<String, Object> gifPlan = f.call(
                 McpAnimationExportDomain.MEDIA_PLAN,
@@ -183,12 +185,54 @@ class McpAnimationExportDomainTest {
                         "mediaKind",
                         "ANIMATED_GIF",
                         "options",
-                        Map.of("exactLoop", true, "loopStartFrame", 10, "loopEndFrame", 40, "fps", 15.0)));
+                        Map.of(
+                                "exactLoop",
+                                true,
+                                "loopStartFrame",
+                                10,
+                                "loopEndFrame",
+                                40,
+                                "fps",
+                                15.0,
+                                "colorCount",
+                                128,
+                                "dither",
+                                true,
+                                "supersampling",
+                                true,
+                                "frameOptimization",
+                                true,
+                                "applyPhysicsAndMotionSync",
+                                true)));
         assertEquals(true, gifPlan.get("ok"), gifPlan.toString());
         final Map<String, Object> gifExact = (Map<String, Object>) gifPlan.get("exactLoop");
         assertEquals(10, ((Number) gifExact.get("exportStartFrame")).intValue());
         assertEquals(39, ((Number) gifExact.get("exportEndFrame")).intValue());
         assertEquals(15, ((Number) gifExact.get("exportFrameCount")).intValue());
+
+        final Map<String, Object> gifExec = f.call(
+                McpAnimationExportDomain.MEDIA_EXECUTE,
+                Map.of(
+                        "operationId",
+                        "media-gif-loop",
+                        "snapshotId",
+                        gifPlan.get("snapshotId"),
+                        "grantId",
+                        gifGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING"));
+        assertEquals(true, gifExec.get("ok"), gifExec.toString());
+        f.worker.runNext();
+        assertNotNull(f.lastCommandRequest);
+        final var gifOpts = (dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions)
+                f.lastCommandRequest.options().orElseThrow();
+        assertEquals(10, gifOpts.startFrame());
+        assertEquals(39, gifOpts.endFrame());
+        assertEquals(128, gifOpts.colorCount());
+        assertTrue(gifOpts.dither());
+        assertTrue(gifOpts.supersampling());
+        assertTrue(gifOpts.frameOptimization());
+        assertTrue(gifOpts.applyPhysicsAndMotionSync());
 
         // 3. PNG_SEQUENCE exactLoop: [0, 60) -> native [0, 59]
         final String pngGrant = f.grantFor(List.of("png"));

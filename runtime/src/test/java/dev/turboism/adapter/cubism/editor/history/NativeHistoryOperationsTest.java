@@ -238,10 +238,12 @@ class NativeHistoryOperationsTest {
         assertTyped("GLUE", "glue-1", "weights", CubismOperation.UPDATE_GLUE_PROPERTIES);
         assertTyped("GLUE", "glue-1", "editing", CubismOperation.UPDATE_GLUE_PROPERTIES);
         assertTyped("GLUE", "glue-1", "tabPosOnCanvas", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "id", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertTyped("ROTATION_DEFORMER", "rot-1", "baseAngle", CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
         assertTyped("ROTATION_DEFORMER", "rot-1", "useBoneUi", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertTyped("ROTATION_DEFORMER", "rot-1", "handleLengthOnCanvas", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertTyped("ROTATION_DEFORMER", "rot-1", "circleRadiusOnCanvas", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("WARP_DEFORMER", "warp-1", "id", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertTyped("WARP_DEFORMER", "warp-1", "quadTransform", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
         assertTyped("SCENE", "scene-1", "canvas", CubismOperation.UPDATE_ANIMATION_SCENE);
         assertTyped("SCENE", "scene-1", "marker", CubismOperation.UPDATE_ANIMATION_SCENE);

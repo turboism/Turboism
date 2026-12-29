@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -115,6 +116,19 @@ public final class RuntimeJson {
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(Objects.requireNonNull(constraints, "constraints"))
                 .build();
+    }
+
+    /**
+     * Escapes a raw string for embedding inside a JSON string literal using Jackson's standard
+     * RFC 8259 encoder (quotes, backslashes, and all control characters below {@code U+0020}).
+     *
+     * @param text raw string to escape
+     * @return escaped JSON string content without surrounding quotes
+     * @throws NullPointerException if {@code text} is {@code null}
+     */
+    public static String escapeString(final String text) {
+        Objects.requireNonNull(text, "text");
+        return new String(JsonStringEncoder.getInstance().quoteAsString(text));
     }
 
     private static ObjectMapper configureStrict(final ObjectMapper mapper) {

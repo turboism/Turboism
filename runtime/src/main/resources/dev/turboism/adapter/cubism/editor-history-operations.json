@@ -531,6 +531,11 @@
   }, {
     "targetType": "WARP_DEFORMER",
     "changeOperation": "SET",
+    "property": "id",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
     "property": "name",
     "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
@@ -618,6 +623,11 @@
     "changeOperation": "MOVE",
     "property": "translation",
     "operation": "MOVE_DEFORMER"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "id",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "targetType": "ROTATION_DEFORMER",
     "changeOperation": "SET",
