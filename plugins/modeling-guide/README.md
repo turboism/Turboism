@@ -3,8 +3,8 @@ turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.modeling-guide
 version: 0.1.0
 kind: feature
-status: development
-delivery: development-only
+status: preview
+delivery: store-candidate
 category: modeling
 tags: guide, modeling, angle, constraint
 turboismApi: "[0.70.17,)"
@@ -14,7 +14,7 @@ interface: none
 
 # Modeling Guide
 
-> **Official Turboism plugin** · **Status: Development**
+> **Official Turboism plugin** · **Status: Preview**
 
 Adds free angles to native Cubism modeling guides, persists per-model angles in plugin storage, and constrains object movement along guide directions from a modeling-view toolbar toggle.
 
@@ -51,7 +51,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Enable **Modeling Guide** in **Plugin Management** and restart Cubism Editor if prompted. This development-only plugin is built from the repository module.
+This preview plugin is bundled with the Turboism installer and published through **Plugin Market**. Enable **Modeling Guide** in **Plugin Management** and restart Cubism Editor if prompted.
 
 ## How to use
 

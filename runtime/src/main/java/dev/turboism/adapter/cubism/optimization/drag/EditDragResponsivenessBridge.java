@@ -5,7 +5,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -1426,7 +1426,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         }
 
         static ReflectiveHostBindings resolve(final ClassLoader loader) throws ReflectiveOperationException {
-            final HostHandleBinder binder = HostHandleBinder.forLoader("edit-drag-responsiveness", loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("edit-drag-responsiveness", loader);
             final Class<?> canvasClass = binder.loadClass("canvas");
             final Class<?> listenerClass = binder.loadClass("mouseListener");
             final Class<?> widgetClass = binder.loadClass("widget");

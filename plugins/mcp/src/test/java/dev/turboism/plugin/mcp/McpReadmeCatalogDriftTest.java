@@ -48,25 +48,29 @@ final class McpReadmeCatalogDriftTest {
                     Pattern.compile("\\|\\s*Public catalog\\s*\\|\\s*(\\d+)\\s+tools\\s*·\\s*(\\d+)\\s+resources\\b"),
                     Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
                     "### Tools",
-                    "### Resources"),
+                    "### Resources",
+                    "## Changelog"),
             new ReadmeSpec(
                     "README_zh.md",
                     Pattern.compile("\\|\\s*公开目录\\s*\\|\\s*(\\d+)\\s*个工具\\s*·\\s*(\\d+)\\s*个资源"),
                     Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
                     "### 工具",
-                    "### 资源"),
+                    "### 资源",
+                    "## 更新日志"),
             new ReadmeSpec(
                     "README_ja.md",
                     Pattern.compile("\\|\\s*公開カタログ\\s*\\|\\s*(\\d+)\\s*ツール\\s*·\\s*(\\d+)\\s*リソース"),
                     Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
                     "### ツール",
-                    "### リソース"),
+                    "### リソース",
+                    "## 変更履歴"),
             new ReadmeSpec(
                     "README_ko.md",
                     Pattern.compile("\\|\\s*공개 카탈로그\\s*\\|\\s*(\\d+)\\s*도구\\s*·\\s*(\\d+)\\s*리소스"),
                     Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
                     "### 도구",
-                    "### 리소스"));
+                    "### 리소스",
+                    "## 변경 이력"));
 
     private static final List<String> REQUIRED_IDEMPOTENCY_TOKENS = List.of(
             "OUTCOME_UNKNOWN",
@@ -76,8 +80,22 @@ final class McpReadmeCatalogDriftTest {
             "REPLAY_PAYLOAD_TOO_LARGE",
             "SESSION_CLOSED");
 
+    private static final Set<String> ALLOWED_SYSTEM_PROPERTIES = Set.of(
+            "turboism.mcp.port",
+            "turboism.mcp.requestsPerMinute",
+            "turboism.mcp.requireAuthForRead",
+            "turboism.mcp.autoPortFallback",
+            "turboism.mcp.maxPortProbeCount",
+            "turboism.mcp.bridge.sse");
+
+    private static final Set<String> ALLOWED_UNDECLARED_RUNTIME_PERMISSIONS = Set.of("turboism.host.unsafe");
+
     private static final Pattern TOOL_ROW_PATTERN = Pattern.compile("^\\|\\s*`(turboism\\.[a-z0-9_.]+)`\\s*\\|");
     private static final Pattern RESOURCE_ROW_PATTERN = Pattern.compile("^\\|\\s*`(turboism://[^`]+)`\\s*\\|");
+    private static final Pattern BACKTICK_TURBOISM_IDENTIFIER_PATTERN =
+            Pattern.compile("`(?:-D)?(turboism\\.[a-zA-Z0-9_.*-]+)(?:=[^`\\r\\n]+|\\([^`\\r\\n]*\\))?`");
+    private static final Pattern MARKDOWN_HEADING_PATTERN = Pattern.compile("^(#{2,5})\\s+(.+)$");
+    private static final Pattern CHANGELOG_VERSION_PATTERN = Pattern.compile("^###\\s+(\\d+\\.\\d+\\.\\d+)$");
 
     @TempDir
     Path temporaryDirectory;
@@ -232,6 +250,122 @@ final class McpReadmeCatalogDriftTest {
                             + spec.fileName()
                             + " is missing required write-idempotency / response-replay protocol token(s): "
                             + String.join(", ", missingProtocolTokens));
+        }
+    }
+
+    @Test
+    void readmesContainNoUnknownTurboismReferences() throws Exception {
+        final LiveCatalog liveCatalog = queryLiveCatalog();
+        final Set<String> liveToolSet = Set.copyOf(liveCatalog.toolNames());
+        final Path mcpDir = resolveRepoRoot().resolve("plugins/mcp");
+        final Set<String> declaredPermissions = loadDeclaredRuntimePermissions(mcpDir);
+        assertFalse(declaredPermissions.isEmpty(), "plugin.json must declare at least one runtime permission");
+
+        for (final ReadmeSpec spec : README_SPECS) {
+            final Path readmePath = mcpDir.resolve(spec.fileName());
+            assertTrue(Files.isRegularFile(readmePath), "Expected README file at " + readmePath);
+            final List<String> lines = Files.readAllLines(readmePath, StandardCharsets.UTF_8);
+
+            final Set<String> unknownIdentifiers = new LinkedHashSet<>();
+            for (int i = 0; i < lines.size(); i++) {
+                final Matcher matcher = BACKTICK_TURBOISM_IDENTIFIER_PATTERN.matcher(lines.get(i));
+                while (matcher.find()) {
+                    final String identifier = matcher.group(1);
+                    if (!liveToolSet.contains(identifier)
+                            && !isAllowedNonToolIdentifier(identifier, liveToolSet, declaredPermissions)) {
+                        unknownIdentifiers.add(identifier + " (L" + (i + 1) + ")");
+                    }
+                }
+            }
+
+            assertTrue(
+                    unknownIdentifiers.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " contains "
+                            + unknownIdentifiers.size()
+                            + " unregistered/unknown turboism.* reference(s): "
+                            + String.join(", ", unknownIdentifiers));
+        }
+    }
+
+    @Test
+    void localizedReadmesMatchEnglishHeadingStructureAndChangelogVersions() throws Exception {
+        final Path mcpDir = resolveRepoRoot().resolve("plugins/mcp");
+        final ReadmeSpec englishSpec = README_SPECS.get(0);
+        final ReadmeStructure englishStructure = parseReadmeStructure(
+                Files.readAllLines(mcpDir.resolve(englishSpec.fileName()), StandardCharsets.UTF_8), englishSpec);
+        assertTrue(
+                englishStructure.changelogSectionFound(),
+                "plugins/mcp/" + englishSpec.fileName() + " must contain changelog heading `"
+                        + englishSpec.changelogSectionHeading() + "`");
+        assertFalse(
+                englishStructure.changelogVersions().isEmpty(),
+                "plugins/mcp/" + englishSpec.fileName() + " must declare changelog version headings");
+        assertTrue(
+                englishStructure.duplicateChangelogVersions().isEmpty(),
+                "plugins/mcp/" + englishSpec.fileName() + " contains duplicate changelog version(s): "
+                        + String.join(", ", englishStructure.duplicateChangelogVersions()));
+
+        final List<Integer> englishLevels = englishStructure.nonChangelogHeadings().stream()
+                .map(HeadingEntry::level)
+                .toList();
+        final Set<String> englishVersionSet = Set.copyOf(englishStructure.changelogVersions());
+
+        for (int i = 1; i < README_SPECS.size(); i++) {
+            final ReadmeSpec spec = README_SPECS.get(i);
+            final Path readmePath = mcpDir.resolve(spec.fileName());
+            final ReadmeStructure localizedStructure =
+                    parseReadmeStructure(Files.readAllLines(readmePath, StandardCharsets.UTF_8), spec);
+            assertTrue(
+                    localizedStructure.changelogSectionFound(),
+                    "plugins/mcp/" + spec.fileName() + " is missing changelog heading `"
+                            + spec.changelogSectionHeading() + "`");
+            assertTrue(
+                    localizedStructure.duplicateChangelogVersions().isEmpty(),
+                    "plugins/mcp/" + spec.fileName() + " contains duplicate changelog version(s): "
+                            + String.join(", ", localizedStructure.duplicateChangelogVersions()));
+
+            final List<Integer> localizedLevels = localizedStructure.nonChangelogHeadings().stream()
+                    .map(HeadingEntry::level)
+                    .toList();
+            assertEquals(
+                    englishLevels,
+                    localizedLevels,
+                    () -> buildHeadingStructureMismatchMessage(
+                            spec.fileName(),
+                            englishStructure.nonChangelogHeadings(),
+                            localizedStructure.nonChangelogHeadings()));
+
+            final Set<String> localizedVersionSet = Set.copyOf(localizedStructure.changelogVersions());
+            final List<String> missingVersions = englishStructure.changelogVersions().stream()
+                    .filter(version -> !localizedVersionSet.contains(version))
+                    .toList();
+            assertTrue(
+                    missingVersions.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " is missing "
+                            + missingVersions.size()
+                            + " changelog version(s) present in README.md: "
+                            + String.join(", ", missingVersions));
+
+            final List<String> extraVersions = localizedStructure.changelogVersions().stream()
+                    .filter(version -> !englishVersionSet.contains(version))
+                    .toList();
+            assertTrue(
+                    extraVersions.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " contains "
+                            + extraVersions.size()
+                            + " unexpected changelog version(s) absent from README.md: "
+                            + String.join(", ", extraVersions));
+
+            assertEquals(
+                    englishStructure.changelogVersions(),
+                    localizedStructure.changelogVersions(),
+                    "plugins/mcp/" + spec.fileName() + " changelog version ordering drifted from README.md");
         }
     }
 
@@ -395,6 +529,127 @@ final class McpReadmeCatalogDriftTest {
         return new TableExtractionResult(sectionFound, entries, List.copyOf(duplicates));
     }
 
+    private static Set<String> loadDeclaredRuntimePermissions(final Path mcpDir) throws IOException {
+        final Path pluginJsonPath = mcpDir.resolve("src/main/resources/META-INF/turboism/plugin.json");
+        assertTrue(Files.isRegularFile(pluginJsonPath), "Expected plugin descriptor at " + pluginJsonPath);
+        final Map<?, ?> descriptor = asMap(Json.parseObject(Files.readAllBytes(pluginJsonPath)));
+        final Set<String> permissions = new LinkedHashSet<>();
+        for (final Object entry : asList(descriptor.get("permissions"))) {
+            permissions.add(String.valueOf(asMap(entry).get("id")));
+        }
+        return Set.copyOf(permissions);
+    }
+
+    private static boolean isAllowedNonToolIdentifier(
+            final String identifier, final Set<String> liveToolSet, final Set<String> declaredPermissions) {
+        if (declaredPermissions.contains(identifier)
+                || ALLOWED_UNDECLARED_RUNTIME_PERMISSIONS.contains(identifier)
+                || ALLOWED_SYSTEM_PROPERTIES.contains(identifier)) {
+            return true;
+        }
+        if (identifier.endsWith(".*")) {
+            final String prefix = identifier.substring(0, identifier.length() - 1);
+            return liveToolSet.stream().anyMatch(tool -> tool.startsWith(prefix));
+        }
+        return false;
+    }
+
+    private static ReadmeStructure parseReadmeStructure(final List<String> lines, final ReadmeSpec spec) {
+        final List<HeadingEntry> nonChangelogHeadings = new ArrayList<>();
+        final List<String> changelogVersions = new ArrayList<>();
+        final Set<String> seenVersions = new LinkedHashSet<>();
+        final List<String> duplicateVersions = new ArrayList<>();
+        boolean inCodeBlock = false;
+        boolean changelogSectionFound = false;
+        boolean inChangelogSection = false;
+
+        for (int i = 0; i < lines.size(); i++) {
+            final String line = lines.get(i);
+            if (line.stripLeading().startsWith("```")) {
+                inCodeBlock = !inCodeBlock;
+                continue;
+            }
+            if (inCodeBlock) {
+                continue;
+            }
+            final Matcher headingMatcher = MARKDOWN_HEADING_PATTERN.matcher(line);
+            if (!headingMatcher.matches()) {
+                continue;
+            }
+            final int level = headingMatcher.group(1).length();
+            final int lineNumber = i + 1;
+            if (line.equals(spec.changelogSectionHeading())) {
+                changelogSectionFound = true;
+                inChangelogSection = true;
+                nonChangelogHeadings.add(new HeadingEntry(level, lineNumber, line));
+                continue;
+            }
+            if (inChangelogSection) {
+                if (level == 2) {
+                    inChangelogSection = false;
+                    nonChangelogHeadings.add(new HeadingEntry(level, lineNumber, line));
+                } else {
+                    final Matcher versionMatcher = CHANGELOG_VERSION_PATTERN.matcher(line);
+                    if (versionMatcher.matches()) {
+                        final String version = versionMatcher.group(1);
+                        if (!seenVersions.add(version)) {
+                            duplicateVersions.add(version);
+                        }
+                        changelogVersions.add(version);
+                    } else {
+                        nonChangelogHeadings.add(new HeadingEntry(level, lineNumber, line));
+                    }
+                }
+            } else {
+                nonChangelogHeadings.add(new HeadingEntry(level, lineNumber, line));
+            }
+        }
+        return new ReadmeStructure(
+                changelogSectionFound,
+                List.copyOf(nonChangelogHeadings),
+                List.copyOf(changelogVersions),
+                List.copyOf(duplicateVersions));
+    }
+
+    private static String buildHeadingStructureMismatchMessage(
+            final String fileName,
+            final List<HeadingEntry> englishHeadings,
+            final List<HeadingEntry> localizedHeadings) {
+        final int minSize = Math.min(englishHeadings.size(), localizedHeadings.size());
+        for (int i = 0; i < minSize; i++) {
+            final HeadingEntry en = englishHeadings.get(i);
+            final HeadingEntry loc = localizedHeadings.get(i);
+            if (en.level() != loc.level()) {
+                return "plugins/mcp/"
+                        + fileName
+                        + " non-changelog heading hierarchy diverged from README.md at heading #"
+                        + (i + 1)
+                        + ": README.md has H"
+                        + en.level()
+                        + " (`"
+                        + en.text()
+                        + "` at L"
+                        + en.lineNumber()
+                        + "), while "
+                        + fileName
+                        + " has H"
+                        + loc.level()
+                        + " (`"
+                        + loc.text()
+                        + "` at L"
+                        + loc.lineNumber()
+                        + ")";
+            }
+        }
+        return "plugins/mcp/"
+                + fileName
+                + " non-changelog heading count ("
+                + localizedHeadings.size()
+                + ") differs from README.md ("
+                + englishHeadings.size()
+                + ")";
+    }
+
     private static Path resolveRepoRoot() throws IOException {
         Path current = Path.of("").toAbsolutePath().normalize();
         while (current != null) {
@@ -413,7 +668,16 @@ final class McpReadmeCatalogDriftTest {
             Pattern catalogSummaryPattern,
             Pattern mcpToolsCapabilityPattern,
             String toolsSectionHeading,
-            String resourcesSectionHeading) {}
+            String resourcesSectionHeading,
+            String changelogSectionHeading) {}
+
+    private record HeadingEntry(int level, int lineNumber, String text) {}
+
+    private record ReadmeStructure(
+            boolean changelogSectionFound,
+            List<HeadingEntry> nonChangelogHeadings,
+            List<String> changelogVersions,
+            List<String> duplicateChangelogVersions) {}
 
     private record TableExtractionResult(boolean sectionFound, Set<String> entries, List<String> duplicates) {}
 

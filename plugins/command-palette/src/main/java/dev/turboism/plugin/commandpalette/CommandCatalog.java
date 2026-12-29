@@ -2,6 +2,7 @@ package dev.turboism.plugin.commandpalette;
 
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -65,8 +66,9 @@ final class CommandCatalog {
      * by display name. Never throws: absent or failing services contribute nothing.
      */
     static List<CommandMatcher.Entry> entries(final PluginContext context) {
-        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context));
-        entries.addAll(actions(context));
+        final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
+        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
+        entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
@@ -78,8 +80,9 @@ final class CommandCatalog {
      */
     static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
         Objects.requireNonNull(entityIndex, "entityIndex");
-        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context));
-        entries.addAll(actions(context));
+        final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
+        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
+        entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
         entries.addAll(entityIndex.entries(context));
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
@@ -87,9 +90,52 @@ final class CommandCatalog {
     }
 
     /**
+     * Reads a detached point-in-time shortcut snapshot from {@link ActionCatalogService}. Never
+     * throws: absent, unavailable, or failing services yield {@link ActionCatalogService.ShortcutSnapshot#EMPTY}.
+     */
+    static ActionCatalogService.ShortcutSnapshot shortcuts(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        final ActionCatalogService service = catalogService(context);
+        if (service == null) {
+            return ActionCatalogService.ShortcutSnapshot.EMPTY;
+        }
+        try {
+            final ActionCatalogService.ShortcutSnapshot snapshot = service.shortcuts();
+            return snapshot != null ? snapshot : ActionCatalogService.ShortcutSnapshot.EMPTY;
+        } catch (RuntimeException failure) {
+            return ActionCatalogService.ShortcutSnapshot.EMPTY;
+        }
+    }
+
+    /** Reports whether {@code entry} supports jumping to the Keybindings window. */
+    static boolean supportsKeybindingConfig(final CommandMatcher.Entry entry) {
+        return entry != null
+                && (entry.kind() == CommandMatcher.Kind.COMMAND || entry.kind() == CommandMatcher.Kind.ACTION);
+    }
+
+    /** Resolves the backing keybinding table row id for {@code entry} from {@code snapshot}, if known. */
+    static Optional<String> keybindingRowId(
+            final ActionCatalogService.ShortcutSnapshot snapshot, final CommandMatcher.Entry entry) {
+        if (snapshot == null || entry == null) {
+            return Optional.empty();
+        }
+        if (entry.kind() == CommandMatcher.Kind.ACTION) {
+            return snapshot.forAction(entry.pluginId(), entry.id())
+                    .flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
+        }
+        if (entry.kind() == CommandMatcher.Kind.COMMAND) {
+            return snapshot.forCommand(entry.command()).flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Returns searchable entities from the active modeling document (ArtMesh, WarpDeformer,
-     * RotationDeformer, Part, and Parameter). Fails closed: absent services, denied permissions,
-     * or no active modeling document yield an empty list without affecting other entries.
+     * RotationDeformer, Part, and Parameter). Uses a single pass over
+     * {@link ModelHierarchyQueryService#currentHierarchy()} when available, falling back to
+     * {@link ModelObjectService#list()} only when the hierarchy service is unavailable or fails.
+     * Fails closed: absent services, denied permissions, or no active modeling document yield an
+     * empty list without affecting other entries.
      */
     static List<CommandMatcher.Entry> modelEntities(final PluginContext context) {
         Objects.requireNonNull(context, "context");
@@ -97,11 +143,31 @@ final class CommandCatalog {
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
         final Set<String> seenIds = new HashSet<>();
 
+        final ModelHierarchyQueryService hierarchyService = modelHierarchyService(context);
+        if (hierarchyService != null) {
+            try {
+                final Optional<ModelHierarchy> hierarchy = hierarchyService.currentHierarchy();
+                if (hierarchy != null) {
+                    if (hierarchy.isPresent()) {
+                        collectFromHierarchy(hierarchy.get(), localization, seenIds, entries);
+                    }
+                    entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+                    return List.copyOf(entries);
+                }
+            } catch (CubismServiceException | RuntimeException ignored) {
+                // Fall back to ModelObjectService when hierarchy query is unavailable or fails.
+            }
+        }
+
         final ModelObjectService objectService = modelObjectService(context);
         if (objectService != null) {
             try {
                 final List<ModelObjectDescriptor> descriptors = objectService.list();
                 if (descriptors != null) {
+                    final String artMeshBadge = entityBadge(ModelObjectKind.ART_MESH, localization);
+                    final String warpBadge = entityBadge(ModelObjectKind.WARP_DEFORMER, localization);
+                    final String rotationBadge = entityBadge(ModelObjectKind.ROTATION_DEFORMER, localization);
+                    final String partBadge = entityBadge(ModelObjectKind.PART, localization);
                     for (final ModelObjectDescriptor descriptor : descriptors) {
                         if (descriptor == null) {
                             continue;
@@ -110,8 +176,16 @@ final class CommandCatalog {
                         if (CommandMatcher.EntityKind.fromModelObjectKind(kind) == null) {
                             continue;
                         }
-                        final CommandMatcher.Entry entry = CommandMatcher.Entry.modelObject(
-                                descriptor.reference(), descriptor.name(), entityBadge(kind, localization));
+                        final String badge =
+                                switch (kind) {
+                                    case ART_MESH -> artMeshBadge;
+                                    case WARP_DEFORMER -> warpBadge;
+                                    case ROTATION_DEFORMER -> rotationBadge;
+                                    case PART -> partBadge;
+                                    case GLUE, ART_PATH, ALIAS -> "";
+                                };
+                        final CommandMatcher.Entry entry =
+                                CommandMatcher.Entry.modelObject(descriptor.reference(), descriptor.name(), badge);
                         if (seenIds.add(entry.id())) {
                             entries.add(entry);
                         }
@@ -122,32 +196,52 @@ final class CommandCatalog {
             }
         }
 
-        final ModelHierarchyQueryService hierarchyService = modelHierarchyService(context);
-        if (hierarchyService != null) {
-            try {
-                final Optional<ModelHierarchy> hierarchy = hierarchyService.currentHierarchy();
-                if (hierarchy != null && hierarchy.isPresent()) {
-                    final String paramBadge = localization.text("palette.badge.parameter", "Param");
-                    for (final HierarchyNode node : hierarchy.get().nodes()) {
-                        if (node == null || node.kind() != HierarchyNode.Kind.PARAMETER) {
-                            continue;
-                        }
-                        final String rawId = node.id().value();
-                        final String displayName = node.name().isBlank() ? rawId : node.name();
-                        final CommandMatcher.Entry entry =
-                                CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
-                        if (seenIds.add(entry.id())) {
-                            entries.add(entry);
-                        }
-                    }
-                }
-            } catch (CubismServiceException | RuntimeException ignored) {
-                // Fail closed when hierarchy query is unavailable.
-            }
-        }
-
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
+    }
+
+    private static void collectFromHierarchy(
+            final ModelHierarchy hierarchy,
+            final PluginLocalization localization,
+            final Set<String> seenIds,
+            final List<CommandMatcher.Entry> entries) {
+        final String artMeshBadge = entityBadge(ModelObjectKind.ART_MESH, localization);
+        final String deformerBadge = entityBadge(ModelObjectKind.WARP_DEFORMER, localization);
+        final String partBadge = entityBadge(ModelObjectKind.PART, localization);
+        final String paramBadge = localization.text("palette.badge.parameter", "Param");
+        for (final HierarchyNode node : hierarchy.nodes()) {
+            if (node == null) {
+                continue;
+            }
+            final String rawId = node.id().value();
+            final String displayName = node.name().isBlank() ? rawId : node.name();
+            final CommandMatcher.Entry entry =
+                    switch (node.kind()) {
+                        case ART_MESH ->
+                            CommandMatcher.Entry.modelObject(
+                                    new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                            ModelObjectKind.ART_MESH, rawId),
+                                    displayName,
+                                    artMeshBadge);
+                        case DEFORMER ->
+                            CommandMatcher.Entry.modelObject(
+                                    new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                            ModelObjectKind.WARP_DEFORMER, rawId),
+                                    displayName,
+                                    deformerBadge);
+                        case PART ->
+                            CommandMatcher.Entry.modelObject(
+                                    new dev.turboism.sdk.cubism.model.ModelObjectReference(ModelObjectKind.PART, rawId),
+                                    displayName,
+                                    partBadge);
+                        case PARAMETER ->
+                            CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
+                        case MODEL, GROUP, UNKNOWN -> null;
+                    };
+            if (entry != null && seenIds.add(entry.id())) {
+                entries.add(entry);
+            }
+        }
     }
 
     private static String entityBadge(final ModelObjectKind kind, final PluginLocalization localization) {
@@ -166,6 +260,11 @@ final class CommandCatalog {
      * yields an empty list.
      */
     static List<CommandMatcher.Entry> commands(final PluginContext context) {
+        return commands(context, shortcuts(context));
+    }
+
+    private static List<CommandMatcher.Entry> commands(
+            final PluginContext context, final ActionCatalogService.ShortcutSnapshot shortcuts) {
         Objects.requireNonNull(context, "context");
         final EditorCommandService service = service(context);
         if (service == null) {
@@ -184,7 +283,12 @@ final class CommandCatalog {
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
         for (final EditorCommand command : EditorCommand.values()) {
             if (available.contains(command)) {
-                entries.add(CommandMatcher.Entry.command(command, command.id(), name(command, localization)));
+                final String shortcut = shortcuts
+                        .forCommand(command)
+                        .filter(info -> !info.disabled())
+                        .flatMap(ActionCatalogService.ShortcutInfo::effectiveShortcut)
+                        .orElse(null);
+                entries.add(CommandMatcher.Entry.command(command, command.id(), name(command, localization), shortcut));
             }
         }
         return List.copyOf(entries);
@@ -198,6 +302,11 @@ final class CommandCatalog {
      * yields an empty list.
      */
     static List<CommandMatcher.Entry> actions(final PluginContext context) {
+        return actions(context, shortcuts(context));
+    }
+
+    private static List<CommandMatcher.Entry> actions(
+            final PluginContext context, final ActionCatalogService.ShortcutSnapshot shortcuts) {
         Objects.requireNonNull(context, "context");
         final ActionCatalogService service = catalogService(context);
         if (service == null) {
@@ -215,6 +324,9 @@ final class CommandCatalog {
         final String self = context.descriptor().id();
         final List<CommandMatcher.Entry> entries = new ArrayList<>(descriptors.size());
         for (final ActionDescriptor descriptor : descriptors) {
+            if (descriptor.scope() != ActionScope.GLOBAL_COMMAND) {
+                continue;
+            }
             final String owner = descriptor.pluginId();
             if (self.equals(owner)) {
                 continue;
@@ -226,7 +338,13 @@ final class CommandCatalog {
                     descriptor.label() == null || descriptor.label().isBlank()
                             ? descriptor.actionId()
                             : descriptor.label();
-            final String shortcut = descriptor.defaultShortcut().orElse(null);
+            final Optional<ActionCatalogService.ShortcutInfo> shortcutInfo =
+                    shortcuts.forAction(owner, descriptor.actionId());
+            final String shortcut = shortcutInfo.isPresent()
+                    ? (shortcutInfo.get().disabled()
+                            ? null
+                            : shortcutInfo.get().effectiveShortcut().orElse(null))
+                    : descriptor.defaultShortcut().orElse(null);
             entries.add(CommandMatcher.Entry.action(owner, descriptor.actionId(), label, shortcut));
         }
         return List.copyOf(entries);

@@ -149,14 +149,15 @@ public final class VerifiedEditDragResponsivenessInstaller implements AutoClosea
                 context, CANDIDATES, EditDragResponsivenessTarget::forReviewedVersion);
     }
 
+    static final WeavePlan<EditDragResponsivenessTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedEditDragResponsivenessInstaller::targets, VerifiedEditDragResponsivenessInstaller::sitesProven);
+
     private WeaveSpec<EditDragResponsivenessTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedEditDragResponsivenessInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedEditDragResponsivenessInstaller::targets,
-                        VerifiedEditDragResponsivenessInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     bridge = new EditDragResponsivenessBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);

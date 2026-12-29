@@ -44,7 +44,6 @@ DEFAULT_CONFIG_PATH = (
 )
 DEFAULT_API_BASE = "https://api.github.com"
 API_VERSION = "2022-11-28"
-GITHUB_ACTIONS_INTEGRATION_ID = 15368
 
 SECRET_REDACT_PATTERNS = (
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),

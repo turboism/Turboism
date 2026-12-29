@@ -12,7 +12,7 @@
       "managerInternalName": "@cubism.view.context.temporaryHandler.f",
       "handlerInterfaceInternalName": "@cubism.view.context.temporaryHandler.d",
       "snapshotInternalName": "R",
-      "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+      "enumInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerType",
       "toolDetailInternalName": "T",
       "lockMethodName": "d",
       "unlockMethodName": "e",
@@ -34,9 +34,9 @@
     },
     "overrides": {
       "5.0.00..5.0.06": {
-        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "managerInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager",
         "snapshotInternalName": "ad",
-        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "enumInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager.Type",
         "toolDetailInternalName": "af",
         "lockMethodName": "c",
         "unlockMethodName": "d",
@@ -51,9 +51,9 @@
         "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;L@{cubism.view.context.actionManager.aG};)V"
       },
       "5.1.00..5.1.01": {
-        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "managerInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager",
         "snapshotInternalName": "ad",
-        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "enumInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager.Type",
         "toolDetailInternalName": "af",
         "lockMethodName": "c",
         "unlockMethodName": "d",
@@ -68,9 +68,9 @@
         "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;L@{cubism.view.context.actionManager.aG};)V"
       },
       "5.1.02..5.1.03": {
-        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "managerInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager",
         "snapshotInternalName": "ad",
-        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "enumInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager.Type",
         "toolDetailInternalName": "af",
         "lockMethodName": "c",
         "unlockMethodName": "d",
@@ -85,9 +85,9 @@
         "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;L@{cubism.view.context.actionManager.aG};)V"
       },
       "5.2.00..5.2.03": {
-        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "managerInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager",
         "snapshotInternalName": "V",
-        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "enumInternalName": "@cubism.view.context.temporaryHandler.TemporaryHandlerManager.Type",
         "toolDetailInternalName": "X",
         "lockMethodName": "c",
         "unlockMethodName": "d",

@@ -126,4 +126,45 @@ class CommandMatcherTest {
         // Completion completes the project display name when prefix matches
         assertEquals("Haru.cmo3", CommandMatcher.completion("har", byName.get(0)));
     }
+
+    @Test
+    void precomputedMatchMatchesReferenceHitsAndZeroAllocatesOnMisses() {
+        final List<CommandMatcher.Entry> catalog = new java.util.ArrayList<>(5_000);
+        for (int i = 0; i < 5_000; i++) {
+            catalog.add(CommandMatcher.Entry.action("test.plugin", "ArtMesh_Layer_" + i, "Hair Strand " + i));
+        }
+        // Verify exact hit-index equivalence on matching queries (including full-width and separators).
+        for (final String query : List.of("hair42", "layer999", "Ｈａｉｒ", "hs1234", "zzz_no_match")) {
+            final List<CommandMatcher.Match> matches = CommandMatcher.match(query, catalog);
+            final String normalized = CommandMatcher.normalize(query);
+            for (final CommandMatcher.Match match : matches) {
+                final int[] expectedName =
+                        CommandMatcher.hits(normalized, match.entry().name());
+                final int[] expectedId =
+                        CommandMatcher.hits(normalized, match.entry().secondaryText());
+                assertArrayEquals(expectedName == null ? new int[0] : expectedName, match.nameHits());
+                assertArrayEquals(expectedId == null ? new int[0] : expectedId, match.idHits());
+            }
+        }
+
+        // Warm up JIT, then verify non-matching scan over 5,000 entries allocates no per-entry int[] arrays.
+        final String missQuery = "qxzwv";
+        for (int i = 0; i < 20; i++) {
+            assertTrue(CommandMatcher.match(missQuery, catalog).isEmpty());
+        }
+        final java.lang.management.ThreadMXBean threadBean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (threadBean instanceof com.sun.management.ThreadMXBean sunBean
+                && sunBean.isThreadAllocatedMemorySupported()) {
+            @SuppressWarnings("deprecation")
+            final long tid = Thread.currentThread().getId();
+            final long before = sunBean.getThreadAllocatedBytes(tid);
+            final List<CommandMatcher.Match> result = CommandMatcher.match(missQuery, catalog);
+            final long after = sunBean.getThreadAllocatedBytes(tid);
+            assertTrue(result.isEmpty());
+            // Previously 5,000 entries x 4 int[] allocations > 500 KB per keystroke; now only tiny query/list overhead.
+            assertTrue(
+                    (after - before) < 4_096,
+                    "Expected near-zero allocation on 5,000-entry miss scan, got " + (after - before) + " bytes");
+        }
+    }
 }

@@ -61,6 +61,39 @@ CUBISM_RANGE_RE = re.compile(
     r"`?(5\.\d+\.\d{2})`?",
     re.IGNORECASE,
 )
+HEADER_STATUS_BADGE_RE = re.compile(r"\bStatus:\s*([A-Za-z][A-Za-z-]*)", re.IGNORECASE)
+NEGATION_RE = re.compile(
+    r"\b(?:not|never|no|neither|nor|without|outside|unlisted|excluded)\b",
+    re.IGNORECASE,
+)
+DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "bundled release distribution",
+        re.compile(
+            r"\b(?:ships?|shipped|bundled|distributed|included)\b[^.\n;]*"
+            r"\b(?:standard\s+Turboism\s+release\s+packages?|release\s+packages?"
+            r"|bundled\s+release\s+plugin|official\s+Turboism\s+distribution)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "installer selection",
+        re.compile(r"\bselect\s+it\s+in\s+the\s+installer\b", re.IGNORECASE),
+    ),
+    (
+        "official Plugin Marketplace distribution",
+        re.compile(
+            r"(?:\b(?:available\s+(?:from|in)|ships?\s+(?:in|as)|listed\s+(?:in|on)|published\s+(?:in|on|to))\b[^.\n;]*"
+            r"\b(?:official\s+)?Plugin\s+Marketplace\b|\bofficial\s+Plugin\s+Marketplace\s+entry\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "preview release claim",
+        re.compile(r"\bships?\s+in\s+preview\b", re.IGNORECASE),
+    ),
+)
+DEV_ONLY_CHECKED_SECTIONS = ("## Install and enable", "## Status and limitations")
 MAX_FOREIGN_SCRIPT_CHARS = 5
 MIN_LOCALIZED_BYTE_RATIO = 0.50
 MIN_LOCALIZED_HEADING_RATIO = 0.50
@@ -383,6 +416,70 @@ def validate_localized_readme(
     return errors
 
 
+def _extract_h2_section(text: str, heading: str) -> str:
+    match = re.search(
+        rf"(?m)^{re.escape(heading)}\s*$\n(.*?)(?=^##\s+|\Z)",
+        text,
+        re.DOTALL,
+    )
+    return match.group(1).strip() if match else ""
+
+
+def _strip_markdown_emphasis(text: str) -> str:
+    return re.sub(r"[*`_]", "", text)
+
+
+def check_body_role_consistency(
+    text: str,
+    metadata: dict[str, str],
+    expected_role: tuple[str, str, str],
+) -> list[str]:
+    """Ensure README header status badges and delivery prose agree with expected_role."""
+    errors: list[str] = []
+    body = strip_front_matter(text)
+    first_h2 = re.search(r"(?m)^##\s+", body)
+    header_area = body[: first_h2.start()] if first_h2 else body
+    _expected_kind, expected_status, expected_delivery = expected_role
+
+    header_badges: list[str] = []
+    for line in header_area.splitlines():
+        if line.lstrip().startswith(">"):
+            header_badges.extend(HEADER_STATUS_BADGE_RE.findall(line))
+
+    if expected_delivery == "development-only":
+        for badge in header_badges:
+            normalized = badge.strip().lower()
+            if normalized in {"preview", "built-in"}:
+                errors.append(
+                    f"header status badge declares 'Status: {badge}' for development-only plugin; "
+                    "expected 'Status: Development'"
+                )
+        for heading in DEV_ONLY_CHECKED_SECTIONS:
+            section_prose = _strip_markdown_emphasis(_extract_h2_section(body, heading))
+            if not section_prose:
+                continue
+            for sentence in re.split(r"(?<=[.!?])\s+|\n+", section_prose):
+                sentence = sentence.strip()
+                if not sentence or NEGATION_RE.search(sentence):
+                    continue
+                for label, pattern in DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS:
+                    if pattern.search(sentence):
+                        errors.append(
+                            f"{heading} claims {label} for a development-only plugin: {sentence!r}"
+                        )
+                        break
+    elif expected_delivery in {"store-candidate", "bundled"}:
+        declared_status = metadata.get("status", expected_status).strip().lower()
+        for badge in header_badges:
+            normalized = badge.strip().lower()
+            if normalized != declared_status:
+                errors.append(
+                    f"header status badge 'Status: {badge}' conflicts with front matter "
+                    f"status={metadata.get('status')!r}"
+                )
+    return errors
+
+
 def validate_primary_readme(
     module: Path,
     descriptor: dict[str, object],
@@ -428,6 +525,7 @@ def validate_primary_readme(
     actual_role = (metadata["kind"], metadata["status"], metadata["delivery"])
     if actual_role != expected_role:
         errors.append(f"kind/status/delivery={actual_role!r}; expected {expected_role!r}")
+    errors.extend(check_body_role_consistency(text, metadata, expected_role))
 
     positions: list[int] = []
     for heading in PRIMARY_HEADINGS:

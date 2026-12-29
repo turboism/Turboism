@@ -15,8 +15,8 @@ import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
+import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneTargetBinder;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
-import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayBuilder;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayInteractionController;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigEvaluator;
@@ -41,6 +41,7 @@ import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -118,6 +119,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     public static final String ACTION_CREATE_RIG = "virtual-bone-deformer.create-rig";
 
     static final String NODE_ACTION_CREATE_CHILD = "create-child-bone";
+    static final String NODE_ACTION_EDIT = "edit-bone";
+    static final String NODE_ACTION_BIND_TARGET = "bind-target";
     static final String NODE_ACTION_ADD_IK = "add-ik-constraint";
     static final String NODE_ACTION_ADD_TRANSFORM = "add-transform-constraint";
     static final String NODE_ACTION_CONFIGURE_PHYSICS = "configure-physics";
@@ -153,7 +156,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private final Map<String, Set<String>> recognizedBoneDeformerIdsByModel = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Double>> liveParamValuesByModel = new ConcurrentHashMap<>();
     private final Map<String, SkeletalPhysicsState> physicsStateByModel = new ConcurrentHashMap<>();
-    private final Map<String, BoneOverlayScene> overlaySceneByModel = new ConcurrentHashMap<>();
+    private final LazyOverlayCache overlayCache = new LazyOverlayCache();
+    private final Map<String, SelectionSummary> lastSelectionByModel = new ConcurrentHashMap<>();
     private final Map<String, String> documentIdToModelGuid = new ConcurrentHashMap<>();
     private final List<Registration> registrations = new ArrayList<>();
     private final AtomicBoolean enabled = new AtomicBoolean();
@@ -210,7 +214,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         recognizedBoneDeformerIdsByModel.clear();
         liveParamValuesByModel.clear();
         physicsStateByModel.clear();
-        overlaySceneByModel.clear();
+        overlayCache.clear();
+        lastSelectionByModel.clear();
         documentIdToModelGuid.clear();
         selectedBoneNodeId = null;
         exportOrchestrator = null;
@@ -249,13 +254,22 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Returns the latest evaluated canvas overlay scene for {@code modelGuid}.
+     * Returns the latest evaluated canvas overlay scene for {@code modelGuid}, lazily refreshing
+     * any dirty rig slices on demand.
      *
      * @param modelGuid owning model GUID
-     * @return overlay scene when evaluated
+     * @return overlay scene when rigs are loaded for {@code modelGuid}
      */
     public Optional<BoneOverlayScene> overlaySceneForModel(final String modelGuid) {
-        return Optional.ofNullable(overlaySceneByModel.get(modelGuid));
+        return Optional.ofNullable(ensureOverlayUpToDate(modelGuid));
+    }
+
+    long overlayEvaluationCount() {
+        return overlayCache.evaluationCount();
+    }
+
+    Set<String> dirtyRigIdsForModel(final String modelGuid) {
+        return overlayCache.dirtyRigIdsForModel(modelGuid);
     }
 
     /**
@@ -322,7 +336,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         physicsStateByModel
                 .computeIfAbsent(modelGuid, ignored -> new SkeletalPhysicsState())
                 .resetAll();
-        syncPartsTreeAndOverlay(modelGuid);
+        overlayCache.rebuildModelIndexAndMarkAllDirty(modelGuid, modelMap);
+        syncPartsTreeAndDeformerTree(modelGuid);
     }
 
     /**
@@ -360,7 +375,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         recognizedBoneDeformerIdsByModel.remove(modelGuid);
         liveParamValuesByModel.remove(modelGuid);
         physicsStateByModel.remove(modelGuid);
-        overlaySceneByModel.remove(modelGuid);
+        overlayCache.removeModel(modelGuid);
+        lastSelectionByModel.remove(modelGuid);
         if (removed != null) {
             for (final VirtualBoneRig rig : removed.values()) {
                 for (final BoneDefinition bone : rig.bones()) {
@@ -390,7 +406,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         rigsByModel
                 .computeIfAbsent(rig.modelGuid(), ignored -> new ConcurrentHashMap<>())
                 .put(rig.rigId(), rig);
-        syncPartsTreeAndOverlay(rig.modelGuid());
+        overlayCache.indexAndMarkRigDirty(rig);
+        syncPartsTreeAndDeformerTree(rig.modelGuid());
         persistModelRigs(rig.modelGuid());
     }
 
@@ -414,7 +431,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (!enabled.get()) {
             return false;
         }
-        final BoneOverlayScene scene = overlaySceneByModel.get(modelGuid);
+        final BoneOverlayScene scene = ensureOverlayUpToDate(modelGuid);
         if (scene == null) {
             return false;
         }
@@ -493,22 +510,14 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Reacts to live parameter value changes by re-evaluating affected rigs and updating the
-     * canvas overlay scene without any polling loop.
+     * Reacts to live parameter value changes by recording the latest parameter value and marking
+     * only dependent enabled rigs dirty for on-demand lazy overlay evaluation.
      *
-     * @param event parameter value event
+     * @param event post-write parameter value event
      */
     @SubscribeEvent
-    public void onParameterValue(final ParameterValueEvent event) {
-        if (!enabled.get()) {
-            return;
-        }
-        final double newValue;
-        if (event instanceof ParameterValueEvent.On onEvent) {
-            newValue = onEvent.newValue();
-        } else if (event instanceof ParameterValueEvent.After afterEvent) {
-            newValue = afterEvent.finalValue();
-        } else {
+    public void onParameterValue(final ParameterValueEvent.After event) {
+        if (!enabled.get() || event == null) {
             return;
         }
         final String paramId = event.parameter().id().value();
@@ -516,14 +525,12 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (modelGuid == null || !rigsByModel.containsKey(modelGuid)) {
             return;
         }
-        liveParamValuesByModel
-                .computeIfAbsent(modelGuid, ignored -> new ConcurrentHashMap<>())
-                .put(paramId, newValue);
-        rebuildOverlayScene(modelGuid);
+        overlayCache.onParameterValueChanged(
+                modelGuid, paramId, event.finalValue(), liveParamValuesByModel, rigsByModel.get(modelGuid));
     }
 
     /**
-     * Reacts to host selection changes by refreshing overlay highlight state.
+     * Reacts to host selection changes by marking only affected rig overlay slices dirty.
      *
      * @param event selection changed event
      */
@@ -533,16 +540,20 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         activeModelGuid().ifPresent(modelGuid -> {
+            String nextSelected = selectedBoneNodeId;
             if (event != null && event.currentSelection() != null) {
+                lastSelectionByModel.put(modelGuid, event.currentSelection());
                 for (final DeformerId deformerId : event.currentSelection().selectedDeformerIds()) {
                     if (BoneDeformerIdentity.isBoneDeformerId(deformerId.value())) {
-                        findNodeIdByBackingDeformerId(modelGuid, deformerId.value())
-                                .ifPresent(nodeId -> selectedBoneNodeId = nodeId);
+                        final Optional<String> found = findNodeIdByBackingDeformerId(modelGuid, deformerId.value());
+                        if (found.isPresent()) {
+                            nextSelected = found.get();
+                        }
                         break;
                     }
                 }
             }
-            rebuildOverlayScene(modelGuid);
+            updateSelectedBoneNode(modelGuid, nextSelected);
         });
     }
 
@@ -634,7 +645,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         final CubismModel model = activeModelOpt.get();
         final AuthoringTransactionService tx = authoringTransactions();
         if (tx == null || tx == AuthoringTransactionService.Unavailable.INSTANCE) {
-            notifyStatus("WARNING", i18n.text("status.bake_failed", "AuthoringTransactionService unavailable"));
+            notifyStatus("WARNING", i18n.format("status.bake_failed", "AuthoringTransactionService unavailable"));
             return List.of();
         }
         final Map<String, Double> liveParams = liveParamValuesByModel.getOrDefault(rig.modelGuid(), Map.of());
@@ -662,7 +673,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             final String reason =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             logger.warn("Virtual bone WarpDeformer bake failed: " + reason);
-            notifyStatus("WARNING", i18n.text("status.bake_failed", reason));
+            notifyStatus("WARNING", i18n.format("status.bake_failed", reason));
             return List.of();
         }
 
@@ -671,7 +682,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                     ? "transaction unavailable"
                     : txResult.outcome() + ": " + txResult.diagnosticId().orElse("unknown");
             logger.warn("Virtual bone WarpDeformer bake did not commit: " + diagnostic);
-            notifyStatus("WARNING", i18n.text("status.bake_failed", diagnostic));
+            notifyStatus("WARNING", i18n.format("status.bake_failed", diagnostic));
             return List.of();
         }
 
@@ -685,7 +696,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         final int totalKeyforms =
                 plans.stream().mapToInt(p -> p.samples().size()).sum();
-        notifyStatus("INFO", i18n.text("status.baked", String.valueOf(totalKeyforms)));
+        notifyStatus("INFO", i18n.format("status.baked", String.valueOf(totalKeyforms)));
         return plans;
     }
 
@@ -711,13 +722,13 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
         final Optional<CubismModel> activeModelOpt = activeModel();
         if (activeModelOpt.isEmpty()) {
-            notifyStatus("WARNING", i18n.text("status.compile_failed", "No active Cubism model"));
+            notifyStatus("WARNING", i18n.format("status.compile_failed", "No active Cubism model"));
             return plan;
         }
         final CubismModel model = activeModelOpt.get();
         final AuthoringTransactionService tx = authoringTransactions();
         if (tx == null || tx == AuthoringTransactionService.Unavailable.INSTANCE) {
-            notifyStatus("WARNING", i18n.text("status.compile_failed", "AuthoringTransactionService unavailable"));
+            notifyStatus("WARNING", i18n.format("status.compile_failed", "AuthoringTransactionService unavailable"));
             return plan;
         }
         final SkinningService skinning = resolveSkinningService();
@@ -725,7 +736,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 && (skinning == null
                         || skinning.inspect() == null
                         || !skinning.inspect().available())) {
-            notifyStatus("WARNING", i18n.text("status.compile_failed", "SkinningService unavailable"));
+            notifyStatus("WARNING", i18n.format("status.compile_failed", "SkinningService unavailable"));
             return plan;
         }
 
@@ -776,7 +787,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             final String reason =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             logger.warn("Virtual bone native compilation failed: " + reason);
-            notifyStatus("WARNING", i18n.text("status.compile_failed", reason));
+            notifyStatus("WARNING", i18n.format("status.compile_failed", reason));
             return plan;
         }
 
@@ -785,12 +796,18 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                     ? "transaction unavailable"
                     : txResult.outcome() + ": " + txResult.diagnosticId().orElse("unknown");
             logger.warn("Virtual bone native compilation did not commit: " + diagnostic);
-            notifyStatus("WARNING", i18n.text("status.compile_failed", diagnostic));
+            notifyStatus("WARNING", i18n.format("status.compile_failed", diagnostic));
             return plan;
         }
 
         lastCompilationSucceeded = true;
-        notifyStatus("INFO", i18n.text("status.compiled"));
+        if (!plan.skinningRequests().isEmpty()) {
+            notifyStatus("INFO", i18n.text("status.compiled"));
+        } else if (plan.rotationDeformers().size() < 2) {
+            notifyStatus("INFO", i18n.text("status.compiled_skinning_skipped_short_chain"));
+        } else {
+            notifyStatus("INFO", i18n.text("status.compiled_skinning_skipped_no_mesh"));
+        }
         return plan;
     }
 
@@ -840,6 +857,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         final List<PartsTreeCustomObjectAction> actions = List.of(
                 PartsTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
+                PartsTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
+                PartsTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
                 PartsTreeCustomObjectAction.separatedItem(NODE_ACTION_ADD_IK, i18n.text("action.add_ik_constraint")),
                 PartsTreeCustomObjectAction.item(
                         NODE_ACTION_ADD_TRANSFORM, i18n.text("action.add_transform_constraint")),
@@ -864,6 +883,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         final List<DeformerTreeCustomObjectAction> actions = List.of(
                 DeformerTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
                 DeformerTreeCustomObjectAction.separatedItem(
                         NODE_ACTION_DETACH_PARENT, i18n.text("action.detach_parent")),
                 DeformerTreeCustomObjectAction.item(
@@ -967,10 +988,10 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 List.of(),
                 true);
         upsertRig(rig);
-        notifyStatus("INFO", i18n.text("status.created"));
+        notifyStatus("INFO", i18n.format("status.created", rig.displayName()));
     }
 
-    private void syncPartsTreeAndOverlay(final String modelGuid) {
+    private void syncPartsTreeAndDeformerTree(final String modelGuid) {
         final Map<String, VirtualBoneRig> modelRigs = rigsByModel.getOrDefault(modelGuid, Map.of());
         if (partsTreeRegistry != null && partsTreeRegistry.isAvailable()) {
             for (final VirtualBoneRig rig : modelRigs.values()) {
@@ -1028,35 +1049,20 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 }
             }
         }
-        rebuildOverlayScene(modelGuid);
     }
 
-    private void rebuildOverlayScene(final String modelGuid) {
-        final Map<String, VirtualBoneRig> modelRigs = rigsByModel.get(modelGuid);
-        if (modelRigs == null || modelRigs.isEmpty()) {
-            overlaySceneByModel.remove(modelGuid);
+    private void updateSelectedBoneNode(final String modelGuid, final String nextSelectedNodeId) {
+        final String previousSelected = selectedBoneNodeId;
+        selectedBoneNodeId = nextSelectedNodeId;
+        if (Objects.equals(previousSelected, nextSelectedNodeId)) {
             return;
         }
-        final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(modelGuid, Map.of());
-        final List<BoneOverlayScene.BoneShape> allShapes = new ArrayList<>();
-        final List<BoneOverlayScene.IkTargetMarker> allIk = new ArrayList<>();
-        final List<BoneOverlayScene.ConstraintLink> allLinks = new ArrayList<>();
-        final List<BoneOverlayScene.ManipulationHandle> allHandles = new ArrayList<>();
-        for (final VirtualBoneRig rig : modelRigs.values()) {
-            if (!rig.enabled()) {
-                continue;
-            }
-            final RigPoseState pose = RigEvaluator.evaluateKinematic(rig, paramValues);
-            final Set<String> selectedIds = decodeBoneIdForRig(selectedBoneNodeId, rig.rigId())
-                    .map(Set::of)
-                    .orElseGet(Set::of);
-            final BoneOverlayScene scene = BoneOverlayBuilder.build(rig, pose, selectedIds);
-            allShapes.addAll(scene.bones());
-            allIk.addAll(scene.ikTargets());
-            allLinks.addAll(scene.constraintLinks());
-            allHandles.addAll(scene.handles());
-        }
-        overlaySceneByModel.put(modelGuid, new BoneOverlayScene(allShapes, allIk, allLinks, allHandles));
+        overlayCache.markSelectionChanged(modelGuid, previousSelected, nextSelectedNodeId, rigsByModel.get(modelGuid));
+    }
+
+    private BoneOverlayScene ensureOverlayUpToDate(final String modelGuid) {
+        return overlayCache.ensureUpToDate(
+                modelGuid, rigsByModel.get(modelGuid), liveParamValuesByModel, selectedBoneNodeId);
     }
 
     private void loadActiveModelRigsIfPresent() {
@@ -1178,7 +1184,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         return rigId + NODE_ID_SEPARATOR + boneId;
     }
 
-    private static Optional<String> decodeRigId(final String nodeId) {
+    static Optional<String> decodeRigId(final String nodeId) {
         if (nodeId == null) {
             return Optional.empty();
         }
@@ -1196,7 +1202,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 : Optional.of(nodeId.substring(sep + NODE_ID_SEPARATOR.length()));
     }
 
-    private static Optional<String> decodeBoneIdForRig(final String nodeId, final String rigId) {
+    static Optional<String> decodeBoneIdForRig(final String nodeId, final String rigId) {
         if (decodeRigId(nodeId).filter(rigId::equals).isEmpty()) {
             return Optional.empty();
         }
@@ -1207,8 +1213,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
         @Override
         public void onSelected(final PartsTreeCustomObject object) {
-            selectedBoneNodeId = object.objectId();
-            rebuildOverlayScene(object.modelGuid());
+            updateSelectedBoneNode(object.modelGuid(), object.objectId());
         }
 
         @Override
@@ -1254,8 +1259,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
         @Override
         public void onSelected(final DeformerTreeCustomObject object) {
-            selectedBoneNodeId = object.objectId();
-            rebuildOverlayScene(object.modelGuid());
+            updateSelectedBoneNode(object.modelGuid(), object.objectId());
         }
 
         @Override
@@ -1306,11 +1310,14 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
             switch (actionId) {
                 case NODE_ACTION_CREATE_CHILD -> addChildBone(pair.rig, pair.bone);
+                case NODE_ACTION_EDIT -> editBoneTransform(modelGuid, objectId, pair.bone);
+                case NODE_ACTION_BIND_TARGET -> bindSelectedTargetsToBone(modelGuid, pair.rig, pair.bone);
                 case NODE_ACTION_ADD_IK -> addIkConstraint(pair.rig, pair.bone);
                 case NODE_ACTION_ADD_TRANSFORM -> addTransformConstraint(pair.rig, pair.bone);
                 case NODE_ACTION_CONFIGURE_PHYSICS -> enablePhysicsOnBone(pair.rig, pair.bone);
                 case NODE_ACTION_BAKE_WARP -> bakeRigToWarpDeformers(pair.rig);
-                case NODE_ACTION_COMPILE_NATIVE -> compileRigToNativeObjects(pair.rig, List.of());
+                case NODE_ACTION_COMPILE_NATIVE ->
+                    compileRigToNativeObjects(pair.rig, resolveTargetArtMeshIds(pair.rig));
                 case NODE_ACTION_RESET_POSE -> resetRigPose(pair.rig);
                 case NODE_ACTION_TOGGLE_ENABLED -> upsertRig(pair.rig.withEnabled(!pair.rig.enabled()));
                 case NODE_ACTION_DETACH_PARENT ->
@@ -1330,13 +1337,51 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 case VirtualBoneInspectorView.ACTION_DETACH_PARENT ->
                     reparentBoneInDeformerTree(modelGuid, objectId, DeformerTreeParentTarget.root());
                 case VirtualBoneInspectorView.ACTION_BAKE -> bakeRigToWarpDeformers(pair.rig);
-                case VirtualBoneInspectorView.ACTION_COMPILE -> compileRigToNativeObjects(pair.rig, List.of());
+                case VirtualBoneInspectorView.ACTION_COMPILE ->
+                    compileRigToNativeObjects(pair.rig, resolveTargetArtMeshIds(pair.rig));
                 case VirtualBoneInspectorView.ACTION_RESET -> resetRigPose(pair.rig);
-                default ->
-                    VirtualBoneInspectorActions.applyMutation(pair.rig, pair.bone, actionId, event)
-                            .ifPresent(this::upsertRig);
+                default -> {
+                    final VirtualBoneInspectorActions.ActionOutcome outcome =
+                            VirtualBoneInspectorActions.apply(pair.rig, pair.bone, actionId, event);
+                    outcome.updatedRig().ifPresent(this::upsertRig);
+                    outcome.warning()
+                            .ifPresent(warning -> notifyStatus(
+                                    "WARNING", i18n.format(warning.messageKey(), i18n.text(warning.fieldKey()))));
+                }
             }
         });
+    }
+
+    private void editBoneTransform(final String modelGuid, final String objectId, final BoneDefinition bone) {
+        updateSelectedBoneNode(modelGuid, objectId);
+        if (bone.locked()) {
+            notifyStatus("WARNING", i18n.format("status.edit_bone_locked", bone.name()));
+        } else {
+            notifyStatus("INFO", i18n.format("status.edit_bone_ready", bone.name()));
+        }
+    }
+
+    private void bindSelectedTargetsToBone(
+            final String modelGuid, final VirtualBoneRig rig, final BoneDefinition bone) {
+        final SelectionSummary selection = lastSelectionByModel.getOrDefault(modelGuid, SelectionSummary.empty());
+        final Optional<VirtualBoneTargetBinder.BindResult> result =
+                VirtualBoneTargetBinder.bindSelectedTargets(rig, bone, selection, activeModel());
+        if (result.isEmpty()) {
+            notifyStatus("WARNING", i18n.text("status.bind_target_none_selected"));
+            return;
+        }
+        upsertRig(result.get().updatedRig());
+        notifyStatus(
+                "INFO",
+                i18n.format(
+                        "status.bind_target_updated",
+                        bone.name(),
+                        String.valueOf(result.get().boundCount())));
+    }
+
+    private List<String> resolveTargetArtMeshIds(final VirtualBoneRig rig) {
+        return VirtualBoneTargetBinder.resolveTargetArtMeshIds(
+                rig, lastSelectionByModel.get(rig.modelGuid()), activeModel());
     }
 
     private void reparentBoneInDeformerTree(
@@ -1594,12 +1639,12 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 if (modelMap != null) {
                     modelMap.remove(pair.rig.rigId());
                 }
-                rebuildOverlayScene(modelGuid);
+                overlayCache.removeRig(modelGuid, pair.rig.rigId());
                 persistModelRigs(modelGuid);
             } else {
                 upsertRig(pair.rig.withBones(remaining));
             }
-            notifyStatus("INFO", i18n.text("status.deleted"));
+            notifyStatus("INFO", i18n.format("status.deleted", pair.bone.name()));
         });
     }
 

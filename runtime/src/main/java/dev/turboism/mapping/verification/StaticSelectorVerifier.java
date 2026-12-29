@@ -1,7 +1,6 @@
 package dev.turboism.mapping.verification;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /** Verifies class/member signatures from JAR metadata without loading host classes. */
@@ -168,7 +166,8 @@ public final class StaticSelectorVerifier {
         }
 
         void verifyUnchanged() throws IOException {
-            final HostArtifactDigest current = currentDigest();
+            final HostArtifactDigest current =
+                    digestCache == null ? HostArtifactDigest.verifyCached(path) : digestCache.digest(path);
             if (!initialDigest.equals(current)) {
                 throw new IllegalStateException("host artifact changed during admission: " + path);
             }
@@ -296,7 +295,7 @@ public final class StaticSelectorVerifier {
                             report.results().stream()
                                     .map(StaticSelectorResult::selector)
                                     .toList());
-            final HostArtifactDigest endDigest = HostArtifactDigest.cached(artifact);
+            final HostArtifactDigest endDigest = HostArtifactDigest.verifyCached(artifact);
             if (!report.artifact().equals(endDigest)) {
                 throw new IllegalArgumentException("host artifact changed during runtime attestation");
             }
@@ -417,18 +416,16 @@ public final class StaticSelectorVerifier {
         if (existing != null) {
             return existing;
         }
-        final JarEntry entry = jar.getJarEntry(ownerInternalName + ".class");
-        if (entry == null) {
+        final byte[] classBytes = ArtifactJarSession.readClassBytesReadOnly(jar, ownerInternalName + ".class");
+        if (classBytes == null) {
             throw new MissingClassException();
         }
-        try (InputStream input = jar.getInputStream(entry)) {
-            final ClassMetadata parsed = parseClass(input.readAllBytes());
-            if (!ownerInternalName.equals(parsed.internalName())) {
-                throw new IOException("Class entry name does not match class metadata owner");
-            }
-            cache.put(ownerInternalName, parsed);
-            return parsed;
+        final ClassMetadata parsed = parseClass(classBytes);
+        if (!ownerInternalName.equals(parsed.internalName())) {
+            throw new IOException("Class entry name does not match class metadata owner");
         }
+        cache.put(ownerInternalName, parsed);
+        return parsed;
     }
 
     /**
