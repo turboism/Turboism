@@ -106,24 +106,28 @@ final class VerifiedModelingMultiKeyCommandExecutor {
 
         final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
         final List<Object> targets = new ArrayList<>(selected.size());
-        for (Object obj : selected) {
-            if (isSupportedMultiKeyTarget(obj, offscreenPartSupported)) {
-                targets.add(obj);
+        final Map<Object, List<Float>> normalFilterByGuid;
+        final Map<Object, List<Float>> morphFilterByGuid;
+        try (VerifiedCallSiteBundle preBundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
+            for (Object obj : selected) {
+                if (isSupportedMultiKeyTarget(preBundle, obj, offscreenPartSupported)) {
+                    targets.add(obj);
+                }
             }
-        }
-        if (targets.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
+            if (targets.isEmpty()) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            }
 
-        final Map<Object, List<Float>> normalFilterByGuid =
-                resolveParameterFilters(context.modelSource(), request.normalParameterKeys(), true);
-        if (normalFilterByGuid == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
-        final Map<Object, List<Float>> morphFilterByGuid =
-                resolveParameterFilters(context.modelSource(), request.blendShapeParameterKeys(), false);
-        if (morphFilterByGuid == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            normalFilterByGuid =
+                    resolveParameterFilters(preBundle, context.modelSource(), request.normalParameterKeys(), true);
+            if (normalFilterByGuid == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            }
+            morphFilterByGuid =
+                    resolveParameterFilters(preBundle, context.modelSource(), request.blendShapeParameterKeys(), false);
+            if (morphFilterByGuid == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            }
         }
 
         return support.executeModelingEditTransaction(
@@ -290,29 +294,35 @@ final class VerifiedModelingMultiKeyCommandExecutor {
         final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
         final List<Object> artPaths = new ArrayList<>();
         final List<Object> refMeshes = new ArrayList<>();
-        for (Object obj : selected) {
-            if (obj == null) {
-                continue;
+        final Map<Object, List<Float>> normalFilterByGuid;
+        final Map<Object, List<Float>> morphFilterByGuid;
+        try (VerifiedCallSiteBundle preBundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
+            final VerifiedClassCheck artPathClass = preBundle.bindClass(Aliases.MODELING_ART_PATH_SOURCE_CLASS);
+            final VerifiedClassCheck artMeshClass = preBundle.bindClass(Aliases.MODELING_ART_MESH_SOURCE_CLASS);
+            for (Object obj : selected) {
+                if (obj == null) {
+                    continue;
+                }
+                if (artPathClass.isInstance(obj)) {
+                    artPaths.add(obj);
+                } else if (artMeshClass.isInstance(obj)) {
+                    refMeshes.add(obj);
+                }
             }
-            if (modelingCommandResolver.isInstance(Aliases.MODELING_ART_PATH_SOURCE_CLASS, obj)) {
-                artPaths.add(obj);
-            } else if (modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_SOURCE_CLASS, obj)) {
-                refMeshes.add(obj);
+            if (artPaths.isEmpty() || refMeshes.isEmpty()) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
             }
-        }
-        if (artPaths.isEmpty() || refMeshes.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
 
-        final Map<Object, List<Float>> normalFilterByGuid =
-                resolveParameterFilters(context.modelSource(), request.normalParameterKeys(), true);
-        if (normalFilterByGuid == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
-        final Map<Object, List<Float>> morphFilterByGuid =
-                resolveParameterFilters(context.modelSource(), request.blendShapeParameterKeys(), false);
-        if (morphFilterByGuid == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            normalFilterByGuid =
+                    resolveParameterFilters(preBundle, context.modelSource(), request.normalParameterKeys(), true);
+            if (normalFilterByGuid == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            }
+            morphFilterByGuid =
+                    resolveParameterFilters(preBundle, context.modelSource(), request.blendShapeParameterKeys(), false);
+            if (morphFilterByGuid == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            }
         }
 
         return support.executeModelingEditTransaction(
@@ -517,23 +527,28 @@ final class VerifiedModelingMultiKeyCommandExecutor {
 
     private record ArtPathTargetKeyform(Object formGuid, Map<Object, Float> parameterValues) {}
 
-    private boolean isSupportedMultiKeyTarget(final Object obj, final boolean offscreenPartSupported) {
+    private boolean isSupportedMultiKeyTarget(
+            final VerifiedCallSiteBundle bundle, final Object obj, final boolean offscreenPartSupported) {
         if (obj == null) {
             return false;
         }
-        if (modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_SOURCE_CLASS, obj)
-                || modelingCommandResolver.isInstance(Aliases.MODELING_ART_PATH_SOURCE_CLASS, obj)
-                || modelingCommandResolver.isInstance(Aliases.MODELING_WARP_DEFORMER_SOURCE_CLASS, obj)
-                || modelingCommandResolver.isInstance(Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS, obj)) {
+        if (bundle.bindClass(Aliases.MODELING_ART_MESH_SOURCE_CLASS).isInstance(obj)
+                || bundle.bindClass(Aliases.MODELING_ART_PATH_SOURCE_CLASS).isInstance(obj)
+                || bundle.bindClass(Aliases.MODELING_WARP_DEFORMER_SOURCE_CLASS).isInstance(obj)
+                || bundle.bindClass(Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS)
+                        .isInstance(obj)) {
             return true;
         }
-        if (offscreenPartSupported && modelingCommandResolver.isInstance(Aliases.MODELING_PART_SOURCE_CLASS, obj)) {
-            return Boolean.TRUE.equals(modelingCommandResolver.invoke(Aliases.MODELING_PART_SOURCE_USE_OFFSCREEN, obj));
+        if (offscreenPartSupported
+                && bundle.bindClass(Aliases.MODELING_PART_SOURCE_CLASS).isInstance(obj)) {
+            return Boolean.TRUE.equals(
+                    bundle.bind(Aliases.MODELING_PART_SOURCE_USE_OFFSCREEN).invoke(obj));
         }
         return false;
     }
 
     private Map<Object, List<Float>> resolveParameterFilters(
+            final VerifiedCallSiteBundle bundle,
             final Object modelSource,
             final List<EditorEditMultiKeyRequest.ParameterKeySelection> selections,
             final boolean expectNormal) {
@@ -541,10 +556,15 @@ final class VerifiedModelingMultiKeyCommandExecutor {
             return Map.of();
         }
         final Object rawParams =
-                modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS, modelSource);
+                bundle.bind(Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS).invoke(modelSource);
         if (!(rawParams instanceof List<?> availableParams)) {
             return null;
         }
+        final VerifiedMethodCallSite parameterId = bundle.bind(Aliases.MODELING_PARAMETER_ID);
+        final VerifiedMethodCallSite idString = bundle.bind(Aliases.MODELING_ID_STRING);
+        final VerifiedMethodCallSite kindCheck = bundle.bind(
+                expectNormal ? Aliases.MODELING_PARAMETER_IS_NORMAL : Aliases.MODELING_PARAMETER_IS_MORPH_TARGET);
+        final VerifiedMethodCallSite parameterGuid = bundle.bind(Aliases.MODELING_PARAMETER_GUID);
         final Map<Object, List<Float>> resolved = new LinkedHashMap<>();
         for (EditorEditMultiKeyRequest.ParameterKeySelection selection : selections) {
             Object found = null;
@@ -552,11 +572,8 @@ final class VerifiedModelingMultiKeyCommandExecutor {
                 if (param == null) {
                     continue;
                 }
-                final Object idObj = modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_ID, param);
-                if (idObj != null
-                        && selection
-                                .parameterId()
-                                .equals(modelingCommandResolver.invoke(Aliases.MODELING_ID_STRING, idObj))) {
+                final Object idObj = parameterId.invoke(param);
+                if (idObj != null && selection.parameterId().equals(idString.invoke(idObj))) {
                     found = param;
                     break;
                 }
@@ -564,14 +581,10 @@ final class VerifiedModelingMultiKeyCommandExecutor {
             if (found == null) {
                 return null;
             }
-            final boolean kindMatches = expectNormal
-                    ? Boolean.TRUE.equals(modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_IS_NORMAL, found))
-                    : Boolean.TRUE.equals(
-                            modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_IS_MORPH_TARGET, found));
-            if (!kindMatches) {
+            if (!Boolean.TRUE.equals(kindCheck.invoke(found))) {
                 return null;
             }
-            final Object guid = modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_GUID, found);
+            final Object guid = parameterGuid.invoke(found);
             if (guid == null) {
                 return null;
             }
