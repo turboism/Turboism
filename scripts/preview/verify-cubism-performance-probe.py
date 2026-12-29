@@ -23,9 +23,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import reviewed_host_artifacts  # noqa: E402
-from turboism_dev.json_io import read_json as _read_json  # noqa: E402
 
 CUBISM_VERSION = "5.3.02"
 ARTIFACT_SHA256 = reviewed_host_artifacts.sha256(CUBISM_VERSION)
@@ -172,7 +170,8 @@ def fail(reason):
 
 def load_json(path, label):
     try:
-        return _read_json(path)
+        with open(path, encoding="utf-8") as source:
+            return json.load(source)
     except (OSError, ValueError) as error:
         fail(f"{label} {path} is not readable JSON: {error}")
 

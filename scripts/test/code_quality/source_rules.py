@@ -677,6 +677,7 @@ def _check_python_shared_utils(root: Path) -> list[str]:
         if (
             rel_path.startswith("scripts/turboism_dev/")
             or rel_path.startswith("scripts/python_sdk_template/")
+            or rel_path.startswith("scripts/preview/")
             or path.name.startswith("test_")
             or "selftest" in path.name
             or "fixture" in path.name

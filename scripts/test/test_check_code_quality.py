@@ -3442,15 +3442,22 @@ def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     assert "turboism_dev.java_source" in res.stdout, res.stdout
     assert "turboism_dev.json_io" in res.stdout, res.stdout
 
-    # Canonical turboism_dev modules and test files are exempt.
+    # Canonical turboism_dev modules, self-contained preview scripts, and test files are exempt.
     (root / "scripts/dup_helper.py").unlink()
+    write(
+        root,
+        "scripts/preview/standalone_probe.py",
+        "import hashlib\ndef sha256_file(p):\n    return hashlib.sha256(p.read_bytes()).hexdigest()\n",
+    )
     write(
         root,
         "scripts/test/test_helper_fixture.py",
         "import hashlib\ndef sha256_file(p):\n    return hashlib.sha256(p.read_bytes()).hexdigest()\n",
     )
     res = run(root, "shared-utils")
-    assert res.returncode == 0, f"expected pass for test file:\n{res.stdout}\n{res.stderr}"
+    assert res.returncode == 0, (
+        f"expected pass for preview and test files:\n{res.stdout}\n{res.stderr}"
+    )
 
 
 CASES = (
