@@ -4,7 +4,10 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
 import dev.turboism.sdk.cubism.command.EditorChangeMeshDrawOrderRequest;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -339,15 +342,17 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 request.commandId(),
                 undoLabel,
                 (context, ignored, groupUndo) -> {
-                    final List<Object> orderedMeshes =
-                            collectAllEligibleArtMeshesInPartTreeOrder(context.modelSource());
-                    if (orderedMeshes.isEmpty()) {
-                        return false;
+                    try (DrawOrderOps ops = DrawOrderOps.bind(modelingCommandResolver, true)) {
+                        final List<Object> orderedMeshes =
+                                collectAllEligibleArtMeshesInPartTreeOrder(ops, context.modelSource());
+                        if (orderedMeshes.isEmpty()) {
+                            return false;
+                        }
+                        final int stepValue = request.resolveStepValue(orderedMeshes.size());
+                        final int startValue = EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(
+                                orderedMeshes.size(), stepValue);
+                        return applyDrawOrder(ops, context, orderedMeshes, groupUndo, startValue, stepValue, undoLabel);
                     }
-                    final int stepValue = request.resolveStepValue(orderedMeshes.size());
-                    final int startValue = EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(
-                            orderedMeshes.size(), stepValue);
-                    return applyDrawOrder(context, orderedMeshes, groupUndo, startValue, stepValue, undoLabel);
                 },
                 MODELING_MODEL_SOURCE_ROOT_PART,
                 MODELING_PART_SOURCE_CLASS,
@@ -369,13 +374,21 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 request.commandId(),
                 undoLabel,
                 (context, targets, groupUndo) -> {
-                    final List<Object> orderedMeshes =
-                            collectSelectedArtMeshesInPartTreeOrder(context.modelSource(), targets);
-                    if (orderedMeshes.isEmpty()) {
-                        return false;
+                    try (DrawOrderOps ops = DrawOrderOps.bind(modelingCommandResolver, false)) {
+                        final List<Object> orderedMeshes =
+                                collectSelectedArtMeshesInPartTreeOrder(ops, context.modelSource(), targets);
+                        if (orderedMeshes.isEmpty()) {
+                            return false;
+                        }
+                        return applyDrawOrder(
+                                ops,
+                                context,
+                                orderedMeshes,
+                                groupUndo,
+                                request.startValue(),
+                                request.stepValue(),
+                                undoLabel);
                     }
-                    return applyDrawOrder(
-                            context, orderedMeshes, groupUndo, request.startValue(), request.stepValue(), undoLabel);
                 },
                 MODELING_MODEL_SOURCE_ROOT_PART,
                 MODELING_PART_SOURCE_CLASS,
@@ -387,23 +400,23 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
     }
 
-    private List<Object> collectAllEligibleArtMeshesInPartTreeOrder(final Object modelSource) {
-        final Object rootPart = modelingCommandResolver.invoke(MODELING_MODEL_SOURCE_ROOT_PART, modelSource);
+    private List<Object> collectAllEligibleArtMeshesInPartTreeOrder(final DrawOrderOps ops, final Object modelSource) {
+        final Object rootPart = ops.rootPart.invoke(modelSource);
         if (rootPart == null) {
             return List.of();
         }
         final List<Object> ordered = new ArrayList<>();
         final Set<Object> visitedParts = Collections.newSetFromMap(new IdentityHashMap<>());
-        collectAllEligibleArtMeshesFromPart(rootPart, ordered, visitedParts);
+        collectAllEligibleArtMeshesFromPart(ops, rootPart, ordered, visitedParts);
         return ordered;
     }
 
     private void collectAllEligibleArtMeshesFromPart(
-            final Object part, final List<Object> ordered, final Set<Object> visitedParts) {
+            final DrawOrderOps ops, final Object part, final List<Object> ordered, final Set<Object> visitedParts) {
         if (part == null || !visitedParts.add(part)) {
             return;
         }
-        final Object rawChildren = modelingCommandResolver.invoke(MODELING_PART_SOURCE_CHILDREN, part);
+        final Object rawChildren = ops.partChildren.invoke(part);
         if (!(rawChildren instanceof List<?> children)) {
             return;
         }
@@ -411,40 +424,41 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             if (child == null) {
                 continue;
             }
-            if (modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, child)) {
+            if (ops.artMeshClass.isInstance(child)) {
                 ordered.add(child);
-            } else if (modelingCommandResolver.isInstance(MODELING_PART_SOURCE_CLASS, child)) {
-                if (Boolean.TRUE.equals(modelingCommandResolver.invoke(MODELING_PART_SOURCE_IS_SKETCH, child))
-                        || Boolean.TRUE.equals(
-                                modelingCommandResolver.invoke(MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP, child))) {
+            } else if (ops.partSourceClass.isInstance(child)) {
+                if (Boolean.TRUE.equals(ops.partIsSketch.invoke(child))
+                        || Boolean.TRUE.equals(ops.partEnableDrawOrderGroup.invoke(child))) {
                     continue;
                 }
-                collectAllEligibleArtMeshesFromPart(child, ordered, visitedParts);
+                collectAllEligibleArtMeshesFromPart(ops, child, ordered, visitedParts);
             }
         }
     }
 
-    private List<Object> collectSelectedArtMeshesInPartTreeOrder(final Object modelSource, final List<?> targets) {
+    private List<Object> collectSelectedArtMeshesInPartTreeOrder(
+            final DrawOrderOps ops, final Object modelSource, final List<?> targets) {
         final Set<Object> selectedSet = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Object target : targets) {
-            if (target != null && modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, target)) {
+            if (target != null && ops.artMeshClass.isInstance(target)) {
                 selectedSet.add(target);
             }
         }
         if (selectedSet.isEmpty()) {
             return List.of();
         }
-        final Object rootPart = modelingCommandResolver.invoke(MODELING_MODEL_SOURCE_ROOT_PART, modelSource);
+        final Object rootPart = ops.rootPart.invoke(modelSource);
         if (rootPart == null) {
             return List.of();
         }
         final List<Object> ordered = new ArrayList<>(selectedSet.size());
         final Set<Object> visitedParts = Collections.newSetFromMap(new IdentityHashMap<>());
-        collectSelectedArtMeshesFromPart(rootPart, selectedSet, ordered, visitedParts);
+        collectSelectedArtMeshesFromPart(ops, rootPart, selectedSet, ordered, visitedParts);
         return ordered;
     }
 
     private void collectSelectedArtMeshesFromPart(
+            final DrawOrderOps ops,
             final Object part,
             final Set<Object> selectedSet,
             final List<Object> ordered,
@@ -452,7 +466,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         if (part == null || !visitedParts.add(part)) {
             return;
         }
-        final Object rawChildren = modelingCommandResolver.invoke(MODELING_PART_SOURCE_CHILDREN, part);
+        final Object rawChildren = ops.partChildren.invoke(part);
         if (!(rawChildren instanceof List<?> children)) {
             return;
         }
@@ -460,17 +474,18 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             if (child == null) {
                 continue;
             }
-            if (modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, child)) {
+            if (ops.artMeshClass.isInstance(child)) {
                 if (selectedSet.contains(child)) {
                     ordered.add(child);
                 }
-            } else if (modelingCommandResolver.isInstance(MODELING_PART_SOURCE_CLASS, child)) {
-                collectSelectedArtMeshesFromPart(child, selectedSet, ordered, visitedParts);
+            } else if (ops.partSourceClass.isInstance(child)) {
+                collectSelectedArtMeshesFromPart(ops, child, selectedSet, ordered, visitedParts);
             }
         }
     }
 
     private boolean applyDrawOrder(
+            final DrawOrderOps ops,
             final VerifiedCommandSupport.ModelingContext context,
             final List<Object> orderedTargets,
             final Object groupUndo,
@@ -481,16 +496,15 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         int currentValue = startValue;
         for (Object target : orderedTargets) {
             final int clamped = Math.max(0, Math.min(1000, currentValue));
-            final Object keyforms = modelingCommandResolver.invoke(Aliases.MODELING_ART_MESH_KEYFORMS, target);
+            final Object keyforms = ops.artMeshKeyforms.invoke(target);
             if (keyforms instanceof List<?> forms) {
                 for (Object form : forms) {
                     if (form == null) {
                         continue;
                     }
                     registerSimpleUndo(undoLabel, form, groupUndo);
-                    modelingCommandResolver.invoke(Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER, form, clamped);
-                    final int actual = (Integer)
-                            modelingCommandResolver.invoke(Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER, form);
+                    ops.drawableFormSetDrawOrder.invoke(form, clamped);
+                    final int actual = (Integer) ops.drawableFormGetDrawOrder.invoke(form);
                     if (actual != clamped) {
                         throw new IllegalStateException(
                                 "Draw order readback mismatch: expected=" + clamped + " actual=" + actual);
@@ -503,8 +517,46 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         if (updatedForms == 0) {
             return false;
         }
-        modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+        ops.modelSourceUpdateInstances.invoke(context.modelSource());
         return true;
+    }
+
+    private static final class DrawOrderOps implements AutoCloseable {
+        private final VerifiedCallSiteBundle bundle;
+        final VerifiedMethodCallSite rootPart;
+        final VerifiedClassCheck partSourceClass;
+        final VerifiedMethodCallSite partChildren;
+        final VerifiedMethodCallSite partIsSketch;
+        final VerifiedMethodCallSite partEnableDrawOrderGroup;
+        final VerifiedClassCheck artMeshClass;
+        final VerifiedMethodCallSite artMeshKeyforms;
+        final VerifiedMethodCallSite drawableFormSetDrawOrder;
+        final VerifiedMethodCallSite drawableFormGetDrawOrder;
+        final VerifiedMethodCallSite modelSourceUpdateInstances;
+
+        private DrawOrderOps(final VerifiedCallSiteBundle bundle, final boolean includeAllMeshFilters) {
+            this.bundle = bundle;
+            this.rootPart = bundle.bind(MODELING_MODEL_SOURCE_ROOT_PART);
+            this.partSourceClass = bundle.bindClass(MODELING_PART_SOURCE_CLASS);
+            this.partChildren = bundle.bind(MODELING_PART_SOURCE_CHILDREN);
+            this.partIsSketch = includeAllMeshFilters ? bundle.bind(MODELING_PART_SOURCE_IS_SKETCH) : null;
+            this.partEnableDrawOrderGroup =
+                    includeAllMeshFilters ? bundle.bind(MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP) : null;
+            this.artMeshClass = bundle.bindClass(Aliases.MODELING_ART_MESH_CLASS);
+            this.artMeshKeyforms = bundle.bind(Aliases.MODELING_ART_MESH_KEYFORMS);
+            this.drawableFormSetDrawOrder = bundle.bind(Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER);
+            this.drawableFormGetDrawOrder = bundle.bind(Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER);
+            this.modelSourceUpdateInstances = bundle.bind(Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
+        }
+
+        static DrawOrderOps bind(final VerifiedMemberResolver resolver, final boolean includeAllMeshFilters) {
+            return VerifiedCallSiteBundle.build(resolver, bundle -> new DrawOrderOps(bundle, includeAllMeshFilters));
+        }
+
+        @Override
+        public void close() {
+            bundle.close();
+        }
     }
 
     private void registerSimpleUndo(final String label, final Object target, final Object groupUndo) {
