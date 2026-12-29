@@ -270,7 +270,7 @@ final class RenderPassRuntimeCacheTest {
         assertEquals(0, cache.flatCacheSize());
 
         // 2. Cyclic reference: renderer strongly references its GEntity -> model root.
-        // Because Snapshot stores a WeakReference<Object>[] instead of strong Object[],
+        // Because Snapshot stores a WeakReference<?>[] instead of strong Object[],
         // dropping external strong references allows GC to collect the entire model graph and
         // expunge the WeakIdentityMap entry.
         Object cyclicRoot = new Object();

@@ -54,9 +54,7 @@ public final class RenderPassRuntimeCache {
     private static final long GLOBAL_EPOCH_MASK = 0x7FFF_FFFFL;
     private static final long ROOT_EPOCH_MASK = 0xFFFF_FFFFL;
 
-    @SuppressWarnings("unchecked")
-    private static final WeakReference<Object>[] EMPTY_RENDERER_REFS =
-            (WeakReference<Object>[]) new WeakReference<?>[0];
+    private static final WeakReference<?>[] EMPTY_RENDERER_REFS = new WeakReference<?>[0];
 
     private static final String ENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
     private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
@@ -397,7 +395,7 @@ public final class RenderPassRuntimeCache {
         final Snapshot snap = entry.slots.get(slot);
         if (snap != null) {
             if (snap.globalTopologyEpoch() == currentGlobal && snap.rootTopologyEpoch() == currentRoot) {
-                final WeakReference<Object>[] rendererRefs = snap.rendererRefs();
+                final WeakReference<?>[] rendererRefs = snap.rendererRefs();
                 final int len = rendererRefs.length;
                 if (len == 0) {
                     cacheHits.incrementAndGet();
@@ -455,12 +453,11 @@ public final class RenderPassRuntimeCache {
             return 0L;
         }
         final int len = list.size();
-        final WeakReference<Object>[] rendererRefs;
+        final WeakReference<?>[] rendererRefs;
         if (len == 0) {
             rendererRefs = EMPTY_RENDERER_REFS;
         } else {
-            @SuppressWarnings("unchecked")
-            final WeakReference<Object>[] refs = (WeakReference<Object>[]) new WeakReference<?>[len];
+            final WeakReference<?>[] refs = new WeakReference<?>[len];
             for (int i = 0; i < len; i++) {
                 final Object renderer = list.get(i);
                 if (renderer == null) {
@@ -832,10 +829,7 @@ public final class RenderPassRuntimeCache {
     }
 
     private record Snapshot(
-            long globalTopologyEpoch,
-            long rootTopologyEpoch,
-            long snapshotVersion,
-            WeakReference<Object>[] rendererRefs) {}
+            long globalTopologyEpoch, long rootTopologyEpoch, long snapshotVersion, WeakReference<?>[] rendererRefs) {}
 
     private static final class RootCacheEntry {
         final AtomicLong rootTopologyEpoch = new AtomicLong(1L);
