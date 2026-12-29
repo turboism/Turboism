@@ -96,10 +96,6 @@ final class AsmEmissionContractScanner {
     private static final int MAX_DOMAIN_SIZE = 64;
     private static final int MAX_CALL_CONTEXTS_PER_METHOD = 128;
 
-    private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
-    private static final List<String> NON_HOST_OWNER_PREFIXES = List.of(
-            "java/", "javax/", "jdk/", "sun/", "com/sun/", "dev/turboism/", "org/objectweb/asm/", "kotlin/", "[");
-
     private static final Object UNKNOWN = new Object();
     private static final Object NULL_VALUE = new Object();
     private static final Object NON_HOST_GENERATED_OWNER = new Object();
@@ -1530,21 +1526,11 @@ final class AsmEmissionContractScanner {
     }
 
     private static boolean isHostOwner(final String owner) {
-        for (final String prefix : HOST_OWNER_PREFIXES) {
-            if (owner.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return HostClassClassifier.defaultPolicy().isHostOwner(owner);
     }
 
     private static boolean isNonHostOwner(final String owner) {
-        for (final String prefix : NON_HOST_OWNER_PREFIXES) {
-            if (owner.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return HostClassClassifier.defaultPolicy().isNonHostOwner(owner);
     }
 
     private static String simpleName(final String internalName) {
